@@ -161,6 +161,16 @@ describe('parseTimelineEntries', () => {
 
     expect(parseTimelineEntries(content)).toEqual([]);
   });
+
+  it('extracts plain timestamp event-log rows', () => {
+    const content = `## 事件时间线
+2026-04-16 18:52 | [交易异动/正面] 昨日连板含一字概念成分股多数上涨`;
+
+    const entries = parseTimelineEntries(content);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].date).toBe('2026-04-16');
+    expect(entries[0].summary).toContain('交易异动/正面');
+  });
 });
 
 describe('walkMarkdownFiles', () => {
