@@ -316,8 +316,8 @@ const MIN_SUB_BATCH = 1;
  * ```
  * embed(texts)
  *   ├─ resolve recipe + model
- *   ├─ truncate each text to MAX_CHARS (8000)
- *   ├─ read recipe.touchpoints.embedding.{max_batch_tokens, chars_per_token, safety_factor}
+ *   ├─ truncate each text to min(MAX_CHARS, recipe max_input_tokens budget)
+ *   ├─ read recipe.touchpoints.embedding.{max_batch_tokens, max_input_tokens, chars_per_token, safety_factor}
  *   │
  *   ├─ if max_batch_tokens declared (Voyage path):
  *   │     budget = max_batch_tokens × shrinkState[recipe].factor (default = recipe.safety_factor)
@@ -352,13 +352,15 @@ export async function embed(texts: string[]): Promise<Float32Array[]> {
 
   const cfg = requireConfig();
   const { model, recipe, modelId } = await resolveEmbeddingProvider(getEmbeddingModel());
-  const truncated = texts.map(t => (t ?? '').slice(0, MAX_CHARS));
-  const providerOpts = dimsProviderOptions(recipe.implementation, modelId, cfg.embedding_dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS);
-  const expected = cfg.embedding_dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
-
   const embedding = recipe.touchpoints?.embedding;
   const maxBatchTokens = embedding?.max_batch_tokens;
   const charsPerToken = embedding?.chars_per_token ?? DEFAULT_CHARS_PER_TOKEN;
+  const maxInputChars = embedding?.max_input_tokens
+    ? Math.max(1, Math.floor(embedding.max_input_tokens * effectiveSafetyFactor(recipe) * charsPerToken))
+    : MAX_CHARS;
+  const truncated = texts.map(t => (t ?? '').slice(0, Math.min(MAX_CHARS, maxInputChars)));
+  const providerOpts = dimsProviderOptions(recipe.implementation, modelId, cfg.embedding_dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS);
+  const expected = cfg.embedding_dimensions ?? DEFAULT_EMBEDDING_DIMENSIONS;
 
   // Pre-split is gated on max_batch_tokens. Recipes without it (e.g. OpenAI)
   // ride the fast path: one embedMany call, no recursion safety net.

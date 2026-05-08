@@ -17,8 +17,9 @@ export const ollama: Recipe = {
       default_dims: 768, // nomic-embed-text native dim
       cost_per_1m_tokens_usd: 0,
       price_last_verified: '2026-04-20',
-      max_batch_tokens: 8_192,
-      chars_per_token: 4,
+      max_batch_tokens: 512,
+      max_input_tokens: 512,
+      chars_per_token: 1,
       safety_factor: 0.8,
     },
   },

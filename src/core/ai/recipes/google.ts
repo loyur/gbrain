@@ -17,6 +17,7 @@ export const google: Recipe = {
       cost_per_1m_tokens_usd: 0.15,
       price_last_verified: '2026-04-20',
       max_batch_tokens: 2_048,
+      max_input_tokens: 2_048,
       chars_per_token: 4,
       safety_factor: 0.8,
     },

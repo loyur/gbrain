@@ -39,6 +39,12 @@ export interface EmbeddingTouchpoint {
    */
   max_batch_tokens?: number;
   /**
+   * Maximum tokens accepted by the provider for a single embedding input.
+   * When set, the gateway truncates each text before dispatch using the
+   * same `chars_per_token` and `safety_factor` policy as batch splitting.
+   */
+  max_input_tokens?: number;
+  /**
    * Expected character density for this provider's tokenizer (chars per
    * token). OpenAI tiktoken averages ~4 on English text; Voyage averages
    * ~1 on mixed content (code/JSON/CJK). Defaults to 4 if omitted.

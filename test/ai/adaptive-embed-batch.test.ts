@@ -76,6 +76,14 @@ function configureOpenAI(): void {
   });
 }
 
+function configureOllama(): void {
+  configureGateway({
+    embedding_model: 'ollama:nomic-embed-text',
+    embedding_dimensions: 768,
+    env: {},
+  });
+}
+
 // --------- 1. Pure helpers ---------
 
 describe('splitByTokenBudget (pure helper)', () => {
@@ -270,6 +278,30 @@ describe('embed() OpenAI fast path (no max_batch_tokens)', () => {
     await embed(['x', 'y']);
     expect(openaiStub).toHaveBeenCalledTimes(1);
     expect(__getShrinkStateForTests('voyage')).toBeUndefined();
+  });
+});
+
+describe('embed() per-input truncation', () => {
+  beforeEach(() => resetGateway());
+  afterEach(() => {
+    __setEmbedTransportForTests(null);
+    resetGateway();
+  });
+
+  test('recipe max_input_tokens truncates long single inputs before transport', async () => {
+    configureOllama();
+    const seenLengths: number[] = [];
+    const stub = mock(async ({ values }: { values: string[] }) => {
+      seenLengths.push(...values.map(v => v.length));
+      return fakeEmbeddings(values, 768);
+    });
+    __setEmbedTransportForTests(stub as any);
+
+    await embed(['x'.repeat(1_000)]);
+
+    // Ollama declares max_input_tokens=512, chars_per_token=1,
+    // safety_factor=0.8 -> floor(512 * 0.8 * 1) = 409 chars.
+    expect(seenLengths).toEqual([409]);
   });
 });
 
