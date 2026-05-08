@@ -872,10 +872,17 @@ export async function runDoctor(engine: BrainEngine | null, args: string[], dbSo
     if ((health.link_coverage ?? 0) >= 0.5 && (health.timeline_coverage ?? 0) >= 0.5) {
       checks.push({ name: 'graph_coverage', status: 'ok', message: `Entity link coverage ${linkPct}%, timeline ${timelinePct}%` });
     } else {
+      const actions: string[] = [];
+      if ((health.link_coverage ?? 0) < 0.5) {
+        actions.push('gbrain extract links --source db --include-frontmatter --dry-run --json');
+      }
+      if ((health.timeline_coverage ?? 0) < 0.5) {
+        actions.push('gbrain extract timeline --source db --dry-run --json');
+      }
       checks.push({
         name: 'graph_coverage',
         status: 'warn',
-        message: `Entity link coverage ${linkPct}%, timeline ${timelinePct}%. Run: gbrain extract links --source db && gbrain extract timeline --source db`,
+        message: `Entity link coverage ${linkPct}%, timeline ${timelinePct}%. Inspect candidates: ${actions.join(' && ')}. If dry-run reports 0, add real links or dated entity timeline bullets.`,
       });
     }
 
