@@ -49,6 +49,8 @@ export function assertNever(x: never): never {
 
 export interface Page {
   id: number;
+  /** v0.18.0: source namespace; pages are unique by (source_id, slug). */
+  source_id?: string;
   slug: string;
   type: PageType;
   title: string;

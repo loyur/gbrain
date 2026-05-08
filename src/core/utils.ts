@@ -60,6 +60,7 @@ export function rowToPage(row: Record<string, unknown>): Page {
   const importFilename = row.import_filename as string | null | undefined;
   return {
     id: row.id as number,
+    ...(row.source_id !== undefined && { source_id: row.source_id as string }),
     slug: row.slug as string,
     type: row.type as PageType,
     title: row.title as string,

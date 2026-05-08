@@ -59,6 +59,97 @@ interface ExtractResult {
   pages_processed: number;
 }
 
+interface PageRef {
+  slug: string;
+  source_id: string;
+}
+
+async function getPageRefs(engine: BrainEngine): Promise<PageRef[]> {
+  try {
+    const rows = await engine.executeRaw<{ slug: string; source_id: string | null }>(
+      `SELECT slug, COALESCE(source_id, 'default') AS source_id
+       FROM pages
+       WHERE deleted_at IS NULL
+       ORDER BY source_id, slug`,
+    );
+    return rows.map(r => ({ slug: r.slug, source_id: r.source_id || 'default' }));
+  } catch {
+    const slugs = await engine.getAllSlugs();
+    return Array.from(slugs).map(slug => ({ slug, source_id: 'default' }));
+  }
+}
+
+function indexSlugSources(refs: PageRef[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const ref of refs) {
+    const sources = out.get(ref.slug) ?? new Set<string>();
+    sources.add(ref.source_id);
+    out.set(ref.slug, sources);
+  }
+  return out;
+}
+
+function resolveSourceId(slugSources: Map<string, Set<string>>, slug: string, preferred: string): string | null {
+  const sources = slugSources.get(slug);
+  if (!sources) return null;
+  if (sources.has(preferred)) return preferred;
+  if (sources.has('default')) return 'default';
+  return sources.values().next().value ?? null;
+}
+
+async function linkExists(
+  engine: BrainEngine,
+  input: Required<Pick<LinkBatchInput, 'from_slug' | 'to_slug'>> & LinkBatchInput,
+): Promise<boolean> {
+  const originSlug = input.origin_slug ?? null;
+  const originSourceId = input.origin_source_id ?? 'default';
+  const rows = await engine.executeRaw(
+    `SELECT 1
+       FROM links l
+       JOIN pages f ON f.id = l.from_page_id
+       JOIN pages t ON t.id = l.to_page_id
+       LEFT JOIN pages o ON o.id = l.origin_page_id
+      WHERE f.slug = $1 AND f.source_id = $2
+        AND t.slug = $3 AND t.source_id = $4
+        AND l.link_type = $5
+        AND l.link_source = $6
+        AND (
+          ($7::text IS NULL AND l.origin_page_id IS NULL)
+          OR (o.slug = $7 AND o.source_id = $8)
+        )
+      LIMIT 1`,
+    [
+      input.from_slug,
+      input.from_source_id ?? 'default',
+      input.to_slug,
+      input.to_source_id ?? 'default',
+      input.link_type ?? '',
+      input.link_source ?? 'markdown',
+      originSlug,
+      originSourceId,
+    ],
+  );
+  return rows.length > 0;
+}
+
+async function timelineEntryExists(
+  engine: BrainEngine,
+  input: Required<Pick<TimelineBatchInput, 'slug' | 'date' | 'summary'>> & TimelineBatchInput,
+): Promise<boolean> {
+  const rows = await engine.executeRaw(
+    `SELECT 1
+       FROM timeline_entries te
+       JOIN pages p ON p.id = te.page_id
+      WHERE p.slug = $1
+        AND p.source_id = $2
+        AND te.date = $3::date
+        AND te.summary = $4
+      LIMIT 1`,
+    [input.slug, input.source_id ?? 'default', input.date, input.summary],
+  );
+  return rows.length > 0;
+}
+
 // --- Shared walker ---
 
 export function walkMarkdownFiles(dir: string): { path: string; relPath: string }[] {
@@ -725,12 +816,12 @@ async function extractLinksFromDB(
   const nullResolver = {
     resolve: async () => null as string | null,
   };
-  const allSlugs = await engine.getAllSlugs();
-  const slugList = Array.from(allSlugs);
+  const pageRefs = await getPageRefs(engine);
+  const slugSources = indexSlugSources(pageRefs);
   let processed = 0, created = 0;
 
   const progress = createProgress(cliOptsToProgressOptions(getCliOptions()));
-  progress.start('extract.links_db', slugList.length);
+  progress.start('extract.links_db', pageRefs.length);
 
   // Dedup in dry-run only — DB enforces uniqueness via ON CONFLICT in batch writes.
   const dryRunSeen = dryRun ? new Set<string>() : null;
@@ -752,9 +843,9 @@ async function extractLinksFromDB(
     }
   }
 
-  for (let i = 0; i < slugList.length; i++) {
-    const slug = slugList[i];
-    const page = await engine.getPage(slug);
+  for (let i = 0; i < pageRefs.length; i++) {
+    const { slug, source_id: sourceId } = pageRefs[i];
+    const page = await engine.getPage(slug, { sourceId });
     if (!page) continue;
     if (typeFilter && page.type !== typeFilter) continue;
     if (since) {
@@ -778,12 +869,27 @@ async function extractLinksFromDB(
       // fromSlug !== the page being processed; we need that page to exist
       // too or the JOIN drops the row anyway.
       const fromSlug = c.fromSlug ?? slug;
-      if (!allSlugs.has(c.targetSlug)) continue;
-      if (!allSlugs.has(fromSlug)) continue;
+      const fromSourceId = resolveSourceId(slugSources, fromSlug, sourceId);
+      const toSourceId = resolveSourceId(slugSources, c.targetSlug, sourceId);
+      const originSourceId = c.originSlug ? (resolveSourceId(slugSources, c.originSlug, sourceId) ?? undefined) : undefined;
+      if (!fromSourceId || !toSourceId || (c.originSlug && !originSourceId)) continue;
+      const input: LinkBatchInput = {
+        from_slug: fromSlug,
+        to_slug: c.targetSlug,
+        link_type: c.linkType,
+        context: c.context,
+        link_source: c.linkSource,
+        origin_slug: c.originSlug,
+        origin_field: c.originField,
+        from_source_id: fromSourceId,
+        to_source_id: toSourceId,
+        origin_source_id: originSourceId,
+      };
       if (dryRunSeen) {
-        const key = `${fromSlug}::${c.targetSlug}::${c.linkType}::${c.linkSource ?? 'markdown'}`;
+        const key = `${fromSourceId}::${fromSlug}::${toSourceId}::${c.targetSlug}::${c.linkType}::${c.linkSource ?? 'markdown'}::${originSourceId ?? ''}::${c.originSlug ?? ''}`;
         if (dryRunSeen.has(key)) continue;
         dryRunSeen.add(key);
+        if (await linkExists(engine, input as Required<Pick<LinkBatchInput, 'from_slug' | 'to_slug'>> & LinkBatchInput)) continue;
         if (jsonMode) {
           process.stdout.write(JSON.stringify({
             action: 'add_link', from: fromSlug, to: c.targetSlug,
@@ -794,15 +900,7 @@ async function extractLinksFromDB(
         }
         created++;
       } else {
-        batch.push({
-          from_slug: fromSlug,
-          to_slug: c.targetSlug,
-          link_type: c.linkType,
-          context: c.context,
-          link_source: c.linkSource,
-          origin_slug: c.originSlug,
-          origin_field: c.originField,
-        });
+        batch.push(input);
         if (batch.length >= BATCH_SIZE) await flush();
       }
     }
@@ -840,12 +938,11 @@ async function extractTimelineFromDB(
   typeFilter: PageType | undefined,
   since: string | undefined,
 ): Promise<{ created: number; pages: number }> {
-  const allSlugs = await engine.getAllSlugs();
-  const slugList = Array.from(allSlugs);
+  const pageRefs = await getPageRefs(engine);
   let processed = 0, created = 0;
 
   const progress = createProgress(cliOptsToProgressOptions(getCliOptions()));
-  progress.start('extract.timeline_db', slugList.length);
+  progress.start('extract.timeline_db', pageRefs.length);
 
   // Dedup in dry-run only — DB enforces uniqueness via ON CONFLICT in batch writes.
   const dryRunSeen = dryRun ? new Set<string>() : null;
@@ -867,9 +964,9 @@ async function extractTimelineFromDB(
     }
   }
 
-  for (let i = 0; i < slugList.length; i++) {
-    const slug = slugList[i];
-    const page = await engine.getPage(slug);
+  for (let i = 0; i < pageRefs.length; i++) {
+    const { slug, source_id: sourceId } = pageRefs[i];
+    const page = await engine.getPage(slug, { sourceId });
     if (!page) continue;
     if (typeFilter && page.type !== typeFilter) continue;
     if (since) {
@@ -883,9 +980,11 @@ async function extractTimelineFromDB(
 
     for (const entry of entries) {
       if (dryRunSeen) {
-        const key = `${slug}::${entry.date}::${entry.summary}`;
+        const key = `${sourceId}::${slug}::${entry.date}::${entry.summary}`;
         if (dryRunSeen.has(key)) continue;
         dryRunSeen.add(key);
+        const input = { slug, source_id: sourceId, date: entry.date, summary: entry.summary, detail: entry.detail || '' };
+        if (await timelineEntryExists(engine, input)) continue;
         if (jsonMode) {
           process.stdout.write(JSON.stringify({
             action: 'add_timeline', slug, date: entry.date,
@@ -896,7 +995,7 @@ async function extractTimelineFromDB(
         }
         created++;
       } else {
-        batch.push({ slug, date: entry.date, summary: entry.summary, detail: entry.detail || '' });
+        batch.push({ slug, source_id: sourceId, date: entry.date, summary: entry.summary, detail: entry.detail || '' });
         if (batch.length >= BATCH_SIZE) await flush();
       }
     }

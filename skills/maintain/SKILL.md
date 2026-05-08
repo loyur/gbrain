@@ -231,11 +231,15 @@ Populate them periodically or after major imports:
 - `gbrain extract links --source db` — backfill structured links by walking pages
   from the engine. Reads `[Name](people/slug)` / `[Name](companies/slug)` references
   and infers relationship types (`attended`, `works_at`, `invested_in`, `founded`,
-  `advises`, `mentions`, `source`). Idempotent. Use `--source fs --dir <brain>`
-  if you have a markdown checkout to walk instead.
+  `advises`, `mentions`, `source`). Idempotent and source-aware for multi-source
+  brains. Add `--include-frontmatter` after imports to backfill structured edges
+  from fields such as `source`, `related`, `investors`, and `key_people`. Use
+  `--dry-run --json` first; DB-source dry-run reports only rows that are not
+  already present. Use `--source fs --dir <brain>` if you have a markdown checkout
+  to walk instead.
 - `gbrain extract timeline --source db` — backfill structured timeline entries.
-  Parses `- **YYYY-MM-DD** | summary` lines from page content. Idempotent (DB
-  UNIQUE constraint).
+  Parses `- **YYYY-MM-DD** | summary` lines from page content. Idempotent,
+  source-aware, and safe to preview with `--dry-run --json`.
 - `gbrain extract all --source db` — both in one run.
 - `gbrain graph-query <slug> --depth 2` — verify connectivity (use any well-known
   entity slug as a probe).
