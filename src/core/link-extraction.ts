@@ -891,7 +891,37 @@ export function parseTimelineEntries(content: string): TimelineCandidate[] {
     result.push({ date, summary, detail: detailLines.join(' ').trim() });
     i = j;
   }
+
+  const ontology = parseOntologySnapshotTimeline(content);
+  if (ontology) {
+    const duplicate = result.some(e => e.date === ontology.date && e.summary === ontology.summary);
+    if (!duplicate) result.push(ontology);
+  }
   return result;
+}
+
+function parseOntologySnapshotTimeline(content: string): TimelineCandidate | null {
+  if (!content.includes('Ontology ID:')) return null;
+  const idMatch = content.match(/Ontology ID:\s*`?([a-z]+)-(\d{4})(\d{2})(\d{2})[a-z0-9-]*`?/i);
+  if (!idMatch) return null;
+
+  const date = `${idMatch[2]}-${idMatch[3]}-${idMatch[4]}`;
+  if (!isValidDate(date)) return null;
+
+  const title = content.match(/^#\s+(.+?)\s*$/m)?.[1]?.trim();
+  const sourceType = content.match(/Source Type:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
+  const sourceFile = content.match(/Source File:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
+  const ontologyType = content.match(/Ontology Type:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
+
+  const label = sourceType ? `${sourceType} snapshot` : 'Ontology snapshot';
+  const summary = title ? `${label} — ${title}` : label;
+  const detailParts = [
+    `Ontology ID: ${idMatch[1]}-${idMatch[2]}${idMatch[3]}${idMatch[4]}`,
+    ontologyType ? `type=${ontologyType}` : '',
+    sourceFile ? `source_file=${sourceFile}` : '',
+  ].filter(Boolean);
+
+  return { date, summary, detail: detailParts.join('; ') };
 }
 
 /** Validate date string represents a real calendar date in ISO YYYY-MM-DD form. */

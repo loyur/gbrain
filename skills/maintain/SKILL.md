@@ -239,7 +239,10 @@ Populate them periodically or after major imports:
   to walk instead.
 - `gbrain extract timeline --source db` — backfill structured timeline entries.
   Parses `- **YYYY-MM-DD** | summary` lines from page content. Idempotent,
-  source-aware, and safe to preview with `--dry-run --json`.
+  source-aware, and safe to preview with `--dry-run --json`. It also extracts
+  dated snapshots from generated ontology pages that include `Ontology ID:
+  <prefix>-YYYYMMDD...`, which keeps imported entity pages visible in the
+  structured timeline without hand-editing generated markdown.
 - `gbrain extract all --source db` — both in one run.
 - `gbrain graph-query <slug> --depth 2` — verify connectivity (use any well-known
   entity slug as a probe).
