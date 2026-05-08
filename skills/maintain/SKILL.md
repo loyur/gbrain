@@ -253,9 +253,17 @@ after bulk imports or content edits that add new dated entries.
 
 ### Embedding freshness
 Chunks without embeddings, or chunks embedded with an old model.
+- First check `gbrain config show` and confirm `embedding_model` /
+  `embedding_dimensions` match the DB provider reported by `gbrain doctor`.
+- For Ollama embedding models, repeated `input length exceeds the context length`
+  errors mean the provider's per-input context cap is being hit, not that Ollama
+  is unconfigured. Current gbrain recipes cap single Ollama embedding inputs
+  before dispatch; rebuild or upgrade gbrain before retrying stale backfills.
 - For large embedding refreshes (>1000 chunks), use nohup:
-  `nohup gbrain embed refresh > /tmp/gbrain-embed.log 2>&1 &`
+  `nohup gbrain embed --stale > /tmp/gbrain-embed.log 2>&1 &`
 - Then check progress: `tail -1 /tmp/gbrain-embed.log`
+- After completion, verify `gbrain doctor` reports `embeddings: 100% coverage`
+  and `gbrain health` reports `Missing embeddings: 0`.
 
 ### Security (RLS verification)
 Run `gbrain doctor --json` and check the RLS status.
