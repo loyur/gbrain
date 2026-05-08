@@ -23,9 +23,8 @@
  *      after SHRINK_HEAL_AFTER successes the factor heals back toward the
  *      recipe-declared safety_factor.
  *
- *   7. Startup warning (D9-B) — gateway construction warns once per recipe
- *      with an embedding touchpoint missing max_batch_tokens (excluding the
- *      OpenAI canonical fast-path recipe).
+ *   7. Startup warning (D9-B) — built-in recipes stay quiet, while a recipe
+ *      missing max_batch_tokens still warns once per process.
  */
 
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
@@ -39,6 +38,7 @@ import {
   __getShrinkStateForTests,
 } from '../../src/core/ai/gateway.ts';
 import { AIConfigError, AITransientError } from '../../src/core/ai/errors.ts';
+import { getRecipe } from '../../src/core/ai/recipes/index.ts';
 
 // --------- Test helpers ---------
 
@@ -360,31 +360,46 @@ describe('shrink-on-miss adaptive cache', () => {
 describe('startup warning for recipes missing max_batch_tokens', () => {
   beforeEach(() => resetGateway());
 
-  test('first configureGateway call warns about each missing-cap recipe; subsequent calls suppressed', () => {
+  test('built-in recipes do not warn during normal gateway configuration', () => {
     const warnings: string[] = [];
     const original = console.warn;
     console.warn = (msg: string) => warnings.push(String(msg));
     try {
       configureOpenAI();
-      const firstCallCount = warnings.length;
-      // Reconfigure: the warning should NOT re-fire for the same recipes
-      // within one process (we already told the operator).
-      configureOpenAI();
-      expect(warnings.length).toBe(firstCallCount);
     } finally {
       console.warn = original;
     }
 
-    // The warning text should match the documented contract.
     const contractMatch = warnings.filter(w =>
       w.includes('[ai.gateway]') && w.includes('declares an embedding touchpoint'),
     );
-    expect(contractMatch.length).toBeGreaterThan(0);
+    expect(contractMatch).toHaveLength(0);
+  });
 
-    // Voyage declares max_batch_tokens → suppressed. OpenAI is the
-    // canonical fast-path recipe → also suppressed by id. Both must be
-    // absent from the warnings.
-    expect(warnings.find(w => w.includes('"voyage"'))).toBeUndefined();
-    expect(warnings.find(w => w.includes('"openai"'))).toBeUndefined();
+  test('a missing-cap recipe still warns once per process', () => {
+    const google = getRecipe('google')!;
+    const embedding = google.touchpoints.embedding!;
+    const originalCap = embedding.max_batch_tokens;
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (msg: string) => warnings.push(String(msg));
+    try {
+      delete embedding.max_batch_tokens;
+      configureOpenAI();
+      const firstCallCount = warnings.length;
+      // Reconfigure: the warning should NOT re-fire for the same recipe
+      // within one process (we already told the operator).
+      configureOpenAI();
+      expect(warnings.length).toBe(firstCallCount);
+    } finally {
+      embedding.max_batch_tokens = originalCap;
+      console.warn = originalWarn;
+    }
+
+    const contractMatch = warnings.filter(w =>
+      w.includes('[ai.gateway] recipe "google"') &&
+      w.includes('declares an embedding touchpoint without max_batch_tokens'),
+    );
+    expect(contractMatch).toHaveLength(1);
   });
 });
