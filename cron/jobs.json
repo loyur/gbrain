@@ -1048,7 +1048,7 @@
     {
       "id": "huben-forward-regular",
       "name": "虎贲发帖-常规轮",
-      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
+      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
@@ -1061,7 +1061,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log\"\n```\n\n验收：exec 输出应包含转发结果统计（成功数/失败数/跳过数），然后 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log。最终只汇报转发数量和日志路径。将通知发到微信。",
         "thinking": "off",
         "timeoutSeconds": 3600,
         "lightContext": true,
@@ -1089,7 +1089,7 @@
     {
       "id": "huben-forward-final",
       "name": "虎贲发帖-末轮补发",
-      "description": "【中文注释】虎贲发帖-末轮补发：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 23 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
+      "description": "【中文注释】虎贲发帖-末轮补发：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 23 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
@@ -1102,7 +1102,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 14400 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log\"\n```\n\n验收：exec 输出应包含转发结果统计（成功数/失败数/跳过数），然后 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log。最终只汇报转发数量和日志路径。将通知发到微信。",
         "thinking": "off",
         "timeoutSeconds": 14400,
         "lightContext": true,
@@ -1840,11 +1840,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-11T22:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-12T22:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-11T22:21:36.941316+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "wiki-daily-info-essay-retention-cleanup-saturday",
@@ -1883,5 +1887,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T22:07:23.361534+08:00"
+  "updated_at": "2026-06-11T22:21:36.942875+08:00"
 }
