@@ -194,10 +194,10 @@
     {
       "id": "crawl-02-morning",
       "name": "爬虫-早间",
-      "description": "【中文注释】爬虫-早间：内容爬虫；启用；执行角色 青蛇(qingshe)；调度 cron `0 8 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
+      "description": "【中文注释】爬虫-早间：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `0 8 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000001,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "0 8 * * *",
@@ -231,10 +231,10 @@
     {
       "id": "crawl-03-noon",
       "name": "爬虫-午间",
-      "description": "【中文注释】爬虫-午间：内容爬虫；启用；执行角色 青蛇(qingshe)；调度 cron `40 11 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
+      "description": "【中文注释】爬虫-午间：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `40 11 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000002,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "40 11 * * *",
@@ -268,10 +268,10 @@
     {
       "id": "crawl-04-post-market",
       "name": "爬虫-盘后",
-      "description": "【中文注释】爬虫-盘后：内容爬虫；启用；执行角色 青蛇(qingshe)；调度 cron `0 16 * * 1-5`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
+      "description": "【中文注释】爬虫-盘后：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `0 16 * * 1-5`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000003,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "0 16 * * 1-5",
@@ -306,10 +306,10 @@
     {
       "id": "crawl-05-evening",
       "name": "crawl-05-evening",
-      "description": "【中文注释】crawl-05-evening：内容爬虫；启用；执行角色 青蛇(qingshe)；调度 cron `4 20 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
+      "description": "【中文注释】crawl-05-evening：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `4 20 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000004,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "4 20 * * *",
@@ -603,7 +603,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T22:07:00+08:00",
+      "next_run_at": "2026-06-12T00:07:00+08:00",
       "last_run_at": "2026-06-11T18:10:32.845394+08:00",
       "last_status": "ok",
       "last_error": null,
@@ -803,7 +803,7 @@
       "description": "【中文注释】session-archive-weekly：会话归档；启用；执行角色 青蛇(qingshe)；调度 cron `30 6 */2 * *`，时区 Asia/Shanghai；入口包含 `session_archive_weekly.py`。",
       "enabled": true,
       "createdAtMs": 1779238242124,
-      "agentId": "qinglong",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "30 6 */2 * *",
@@ -1048,10 +1048,10 @@
     {
       "id": "huben-forward-regular",
       "name": "虎贲发帖-常规轮",
-      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青蛇(qingshe)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
+      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
       "enabled": true,
       "createdAtMs": 1780533668881,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "0 7-21/2 * * *",
@@ -1077,8 +1077,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T22:00:00+08:00",
-      "last_run_at": "2026-06-11T19:08:45.222168+08:00",
+      "next_run_at": "2026-06-12T07:00:00+08:00",
+      "last_run_at": "2026-06-11T22:05:11.658834+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1089,10 +1089,10 @@
     {
       "id": "huben-forward-final",
       "name": "虎贲发帖-末轮补发",
-      "description": "【中文注释】虎贲发帖-末轮补发：知识星球采集/转发；启用；执行角色 青蛇(qingshe)；调度 cron `0 23 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
+      "description": "【中文注释】虎贲发帖-末轮补发：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 23 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
       "enabled": true,
       "createdAtMs": 1780533668881,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "0 23 * * *",
@@ -1129,7 +1129,7 @@
       "description": "每周日更新 Understand-Anything 候选 checkout；不自动切换运行时 symlink，审核后再激活。",
       "enabled": true,
       "createdAtMs": 1780305432694,
-      "agentId": "qinglong",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "20 1 * * 0",
@@ -1201,7 +1201,7 @@
       "description": "每天16:30下载基业长青 PDF/DOCX/MP3 附件，DOCX/PDF 提取入库，MP3 延后",
       "enabled": true,
       "createdAtMs": 1780323374418,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "30 16 * * *",
@@ -1239,7 +1239,7 @@
       "description": "每天17:15用本地模型转写已延后的基业长青+金斧头 MP3",
       "enabled": true,
       "createdAtMs": 1780323374418,
-      "agentId": "qingshe",
+      "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
         "expr": "15 17 * * *",
@@ -1883,5 +1883,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T21:52:17.584816+08:00"
+  "updated_at": "2026-06-11T22:07:23.361534+08:00"
 }
