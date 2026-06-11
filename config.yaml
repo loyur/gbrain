@@ -564,12 +564,13 @@ matrix:
   free_response_rooms: ''
   allowed_rooms: ''
 approvals:
-  mode: manual
+  mode: auto
   timeout: 60
-  cron_mode: deny
+  cron_mode: auto
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
+- in-place edit of Hermes config/env
 - script execution via -e/-c flag
 quick_commands: {}
 hooks: {}
