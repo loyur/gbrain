@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-ROLE_TABLE_RE = re.compile(r"^\|\s*([^|]+?)\s*\|\s*`?([A-Za-z0-9_-]+)`?\s*\|\s*([^|]+?)\s*\|\s*$")
+ROLE_TABLE_RE = re.compile(r"^\|(.+)\|\s*$")
 
 
 @dataclass
@@ -138,10 +138,29 @@ def parse_roles(agents_md: str) -> dict[str, dict[str, str]]:
         match = ROLE_TABLE_RE.match(line)
         if not match:
             continue
-        role, agent_id, description = (part.strip() for part in match.groups())
-        if role == "角色" or set(agent_id) <= {"-"}:
+        cells = [part.strip() for part in match.group(1).split("|")]
+        if len(cells) < 3:
             continue
-        roles[agent_id] = {"role": role, "agentId": agent_id, "description": description}
+        if all(set(cell) <= {"-"} for cell in cells if cell):
+            continue
+        if cells[0] == "角色" or cells[1] == "agentId":
+            continue
+        role = cells[0]
+        agent_id = cells[1].strip("`")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", agent_id):
+            continue
+        if len(cells) >= 4:
+            profile = cells[2].strip("`")
+            description = cells[3]
+        else:
+            profile = agent_id
+            description = cells[2]
+        roles[agent_id] = {
+            "role": role,
+            "agentId": agent_id,
+            "profile": profile,
+            "description": description,
+        }
     return roles
 
 

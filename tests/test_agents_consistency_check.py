@@ -16,127 +16,79 @@ sys.modules[spec.name] = check
 spec.loader.exec_module(check)
 
 
-def test_codex_runtime_openai_model_uses_openai_codex_provider() -> None:
-    result = check.CheckResult(
-        roles={
-            "zhangliang": {
-                "role": "张良",
-                "agentId": "zhangliang",
-                "description": "研究与方案",
-            }
-        },
-        runtime_agents={
-            "zhangliang": {
-                "id": "zhangliang",
-                "model": {"primary": "openai/gpt-5.5"},
-                "agentRuntime": {"id": "codex"},
-            }
-        },
-        providers={
-            "openai-codex": {
-                "authHeader": True,
-                "models": [{"id": "gpt-5.5"}],
-            }
-        },
-    )
+def test_parse_roles_supports_hermes_profile_column() -> None:
+    agents_md = """
+## 角色
 
-    check.check_model_config(result)
+| 角色 | agentId | profile | 场景 |
+|---|---|---|---|
+| 大象 | `main` | `default` | 问答、分类、派工 |
+| 青蛇 | `qingshe` | `qingshe` | 中低难度执行 |
 
-    assert result.errors == 0
-    assert not any("provider 未在 models.providers 中定义" in issue.message for issue in result.issues)
-
-
-def test_codex_runtime_openai_codex_model_is_valid() -> None:
-    result = check.CheckResult(
-        roles={
-            "zhangliang": {
-                "role": "张良",
-                "agentId": "zhangliang",
-                "description": "研究与方案",
-            }
-        },
-        runtime_agents={
-            "zhangliang": {
-                "id": "zhangliang",
-                "model": {"primary": "openai-codex/gpt-5.5"},
-                "agentRuntime": {"id": "codex"},
-            }
-        },
-        providers={
-            "openai-codex": {
-                "authHeader": True,
-                "models": [{"id": "gpt-5.5"}],
-            }
-        },
-    )
-
-    check.check_model_config(result)
-
-    assert result.errors == 0
-
-
-def test_codex_runtime_codex_model_uses_openai_codex_provider() -> None:
-    result = check.CheckResult(
-        roles={
-            "zhangliang": {
-                "role": "张良",
-                "agentId": "zhangliang",
-                "description": "研究与方案",
-            }
-        },
-        runtime_agents={
-            "zhangliang": {
-                "id": "zhangliang",
-                "model": {"primary": "codex/gpt-5.5"},
-                "agentRuntime": {"id": "codex"},
-            }
-        },
-        providers={
-            "openai-codex": {
-                "authHeader": True,
-                "models": [{"id": "gpt-5.5"}],
-            }
-        },
-    )
-
-    check.check_model_config(result)
-
-    assert result.errors == 0
-
-
-def test_claude_cli_provider_is_independent() -> None:
-    result = check.CheckResult(
-        roles={
-            "baiqi": {
-                "role": "白起",
-                "agentId": "baiqi",
-                "description": "问题审查与风险排查",
-            }
-        },
-        runtime_agents={
-            "baiqi": {
-                "id": "baiqi",
-                "model": {"primary": "claude-cli/claude-sonnet-4-6"},
-                "agentRuntime": {"id": "claude-cli"},
-            }
-        },
-        providers={},
-    )
-
-    check.check_model_config(result)
-
-    assert result.errors == 0
-
-
-def test_parse_timeout_baselines_from_current_routing_table() -> None:
-    routing_md = """
-### 2.7 上下文、超时与排队基线
-
-**超时基线**：
-
-| 类型 | 默认 runTimeoutSeconds | 上浮条件 |
-|------|--------------------:|----------|
-| 张良研究 / 方案 | 1800 | 跨系统、外部资料研究 → 2400 |
+## 流程
 """
 
-    assert check.parse_timeout_baselines(routing_md) == {"张良研究 / 方案": 1800}
+    assert check.parse_roles(agents_md) == {
+        "main": {
+            "role": "大象",
+            "agentId": "main",
+            "profile": "default",
+            "description": "问答、分类、派工",
+        },
+        "qingshe": {
+            "role": "青蛇",
+            "agentId": "qingshe",
+            "profile": "qingshe",
+            "description": "中低难度执行",
+        },
+    }
+
+
+def test_parse_roles_keeps_legacy_three_column_table() -> None:
+    agents_md = """
+## 角色
+
+| 角色 | agentId | 场景 |
+|---|---|---|
+| 玄武 | `xuanwu` | Wiki 编译 |
+"""
+
+    assert check.parse_roles(agents_md)["xuanwu"] == {
+        "role": "玄武",
+        "agentId": "xuanwu",
+        "profile": "xuanwu",
+        "description": "Wiki 编译",
+    }
+
+
+def test_cron_agent_ids_validate_against_role_table(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text(
+        """
+## 角色
+
+| 角色 | agentId | profile | 场景 |
+|---|---|---|---|
+| 大象 | `main` | `default` | 问答 |
+| 青蛇 | `qingshe` | `qingshe` | 执行 |
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "rules").mkdir()
+    (tmp_path / "skills").mkdir()
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        """
+model:
+  default: test-model
+agent:
+  gateway_timeout: 1800
+""",
+        encoding="utf-8",
+    )
+    cron_path = tmp_path / "jobs.json"
+    cron_path.write_text('{"jobs":[{"id":"j1","agentId":"qingshe"}]}', encoding="utf-8")
+
+    result = check.build_result(tmp_path, config_path, cron_path)
+
+    assert result.errors == 0
+    assert result.cron_job_counts == {"qingshe": 1}

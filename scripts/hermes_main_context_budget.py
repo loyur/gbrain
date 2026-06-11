@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Audit Hermes main-session context and tool budget.
+"""Audit Hermes main-session context and routing budget.
 
-The audit is intentionally dependency-free. It checks the durable config and
-bootstrap files that decide whether Wolong stays a lightweight dispatcher.
+The audit checks the durable Hermes home config and bootstrap files that decide
+whether the main profile stays a lightweight dispatcher.
 """
 
 from __future__ import annotations
@@ -16,14 +16,12 @@ from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 WORKSPACE_DIR = SCRIPT_DIR.parent
-ROOT_DIR = WORKSPACE_DIR.parent
+ROOT_DIR = WORKSPACE_DIR
 
 BOOTSTRAP_FILES = [
     "AGENTS.md",
     "SOUL.md",
-    "IDENTITY.md",
-    "USER.md",
-    "MEMORY.md",
+    "rules/memory.md",
     "rules/routing.md",
 ]
 
@@ -42,13 +40,8 @@ DEFAULT_MEMORY_GET_DEFAULT_LINES = 50
 DEFAULT_TOOL_RESULT_MAX_CHARS = 5000
 DEFAULT_MAIN_INPUT_TOKENS = 12000
 
-REQUIRED_MAIN_SKILLS = ["rainevo", "perplexity-search"]
-REQUIRED_DISPATCH_TOOLS = [
-    "sessions_list",
-    "sessions_send",
-    "sessions_spawn",
-    "sessions_yield",
-]
+REQUIRED_MAIN_SKILLS: list[str] = []
+REQUIRED_DISPATCH_TOOLS = ["delegate_task", "cronjob"]
 REQUIRED_DENY_TOOLS = ["write", "edit", "apply_patch"]
 
 
@@ -72,7 +65,16 @@ class Issue:
 
 def load_json(path: Path, issues: list[Issue]) -> Any | None:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if path.suffix in {".yaml", ".yml"}:
+            try:
+                import yaml  # type: ignore
+
+                return yaml.safe_load(text)
+            except Exception as exc:
+                issues.append(Issue("error", "config_invalid_yaml", f"invalid YAML in {path}: {exc}"))
+                return None
+        return json.loads(text)
     except FileNotFoundError:
         issues.append(
             Issue(
@@ -157,7 +159,7 @@ def add_context_limit_issues(
                 "warning",
                 "memory_get_chars_high",
                 f"memoryGetMaxChars {memory_chars} exceeds target {memory_get_max_chars}",
-                "keep Wolong recall concise and read larger memory only from delegated sessions",
+                "keep main recall concise and read larger memory only from delegated tasks",
             )
         )
 
@@ -201,7 +203,7 @@ def add_main_policy_issues(issues: list[Issue], main_agent: dict[str, Any]) -> N
     tools = main_agent.get("tools")
     tools = tools if isinstance(tools, dict) else {}
     profile = tools.get("profile")
-    # 2026.5.19+: main=full 是正确的配置，卧龙实时复核需要直接读写能力
+    # Native Hermes profile configs do not always declare tool schemas here.
     if profile not in ("full", "minimal"):
         issues.append(
             Issue(
@@ -212,7 +214,8 @@ def add_main_policy_issues(issues: list[Issue], main_agent: dict[str, Any]) -> N
             )
         )
 
-    # profile=full 时主会话已拥有所有工具，including dispatch tools
+    # Legacy agent-list configs can still be checked, but native Hermes profile
+    # configs do not declare tool schemas here.
     if profile != "full":
         also_allow = tools.get("alsoAllow")
         also_allow_set = set(also_allow if isinstance(also_allow, list) else [])
@@ -225,7 +228,7 @@ def add_main_policy_issues(issues: list[Issue], main_agent: dict[str, Any]) -> N
                     "error",
                     "missing_dispatch_tools",
                     "main agent is missing dispatch tools: " + ", ".join(missing_dispatch),
-                    "allow sessions_list, sessions_send, sessions_spawn, and sessions_yield",
+                    "enable Hermes delegate_task/cronjob capability or use Kanban/profile processes",
                 )
             )
 
@@ -240,9 +243,41 @@ def add_main_policy_issues(issues: list[Issue], main_agent: dict[str, Any]) -> N
                 "error",
                 "missing_write_denies",
                 "main agent (minimal profile) does not deny write tools: " + ", ".join(missing_deny),
-                "Wolong minimal profile should delegate writing/editing to child sessions",
+                "minimal main profile should delegate writing/editing to execution profiles",
             )
         )
+
+
+def add_hermes_config_issues(issues: list[Issue], config: dict[str, Any]) -> dict[str, Any]:
+    model = config.get("model") if isinstance(config.get("model"), dict) else {}
+    memory = config.get("memory") if isinstance(config.get("memory"), dict) else {}
+    delegation = config.get("delegation") if isinstance(config.get("delegation"), dict) else {}
+
+    if not model.get("default"):
+        issues.append(Issue("error", "model_default_missing", "config.yaml missing model.default"))
+    if memory.get("memory_enabled") is not True:
+        issues.append(Issue("warning", "memory_disabled", "Hermes memory.memory_enabled is not true"))
+    if memory.get("user_profile_enabled") is not True:
+        issues.append(Issue("warning", "user_profile_disabled", "Hermes memory.user_profile_enabled is not true"))
+    if "child_timeout_seconds" not in delegation:
+        issues.append(
+            Issue(
+                "warning",
+                "delegation_timeout_missing",
+                "delegation.child_timeout_seconds is not set",
+                "set it if delegate_task timeout needs a stable baseline",
+            )
+        )
+    if "max_concurrent_children" not in delegation:
+        issues.append(
+            Issue(
+                "warning",
+                "delegation_concurrency_missing",
+                "delegation.max_concurrent_children is not set",
+                "set it if delegate_task batch concurrency needs a stable baseline",
+            )
+        )
+    return {"model": model, "memory": memory, "delegation": delegation}
 
 
 def add_status_issues(
@@ -296,16 +331,10 @@ def collect_budget(
     issues: list[Issue] = []
 
     config = load_json(root / "config.yaml", issues)
+    config = config if isinstance(config, dict) else {}
+    hermes_config = add_hermes_config_issues(issues, config)
     main_agent = find_main_agent(config) if isinstance(config, dict) else None
     if main_agent is None:
-        issues.append(
-            Issue(
-                "error",
-                "main_agent_missing",
-                "agents.list does not contain id='main'",
-                "keep Wolong explicitly configured in config.yaml",
-            )
-        )
         main_agent = {}
 
     bootstrap_files, bootstrap_total = count_bootstrap_files(workspace)
@@ -329,7 +358,8 @@ def collect_budget(
         memory_get_default_lines=memory_get_default_lines,
         tool_result_max_chars=tool_result_max_chars,
     )
-    add_main_policy_issues(issues, main_agent)
+    if main_agent:
+        add_main_policy_issues(issues, main_agent)
 
     status = load_json(status_json, issues) if status_json else None
     status_main = add_status_issues(
@@ -354,6 +384,7 @@ def collect_budget(
         "config": {
             "root": str(root),
             "workspace": str(workspace),
+            "hermes": hermes_config,
             "main": {
                 "model": main_agent.get("model"),
                 "skills": main_agent.get("skills", []),
