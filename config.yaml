@@ -390,6 +390,7 @@ display:
       streaming: false
     feishu:
       streaming: true
+      tool_progress: all
   runtime_footer:
     enabled: false
     fields:
@@ -513,6 +514,8 @@ curator:
     keep: 5
 honcho: {}
 timezone: ''
+messaging:
+  allow_priority_override: true
 slack:
   require_mention: true
   free_response_channels: ''
