@@ -71,6 +71,7 @@ paths.py
 *.bin
 
 # Skill runtime artifacts
+skills/.curator_state
 skills/.hub/
 skills/**/__pycache__/
 skills/**/.pytest_cache/
@@ -88,6 +89,7 @@ skills/rainevo/gbrain/bin/
 skills/rainevo/gbrain/*.log
 
 # Dependency and build products
+/lsp/
 __pycache__/
 *.py[cod]
 .pytest_cache/

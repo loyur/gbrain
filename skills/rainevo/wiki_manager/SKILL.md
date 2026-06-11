@@ -1,12 +1,13 @@
+---
+name: wiki_manager
+description: Wiki Manager module — compilation, indexing, health, path management for Finance Wiki (MacClaw vault).
+tags: [wiki, compilation, finance, rainevo]
+---
+
 # Wiki Manager Module Note
 
-This file is kept only as a compatibility pointer for tools that still look for
-`SKILL.md` in module directories.
-
-`skills/rainevo/wiki_manager` is not a standalone agent skill and must not grow
-new trigger rules, routing rules, or dispatch protocol.  Wiki maintenance and
-compilation are owned by the Rainevo WikiOps module documented in
-`README.md`.
+`skills/rainevo/wiki_manager` is the Wiki compilation and health module for Rainevo.
+Wiki maintenance and compilation are also documented in the project `README.md`.
 
 ## Obsidian Vault 文件体积与内容约束（2026-06-08）
 
@@ -28,7 +29,11 @@ compilation are owned by the Rainevo WikiOps module documented in
 
 违反以上规则的 compiled 页面视为不合格，需重新编译。
 
-Use one of the module entry points:
+## Pipeline Path Reference
+
+- **每日信息汇总编译管线路径审计点**：见 `references/daily-info-pipeline-paths.md`。当需要迁移 compiled 输出目录、修改知识库根路径、或排查编译路径问题时必须参考。覆盖 6+ 硬编码路径文件、3 个 cron job prompt、1 个缺失的周六清理脚本。
+
+## Module Entry Points
 
 ```bash
 python3 -m skills.rainevo.wiki_manager --help

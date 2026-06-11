@@ -27,6 +27,29 @@ rainevo 的双层自愈系统，轻量版处理即时 cron 失败，重度版处
 6. 连续失败 ≥3 次：挂起，等重度自愈处理
 7. 状态持久化到 `state/cron_heal_state.json`
 
+## 静默失败检测（重要）
+
+**`last_status: "ok"` 不等于 exec 任务真的执行了。** 当 cron job 配置了 `agentId` 指向子角色（如 `qingshe`）但被 dispatcher 路由到主会话时，agent 收到 agentTurn payload 却无法识别 exec 命令，直接输出 `[SILENT]` 了事。cron 系统将 agent 的响应视为"成功"，但底层的 shell exec **从未运行**。
+
+检测模式：
+1. 读取 cron 输出文件（`~/.hermes/cron/output/<job_id>/<date>.md`）— 如果内容包含 agent 推理文字（如"cron-heal-watcher"），而非 exec 脚本的实际 stdout，则任务可能被错误路由
+2. 检查 exec 命令中 `>>` 重定向的目标日志文件是否存在且包含当前日期的时间戳
+3. 对写数据库任务：直查数据库最新时间戳
+
+**三端交叉验证协议（适用于 agentTurn + exec 型 cron job）：**
+
+| 验证点 | 方法 | 问题信号 |
+|---|---|---|
+| cron 状态 | `cronjob(action='list')` | `last_status=ok` 但实际未执行（假阳性） |
+| 输出文件内容 | 读 `output/<job_id>/<date>.md` | 内容是 agent 推理而非脚本 stdout |
+| 业务日志 | 读 exec 重定向的目标 log 文件 | 无当前日期时间戳 |
+| 下游状态 | 查数据库/API/文件系统最新数据时间 | 数据停留在前一日 |
+
+### 已知复现场景
+
+- `agentId: "qingshe"` + `payload.kind: "agentTurn"` + `lightContext: true` + `toolsAllow: ["exec"]` → dispatched 到 main 而非 qingshe
+- 表现：output 文件内容是 agent 推理文字（如"cron-heal-watcher"），结尾 `[SILENT]`
+
 `exec:` 日志检查规则：
 - 识别 `can't open file` / `No such file or directory` / `ModuleNotFoundError` / `ImportError` / `command not found` / 普通 `Traceback`
 - 忽略 `/dev/null`
