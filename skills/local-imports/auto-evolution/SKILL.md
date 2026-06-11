@@ -86,11 +86,11 @@ Classify paths before source writes and before running the gate. If the classifi
 ## Autoresearch Commands
 
 - Create a scaffold only:
-  `python3 scripts/autoresearch_openclaw.py init-run --task <slug>`
+  `python3 scripts/autoresearch_hermes.py init-run --task <slug>`
 - Wiki compile plan eval:
-  `python3 scripts/autoresearch_openclaw.py eval-wiki-compile --domain finance --limit 20 --task wiki-compile-plan`
+  `python3 scripts/autoresearch_hermes.py eval-wiki-compile --domain finance --limit 20 --task wiki-compile-plan`
 - Wiki compile bounded sweep:
-  `python3 scripts/autoresearch_openclaw.py run-wiki-compile-sweep --domain finance --task wiki-compile-plan`
+  `python3 scripts/autoresearch_hermes.py run-wiki-compile-sweep --domain finance --task wiki-compile-plan`
 - Crawler preprocessing eval scaffold:
   `python3 scripts/autoresearch_crawler_eval.py init-run --task <slug>`
 - Crawler preprocessing single eval or sweep:
@@ -102,7 +102,7 @@ Use command help for parameter details. Keep evals bounded, repeatable, and dry-
 
 Preflight help checks:
 
-- `python3 scripts/autoresearch_openclaw.py --help`
+- `python3 scripts/autoresearch_hermes.py --help`
 - `python3 scripts/autoresearch_crawler_eval.py --help`
 
 ## Daily Flow
