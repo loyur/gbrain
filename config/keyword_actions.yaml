@@ -1,0 +1,19 @@
+# 关键词动作路由表
+# 大象在派工前先查此表，命中后派青龙执行对应脚本
+
+actions:
+  # 持仓操作：录入交易记录到 stock_trades 和持仓股票池
+  traderecord:
+    keywords: ["持仓操作"]
+    script: "python3 skills/SupremeFormless/scripts/record_trade.py --ts-code <ts_code> --name <name> --action <action> --shares <shares> --price <price> --trade-time <trade_time>"
+    required_fields: ["ts_code", "name", "action", "shares", "price", "trade_time"]
+    clarify_on_missing: true
+    description: "解析自然语言交易记录，调用 record_trade.py 写入 stock_trades 和持仓股票池"
+
+  # 分析个股：调用 SupremeFormless 个股分析一键脚本（HTML 研报 + 自动发邮件）
+  stock_analysis:
+    keywords: ["分析个股"]
+    script: "bash skills/SupremeFormless/scripts/stock_analyze.sh <股票代码>"
+    required_fields: ["stock_code"]
+    clarify_on_missing: true
+    description: "调用 stock_analyze.sh 生成 HTML 个股研报并自动发送邮件"

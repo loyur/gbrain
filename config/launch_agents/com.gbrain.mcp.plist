@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/loyuruan</string>
+		<key>PATH</key>
+		<string>/Users/loyuruan/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>com.gbrain.mcp</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/loyuruan/.hermes/skills/rainevo/scripts/gbrain_exec.sh</string>
+		<string>serve</string>
+		<string>--http</string>
+		<string>--port</string>
+		<string>3133</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/loyuruan/.gbrain/gbrain-mcp.err</string>
+	<key>StandardOutPath</key>
+	<string>/Users/loyuruan/.gbrain/gbrain-mcp.log</string>
+	<key>WorkingDirectory</key>
+	<string>/Users/loyuruan/.hermes</string>
+</dict>
+</plist>

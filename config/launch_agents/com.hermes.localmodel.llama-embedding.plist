@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.hermes.localmodel.llama-embedding</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/opt/homebrew/bin/llama-server</string>
+		<string>-m</string>
+		<string>/Users/loyuruan/.hermes/models/gguf/gte-qwen2-1.5b-instruct/gte-Qwen2-1.5B-instruct-Q4_K_M.gguf</string>
+		<string>--host</string>
+		<string>127.0.0.1</string>
+		<string>--port</string>
+		<string>18086</string>
+		<string>--embedding</string>
+		<string>--pooling</string>
+		<string>last</string>
+		<string>-ngl</string>
+		<string>99</string>
+		<string>-c</string>
+		<string>16384</string>
+		<string>--no-ui</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/loyuruan/.hermes</string>
+	<key>RunAtLoad</key>
+	<false/>
+	<key>KeepAlive</key>
+	<false/>
+	<key>StandardOutPath</key>
+	<string>/Users/loyuruan/.hermes/logs/llama/embedding-gte-qwen2-1.5b.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/loyuruan/.hermes/logs/llama/embedding-gte-qwen2-1.5b.log</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HERMES_WORKSPACE</key>
+		<string>/Users/loyuruan/.hermes</string>
+	</dict>
+</dict>
+</plist>

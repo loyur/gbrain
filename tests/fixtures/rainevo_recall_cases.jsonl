@@ -1,0 +1,20 @@
+{"id":"rainevo-hybrid-engine","query":"Rainevo LLM Wiki GBrain 混合架构 主动召回","must_hit":["rainevo"],"precision_terms":["wiki","主动召回","memory"]}
+{"id":"wiki-compile-index","query":"Rainevo raw compiled index wiki 编译 流程","must_hit":["wiki"],"precision_terms":["raw","compiled","index"]}
+{"id":"dispatch-seed-context","query":"dispatch_seed Rainevo 任务上下文 主动召回","must_hit":["dispatch"],"precision_terms":["seed","任务上下文","主动召回"]}
+{"id":"active-recall-fail-open","query":"active recall fail-open timeout bounded query","must_hit":["recall"],"precision_terms":["fail-open","timeout","bounded"]}
+{"id":"recall-eval-regression","query":"Rainevo recall eval must_hit precision_at_k 回归测试","must_hit":["eval"],"precision_terms":["must_hit","precision","回归"]}
+{"id":"wechat-fetch-only","query":"微信文章 fetch-only raw JSON 不写入 编译","must_hit":["fetch"],"precision_terms":["wechat","raw","json"]}
+{"id":"article-compile-pipeline","query":"微信公众号 raw ai_raw compiled wiki index 编译","must_hit":["compiled"],"precision_terms":["微信公众号","ai_raw","index"]}
+{"id":"hybrid-knowledge-engine","query":"LLM Wiki 长期记忆 混合知识引擎 Rainevo","must_hit":["知识"],"precision_terms":["LLM Wiki","长期记忆","混合"]}
+{"id":"entity-manifest","query":"实体 关系 manifest Rainevo wiki 文档图谱","must_hit":["manifest"],"precision_terms":["实体","关系","图谱"]}
+{"id":"lifecycle-governance","query":"Rainevo lifecycle governance stale raw compiled 生命周期治理","must_hit":["lifecycle"],"precision_terms":["stale","raw","compiled"]}
+{"id":"compiled-state","query":"compiled_state content_hash stale compiled_at 生命周期","must_hit":["compiled_state"],"precision_terms":["content_hash","stale","compiled_at"]}
+{"id":"wiki-manager-compile","query":"WikiManager compile category since max_jobs plan_only","must_hit":["compile"],"precision_terms":["category","max_jobs","plan_only"]}
+{"id":"memory-index","query":"index_memory Rainevo compiled wiki user-id incremental","must_hit":["index"],"precision_terms":["index_memory","incremental","user-id"]}
+{"id":"crossref-index","query":"crossref source_to_pages page_to_refs compiled 页面关系","must_hit":["crossref"],"precision_terms":["source_to_pages","page_to_refs","compiled"]}
+{"id":"quality-gate","query":"codex_review_gate Rainevo fresh verification pytest py_compile","must_hit":["review"],"precision_terms":["codex_review_gate","pytest","py_compile"]}
+{"id":"crystallize-loop","query":"Rainevo crystallize auto_crystallize 经验结晶 反哺","must_hit":["crystallize"],"precision_terms":["auto_crystallize","经验结晶","反哺"]}
+{"id":"architecture-graph","query":"knowledge-graph understand-anything architecture graph active recall","must_hit":["graph"],"precision_terms":["knowledge-graph","architecture","active recall"]}
+{"id":"wiki-health","query":"wiki_health_check compiled_quality orphan outdated category","must_hit":["health"],"precision_terms":["compiled_quality","orphan","outdated"]}
+{"id":"source-provenance","query":"provenance raw_file sources frontmatter source anchors","must_hit":["provenance"],"precision_terms":["raw_file","sources","frontmatter"]}
+{"id":"rainevo-dispatch-loop","query":"派工前主动拉上下文 recall eval 保证不退化","must_hit":["召回"],"precision_terms":["派工","上下文","退化"]}

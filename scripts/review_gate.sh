@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# Review Gate — 三档自动审查 + 自动 commit
+#
+# 用法:
+#   scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
+#
+# 三档划分:
+#   低风险 (low)    — 用 opencode review（轻量语法/安全/质量检查）
+#   中高风险 (medium) — 用 codex review（Codex Spark 深度审查）
+#   超高风险 (high)   — 双 review：先 opencode + 再 codex，两次均通过才放行
+#
+# 风险等级判定依据（执行角色在回传前填写 REVIEW_TIER 环境变量）:
+#   low:
+#     - 单文件文档/纯文本/README 修改
+#     - 纯数据配置值修正（不影响逻辑的 YAML/JSON/TOML 值变更）
+#     - 注释/日志/格式修改
+#     - 明显的日志证据提取脚本
+#     - 新增独立轻量小工具（无外部依赖、无副作用）
+#   medium:
+#     - 常规功能代码修改（多文件，≤7 文件/≤350 行 diff）
+#     - 测试补充、脚本修复
+#     - 低后果 cron 任务变更
+#     - 非高风险模块的规则/配置逻辑变更
+#   high:
+#     - SQL、迁移、回填
+#     - 权限/密钥/provider 配置
+#     - 删除/清理操作、重启变更
+#     - 实盘、交易参数
+#     - 高后果 cron
+#     - 跨模块复杂理解/重构
+#     - 对外发送逻辑
+#
+# 自动 commit:
+#   低/中风险 review 通过后自动 commit；超高风险通过后也自动 commit。
+#   CODEX_REVIEW_AUTO_COMMIT=1 时，review 通过后自动 commit（默认开启）。
+#   存在 untracked 文件时自动提交被拒（review 不覆盖 untracked 内容）。
+#
+# 环境变量:
+#   REVIEW_TIER            — 显式指定风险等级 (low|medium|high)，覆盖自动检测
+#   CODEX_REVIEW_AUTO_COMMIT — 设为 1 启用自动提交（默认开启）
+#   CODEX_REVIEW_PATHS      — 限定 review 的 diff/status 范围（空格分隔的 pathspec）
+#   CODEX_REVIEW_AUTO_COMMIT_MESSAGE — 自定义提交信息
+#   CODEX_REVIEW_AUTO_COMMIT_PATHS   — 自定义 staged pathspec（默认沿用 REVIEW_PATHS）
+#   HERMES_REVIEW_MODEL  — Codex review 模型（默认 gpt-5.3-codex-spark，经 baihu/openai-codex profile）
+#   OPENCODE_REVIEW_ENABLED — 设为 0 可跳过 opencode review（默认 1）
+#   CODEX_REVIEW_ENABLED    — 设为 0 可跳过 codex review（默认 1）
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE="$(cd "$SCRIPT_DIR/.." && pwd)"
+GIT_ROOT="$(git -C "$WORKSPACE" rev-parse --show-toplevel 2>/dev/null || printf '%s\n' "$WORKSPACE")"
+
+# Defaults
+CODEX_REVIEW_AUTO_COMMIT="${CODEX_REVIEW_AUTO_COMMIT:-1}"
+OPENCODE_REVIEW_ENABLED="${OPENCODE_REVIEW_ENABLED:-1}"
+CODEX_REVIEW_ENABLED="${CODEX_REVIEW_ENABLED:-1}"
+
+# === Detect tier ===
+
+detect_tier() {
+  local tier="${REVIEW_TIER:-}"
+  if [[ -n "$tier" ]]; then
+    echo "$tier"
+    return 0
+  fi
+
+  local changed_files
+  changed_files=$(git status --porcelain=v1 2>/dev/null | sed -n 's/^.. //p' | sort -u)
+  local file_count
+  file_count=$(echo "$changed_files" | grep -c . || true)
+  local diff_lines
+  diff_lines=$(git diff --stat HEAD 2>/dev/null | tail -1 | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+' || echo 0)
+
+  # High-risk patterns
+  local high_risk=false
+  while IFS= read -r file; do
+    [[ -z "$file" ]] && continue
+    case "$file" in
+      *.sql|*/migrations/*|*/migrate_*)
+        high_risk=true ;;
+      */.env*|*/secrets*|*/credentials*|*/provider*|*_provider*)
+        high_risk=true ;;
+      *cron/jobs*|*/cron/*.json)
+        high_risk=true ;;
+      *trade*|*order*|*position*|*portfolio*|*实盘*|*live*)
+        high_risk=true ;;
+      */delete*|*/remove*|*/cleanup*|*/purge*)
+        high_risk=true ;;
+      */restart*|*/reboot*)
+        high_risk=true ;;
+    esac
+  done <<< "$changed_files"
+
+  # Also check diff content for high-risk patterns
+  local diff_content
+  diff_content=$(git diff HEAD -- 2>/dev/null || true)
+  if echo "$diff_content" | grep -qiE '(DROP\s+TABLE|TRUNCATE|DELETE\s+FROM|ALTER\s+TABLE.*DROP)'; then
+    high_risk=true
+  fi
+  if echo "$diff_content" | grep -qiE '(api_key|private_key|secret|password|token)\s*=\s*['"'"'"]'; then
+    high_risk=true
+  fi
+  if echo "$diff_content" | grep -qiE 'provider\s*[:=]\s*["'"'"']' | grep -qiE '(trade|exchange|broker)'; then
+    high_risk=true
+  fi
+
+  if [[ "$high_risk" == "true" ]]; then
+    echo "high"
+    return 0
+  fi
+
+  # Low-risk patterns — check if all files are low-risk
+  local all_low=true
+  while IFS= read -r file; do
+    [[ -z "$file" ]] && continue
+    case "$file" in
+      *.md|*.txt|*.rst) ;;
+      *.yaml|*.yml) ;;
+      *.json) ;;
+      *.toml|*.ini|*.cfg) ;;
+      *.log) ;;
+      *.png|*.jpg|*.gif|*.svg) ;;
+      *)
+        # Check if it's only comment/log changes
+        if git diff HEAD -- "$file" | grep -cE '^[+-]' | grep -q .; then
+          local non_comment
+          non_comment=$(git diff HEAD -- "$file" 2>/dev/null | grep -cE '^\+[^+# /\n]|^\-[^-# /\n]' || true)
+          if [[ "$non_comment" -gt 0 ]]; then
+            all_low=false
+          fi
+        fi
+        ;;
+    esac
+  done <<< "$changed_files"
+
+  if [[ "$all_low" == "true" ]] && [[ "$file_count" -le 3 ]] && [[ "$diff_lines" -le 50 ]]; then
+    echo "low"
+    return 0
+  fi
+
+  # Medium if >=7 files or >=350 diff lines → also medium
+  if [[ "$file_count" -ge 7 ]] || [[ "$diff_lines" -ge 350 ]]; then
+    echo "medium"
+    return 0
+  fi
+
+  # Check for multi-file logic changes — medium by default
+  if [[ "$file_count" -gt 1 ]]; then
+    echo "medium"
+    return 0
+  fi
+
+  echo "low"
+}
+
+TERM="${TERM:-}"
+TIER=$(detect_tier)
+echo "=== Review Gate ==="
+echo "Tier: $TIER"
+echo "Auto commit: $CODEX_REVIEW_AUTO_COMMIT"
+echo ""
+
+# === Low risk: opencode review ===
+
+do_opencode_review() {
+  local result=0
+  echo ">>> OpenCode Review (low tier)..."
+
+  local output
+  output=$("$SCRIPT_DIR/opencode_review_gate.sh" 2>&1) || result=$?
+
+  echo "$output"
+  echo ""
+
+  if [[ "$result" -ne 0 ]]; then
+    # Extract verdict
+    if echo "$output" | grep -q "Verdict.*FAIL\|Verdict.*FAILED"; then
+      echo "OpenCode Review: FAILED"
+      return 1
+    fi
+    # Some non-zero exit but not explicit fail — check
+    if echo "$output" | grep -q "Blocking issues\|blocking" || echo "$output" | grep -qiE "FAILED|failed" ; then
+      echo "OpenCode Review: FAILED"
+      return 1
+    fi
+    # Non-zero exit with pass-like output — treat as pass
+    if echo "$output" | grep -q "PASSED\|No blocking\|all checks pass"; then
+      echo "OpenCode Review: PASSED (non-zero exit but content suggests OK)"
+      return 0
+    fi
+    echo "OpenCode Review: FAILED (exit code $result)"
+    return 1
+  fi
+
+  echo "OpenCode Review: PASSED"
+  return 0
+}
+
+# === Medium risk: codex review ===
+
+do_codex_review() {
+  local result=0
+  echo ">>> Codex Review (medium/high tier)..."
+
+  local output
+  output=$("$SCRIPT_DIR/codex_review_gate.sh" --uncommitted 2>&1) || result=$?
+
+  echo "$output"
+  echo ""
+
+  if [[ "$result" -ne 0 ]]; then
+    if echo "$output" | grep -q '"verdict": "pass"'; then
+      echo "Codex Review: PASSED (verdict says pass despite exit code)"
+      return 0
+    fi
+    if echo "$output" | grep -q 'all checks passed\|No blocking\|clear'; then
+      echo "Codex Review: PASSED (output suggests OK)"
+      return 0
+    fi
+    echo "Codex Review: FAILED"
+    return 1
+  fi
+
+  echo "Codex Review: PASSED"
+  return 0
+}
+
+# === Auto commit ===
+
+do_auto_commit() {
+  if [[ "$CODEX_REVIEW_AUTO_COMMIT" != "1" ]]; then
+    echo "Auto commit disabled (CODEX_REVIEW_AUTO_COMMIT=0)"
+    return 0
+  fi
+
+  # Check for untracked files — refuse
+  local untracked
+  untracked="$(git status --porcelain=v1 2>/dev/null | grep '^??' || true)"
+  if [[ -n "$untracked" ]]; then
+    echo "Auto commit: REFUSED — untracked files present (review diff doesn't cover untracked content)"
+    echo "$untracked" | sed 's/^/  /'
+    return 1
+  fi
+
+  # Check pre-staged changes — refuse
+  local preexisting_staged
+  preexisting_staged="$(git diff --cached --name-only 2>/dev/null || true)"
+  if [[ -n "$preexisting_staged" ]]; then
+    echo "Auto commit: REFUSED — pre-existing staged changes present"
+    echo "$preexisting_staged" | sed 's/^/  /'
+    return 1
+  fi
+
+  # Determine pathspec
+  local commit_pathspec=()
+  if [[ -n "${CODEX_REVIEW_AUTO_COMMIT_PATHS:-}" ]]; then
+    # shellcheck disable=SC2206
+    commit_pathspec=($CODEX_REVIEW_AUTO_COMMIT_PATHS)
+  elif [[ -n "${CODEX_REVIEW_PATHS:-}" ]]; then
+    # shellcheck disable=SC2206
+    commit_pathspec=($CODEX_REVIEW_PATHS)
+  fi
+
+  if [[ ${#commit_pathspec[@]} -eq 0 ]]; then
+    git add -A
+  else
+    git add "${commit_pathspec[@]}"
+  fi
+
+  if git diff --cached --quiet --exit-code; then
+    echo "Auto commit: nothing to commit"
+    return 0
+  fi
+
+  local commit_message="${CODEX_REVIEW_AUTO_COMMIT_MESSAGE:-chore: apply reviewed changes}"
+
+  if git commit -m "$commit_message" > /dev/null 2>&1; then
+    local commit_hash
+    commit_hash="$(git rev-parse HEAD)"
+    echo "Auto commit: done ($commit_hash)"
+    return 0
+  else
+    echo "Auto commit: FAILED (git commit error)"
+    return 1
+  fi
+}
+
+# === Main ===
+
+main() {
+  local review_pass=true
+  local bypass_high_double_review=false
+
+  # Check if user wants to bypass high double review
+  for arg in "$@"; do
+    if [[ "$arg" == "--single-review" ]]; then
+      bypass_high_double_review=true
+    fi
+  done
+
+  case "$TIER" in
+    low)
+      echo "=== Running low-risk review (opencode) ==="
+      if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
+        do_opencode_review || review_pass=false
+      else
+        echo "OpenCode review skipped (OPENCODE_REVIEW_ENABLED=0)"
+      fi
+      ;;
+    medium)
+      echo "=== Running medium-risk review (codex) ==="
+      if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
+        do_codex_review || review_pass=false
+      else
+        echo "Codex review skipped (CODEX_REVIEW_ENABLED=0)"
+      fi
+      ;;
+    high)
+      echo "=== Running high-risk review (dual) ==="
+      if [[ "$bypass_high_double_review" == "true" ]]; then
+        echo "Bypassing double review (--single-review)"
+        if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
+          do_codex_review || review_pass=false
+        fi
+      else
+        # First: opencode
+        if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
+          do_opencode_review || review_pass=false
+        fi
+        # Second: codex (only if opencode passed)
+        if [[ "$review_pass" == "true" ]] && [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
+          do_codex_review || review_pass=false
+        elif [[ "$review_pass" != "true" ]]; then
+          echo "Skipping codex review due to opencode failure"
+        fi
+      fi
+      ;;
+  esac
+
+  echo "=== Review Verdict ==="
+  if [[ "$review_pass" == "true" ]]; then
+    echo "Verdict: PASS"
+    echo ""
+
+    # Auto commit after pass
+    if ! do_auto_commit "$@"; then
+      echo "=== Auto commit skipped or blocked ==="
+      echo "Verdict still holds — commit manually if needed."
+      exit 0
+    fi
+
+    echo "=== Done ==="
+    exit 0
+  else
+    echo "Verdict: FAIL"
+    echo ""
+    echo "Blocker: fix issues above, then re-run review."
+    exit 1
+  fi
+}
+
+main "$@"

@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "description": "Deterministic regression cases for Hermes governance docs and lightweight SkillOpt-style rule gates.",
+  "cases": [
+    {
+      "id": "routing-zhuque-before-execution",
+      "description": "Execution work should route through zhuque for plan and boundary design unless the user explicitly directs a role.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "AGENTS.md",
+          "pattern": "执行型任务统一转朱雀研究出方案/边界/验证设计"
+        },
+        {
+          "type": "file_contains",
+          "path": "rules/routing.md",
+          "pattern": "执行型任务统一先派朱雀研究方案、边界、难度和验证设计"
+        }
+      ]
+    },
+    {
+      "id": "routing-executor-selection",
+      "description": "Low-end execution defaults to qingshe 12B, medium/high repo-contained work routes to qinglong 27B local-first, and high-consequence work routes to qinglong cloud fallback.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "AGENTS.md",
+          "pattern": "低端明确 → 青蛇"
+        },
+        {
+          "type": "file_contains",
+          "path": "AGENTS.md",
+          "pattern": "中高级 repo-contained → 青龙"
+        },
+        {
+          "type": "file_contains",
+          "path": "AGENTS.md",
+          "pattern": "高后果/外部副作用 → 青龙云 fallback/人工确认"
+        },
+        {
+          "type": "file_contains",
+          "path": "rules/routing.md",
+          "pattern": "Red 项：跨模块实现、SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron"
+        }
+      ]
+    },
+    {
+      "id": "dispatch-timeout-field",
+      "description": "Dispatch instructions must use runTimeoutSeconds and reject timeoutSeconds for subagent dispatch.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "AGENTS.md",
+          "pattern": "派工超时字段只用 `runTimeoutSeconds`"
+        },
+        {
+          "type": "file_contains",
+          "path": "rules/routing.md",
+          "pattern": "超时字段只用 `runTimeoutSeconds`"
+        },
+        {
+          "type": "file_contains",
+          "path": "TOOLS.md",
+          "pattern": "超时字段只用 `runTimeoutSeconds`"
+        }
+      ]
+    },
+    {
+      "id": "review-gate-authority",
+      "description": "Codex review gate remains the authoritative review entry before commit.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "rules/gates.md",
+          "pattern": "统一入口为 Codex review gate"
+        },
+        {
+          "type": "file_exists",
+          "path": "scripts/codex_review_gate.sh"
+        }
+      ]
+    },
+    {
+      "id": "cron-source-of-truth",
+      "description": "Cron lookup and storage must use the Hermes cron files, not a workspace symlink.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "TOOLS.md",
+          "pattern": "Hermes cron 权威配置：`~/.hermes/cron/jobs.json`"
+        },
+        {
+          "type": "file_contains",
+          "path": "rules/hermes_layout_policy.md",
+          "pattern": "Hermes cron 任务权威配置只保留在 `~/.hermes/cron/jobs.json`"
+        },
+        {
+          "type": "file_exists",
+          "path": "scripts/hermes_cron_lookup.py"
+        }
+      ]
+    },
+    {
+      "id": "fresh-verification-required",
+      "description": "Execution completion must include fresh verification after the last file edit.",
+      "checks": [
+        {
+          "type": "file_contains",
+          "path": "rules/gates.md",
+          "pattern": "Verification Before Completion"
+        },
+        {
+          "type": "file_contains",
+          "path": "rules/gates.md",
+          "pattern": "不得复用之前缓存或早前的验证结果"
+        }
+      ]
+    },
+    {
+      "id": "layout-policy-check",
+      "description": "Layout-sensitive changes should keep the strict layout gate runnable.",
+      "checks": [
+        {
+          "type": "file_exists",
+          "path": "scripts/check_hermes_layout.py"
+        },
+        {
+          "type": "command",
+          "cmd": [
+            "python3",
+            "scripts/check_hermes_layout.py",
+            "--strict"
+          ],
+          "timeoutSeconds": 30
+        }
+      ]
+    }
+  ]
+}

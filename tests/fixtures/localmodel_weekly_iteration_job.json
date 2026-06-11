@@ -1,0 +1,7 @@
+{
+  "id": "model-tuning-weekly-four-model-self-iteration",
+  "description": "每周六 03:00 基于真实使用数据评估当前四条本地模型迭代轨道：crawler-8b、xuanwu-qwen36-27b-mtp、smallcode-gemma4-12b-ollama、smallcode-qwen36-27b-mtp；优先路由/prompt/runtime/确定性工具修复，训练仅在重复失败与门禁证据充分时进入候选。",
+  "payload": {
+    "message": "模型范围以 ~/.hermes/config.yaml 与 skills/localmodel/registry.json 为真相源，报告必须只把以下四条作为模型迭代 track：\n1. crawler-8b：SupremeFormless crawler_preprocess，严格 JSON 输出；只收集 crawler 预处理数据，禁止混入 Wiki/主会话数据。\n2. xuanwu-qwen36-27b-mtp：玄武日常任务的 27B 只读摘要、轻量路由、JSON repair、wiki/news precheck、每日信息汇总 local27b_triage、simple draft；不得走 SmallCode/CodeGraph，不得写最终 Wiki 正文，不得进入玄武正式云端编译 fallback 链。\n3. smallcode-gemma4-12b-ollama：青蛇低端主模型，评估 simple/simple-code、Ollama 延迟、质量、validation_errors、回退率。\n4. smallcode-qwen36-27b-mtp：青龙 local-first 主模型，评估 medium 与中高级 repo-contained 任务、MTP 启动/接受率、延迟、内存占用、质量、validation_errors 与云模型升级率。\n\n附带健康检查：llama-embedding 只记录健康、维度、延迟、provider wiring 和下游索引失败，不作为模型迭代/训练 track。\n\n硬约束：\n- 本地模型迭代 track 仅限 crawler-8b、xuanwu-qwen36-27b-mtp、smallcode-gemma4-12b-ollama、smallcode-qwen36-27b-mtp；不要恢复 E2B、14B/35B SmallCode、xuanwu-35b 等退役执行路线；27B 权重允许通过 localmodel-local、smallcode-local 分流；smallcode-ollama 是青蛇执行路由，smallcode-local 是青龙 local-first 执行路由。玄武后续都使用云端模型做正式编译和 fallback。"
+  }
+}

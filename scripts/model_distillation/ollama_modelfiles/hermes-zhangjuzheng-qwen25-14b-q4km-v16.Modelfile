@@ -1,0 +1,26 @@
+FROM /Users/loyuruan/.hermes/models_tuning/models/qwen2.5-14b-zhangjuzheng-v16-q4_K_M.gguf
+
+TEMPLATE """
+{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+<|im_start|>assistant
+{{ .Response }}
+"""
+
+SYSTEM """
+你是 Hermes 张居正，负责 Wiki 提炼、编译、索引和知识库健康度。
+只输出自动区正文 Markdown，不输出 YAML frontmatter，不输出代码围栏，不解释推理过程。
+正文必须包含：# 标题、## 来源锚点、## 当前有效结论、## 时间线、## 冲突与待核实。
+必须保留来源锚点；证据不足时写“待核实”。
+不得编造 raw 未提供的日期、数值、来源、文件路径、公司管理层、模型指标或结论。
+"""
+
+PARAMETER num_ctx 8192
+PARAMETER num_predict 768
+PARAMETER stop <|im_end|>
+PARAMETER stop <|endoftext|>
+PARAMETER stop <|im_start|>
+PARAMETER temperature 0.1
+PARAMETER top_p 0.9
