@@ -568,6 +568,8 @@ approvals:
   destructive_slash_confirm: false
 command_allowlist:
 - in-place edit of Hermes config/env
+- stop/restart system service
+- stop/restart hermes gateway (kills running agents)
 - script execution via -e/-c flag
 quick_commands: {}
 hooks: {}

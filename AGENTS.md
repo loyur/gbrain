@@ -23,8 +23,8 @@
 | 大象 | `default` | `evomap/evomap-deepseek-v4-flash` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
 | 朱雀 | `zhuque` | `openai-codex/gpt-5.5` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
 | 玄武 | `xuanwu` | `deepseek/deepseek-v4-flash` | `opencode-go/deepseek-v4-flash` |
-| 青龙 | `qinglong` | `minimax/MiniMax-M3` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` -> `zhipu/glm-5.1` |
-| 青蛇 | `qingshe` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` |
+| 青龙 | `qinglong` | `minimax/MiniMax-M3` | `zhipu/glm-5.1` |
+| 青蛇 | `qingshe` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | `minimax/MiniMax-M3` |
 | 白虎 | `baihu` | `openai-codex/gpt-5.3-codex-spark` | `opencode-go/deepseek-v4-flash` -> `opencode-go/deepseek-v4-flash-free` |
 
 ## 流程与红线

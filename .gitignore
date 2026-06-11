@@ -17,6 +17,7 @@ paths.py
 *.lock
 *.pid
 /gateway_state.json
+/processes.json
 /channel_directory.json
 /feishu_seen_message_ids.json
 /models_dev_cache.json
