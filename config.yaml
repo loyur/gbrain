@@ -91,6 +91,16 @@ providers:
       kimi-k2.6:
         context_length: 1048576
         max_output_tokens: 32768
+  xunfei:
+    name: xunfei
+    api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
+    key_env: XUNFEI_API_KEY
+    transport: chat_completions
+    default_model: astron-code-latest
+    models:
+      astron-code-latest:
+        context_length: 131072
+        max_output_tokens: 32768
   mimo:
     name: mimo
     api: https://token-plan-cn.xiaomimimo.com/v1
@@ -575,6 +585,13 @@ command_allowlist:
 - stop/restart hermes gateway (kills running agents)
 - in-place edit of Hermes config/env
 - stop/restart system service
+- file read/write operations (cron scripts, compiled pages)
+- git operations (add, commit, push, pull)
+- network fetch/download (crawlers, API calls)
+- process management (bg processes, subprocess launch)
+- macOS system operations (xattr, launchctl)
+- python script execution (skills/rainevo/scripts/*)
+- shell command execution via subprocess
 quick_commands: {}
 hooks: {}
 hooks_auto_accept: false
