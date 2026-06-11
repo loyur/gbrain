@@ -382,7 +382,7 @@
       "description": "rainevo \u9057\u5fd8\u6e05\u7406 - \u6e05\u7406\u8fc7\u671f\u8bb0\u5fc6",
       "enabled": true,
       "createdAtMs": 1777517867644,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "20 0 * * 6",
@@ -617,7 +617,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u8bc4\u5206\u518d\u5e73\u8861\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `30 20 * * 0-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778118195476,
-      "agentId": "xuanwu",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "30 20 * * 0-5",
@@ -654,7 +654,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011trading-day-summary\uff1a\u4ea4\u6613\u65e5\u6458\u8981\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 16 * * 1-5`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
       "enabled": true,
       "createdAtMs": 1778118197660,
-      "agentId": "xuanwu",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "0 16 * * 1-5",
@@ -691,7 +691,7 @@
       "description": "\u661f\u9009\u8d44\u8baf\u5206\u6790 - \u5de5\u4f5c\u65e59\u70b9\u8fd0\u884c\uff0c\u901a\u8fc7 modules/xingxuan/run_xingxuan.sh \u8f93\u51fa\u5173\u6ce8\u5efa\u8bae\u5e76\u53d1\u9001\u90ae\u4ef6\uff1b\u4f7f\u7528 exec/lightContext\uff0c\u907f\u514d\u957f\u65e5\u5fd7\u8fdb\u5165 agent \u4e0a\u4e0b\u6587",
       "enabled": true,
       "createdAtMs": 1778204266085,
-      "agentId": "xuanwu",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "0 9 * * 1-5",
@@ -728,7 +728,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u5168\u91cf\u5468\u66f4\u65b0\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 10 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778377054516,
-      "agentId": "xuanwu",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "0 10 * * 6",
@@ -765,7 +765,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u540c\u82b1\u987a\u4f1a\u5458\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 14 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1779195900001,
-      "agentId": "xuanwu",
+      "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
         "expr": "0 14 * * 6",
@@ -1076,7 +1076,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T20:00:00+08:00",
+      "next_run_at": "2026-06-11T21:00:00+08:00",
       "last_run_at": "2026-06-11T19:08:45.222168+08:00",
       "last_status": "ok",
       "last_error": null,
@@ -1211,7 +1211,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs && cd /Users/loyuruan/.hermes && LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_attachment_ingest.py --group-id 15285211418852 --group-name \u57fa\u4e1a\u957f\u9752 --audio-mode defer --pretty >> \"$LOG_BASE/zsxq_jych_attachments_$(date +%Y%m%d_%H%M%S).log\" 2>&1 \"",
+        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_attachment_ingest.py --group-id 15285211418852 --group-name \u57fa\u4e1a\u957f\u9752 --audio-mode defer --pretty >> \"${LOG_BASE}/zsxq_jych_attachments_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
         "thinking": "off",
         "timeoutSeconds": 3600,
         "lightContext": true,
@@ -1249,7 +1249,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs && cd /Users/loyuruan/.hermes && LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 15285211418852 --limit 2 --pretty >> \"$LOG_BASE/zsxq_jych_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1 && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 28851184124151 --limit 2 --pretty >> \"$LOG_BASE/zsxq_jinfutou_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1\"",
+        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 15285211418852 --limit 2 --pretty >> \"${LOG_BASE}/zsxq_jych_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 28851184124151 --limit 2 --pretty >> \"${LOG_BASE}/zsxq_jinfutou_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
         "thinking": "off",
         "timeoutSeconds": 3600,
         "lightContext": true,
@@ -1408,7 +1408,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T20:00:00+08:00",
+      "next_run_at": "2026-06-12T20:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -1455,7 +1455,7 @@
       "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 01:20",
       "enabled": true,
       "createdAtMs": 1780967573615,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "20 1 * * *",
@@ -1491,7 +1491,7 @@
       "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 05:20",
       "enabled": true,
       "createdAtMs": 1780967583774,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "20 5 * * *",
@@ -1527,7 +1527,7 @@
       "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 09:20",
       "enabled": true,
       "createdAtMs": 1780967593937,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "20 9 * * *",
@@ -1563,7 +1563,7 @@
       "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 13:20",
       "enabled": true,
       "createdAtMs": 1780967603488,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "20 13 * * *",
@@ -1675,7 +1675,7 @@
       "name": "wiki-review-notify",
       "enabled": true,
       "createdAtMs": 1780967634111,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "30 22 * * *",
@@ -1873,5 +1873,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T19:46:54.951925+08:00"
+  "updated_at": "2026-06-11T20:00:56.837248+08:00"
 }
