@@ -1,12 +1,12 @@
 model:
   default: glm-5.1
   max_tokens: 8192
-  provider: zhipu
+  provider: zai
 providers:
-  zhipu:
-    name: zhipu
+  zai:
+    name: zai
     api: https://open.bigmodel.cn/api/coding/paas/v4
-    key_env: ZHIPU_API_KEY
+    key_env: GLM_API_KEY
     transport: chat_completions
     default_model: glm-5.1
     models:
@@ -299,7 +299,7 @@ auxiliary:
     extra_body: {}
   compression:
     provider: auto
-    model: zhipu/glm-5.1
+    model: zai/glm-5.1
     base_url: ''
     api_key: ''
     timeout: 120
@@ -702,9 +702,9 @@ _config_version: 29
 messaging:
   allow_priority_override: true
 custom_providers:
-- name: zhipu
+- name: zai
   base_url: https://open.bigmodel.cn/api/coding/paas/v4
-  key_env: ZHIPU_API_KEY
+  key_env: GLM_API_KEY
   api_mode: chat_completions
   model: glm-5.1
   models:
