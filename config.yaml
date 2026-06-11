@@ -65,9 +65,6 @@ providers:
     transport: chat_completions
     default_model: evomap-deepseek-v4-flash
     models:
-      evomap-gemini-3.1-pro-preview:
-        context_length: 1048576
-        max_output_tokens: 32768
       evomap-deepseek-v4-flash:
         context_length: 1048576
         max_output_tokens: 32768
@@ -743,9 +740,6 @@ custom_providers:
   api_mode: chat_completions
   model: evomap-deepseek-v4-flash
   models:
-    evomap-gemini-3.1-pro-preview:
-      context_length: 1048576
-      max_output_tokens: 32768
     evomap-deepseek-v4-flash:
       context_length: 1048576
       max_output_tokens: 32768

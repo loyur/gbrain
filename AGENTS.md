@@ -20,7 +20,7 @@
 
 | 角色 | profile | 主模型 | fallback |
 |---|---|---|---|
-| 大象 | `default` | `evomap/evomap-gemini-3.1-pro-preview` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
+| 大象 | `default` | `evomap/evomap-deepseek-v4-flash` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
 | 朱雀 | `zhuque` | `openai-codex/gpt-5.5` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
 | 玄武 | `xuanwu` | `deepseek/deepseek-v4-flash` | `opencode-go/deepseek-v4-flash` |
 | 青龙 | `qinglong` | `minimax/MiniMax-M3` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` -> `zhipu/glm-5.1` |
