@@ -30,12 +30,12 @@
 
 ## 已知问题
 
-### 缺失脚本
+### 清理脚本（已修复 2026-06-11）
 `wiki-daily-info-essay-retention-cleanup-saturday` cron job 引用：
 ```
 skills/rainevo/cron/wiki_daily_info_essay_retention_cleanup_saturday.sh
 ```
-该文件**不存在**。周六清理任务会因此失败。需创建或改用 `cleanup_expired.py`。
+白虎已于 2026-06-11 重建该脚本（commit `4decfc8`），清理 `每日信息汇总/` 和 `小作文/` 下超过 60 天的 compiled 文件，raw 永久保留。支持 `--dry-run` 验证。
 
 ## Raw 数据路径
 

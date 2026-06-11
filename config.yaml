@@ -1,7 +1,7 @@
 model:
-  default: evomap-deepseek-v4-flash
+  default: glm-5.1
   max_tokens: 8192
-  provider: evomap
+  provider: zhipu
 providers:
   zhipu:
     name: zhipu
@@ -144,7 +144,9 @@ providers:
       hermes-embedding-gte-qwen2-1.5b-1536:
         context_length: 8192
         max_output_tokens: 8192
-fallback_providers: []
+fallback_providers:
+- provider: deepseek
+  model: deepseek-v4-flash
 credential_pool_strategies: {}
 toolsets:
 - hermes-cli
@@ -166,7 +168,7 @@ agent:
   gateway_auto_continue_freshness: 3600
   image_input_mode: auto
   disabled_toolsets: []
-  reasoning_effort: high
+  reasoning_effort: medium
 terminal:
   backend: local
   modal_mode: auto
@@ -484,7 +486,7 @@ delegation:
   base_url: ''
   api_key: ''
   api_mode: ''
-  inherit_mcp_toolsets: true
+  inherit_mcp_toolsets: false
   max_iterations: 50
   child_timeout_seconds: 600
   reasoning_effort: ''
@@ -514,8 +516,6 @@ curator:
     keep: 5
 honcho: {}
 timezone: ''
-messaging:
-  allow_priority_override: true
 slack:
   require_mention: true
   free_response_channels: ''
@@ -570,10 +570,11 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
+- execute_code
+- script execution via -e/-c flag
+- stop/restart hermes gateway (kills running agents)
 - in-place edit of Hermes config/env
 - stop/restart system service
-- stop/restart hermes gateway (kills running agents)
-- script execution via -e/-c flag
 quick_commands: {}
 hooks: {}
 hooks_auto_accept: false
@@ -674,16 +675,8 @@ paste_collapse_threshold: 5
 paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 _config_version: 29
-mcp_servers:
-  rainevo:
-    command: /bin/zsh
-    args:
-    - -lc
-    - cd "$HOME/.hermes/skills/rainevo/gbrain" && exec bun src/cli.ts serve
-    env:
-      RAINEVO_MCP_TOKEN: ${RAINEVO_MCP_TOKEN}
-    connect_timeout: 20
-    timeout: 120
+messaging:
+  allow_priority_override: true
 custom_providers:
 - name: zhipu
   base_url: https://open.bigmodel.cn/api/coding/paas/v4
@@ -814,11 +807,6 @@ custom_providers:
     hermes-embedding-gte-qwen2-1.5b-1536:
       context_length: 8192
       max_output_tokens: 8192
-fallback_model:
-- provider: zhipu
-  model: glm-5.1
-- provider: deepseek
-  model: deepseek-v4-flash
 agents:
   defaults:
     subagents:

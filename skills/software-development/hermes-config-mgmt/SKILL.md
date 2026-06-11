@@ -118,8 +118,13 @@ result = cronjob(action="list")
 **常见错误：**
 - 大象直接 [SILENT] 跳过 payload 类型为 `agentTurn` 的 cron 任务 — 这可能掩盖路由问题，导致关键任务整日未执行
 - 重复报告已由 cron-heal-watcher 送达用户的问题 — cron-heal-watcher 每 3 小时运行一次，其报告已通过 weixin 送达用户；大象见到同一问题无需重复
+- **`last_status: "ok"` 不保证执行！** 当 cron job 的 `agentId` 非 `main`/`default` 时，`last_status` 只反映大象会话是否正常结束，**不代表目标脚本或 payload 实际执行了**。前述 huben 案例的 `last_status` 为空/异常反而更诚实；wiki-route-22-20-final 案中状态为 `"ok"` 但实际是空跑。**必须验证产出物（日志文件、编译计划、输出目录）才能确认执行。**
 
 **触发条件：** 当大象的 cron 会话 prompt 只包含通用的 cron header（< 200 字符，无具体 payload 指令），且 `~/.hermes/cron/jobs.json` 中存在该 id 但 `agentId` 不为 `main`。
+
+**同一问题的两个案例：**
+- `references/cron-routing-misroute-case-huben-2026-06-11.md` — huben-forward-regular (agentId: qingshe, 虚假异常)
+- `references/cron-routing-misroute-case-wiki-2026-06-11.md` — wiki-route-22-20-final (agentId: xuanwu, 虚假正常)
 
 ### Cron 唤醒 — 正常间隙诊断
 

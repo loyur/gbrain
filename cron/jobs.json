@@ -1117,11 +1117,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-11T23:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-12T23:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-11T23:03:20.444014+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
@@ -1350,7 +1354,8 @@
       "last_run_at": "2026-06-11T21:52:17.584557+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null
+      "last_delivery_error": null,
+      "prompt": "[cron:自动进化任务]\n你是朱雀。先读 skills/auto-evolution/SKILL.md，按今日 Asia/Shanghai 日期判断：\n- 偶数日=优化日，奇数日=修错日\n- 选取 1 个目标，输出 brief 到 reports/agent_artifacts/YYYY-MM-DD/\n- spawn 青蛇(qingshe)执行，sessions_yield 等待终态\n\n边界：禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab；中低风险\n模型分层：中低风险走 12B(autoresearch)，中高风险走 27B(autoresearch)\n落地门禁：fresh verification + scripts/review_gate.sh；中高风险加双 review\n\n终态以 DONE / DONE_WITH_CONCERNS / BLOCKED 开头，含验证和 commit hash 或未提交原因。\n完成后写入 AI Wiki: skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md（YYYY-MM-DD 为执行日期）。"
     },
     {
       "id": "44239524-8121-4e73-aca2-e785cdf13262",
@@ -1707,11 +1712,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-11T22:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-12T22:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-11T22:49:25.082500+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": "delivery error: Weixin send failed: iLink sendmessage rate limited; cooldown active for 30.0s"
     },
     {
       "id": "68f17d30-5b09-471a-94bd-9087b67428e8",
@@ -1887,5 +1896,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T22:21:36.942875+08:00"
+  "updated_at": "2026-06-11T23:03:20.444460+08:00"
 }

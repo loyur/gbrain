@@ -2,7 +2,7 @@
 name: auto-evolution
 version: 0.1.0
 description: |
-  Daily OpenClaw auto-evolution workflow using Zhuque for research,
+  Daily auto-evolution workflow using Zhuque for research,
   autoresearch for bounded experiments, local 12B/27B model tiers by risk
   level, and the unified review gate before landing.
 triggers:
@@ -21,7 +21,7 @@ mutating: true
 
 ## Contract
 
-- Run once per day through the OpenClaw cron task `自动进化任务`.
+- Run once per day through the cron task `自动进化任务`.
 - Main session only prepares the Recall Brief and summary; it does not modify business files.
 - Zhuque (`zhuque`) owns the daily research brief: evidence, scope, risk, difficulty, metrics, and verification design.
 - Zhuque directly dispatches the execution lane after the plan:
@@ -72,11 +72,11 @@ Classify paths before source writes and before running the gate. If the classifi
 
 ## Autoresearch Adapter
 
-- This skill is the workflow entry for OpenClaw autoresearch. `ai/autoresearch/README.hermes.md` is retained as provenance and background reference.
+- This skill is the workflow entry for autoresearch. `ai/autoresearch/README.hermes.md` is retained as provenance and background reference.
 - If older autoresearch notes mention legacy review scripts, treat those lines as stale background; this skill's unified gate rule is authoritative for landing.
 - Upstream source: `https://github.com/karpathy/autoresearch`, commit `228791fb499afffb54b46200aca536f79142f117`, extracted at `ai/autoresearch/upstream/`.
-- Treat upstream as a reference design only. Do not run upstream training, prepare provider data, read API keys, or use upstream git reset mechanics for OpenClaw state.
-- OpenClaw autoresearch state lives outside source:
+- Treat upstream as a reference design only. Do not run upstream training, prepare provider data, read API keys, or use upstream git reset mechanics for state.
+- Autoresearch state lives outside source:
   - manifest: `run/autoresearch/<task>/<timestamp>/manifest.json`
   - metrics: `run/autoresearch/<task>/<timestamp>/metrics.jsonl`
   - captured stdout/stderr and relocated state artifacts under the same run directory

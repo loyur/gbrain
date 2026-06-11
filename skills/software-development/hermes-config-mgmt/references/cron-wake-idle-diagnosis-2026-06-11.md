@@ -36,6 +36,19 @@ hermes cron list
 对当前时间 ±5 分钟内的 job：
 - 检查 `last_status` 是否为 `ok`
 - 检查 `last_run_at` 是否在本轮窗口
+- **⚠️ 陷阱：`last_status: "ok"` 在 agentId 不匹配时不保证执行**。如果某个 job 的 `agentId` 不是 `main`/`default`，即使 `last_status` 为 `"ok"`，实际 payload 可能根本没执行（大象无法调用 exec，脚本未运行）。此时**必须额外验证产出物**：
+  ```bash
+  # 对 wiki 编译任务：检查计划文件和日志
+  ls -la ~/.hermes/state/compile_plans/wiki-route-*-$(TZ=Asia/Shanghai date +%Y%m%d)-*.json 2>/dev/null
+  ls -la ~/.hermes/logs/wiki_compile_router_cron.log 2>/dev/null
+  
+  # 对 shell 脚本任务：检查日志文件和 pid
+  ls -lt ~/.hermes/logs/system_crontab/<job-name>.log 2>/dev/null
+  
+  # 通用方法：检查 cron 输出目录
+  ls -lt ~/.hermes/cron/output/<job-id>/ 2>/dev/null
+  ```
+- 若以上产出物缺失 → **路由异常，即使 `last_status: "ok"`**
 
 若全部正常，进入 Step 4。
 
