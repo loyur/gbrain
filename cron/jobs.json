@@ -334,7 +334,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T20:04:00+08:00",
+      "next_run_at": "2026-06-12T20:04:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -445,7 +445,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T21:00:00+08:00",
+      "next_run_at": "2026-06-12T21:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -524,7 +524,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T21:00:00+08:00",
+      "next_run_at": "2026-06-12T00:00:00+08:00",
       "last_run_at": "2026-06-11T18:05:12.902272+08:00",
       "last_status": "ok",
       "last_error": null,
@@ -602,7 +602,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T20:07:00+08:00",
+      "next_run_at": "2026-06-11T22:07:00+08:00",
       "last_run_at": "2026-06-11T18:10:32.845394+08:00",
       "last_status": "ok",
       "last_error": null,
@@ -643,7 +643,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T20:30:00+08:00",
+      "next_run_at": "2026-06-12T20:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -1060,7 +1060,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u8fd9\u662f\u786e\u5b9a\u6027 cron \u6267\u884c\u4efb\u52a1\u3002\u53ea\u8c03\u7528 exec \u5de5\u5177\u4e00\u6b21\uff0ctimeout \u5fc5\u987b\u8bbe\u7f6e\u4e3a 3600 \u79d2\uff0c\u4e0d\u8981\u4f7f\u7528 300/600 \u79d2\u77ed\u8d85\u65f6\u3002\u8fd0\u884c\u547d\u4ee4\uff1a\n\n```bash\n/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && cd /Users/loyuruan/.hermes && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log'\n```\n\n\u5b8c\u6210\u540e\u53ea\u6c47\u62a5\u672c\u8f6e\u662f\u5426\u6210\u529f\u3001ZSXQ/\u97ed\u7814\u8f6c\u53d1\u6570\u91cf\u548c\u65e5\u5fd7\u8def\u5f84\u3002",
+        "message": "exec:/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log'",
         "thinking": "off",
         "timeoutSeconds": 3600,
         "lightContext": true,
@@ -1076,7 +1076,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T21:00:00+08:00",
+      "next_run_at": "2026-06-11T22:00:00+08:00",
       "last_run_at": "2026-06-11T19:08:45.222168+08:00",
       "last_status": "ok",
       "last_error": null,
@@ -1101,7 +1101,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u8fd9\u662f\u786e\u5b9a\u6027 cron \u6267\u884c\u4efb\u52a1\u3002\u53ea\u8c03\u7528 exec \u5de5\u5177\u4e00\u6b21\uff0ctimeout \u5fc5\u987b\u8bbe\u7f6e\u4e3a 14400 \u79d2\uff0c\u4e0d\u8981\u4f7f\u7528 300/600 \u79d2\u77ed\u8d85\u65f6\u3002\u8fd0\u884c\u547d\u4ee4\uff1a\n\n```bash\n/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && cd /Users/loyuruan/.hermes && FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log'\n```\n\n\u5b8c\u6210\u540e\u53ea\u6c47\u62a5\u672c\u8f6e\u662f\u5426\u6210\u529f\u3001ZSXQ/\u97ed\u7814\u8f6c\u53d1\u6570\u91cf\u548c\u65e5\u5fd7\u8def\u5f84\u3002",
+        "message": "exec:/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log'",
         "thinking": "off",
         "timeoutSeconds": 14400,
         "lightContext": true,
@@ -1665,7 +1665,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T21:20:00+08:00",
+      "next_run_at": "2026-06-12T21:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -1794,7 +1794,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-11T20:30:00+08:00",
+      "next_run_at": "2026-06-12T20:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null
@@ -1873,5 +1873,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T20:00:56.837248+08:00"
+  "updated_at": "2026-06-11T21:20:49.135555+08:00"
 }
