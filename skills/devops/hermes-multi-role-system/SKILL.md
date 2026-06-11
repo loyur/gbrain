@@ -350,6 +350,27 @@ delegate_task(
 )
 ```
 
+### 并行探查模式（Batch Probe）
+
+当多个独立阻塞问题需要同时排查时，使用 `delegate_task` batch 模式并行探查：
+
+```python
+delegate_task(
+    tasks=[
+        {"goal": "探查问题 A 的根因", "context": "...", "toolsets": ["terminal", "file"]},
+        {"goal": "探查问题 B 的根因", "context": "...", "toolsets": ["terminal", "file"]},
+        {"goal": "探查问题 C 的根因", "context": "...", "toolsets": ["terminal", "file"]},
+    ],
+)
+```
+
+每个子任务独立运行，结果同时返回。适用于：
+- 编译管道多个独立阻塞问题的根因分析
+- 配置/代码/日志不同维度的并行排查
+- 不要求顺序依赖的多路验证
+
+**约束：** 每个 batch 最多 3 个并发子任务（用户级别限制）。
+
 ### Kanban（多 profile/长任务）
 
 ```python

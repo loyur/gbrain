@@ -88,6 +88,18 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - `grep -B5 -A15 "Traceback\|Error\|ERROR" ~/.hermes/logs/wiki_compile_router_cron.log`
 - 常见假阳性：`[WRITE] hot.md` 成功输出 ≠ `index.md` 也写入成功（可能静默崩溃在后面）
 
+> 详细排查参考：`references/wiki-compile-troubleshooting.md`（含已知错误模式、诊断命令、2026-06-11 复盘）
+
+### Cron 投递失败诊断（2026-06-11）
+
+wiki-review-notify 执行成功但微信未收到通知时：
+
+1. 查 cron job 的 `last_delivery_error` 字段 — `cronjob action=list` 可见
+2. 查 gateway 日志：`grep "rate\|send failed\|delivery error" ~/.hermes/logs/gateway.log | tail -20`
+3. 常见原因：**iLink 限流**（`iLink sendmessage rate limited; cooldown active for 30.0s`）— 多个 cron 在短时间内密集完成时触发
+4. cron output 文件在 `~/.hermes/cron/output/<job_id>/` 下，可手动读取未投递的内容
+5. wiki-review-notify 报告内容尤其重要（包含编译产出和阻塞问题汇总），投递失败时需手动转发
+
 ## Module Entry Points
 
 ```bash
