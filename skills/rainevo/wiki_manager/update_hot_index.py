@@ -26,15 +26,34 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 def _strip_provenance(path: Path) -> None:
     """macOS Sequoia+ 安全属性：移除 com.apple.provenance 以允许 Python 写入。"""
-    if sys.platform == "darwin":
+    if sys.platform != "darwin":
+        return
+    for attempt in range(3):
         try:
             subprocess.run(
                 ["xattr", "-d", "com.apple.provenance", str(path)],
-                capture_output=True,
-                timeout=5,
+                capture_output=True, timeout=5,
             )
+            result = subprocess.run(
+                ["xattr", str(path)], capture_output=True, timeout=5, text=True
+            )
+            if "provenance" not in result.stdout:
+                return
         except Exception:
-            pass  # 属性不存在或无法移除时静默忽略
+            pass
+        import time
+        time.sleep(0.3)
+
+
+def _write_with_fallback(path: Path, content: str) -> None:
+    """写入文件，遇到 PermissionError 时通过 tmp+rename 绕过。"""
+    _strip_provenance(path)
+    try:
+        path.write_text(content, encoding="utf-8")
+    except PermissionError:
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.rename(path)
 
 
 
@@ -176,8 +195,7 @@ def update_domain(domain: str, dry_run: bool = False) -> int:
     if dry_run:
         print(f"[DRY-RUN] 将写入 {hot_path} ({len(hot_content)} 字符)")
     else:
-        _strip_provenance(hot_path)
-        hot_path.write_text(hot_content, encoding="utf-8")
+        _write_with_fallback(hot_path, hot_content)
         print(f"[WRITE] {hot_path} ({len(hot_content)} 字符)")
 
     # 更新 index.md
@@ -186,8 +204,7 @@ def update_domain(domain: str, dry_run: bool = False) -> int:
     if dry_run:
         print(f"[DRY-RUN] 将写入 {index_path} ({len(index_content)} 字符)")
     else:
-        _strip_provenance(index_path)
-        index_path.write_text(index_content, encoding="utf-8")
+        _write_with_fallback(index_path, index_content)
         print(f"[WRITE] {index_path} ({len(index_content)} 字符)")
 
     return 1
