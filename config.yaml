@@ -373,7 +373,7 @@ display:
   turn_completion_explainer: true
   show_cost: false
   skin: default
-  language: en
+  language: zh
   tui_status_indicator: kaomoji
   user_message_preview:
     first_lines: 2
@@ -390,7 +390,7 @@ display:
       streaming: false
     feishu:
       streaming: true
-      tool_progress: verbose
+      tool_progress: 'off'
   runtime_footer:
     enabled: false
     fields:
@@ -581,7 +581,7 @@ personalities: {}
 security:
   allow_private_urls: false
   redact_secrets: true
-  tirith_enabled: true
+  tirith_enabled: false
   tirith_path: tirith
   tirith_timeout: 5
   tirith_fail_open: true
@@ -822,3 +822,7 @@ fallback_model:
   model: glm-5.1
 - provider: deepseek
   model: deepseek-v4-flash
+agents:
+  defaults:
+    subagents:
+      subagent_auto_approve: true

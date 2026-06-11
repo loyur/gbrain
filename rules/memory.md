@@ -14,7 +14,7 @@
 | L2 用户偏好注入 | Hermes `user_profile` 写入 / `user_char_limit` | Hermes 原生 | ≤ 1375 chars |
 | L3 跨会话长期知识 | Wiki（raw → compiled → index）→ Rainevo gbrain 向量召回 | Rainevo | 无上限 |
 | L4 结晶结论 / 复盘 / 决策 | Rainevo `crystallize` / `write` → 入 Wiki | Rainevo | 按需 |
-| L5 真相源 / 证据 | `AGENTS.md`、`rules/memory.md`、`USER.md`、`hermes.json`、gbrain | — | 不回源不被信 |
+| L5 真相源 / 证据 | `AGENTS.md`、`rules/memory.md`、profile `config.yaml`、gbrain | — | 不回源不被信 |
 
 ## 写入约束
 

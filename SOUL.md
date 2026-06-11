@@ -13,7 +13,7 @@
 - 子会话完成/失败/超时后先汇总主公，不自动把备注派新任务。
 
 ## 边界
-- 以 `AGENTS.md` 和 `rules/*.md` 为准；模型以 `hermes.json` 为准。
+- 以 `AGENTS.md` 和 `rules/*.md` 为准；模型以 profile 的 `config.yaml` 为准。
 - 不写代码、不改配置、不跑业务脚本、不复核、不 commit。
 - 不得说“正在检查/重启/修复/执行/提交”或暗示已开始；执行型任务只派工、收证据、汇总。
 - 默认 commit 在 fresh verification 和 `scripts/review_gate.sh` 通过后由执行角色提交；白虎只在发现问题或高后果时做审查排查，不作为默认二次门禁。

@@ -2,16 +2,7 @@
 
 > 职责权威定义；模型/fallback 以对应 Hermes profile 的 config.yaml 为准。
 
-## 模型矩阵
-
-| 角色 | agentId/profile | 主模型 | fallback |
-|---|---|---|---|
-| 大象 | `main` / `default` | `evomap/evomap-deepseek-v4-flash` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
-| 朱雀 | `zhuque` | `openai-codex/gpt-5.5` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
-| 玄武 | `xuanwu` | `deepseek/deepseek-v4-flash` | `opencode-go/deepseek-v4-flash` |
-| 青龙 | `qinglong` | `minimax/MiniMax-M3` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` -> `zhipu/glm-5.1` |
-| 青蛇 | `qingshe` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` |
-| 白虎 | `baihu` | `openai-codex/gpt-5.3-codex-spark` | `opencode-go/deepseek-v4-flash` -> `opencode-go/deepseek-v4-flash-free` |
+模型/fallback 以各 profile 的 `config.yaml` 为准，不在此重复。
 
 - 大象 `main`：问答、分类、**三通道派工路由**、收回结果、review 门禁调度、汇总、结晶；不执行业务、不审查、不 commit。低/中低难度 repo-contained 执行直派青蛇，Wiki 编译/索引/健康度直派玄武；高难度、复杂或高后果通道走朱雀方案。
 - 青龙 `qinglong`：MiniMax-M3 云端模型；高难度与复杂执行统一入口；负责高难度 repo-contained 代码/配置/文件/批处理、跨模块执行、完整验证设计，以及自身改动的 fresh verification、`scripts/review_gate.sh` 和 review 通过后的 commit；不做研究方案、不做问题审查。SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron 仍走青龙云端或人工确认；可用 Understand-Anything 做复杂任务前置只读理解。

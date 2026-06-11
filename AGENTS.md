@@ -1,31 +1,20 @@
 # AGENTS.md — 主会话 L0 索引
 
 > 常驻只放路由入口和红线；细则读 `rules/*.md`；模型/fallback 只以对应 Hermes profile 的 `config.yaml` 为准。
-> 常驻：AGENTS.md / SOUL.md / IDENTITY.md / USER.md / rules/memory.md / rules/routing.md。TOOLS.md、rules/gates.md 按需读；DREAMS/README/HEARTBEAT/BOOTSTRAP 排除。
+> 常驻：AGENTS.md / SOUL.md / rules/memory.md / rules/routing.md。rules/gates.md 按需读；DREAMS/README/HEARTBEAT/BOOTSTRAP 排除。
 
 ## 角色
 
-| 角色 | agentId | 场景 |
-|---|---|---|
-| 大象 | `main` | 问答、派工、review 门禁调度、汇总 |
-| 青龙 | `qinglong` | MiniMax-M3 云端模型；高难度、复杂/高后果执行与外部副作用确认 |
-| 朱雀 | `zhuque` | 研究、根因分析、技术方案；不默认执行代码修改 |
-| 玄武 | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
-| 白虎 | `baihu` | 问题审查、风险排查、疑难验证；仅发现 bug/风险/高后果或用户显式要求时介入；clear 后按门禁可提交 |
-| 青蛇 | `qingshe` | 27B + SmallCode + CodeGraph + Understand-Anything；中低难度 repo-contained 执行，失败或越界升级朱雀方案/青龙 |
-
-精确定义见 `rules/roles.md`。
-
-## 模型矩阵
-
-| 角色 | profile | 主模型 | fallback |
+| 角色 | agentId | profile | 场景 |
 |---|---|---|---|
-| 大象 | `default` | `evomap/evomap-deepseek-v4-flash` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
-| 朱雀 | `zhuque` | `openai-codex/gpt-5.5` | `zhipu/glm-5.1` -> `deepseek/deepseek-v4-flash` |
-| 玄武 | `xuanwu` | `deepseek/deepseek-v4-flash` | `opencode-go/deepseek-v4-flash` |
-| 青龙 | `qinglong` | `minimax/MiniMax-M3` | `zhipu/glm-5.1` |
-| 青蛇 | `qingshe` | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | `minimax/MiniMax-M3` |
-| 白虎 | `baihu` | `openai-codex/gpt-5.3-codex-spark` | `opencode-go/deepseek-v4-flash` -> `opencode-go/deepseek-v4-flash-free` |
+| 大象 | `main` | `default` | 问答、派工、review 门禁调度、汇总 |
+| 青龙 | `qinglong` | `qinglong` | 高难度、复杂/高后果执行与外部副作用确认 |
+| 朱雀 | `zhuque` | `zhuque` | 研究、根因分析、技术方案；不默认执行代码修改 |
+| 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
+| 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证；仅发现 bug/风险/高后果或用户显式要求时介入 |
+| 青蛇 | `qingshe` | `qingshe` | 中低难度 repo-contained 执行，失败或越界升级朱雀方案/青龙 |
+
+精确定义见 `rules/roles.md`。模型/fallback 以各 profile 的 `config.yaml` 为准，不在此重复。
 
 ## 流程与红线
 
@@ -59,9 +48,8 @@
 | 角色职责/排除 | `rules/roles.md` |
 | 派工/Recall Gate | `rules/routing.md` |
 | review/commit/结晶 | `rules/gates.md` |
-| 工具命令（需要时才读取，非常驻） | `TOOLS.md` |
-| cron 查询/运行记录 | `TOOLS.md`，先用 `scripts/hermes_cron_lookup.py --include-crontab` |
+| cron 查询/运行记录 | `scripts/hermes_cron_lookup.py --include-crontab` |
 | 系统/模块鸟瞰、派工前模块入口 | `README.md`、`rules/hermes_layout_policy.md` |
-| 用户偏好 | `USER.md` |
+| 用户偏好 | Hermes `user_profile` 自动注入 |
 | 长期铁律 | `rules/memory.md` |
 | 目录布局 | `rules/hermes_layout_policy.md` |
