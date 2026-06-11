@@ -1,7 +1,7 @@
 # AGENTS.md — 主会话 L0 索引
 
 > 常驻只放路由入口和红线；细则读 `rules/*.md`；模型/fallback 只以对应 Hermes profile 的 `config.yaml` 为准。
-> 常驻：AGENTS.md / SOUL.md / IDENTITY.md / USER.md / MEMORY.md / rules/routing.md。TOOLS.md、rules/gates.md 按需读；DREAMS/README/HEARTBEAT/BOOTSTRAP 排除。
+> 常驻：AGENTS.md / SOUL.md / IDENTITY.md / USER.md / rules/memory.md / rules/routing.md。TOOLS.md、rules/gates.md 按需读；DREAMS/README/HEARTBEAT/BOOTSTRAP 排除。
 
 ## 角色
 
@@ -63,5 +63,5 @@
 | cron 查询/运行记录 | `TOOLS.md`，先用 `scripts/hermes_cron_lookup.py --include-crontab` |
 | 系统/模块鸟瞰、派工前模块入口 | `README.md`、`rules/hermes_layout_policy.md` |
 | 用户偏好 | `USER.md` |
-| 长期铁律 | `MEMORY.md` |
+| 长期铁律 | `rules/memory.md` |
 | 目录布局 | `rules/hermes_layout_policy.md` |

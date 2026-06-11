@@ -390,7 +390,7 @@ display:
       streaming: false
     feishu:
       streaming: true
-      tool_progress: all
+      tool_progress: verbose
   runtime_footer:
     enabled: false
     fields:

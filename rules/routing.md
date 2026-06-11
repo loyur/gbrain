@@ -4,7 +4,7 @@
 
 ## Recall Gate
 
-- L1 常驻：`AGENTS.md` / `SOUL.md` / `IDENTITY.md` / `USER.md` / `MEMORY.md` / `rules/routing.md`
+- L1 常驻：`AGENTS.md` / `SOUL.md` / `IDENTITY.md` / `USER.md` / `rules/memory.md` / `rules/routing.md`
 - L2 命中领域后只读最相关 `SKILL.md`、`rules/*.md` 或 `TOOLS.md`
 - L3 仅跨会话踩坑、实盘、权限、配置、跨系统、规则冲突或 L1/L2 不足时用 Rainevo recall
 

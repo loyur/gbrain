@@ -149,7 +149,9 @@
       "last_delivery_error": null,
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "crawl-01-midnight",
@@ -479,19 +481,23 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-11T18:45:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-14T18:45:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-11T18:50:03.280464+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "4ea7577b-fdc6-4592-9a13-91c6a80fbdcc",
       "name": "cron-heal-watcher",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011cron-heal-watcher\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 */3 * * *`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011cron-heal-watcher\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u7384\u6b66(xuanwu)\uff1b\u8c03\u5ea6 cron `0 */3 * * *`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778030576783,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "sessionKey": "agent:main:hermes-weixin:direct:o9cq804llcyamysdba_vjck8srlw@im.wechat",
       "schedule": {
         "kind": "cron",
@@ -530,10 +536,10 @@
     {
       "id": "0f155239-7ab0-4dd5-912e-aa9e646b01c5",
       "name": "rainevo-sunday",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-sunday\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 22 * * 0`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-sunday\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u7384\u6b66(xuanwu)\uff1b\u8c03\u5ea6 cron `0 22 * * 0`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778116582588,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "0 22 * * 0",
@@ -567,10 +573,10 @@
     {
       "id": "e42b313e-4de9-4d19-b174-998ad474513b",
       "name": "rainevo-maintain",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-maintain\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `7 */2 * * *`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-maintain\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u7384\u6b66(xuanwu)\uff1b\u8c03\u5ea6 cron `7 */2 * * *`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778116590685,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "7 */2 * * *",
@@ -611,7 +617,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u8bc4\u5206\u518d\u5e73\u8861\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `30 20 * * 0-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778118195476,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "30 20 * * 0-5",
@@ -648,7 +654,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011trading-day-summary\uff1a\u4ea4\u6613\u65e5\u6458\u8981\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 16 * * 1-5`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
       "enabled": true,
       "createdAtMs": 1778118197660,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "0 16 * * 1-5",
@@ -685,7 +691,7 @@
       "description": "\u661f\u9009\u8d44\u8baf\u5206\u6790 - \u5de5\u4f5c\u65e59\u70b9\u8fd0\u884c\uff0c\u901a\u8fc7 modules/xingxuan/run_xingxuan.sh \u8f93\u51fa\u5173\u6ce8\u5efa\u8bae\u5e76\u53d1\u9001\u90ae\u4ef6\uff1b\u4f7f\u7528 exec/lightContext\uff0c\u907f\u514d\u957f\u65e5\u5fd7\u8fdb\u5165 agent \u4e0a\u4e0b\u6587",
       "enabled": true,
       "createdAtMs": 1778204266085,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "0 9 * * 1-5",
@@ -722,7 +728,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u5168\u91cf\u5468\u66f4\u65b0\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 10 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1778377054516,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "0 10 * * 6",
@@ -759,7 +765,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u540c\u82b1\u987a\u4f1a\u5458\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 14 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
       "enabled": true,
       "createdAtMs": 1779195900001,
-      "agentId": "qingshe",
+      "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
         "expr": "0 14 * * 6",
@@ -1028,11 +1034,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-11T19:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-12T19:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-11T19:38:29.019259+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "huben-forward-regular",
@@ -1066,8 +1076,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-11T19:00:00+08:00",
-      "last_run_at": "2026-06-11T18:02:21.394835+08:00",
+      "next_run_at": "2026-06-11T20:00:00+08:00",
+      "last_run_at": "2026-06-11T19:08:45.222168+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1863,5 +1873,5 @@
       "skill": null
     }
   ],
-  "updated_at": "2026-06-11T18:19:20.109113+08:00"
+  "updated_at": "2026-06-11T19:46:54.951925+08:00"
 }
