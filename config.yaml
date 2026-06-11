@@ -168,16 +168,23 @@ agent:
   api_max_retries: 3
   service_tier: ''
   tool_use_enforcement: auto
-  task_completion_guidance: true
-  environment_probe: true
+  task_completion_guidance: false
+  environment_probe: false
   environment_hint: ''
-  coding_context: auto
+  coding_context: 'off'
   gateway_timeout_warning: 900
   clarify_timeout: 600
   gateway_notify_interval: 180
   gateway_auto_continue_freshness: 3600
   image_input_mode: auto
-  disabled_toolsets: []
+  disabled_toolsets:
+  - browser
+  - code_execution
+  - vision
+  - image_gen
+  - tts
+  - messaging
+  - computer_use
   reasoning_effort: medium
 terminal:
   backend: local
@@ -499,7 +506,7 @@ delegation:
   inherit_mcp_toolsets: false
   max_iterations: 50
   child_timeout_seconds: 600
-  reasoning_effort: ''
+  reasoning_effort: none
   max_concurrent_children: 3
   max_spawn_depth: 1
   orchestrator_enabled: true
