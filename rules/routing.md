@@ -70,13 +70,13 @@ Red 项：跨模块实现、SQL、迁移、权限/密钥/provider、删除/清�
 
 ## 青蛇边界摘要
 
-允许：明确轻量命令、host/cron 轻巡检、日志证据、27B SmallCode simple/simple-code/medium 受限 diff。
+允许：明确轻量命令、host/cron 轻巡检、日志证据、12B/27B SmallCode 受限 diff。
 
 禁止：高难度/复杂闭环、研究方案、问题审查、跨模块理解+完整验证设计、爬虫运行态巡检、SQL、迁移、权限/密钥/provider、重启、删除/清理、对外发送、实盘、高后果 cron。细则读 `rules/roles.md`。
 
 ## localmodel / SmallCode
 
-只读预处理走 `scripts/localmodel_assist.py`；受限执行走 `scripts/smallcode_local_exec.py --tier <simple|simple-code|medium>`。青蛇主模型是 `smallcode-local/hermes-smallcode-qwen36-27b-mtp`；青龙高难度云端主模型是 `minimax/MiniMax-M3`。localmodel 输出只作候选，正式角色必须自行验证。
+只读预处理走 `scripts/localmodel_assist.py`；受限执行走 `scripts/smallcode_local_exec.py --tier <simple|simple-code|medium>`。青蛇 simple/simple-code `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`；青蛇 medium `smallcode-local/hermes-smallcode-qwen36-27b-mtp`。青龙高难度云端主模型是 `minimax/MiniMax-M3`。localmodel 输出只作候选，正式角色必须自行验证。
 
 ## 微信文档附件
 

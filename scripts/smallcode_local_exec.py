@@ -23,11 +23,11 @@ from typing import Any
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_27B_ENDPOINT = "http://127.0.0.1:18085/v1"
-DEFAULT_12B_OLLAMA_ENDPOINT = "http://127.0.0.1:11434/v1"
+DEFAULT_12B_MTP_ENDPOINT = "http://127.0.0.1:18113/v1"
 DEFAULT_CODE_GRAPH_DB = Path.home() / ".hermes" / "state" / "smallcode-codegraph" / "graph.db"
 GENERATED_STATE_DIRS = (".smallcode", ".memory", ".code-graph")
 SMALLCODE_27B_MODEL = "hermes-smallcode-qwen36-27b-mtp"
-SMALLCODE_12B_MODEL = "hermes-gemma4-12b-sidecar:latest"
+SMALLCODE_12B_MODEL = "gemma-4-12B-it-Q4_K_M.gguf"
 LOCALMODEL_SERIAL_LOCK = WORKSPACE_ROOT / "run" / "locks" / "localmodel-xuanwu-qingshe.lock"
 LLAMA_27B_LABEL = "com.hermes.localmodel.llama-27b"
 LLAMA_27B_PLIST = WORKSPACE_ROOT / "config" / "launch_agents" / f"{LLAMA_27B_LABEL}.plist"
@@ -57,14 +57,14 @@ class TierConfig:
 TIER_CONFIG = {
     "simple": TierConfig(
         model=SMALLCODE_12B_MODEL,
-        endpoint=DEFAULT_12B_OLLAMA_ENDPOINT,
+        endpoint=DEFAULT_12B_MTP_ENDPOINT,
         timeout=300,
         max_files=2,
         max_diff_lines=80,
     ),
     "simple-code": TierConfig(
         model=SMALLCODE_12B_MODEL,
-        endpoint=DEFAULT_12B_OLLAMA_ENDPOINT,
+        endpoint=DEFAULT_12B_MTP_ENDPOINT,
         timeout=300,
         max_files=2,
         max_diff_lines=80,
@@ -197,6 +197,13 @@ def ensure_smallcode_endpoint(endpoint: str) -> None:
             if endpoint_healthy(endpoint):
                 return
             time.sleep(2)
+    elif parsed.hostname in {"127.0.0.1", "localhost"} and parsed.port == 18113:
+        start_gemma12b_mtp()
+        deadline = time.monotonic() + SMALLCODE_ENDPOINT_START_TIMEOUT
+        while time.monotonic() < deadline:
+            if endpoint_healthy(endpoint):
+                return
+            time.sleep(2)
 
     raise RuntimeError(f"SmallCode endpoint is unavailable: {endpoint}")
 
@@ -211,6 +218,28 @@ def start_llama_27b() -> None:
     domain = f"gui/{os.getuid()}"
     run_cmd([str(LAUNCHCTL), "bootstrap", domain, str(LLAMA_27B_PLIST)], cwd=WORKSPACE_ROOT, check=False)
     run_cmd([str(LAUNCHCTL), "kickstart", "-k", f"{domain}/{LLAMA_27B_LABEL}"], cwd=WORKSPACE_ROOT, timeout=30)
+
+
+def start_gemma12b_mtp() -> None:
+    run_cmd(
+        [
+            sys.executable,
+            "-m",
+            "skills.localmodel.cli",
+            "run",
+            "gemma4-12b-sidecar",
+            "--mode",
+            "chat-smoke",
+            "--text",
+            "ping",
+            "--max-tokens",
+            "8",
+            "--keep-server",
+        ],
+        cwd=WORKSPACE_ROOT,
+        timeout=360,
+        check=True,
+    )
 
 
 def prepare_code_graph_db_path() -> Path:

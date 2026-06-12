@@ -50,18 +50,21 @@ Runtime modules expose trained local models for explicit, on-demand calls.
   only through SmallCode isolation with CodeGraph read-only context; first
   local failure or boundary overflow escalates to Qinglong cloud.
 
-### `smallcode-gemma4-12b-ollama`
+### `smallcode-gemma4-12b-llama`
 
 - Purpose: Qingshe fallback/canary route for low-end simple/simple-code
   execution through SmallCode.
-- Runtime: Ollama OpenAI-compatible server on `http://127.0.0.1:11434/v1`.
+- Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18113/v1`
+  with Gemma 4 12B Q4_K_M target plus Q8_0 MTP drafter.
 - Model path:
   `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma-4-12B-it-Q4_K_M.gguf`.
-- API model alias: `hermes-gemma4-12b-sidecar:latest`.
+- Draft model path:
+  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/MTP/gemma-4-12b-it-Q8_0-MTP.gguf`.
+- API model alias: `gemma-4-12B-it-Q4_K_M.gguf`.
 - Hermes role route:
-  `qingshe` fallback model `smallcode-ollama/hermes-gemma4-12b-sidecar:latest`.
+  `qingshe` fallback model `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`.
 - Resource defaults: `65536` context, `2048` max output tokens, one parallel
-  slot, thinking disabled.
+  slot, thinking disabled, `300s` idle TTL.
 - Entry:
   `python3 scripts/smallcode_local_exec.py --tier <simple|simple-code> --prompt ...`.
 - Boundary: Qingshe only uses this route through SmallCode isolated worktrees
@@ -73,13 +76,15 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 - Purpose: low-risk read-only sidecar for daily localmodel boundary probes, log
   triage candidates, simple canary checks, and autoresearch candidate
   generation.
-- Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18112/v1`.
+- Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18113/v1`
+  with Gemma 4 12B Q4_K_M target plus Q8_0 MTP drafter.
 - Model path:
   `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma-4-12B-it-Q4_K_M.gguf`.
+- Draft model path:
+  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/MTP/gemma-4-12b-it-Q8_0-MTP.gguf`.
 - API model alias: `gemma-4-12B-it-Q4_K_M.gguf`.
-- Resource defaults: `4096` context, `700` max output tokens, one parallel
-  slot, thinking disabled, CPU canary default (`gpu_layers=0`), on-demand
-  startup, `300s` idle auto-stop.
+- Resource defaults: `65536` context, `700` max output tokens, one parallel
+  slot, thinking disabled, on-demand startup, `300s` idle auto-stop.
 - Entry:
   `python3 -m skills.localmodel.cli run gemma4-12b-sidecar --mode log-summary --text ...`.
 - Daily probe:
@@ -87,7 +92,7 @@ Runtime modules expose trained local models for explicit, on-demand calls.
   `reports/model-tests/gemma12b-daily-*`.
 - Boundary: independent advisory module only. Do not use it as the main
   session model, final router, final review gate, or commit authority. The
-  separate `smallcode-gemma4-12b-ollama` route is Qingshe fallback/canary only;
+  separate `smallcode-gemma4-12b-llama` route is Qingshe fallback only;
   Qingshe's primary writable route is `smallcode-qwen36-27b-mtp`.
 
 ### `image-vlm` / `gemma4-e4b-vlm`

@@ -17,10 +17,11 @@ FAILURES=0
 
 export PYTHONPATH="/Users/loyuruan/.hermes:${PYTHONPATH:-}"
 
-# 12B 预处理使用 Ollama gemma4-12b-sidecar
-export SF_CRAWLER_PREPROCESS_BACKEND=ollama
-export SF_CRAWLER_PREPROCESS_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
-export SF_CRAWLER_PREPROCESS_OLLAMA_MODEL=hermes-gemma4-12b-sidecar
+# 12B 预处理使用 llama.cpp MTP Gemma 4 12B
+export SF_CRAWLER_PREPROCESS_BACKEND=llama
+export SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL=http://127.0.0.1:18113/v1
+export SF_CRAWLER_PREPROCESS_LLAMA_MODEL=gemma-4-12B-it-Q4_K_M.gguf
+export SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX=0
 
 mkdir -p "$LOG_DIR"
 

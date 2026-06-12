@@ -41,7 +41,7 @@ class SourceConfig:
 TIERS: dict[str, TierConfig] = {
     "low": TierConfig(
         label="12b",
-        model_chain="smallcode-ollama/hermes-gemma4-12b-sidecar:latest",
+        model_chain="smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf",
         max_jobs_per_domain=1,
         workers=1,
         batch_size=1,

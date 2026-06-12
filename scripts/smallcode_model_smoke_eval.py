@@ -7,6 +7,7 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -18,7 +19,7 @@ import smallcode_local_exec
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODELS = ("hermes-smallcode-qwen36-27b-mtp",)
+DEFAULT_MODELS = (smallcode_local_exec.SMALLCODE_12B_MODEL,)
 
 
 @dataclass(frozen=True)
@@ -153,9 +154,33 @@ def run_task(model: str, task: SmokeTask, endpoint: str, timeout: int) -> dict[s
         shutil.rmtree(temp_root, ignore_errors=True)
 
 
+def ensure_endpoint(endpoint: str, timeout: int) -> None:
+    if smallcode_local_exec.endpoint_healthy(endpoint):
+        return
+    if endpoint.rstrip("/") != smallcode_local_exec.DEFAULT_12B_MTP_ENDPOINT.rstrip("/"):
+        raise RuntimeError(f"SmallCode smoke endpoint is unavailable: {endpoint}")
+    command = [
+        sys.executable,
+        "-m",
+        "skills.localmodel.cli",
+        "run",
+        "gemma4-12b-sidecar",
+        "--mode",
+        "chat-smoke",
+        "--text",
+        "ping",
+        "--max-tokens",
+        "8",
+        "--keep-server",
+    ]
+    run_cmd(command, cwd=WORKSPACE_ROOT, timeout=timeout)
+    if not smallcode_local_exec.endpoint_healthy(endpoint):
+        raise RuntimeError(f"SmallCode smoke endpoint did not become healthy: {endpoint}")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", default=smallcode_local_exec.DEFAULT_ENDPOINT)
+    parser.add_argument("--endpoint", default=smallcode_local_exec.DEFAULT_12B_MTP_ENDPOINT)
     parser.add_argument("--model", action="append", dest="models")
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--output-dir", default=str(WORKSPACE_ROOT / "reports" / "model-tests"))
@@ -167,6 +192,7 @@ def main() -> int:
     models = tuple(args.models or DEFAULT_MODELS)
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
+    ensure_endpoint(args.endpoint, min(args.timeout, 300))
     results = [run_task(model, task, args.endpoint, args.timeout) for model in models for task in TASKS]
     payload = {
         "created_at": datetime.now().isoformat(timespec="seconds"),

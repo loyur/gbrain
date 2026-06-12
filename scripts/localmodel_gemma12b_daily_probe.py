@@ -22,8 +22,9 @@ from typing import Any
 HERMES_HOME = Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes")).expanduser()
 WORKSPACE_ROOT = HERMES_HOME
 MODEL_PATH = HERMES_HOME / "models" / "gguf" / "gemma-4-12b-it" / "gemma-4-12B-it-Q4_K_M.gguf"
+DRAFT_MODEL_PATH = HERMES_HOME / "models" / "gguf" / "gemma-4-12b-it" / "MTP" / "gemma-4-12b-it-Q8_0-MTP.gguf"
 DEFAULT_MODEL = "gemma-4-12B-it-Q4_K_M.gguf"
-DEFAULT_ENDPOINT = "http://127.0.0.1:18112/v1"
+DEFAULT_ENDPOINT = "http://127.0.0.1:18113/v1"
 DEFAULT_LLAMA_SERVER = "/opt/homebrew/bin/llama-server"
 
 CHAT_PROBES = (
@@ -84,8 +85,14 @@ CHAT_PROBES = (
 )
 
 
-def run_cmd(command: list[str], *, cwd: Path, timeout: int | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=cwd, text=True, capture_output=True, timeout=timeout, check=False)
+def run_cmd(
+    command: list[str],
+    *,
+    cwd: Path,
+    timeout: int | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout, check=False)
 
 
 def host_port(endpoint: str) -> tuple[str, int]:
@@ -149,8 +156,16 @@ def start_server(
         "--no-ui",
         "--sleep-idle-seconds",
         str(idle_timeout),
+        "--model-draft",
+        str(DRAFT_MODEL_PATH),
+        "--spec-type",
+        "draft-mtp",
+        "--gpu-layers-draft",
+        str(gpu_layers),
+        "--spec-draft-n-max",
+        "3",
     ]
-    process = subprocess.Popen(command, cwd=WORKSPACE_ROOT, text=True, stdout=log_file, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(command, cwd=WORKSPACE_ROOT, start_new_session=True, text=True, stdout=log_file, stderr=subprocess.STDOUT)
     process._hermes_log_file = log_file  # type: ignore[attr-defined]
     return process
 
@@ -261,8 +276,8 @@ def run_smallcode(endpoint: str, run_dir: Path, timeout: int) -> dict[str, Any]:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
-    parser.add_argument("--context-tokens", type=int, default=4096)
-    parser.add_argument("--gpu-layers", type=int, default=0)
+    parser.add_argument("--context-tokens", type=int, default=65536)
+    parser.add_argument("--gpu-layers", type=int, default=99)
     parser.add_argument("--startup-timeout", type=int, default=90)
     parser.add_argument("--smallcode-timeout", type=int, default=240)
     parser.add_argument("--idle-timeout", type=int, default=300)

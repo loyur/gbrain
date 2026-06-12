@@ -8,10 +8,10 @@ EXPECTED_TRACKS = {
     "crawler-8b",
     "xuanwu-qwen36-27b-mtp",
     "smallcode-qwen36-27b-mtp",
-    "smallcode-gemma4-12b-ollama",
+    "smallcode-gemma4-12b-llama",
 }
 RETIRED_TRACKS = {"xuanwu-35b", "smallcode-coder14b", "smallcode-35b", "qingshe-smallcode-35b"}
-ROLE_ROUTE_MODULES = {"smallcode-qwen36-27b-mtp", "smallcode-gemma4-12b-ollama"}
+ROLE_ROUTE_MODULES = {"smallcode-qwen36-27b-mtp", "smallcode-gemma4-12b-llama"}
 INDEPENDENT_MODULES = {"crawler-8b", "crawler-8b-llama", "image-vlm", "gemma4-e4b-vlm"}
 
 
@@ -44,10 +44,11 @@ def test_localmodel_registry_records_role_routes_and_independent_modules():
     assert models["smallcode-qwen36-27b-mtp"]["owner_agent"] == "qingshe"
     assert models["smallcode-qwen36-27b-mtp"]["max_tokens"] == 16384
     assert models["smallcode-qwen36-27b-mtp"]["request_timeout_seconds"] == 600
-    assert models["smallcode-gemma4-12b-ollama"]["owner_agent"] == "qingshe"
-    assert models["smallcode-gemma4-12b-ollama"]["runtime"] == "ollama"
-    assert models["smallcode-gemma4-12b-ollama"]["max_tokens"] == 8192
-    assert models["smallcode-gemma4-12b-ollama"]["writes_files"] is True
+    assert models["smallcode-gemma4-12b-llama"]["owner_agent"] == "qingshe"
+    assert models["smallcode-gemma4-12b-llama"]["runtime"] == "llama.cpp"
+    assert models["smallcode-gemma4-12b-llama"]["endpoint"] == "http://127.0.0.1:18113/v1"
+    assert models["smallcode-gemma4-12b-llama"]["max_tokens"] == 8192
+    assert models["smallcode-gemma4-12b-llama"]["writes_files"] is True
     assert models["xuanwu-qwen36-27b-mtp"]["placement"] == "localmodel_module"
     assert models["xuanwu-qwen36-27b-mtp"]["owner_agent"] == "xuanwu"
     assert models["xuanwu-qwen36-27b-mtp"]["max_tokens"] == 32768
@@ -64,8 +65,7 @@ def test_localmodel_registry_records_role_routes_and_independent_modules():
 def test_routing_doc_separates_role_routes_from_independent_modules():
     routing = (WORKSPACE_ROOT / "rules" / "routing.md").read_text(encoding="utf-8")
 
-    assert "青蛇 `smallcode-local/hermes-smallcode-qwen36-27b-mtp` 主模型" in routing
-    assert "青蛇 `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` fallback/canary" in routing
-    assert "只读预处理/简单草稿 `localmodel-local/hermes-smallcode-qwen36-27b-mtp`" in routing
-    assert "玄武正式编译和 fallback 均走云端模型链" in routing
-    assert "`image-vlm`/`hermes-gemma4-e4b`" in routing
+    assert "青蛇 simple/simple-code `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`" in routing
+    assert "青蛇 medium `smallcode-local/hermes-smallcode-qwen36-27b-mtp`" in routing
+    assert "只读预处理走 `scripts/localmodel_assist.py`" in routing
+    assert "localmodel 输出只作候选，正式角色必须自行验证" in routing

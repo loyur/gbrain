@@ -17,10 +17,10 @@ Training work for local models lives here.
 - `smallcode-qwen36-27b-mtp`: Qingshe production route through SmallCode and
   the fixed CodeGraph DB for low/medium repo-contained tasks; collect isolated
   diff, MTP, latency, validation failures, and cloud escalation evidence.
-- `smallcode-gemma4-12b-ollama`: Qingshe fallback/canary route through Ollama,
+- `smallcode-gemma4-12b-llama`: Qingshe fallback route through llama.cpp MTP,
   SmallCode, and the fixed CodeGraph DB for bounded `simple` and `simple-code`
-  tiers; collect isolated diff, latency, and validation failures before any
-  training or runtime decision.
+  tiers; collect isolated diff, MTP acceptance, latency, and validation failures
+  before any training or runtime decision.
 - `qinglong-cloud`: Qinglong MiniMax-M3 cloud route for high difficulty,
   first local failure, boundary overflow, high-consequence, or
   external-side-effect work.

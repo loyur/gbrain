@@ -20,6 +20,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 
+logger = logging.getLogger(__name__)
+
 WORKSPACE_ROOT = Path(__file__).resolve().parents[4]
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
@@ -27,12 +29,14 @@ if str(WORKSPACE_ROOT) not in sys.path:
 def _configure_27b_preprocess() -> None:
     # This job uses deterministic tools for raw extraction, then 27B for
     # structured post-processing: summary/category/keywords/relevance/stock tags.
-    os.environ["SF_CRAWLER_PREPROCESS_BACKEND"] = "ollama"
+    os.environ["SF_CRAWLER_PREPROCESS_BACKEND"] = "llama"
     os.environ["SF_CRAWLER_PREPROCESS_MODEL_NAME"] = "Hermes Qwen3.6 27B MTP"
-    os.environ["SF_CRAWLER_PREPROCESS_OLLAMA_MODEL"] = "hermes-smallcode-qwen36-27b-mtp"
-    os.environ.setdefault("SF_CRAWLER_PREPROCESS_MAX_CHARS", "3500")
-    os.environ.setdefault("SF_CRAWLER_PREPROCESS_MAX_TOKENS", "600")
-    os.environ.setdefault("SF_CRAWLER_PREPROCESS_TIMEOUT", "180")
+    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL"] = "http://127.0.0.1:18085/v1"
+    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_MODEL"] = "hermes-smallcode-qwen36-27b-mtp"
+    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX"] = "0"
+    os.environ["SF_CRAWLER_PREPROCESS_MAX_CHARS"] = "3500"
+    os.environ["SF_CRAWLER_PREPROCESS_MAX_TOKENS"] = "600"
+    os.environ["SF_CRAWLER_PREPROCESS_TIMEOUT"] = "180"
 
 
 _configure_27b_preprocess()

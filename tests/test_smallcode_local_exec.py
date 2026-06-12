@@ -177,7 +177,7 @@ def test_tier_model_override_cannot_escape_local_model() -> None:
     try:
         smallcode.resolve_tier_config(args, smallcode.TIER_CONFIG["simple"])
     except RuntimeError as exc:
-        assert "fixed to local model hermes-gemma4-12b-sidecar:latest" in str(exc)
+        assert f"fixed to local model {smallcode.SMALLCODE_12B_MODEL}" in str(exc)
     else:
         raise AssertionError("expected RuntimeError")
 
@@ -185,10 +185,10 @@ def test_tier_model_override_cannot_escape_local_model() -> None:
 def test_tiers_route_low_end_to_12b_and_medium_to_27b() -> None:
     smallcode = _load_module()
 
-    assert smallcode.TIER_CONFIG["simple"].model == "hermes-gemma4-12b-sidecar:latest"
-    assert smallcode.TIER_CONFIG["simple"].endpoint == "http://127.0.0.1:11434/v1"
-    assert smallcode.TIER_CONFIG["simple-code"].model == "hermes-gemma4-12b-sidecar:latest"
-    assert smallcode.TIER_CONFIG["simple-code"].endpoint == "http://127.0.0.1:11434/v1"
+    assert smallcode.TIER_CONFIG["simple"].model == smallcode.SMALLCODE_12B_MODEL
+    assert smallcode.TIER_CONFIG["simple"].endpoint == smallcode.DEFAULT_12B_MTP_ENDPOINT
+    assert smallcode.TIER_CONFIG["simple-code"].model == smallcode.SMALLCODE_12B_MODEL
+    assert smallcode.TIER_CONFIG["simple-code"].endpoint == smallcode.DEFAULT_12B_MTP_ENDPOINT
     assert smallcode.TIER_CONFIG["medium"].model == "hermes-smallcode-qwen36-27b-mtp"
     assert smallcode.TIER_CONFIG["medium"].endpoint == "http://127.0.0.1:18085/v1"
     assert smallcode.TIER_CONFIG["simple"].timeout == 300
@@ -228,8 +228,8 @@ def test_main_rejects_remote_model_override_with_json_error(capsys) -> None:
     assert code == 1
     output = json.loads(capsys.readouterr().out)
     assert output["ok"] is False
-    assert output["model"] == "hermes-gemma4-12b-sidecar:latest"
-    assert "fixed to local model hermes-gemma4-12b-sidecar:latest" in output["error"]
+    assert output["model"] == smallcode.SMALLCODE_12B_MODEL
+    assert f"fixed to local model {smallcode.SMALLCODE_12B_MODEL}" in output["error"]
 
 
 def test_make_smallcode_env_sets_stable_code_graph_db(tmp_path, monkeypatch) -> None:

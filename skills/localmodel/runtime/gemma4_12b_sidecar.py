@@ -22,7 +22,9 @@ from typing import Any, Iterator
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
 DEFAULT_MODEL = "gemma-4-12B-it-Q4_K_M.gguf"
-DEFAULT_ENDPOINT = "http://127.0.0.1:18112/v1"
+DEFAULT_ENDPOINT = "http://127.0.0.1:18113/v1"
+DEFAULT_MODEL_PATH = WORKSPACE_ROOT / "models" / "gguf" / "gemma-4-12b-it" / "gemma-4-12B-it-Q4_K_M.gguf"
+DEFAULT_DRAFT_MODEL_PATH = WORKSPACE_ROOT / "models" / "gguf" / "gemma-4-12b-it" / "MTP" / "gemma-4-12b-it-Q8_0-MTP.gguf"
 STATE_DIR = WORKSPACE_ROOT / "run" / "localmodel" / "gemma4-12b-sidecar"
 PID_FILE = STATE_DIR / "server.pid"
 REAPER_PID_FILE = STATE_DIR / "reaper.pid"
@@ -486,9 +488,17 @@ def maybe_server(
         "--sleep-idle-seconds",
         str(idle_timeout),
     ]
+    draft_model_path = model_info.get("draft_model_path")
+    if draft_model_path:
+        command.extend(["--model-draft", str(draft_model_path), "--spec-type", "draft-mtp"])
+        if model_info.get("draft_gpu_layers") is not None:
+            command.extend(["--gpu-layers-draft", str(model_info["draft_gpu_layers"])])
+        if model_info.get("spec_draft_n_max") is not None:
+            command.extend(["--spec-draft-n-max", str(model_info["spec_draft_n_max"])])
     process = subprocess.Popen(
         command,
         cwd=WORKSPACE_ROOT,
+        start_new_session=True,
         text=True,
         stdout=log_file,
         stderr=subprocess.STDOUT,
@@ -696,33 +706,7 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
         }
     else:
         if model_info.get("runtime") == "ollama":
-            started_ollama = _ensure_ollama_server(args.endpoint, model_info, args.no_auto_start, args.startup_timeout)
-            result: dict[str, Any] | None = None
-            try:
-                _ensure_ollama_model(args.endpoint, args.model, model_info)
-                _touch_activity(args.endpoint, _read_pid(OLLAMA_PID_FILE))
-                result = _call_ollama_chat(
-                    endpoint=args.endpoint,
-                    model=args.model,
-                    mode=args.mode,
-                    user_input=user_input,
-                    max_tokens=args.max_tokens,
-                    json_mode=json_mode,
-                    timeout=args.request_timeout,
-                    model_info=model_info,
-                )
-            finally:
-                if not keep_server:
-                    if started_ollama:
-                        _ollama_stop_model(args.endpoint, args.model, model_info)
-                        _stop_managed_ollama_service()
-            if result is None:
-                raise RuntimeError("Ollama sidecar returned no result")
-            result["endpoint"] = args.endpoint
-            result["runtime"] = "ollama"
-            result["placement"] = model_info.get("placement")
-            result["boundary"] = model_info.get("routing_note")
-            result["idle_timeout_seconds"] = idle_timeout
+            raise RuntimeError("Gemma 4 12B sidecar no longer supports Ollama runtime; use llama.cpp MTP on port 18113")
         else:
             with maybe_server(
                 model_info,
@@ -759,4 +743,16 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--reap-idle"]:
         raise SystemExit(reaper_main(sys.argv[2:]))
-    raise SystemExit(main(sys.argv[1:], {"alias": DEFAULT_MODEL, "endpoint": DEFAULT_ENDPOINT, "ttl_seconds": 300}))
+    raise SystemExit(main(sys.argv[1:], {
+        "alias": DEFAULT_MODEL,
+        "endpoint": DEFAULT_ENDPOINT,
+        "runtime": "llama.cpp",
+        "server_binary": "/opt/homebrew/bin/llama-server",
+        "model_path": str(DEFAULT_MODEL_PATH),
+        "draft_model_path": str(DEFAULT_DRAFT_MODEL_PATH),
+        "context_tokens": 65536,
+        "gpu_layers": 99,
+        "draft_gpu_layers": 99,
+        "spec_draft_n_max": 3,
+        "ttl_seconds": 300,
+    }))

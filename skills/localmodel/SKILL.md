@@ -29,8 +29,8 @@ Use this skill instead of adding new model-specific top-level skills.
 | `crawler-8b-omlx` | Canary route for the same crawler/news preprocessing worker after fusing the v11 adapter | oMLX, disabled until fused model exists | `python3 -m skills.localmodel.cli run crawler-8b-omlx --title ... --content ...` |
 | `xuanwu-qwen36-27b-mtp` | Read-only 27B helper for log summaries, commit summaries, simple routing, JSON repair, and Wiki/news prechecks | oMLX, Qwen3.6 27B OptiQ 4bit, native MTP, 64k context | `python3 -m skills.localmodel.cli run xuanwu-qwen36-27b-mtp --mode log-summary --text ...` |
 | `smallcode-qwen36-27b-mtp` | Qingshe SmallCode model for low/medium repo-contained tasks | llama.cpp, Qwen3.6 27B Q4_K_M, Native MTP, 64k context, 8192 output tokens, 15m idle TTL | `python3 scripts/smallcode_local_exec.py --tier medium --prompt ...` |
-| `smallcode-gemma4-12b-ollama` | Qingshe fallback/canary SmallCode model for simple/simple-code tasks | Ollama, Gemma 4 12B Q4_K_M, 64k context, 2048 output tokens | `python3 scripts/smallcode_local_exec.py --tier simple --prompt ...` |
-| `gemma4-12b-sidecar` | Low-risk read-only sidecar for daily boundary probes, log triage candidates, simple canary checks, and autoresearch candidate generation | Ollama, Gemma 4 12B Q4_K_M, 64k context, on-demand canary | `python3 -m skills.localmodel.cli run gemma4-12b-sidecar --mode log-summary --text ...` |
+| `smallcode-gemma4-12b-llama` | Qingshe fallback SmallCode model for simple/simple-code tasks | llama.cpp, Gemma 4 12B Q4_K_M + Q8_0 MTP drafter, 64k context, 8192 output tokens, 5m idle TTL | `python3 scripts/smallcode_local_exec.py --tier simple --prompt ...` |
+| `gemma4-12b-sidecar` | Low-risk read-only sidecar for daily boundary probes, log triage candidates, simple canary checks, and autoresearch candidate generation | llama.cpp, Gemma 4 12B Q4_K_M + Q8_0 MTP drafter, 64k context, 5m idle TTL | `python3 -m skills.localmodel.cli run gemma4-12b-sidecar --mode log-summary --text ...` |
 | `image-vlm` / `gemma4-e4b-vlm` | Local image/OCR understanding for crawlers, screenshots, and extracted document frames | oMLX, Gemma 4 E4B VLM, 32k context, 30m idle TTL | `python3 -m skills.localmodel.cli run image-vlm --image ...` |
 | `omlx-embedding` | Hermes/Rainevo local embedding endpoint | oMLX, GTE-Qwen2 1536 dimensions, pinned resident | `hermes infer embedding create --provider omlx --model llama.cpp/hermes-embedding-gte-qwen2-1.5b-1536 --text ... --json` |
 | `openrouter` | OpenRouter remote model for Wiki preflight/draft compilation and text tasks; Nemotron 3 Super 120B A12B MoE, 1M context, free tier | OpenRouter API, text-only | `python3 -m skills.localmodel.cli run openrouter --mode wiki-simple-draft --title ... --text ...` |
@@ -42,11 +42,11 @@ Use this skill instead of adding new model-specific top-level skills.
 | Local model | Placement | Owner / caller | Keep reason |
 |---|---|---|---|
 | `hermes-smallcode-qwen36-27b-mtp` | Role route | `qingshe` primary via `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | 青蛇 27B 中低难度执行主模型；必须通过 SmallCode + CodeGraph，失败或越界升级青龙。 |
-| `hermes-gemma4-12b-sidecar:latest` | Role fallback/canary | `qingshe` fallback via `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` | 青蛇 12B 低成本 simple/simple-code fallback/canary；必须通过 SmallCode + CodeGraph。 |
+| `gemma-4-12B-it-Q4_K_M.gguf` | Role fallback | `qingshe` fallback via `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf` | 青蛇 12B 低成本 simple/simple-code fallback；底层为 llama.cpp MTP，必须通过 SmallCode + CodeGraph。 |
 | `hermes-smallcode-qwen36-27b-mtp` | Shared weights, separated providers | `qingshe` via `smallcode-local`; read-only helpers via `localmodel-local` | 同一套 27B MTP 权重按 provider 区分青蛇执行和只读预处理；不进入玄武正式编译 fallback。 |
 | `crawler-8b` | Independent `localmodel` module | SupremeFormless crawler/news preprocessors | 生产爬虫严格 JSON 元数据预处理；不作为角色模型。 |
 | `hermes-crawler-8b` | Independent canary module | `crawler-8b-omlx` canary only | 8B adapter fuse 后灰度验证；未晋级前不承接生产。 |
-| `gemma-4-12B-it-Q4_K_M.gguf` | Independent canary module and Qingshe SmallCode route | 12B daily probes / autoresearch candidate generation / Qingshe simple tiers | 只读 sidecar 仍只作候选；独立 `smallcode-gemma4-12b-ollama` 路由承接青蛇低端写链，不作为主会话、正式 review 或 commit authority。 |
+| `gemma-4-12B-it-Q4_K_M.gguf` | Independent sidecar module and Qingshe SmallCode route | 12B daily probes / autoresearch candidate generation / Qingshe simple tiers | 只读 sidecar 仍只作候选；独立 `smallcode-gemma4-12b-llama` 路由承接青蛇低端写链，不作为主会话、正式 review 或 commit authority。 |
 | `hermes-gemma4-e4b` | Independent `localmodel` module | `image-vlm` OCR/VLM callers | 图片、截图、PDF/image frame 本地识别；不作为角色模型。 |
 | `hermes-embedding-gte-qwen2-1.5b-1536` | Independent infrastructure module | Hermes/Rainevo embedding calls | 本地 embedding 能力；不参与角色对话和每周模型迭代。 |
 | `openrouter` (nvidia/nemotron-3-super-120b-a12b:free) | Independent remote `localmodel` module | OpenRouter remote Wiki preflight/draft and text tasks | 远程免费模型，用作讯飞(medium-tier)Wiki 编译的替代/分担路由；text-only，不走 VLM。 |
@@ -64,6 +64,16 @@ models; local 27B only produces explicit preflight or simple draft artifacts.
 
 `crawler-8b` remains a preprocessing/metadata worker. Do not use it as a Wiki
 body compiler.
+
+## Ollama Model Operations
+
+Ollama 模型管理（GGUF 导入、Modelfile 编写、Gemma 模板修复）见 `references/ollama-gguf-import.md`。
+
+关键注意事项：
+- Ollama `create` 不支持可靠的 heredoc 输入，始终使用 `-f <Modelfile>` 文件方式
+- Gemma 4 系列模型必须在 Modelfile 中显式提供 TEMPLATE，否则返回空 content
+- 验证使用 `/v1/chat/completions` endpoint（`/api/generate` 可能因 TEMPLATE 不匹配返回空）
+- **模型默认按需加载，不要常驻。** Ollama 推理模型默认 5 分钟无请求自动卸载（无需额外配置，Modelfile 中不设 `keep_alive`）。**只有 embedding 模型需要常驻**（`keep_alive: -1` 或启动时预加载）。不设 `keep_alive: -1` 到非 embedding 模型。不写常驻策略到 Modelfile。
 
 ## Rules
 
@@ -106,7 +116,7 @@ body compiler.
 | Routine logs / commit context / small diffs | `xuanwu-qwen36-27b-mtp` | Remote model if large or low confidence | Read-only compression and risk candidates. |
 | Wiki raw/news precheck | `xuanwu-qwen36-27b-mtp` | Cloud model for long raw, multi-symbol, low confidence, or health scans | Candidate routing only; not final Wiki writing. |
 | Daily info summary | `xuanwu-qwen36-27b-mtp` | Xuanwu/cloud model consumes triage only after deterministic pack generation | `scripts/daily_info_preprocess.py --localmodel-triage` writes `local27b_triage.json` as candidate themes/evidence/routing notes. |
-| Daily localmodel boundary probe | `gemma4-12b-sidecar` | `smallcode-gemma4-12b-ollama` remains Qingshe's low-cost fallback/canary route; review gates remain authoritative | `scripts/localmodel_gemma12b_daily_probe.py` writes canary evidence under `reports/model-tests/`; advisory only. |
+| Daily localmodel boundary probe | `gemma4-12b-sidecar` | `smallcode-gemma4-12b-llama` remains Qingshe's low-cost fallback route; review gates remain authoritative | `scripts/localmodel_gemma12b_daily_probe.py` writes evidence under `reports/model-tests/`; advisory only. |
 | Autoresearch candidate generation | `gemma4-12b-sidecar` for low-cost first-pass ideas | 27B/cloud models for validation, implementation planning, and review gates | Generates bounded hypotheses and smoke evidence; no direct writes or commits. |
 | Rainevo compile fallback | none | `mimo/mimo-v2.5` -> `unicom-cloud/DeepSeek-V4-Flash` -> `minimax/MiniMax-M3` | Formal Xuanwu compile uses cloud fallback only; local 27B may produce preflight/simple draft context before compile. |
 | Wiki medium-tier compile | `openrouter` | Xunfei Astron Code primary; OpenRouter Nemotron Super fallback/alternative | OpenRouter 免费远程 120B MoE 模型可替代讯飞处理 medium 级 Wiki 编译，减少讯飞 API 调用量。 |

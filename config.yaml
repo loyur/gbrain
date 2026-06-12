@@ -134,14 +134,14 @@ providers:
       hermes-smallcode-qwen36-27b-mtp:
         context_length: 65536
         max_output_tokens: 16384
-  smallcode-ollama:
-    name: smallcode-ollama
-    api: http://127.0.0.1:11434/v1
-    key_env: SMALLCODE_OLLAMA_API_KEY
+  smallcode-llama:
+    name: smallcode-llama
+    api: http://127.0.0.1:18113/v1
+    key_env: SMALLCODE_LLAMA_API_KEY
     transport: chat_completions
-    default_model: hermes-gemma4-12b-sidecar:latest
+    default_model: gemma-4-12B-it-Q4_K_M.gguf
     models:
-      hermes-gemma4-12b-sidecar:latest:
+      gemma-4-12B-it-Q4_K_M.gguf:
         context_length: 65536
         max_output_tokens: 8192
   llama:
@@ -814,13 +814,13 @@ custom_providers:
     hermes-smallcode-qwen36-27b-mtp:
       context_length: 65536
       max_output_tokens: 16384
-- name: smallcode-ollama
-  base_url: http://127.0.0.1:11434/v1
-  key_env: SMALLCODE_OLLAMA_API_KEY
+- name: smallcode-llama
+  base_url: http://127.0.0.1:18113/v1
+  key_env: SMALLCODE_LLAMA_API_KEY
   api_mode: chat_completions
-  model: hermes-gemma4-12b-sidecar:latest
+  model: gemma-4-12B-it-Q4_K_M.gguf
   models:
-    hermes-gemma4-12b-sidecar:latest:
+    gemma-4-12B-it-Q4_K_M.gguf:
       context_length: 65536
       max_output_tokens: 8192
 - name: llama

@@ -43,38 +43,6 @@ def test_json_schema_requires_sentiment_and_numeric_relevance():
     assert schema["properties"]["stock_codes"]["items"]["pattern"] == "^\\d{6}$"
 
 
-def test_call_ollama_falls_back_to_plain_json_when_schema_format_fails(monkeypatch):
-    calls = []
-
-    def fake_once(*args, **kwargs):
-        calls.append(kwargs.get("response_format"))
-        if len(calls) == 1:
-            return None, "schema_format", "format error", 0.01
-        return (
-            {
-                "category": "政策宏观",
-                "summary": "农业农村部修订生猪产能调控方案，明确规模猪场保有量目标。",
-                "stock_codes": [],
-                "keywords": ["农业农村部", "生猪产能"],
-                "relevance": 3,
-                "sentiment": "neutral",
-            },
-            None,
-            "",
-            0.02,
-        )
-
-    monkeypatch.setattr(llm_preprocess, "_call_ollama_once", fake_once)
-    monkeypatch.setattr(llm_preprocess, "_load_stock_basic_code_cache", lambda: ({}, set()))
-
-    parsed, retries = llm_preprocess._call_ollama("title", "content", "source")
-
-    assert calls == [None, "json"]
-    assert retries == 1
-    assert parsed["relevance"] == 3
-    assert parsed["sentiment"] == "neutral"
-
-
 def test_call_llama_uses_openai_compatible_json_backend(monkeypatch):
     captured = {}
 
@@ -101,6 +69,7 @@ def test_call_llama_uses_openai_compatible_json_backend(monkeypatch):
 
     assert captured["base_url"] == llm_preprocess.LLAMA_BASE_URL
     assert captured["model"] == llm_preprocess.LLAMA_MODEL
+    assert captured["response_format"] == "json"
     assert retries == 0
     assert parsed["stock_codes"] == ["600031", "000425"]
 
