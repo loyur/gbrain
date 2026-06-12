@@ -19,6 +19,7 @@ from ._shared import (
     WORKSPACE_ROOT,
     DomainConfig,
     ensure_dir,
+    generate_shadow_report,
     now_iso,
 )
 from . import batch as _batch_module
@@ -1142,6 +1143,19 @@ def _compile_domain_with_plan(
     terminal_failed_jobs = [job for job in plan if job.status == "failed"]
     fallback_summary = fallback_stats.summary()
     print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+
+    # Generate shadow report for shadow mode data
+    shadow_report_path = None
+    if not dry_run:
+        try:
+            shadow_report_path = generate_shadow_report(
+                run_id=active_run_id,
+                compiled_items=compiled_items,
+                failed_items=failed_items,
+            )
+        except Exception as exc:
+            print(f"[shadow_report] ERROR: {exc}", flush=True)
+
     result = {
         "domain": config.domain,
         "run_id": active_run_id,
@@ -1157,6 +1171,8 @@ def _compile_domain_with_plan(
         "max_jobs": max_jobs,
         "fallback_stats": fallback_summary,
     }
+    if shadow_report_path is not None:
+        result["shadow_report"] = str(shadow_report_path)
     if cleanup_result is not None:
         result["cleanup"] = cleanup_result
     if cross_refs_result is not None:
@@ -1548,8 +1564,14 @@ def compile_domain(
         return [files[i:i + size] for i in range(0, len(files), size)]
 
     if len(raw_files) < 5:
-        _concurrent_workers = 1
+        # Still allow concurrent LLM calls for route+quality gate even with few files.
+        # Use min(3, file_count) workers to avoid serializing LLM calls.
+        _concurrent_workers = min(3, max(1, len(raw_files)))
         batch_size_value = 1  # Don't batch when there are very few files
+        print(
+            f"[compile] small batch: {len(raw_files)} files, concurrency={_concurrent_workers}",
+            flush=True,
+        )
 
     delay = inter_file_delay if inter_file_delay > 0 else _inter_file_delay_seconds(
         is_peak and peak_behavior != "normal",
@@ -1632,6 +1654,19 @@ def compile_domain(
         )
     fallback_summary = fallback_stats.summary()
     print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+
+    # Generate shadow report for shadow mode data
+    shadow_report_path = None
+    if not dry_run:
+        try:
+            shadow_report_path = generate_shadow_report(
+                run_id=active_run_id,
+                compiled_items=compiled_items,
+                failed_items=failed_items,
+            )
+        except Exception as exc:
+            print(f"[shadow_report] ERROR: {exc}", flush=True)
+
     result = {
         "domain": config.domain,
         "run_id": active_run_id,
@@ -1643,6 +1678,8 @@ def compile_domain(
         "failed_items": failed_items,
         "fallback_stats": fallback_summary,
     }
+    if shadow_report_path is not None:
+        result["shadow_report"] = str(shadow_report_path)
     # Update hot/index if canonical compiled dir had real changes
     hot_result = maybe_update_hot_index_after_compile(
         domain=config.domain,

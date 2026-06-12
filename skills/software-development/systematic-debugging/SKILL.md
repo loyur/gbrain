@@ -141,6 +141,50 @@ search_files("function_name(", path="src/", file_glob="*.py")
 search_files("variable_name\\s*=", path="src/", file_glob="*.py")
 ```
 
+#### DB Column Reference Errors — The Schema Verification Chain
+
+**WHEN error contains `UndefinedColumn`, `column "X" does not exist`, or any SQL column reference failure:**
+
+The error message names a column and a table. The SQL text names a column. These may disagree. Verify systematically:
+
+**1. Extract the failing SQL from the error trace** — the error message often includes the full query (e.g., `ORDER BY id`). Note the exact column name, table name, and SQL clause (ORDER BY, WHERE, SELECT, GROUP BY).
+
+**2. Find the SQL in source code:**
+```python
+# Search for the SQL pattern near the error line number
+search_files("ORDER BY.*id", path="src/", file_glob="*.py")
+# Or match the unique phrase from the SQL itself
+search_files("FROM sf.live_trading_pool", path="src/")
+```
+
+**3. Verify the actual table schema:**
+```sql
+-- PostgreSQL
+SELECT column_name, data_type 
+FROM information_schema.columns 
+WHERE table_schema = '<schema>' AND table_name = '<table>'
+ORDER BY ordinal_position;
+
+-- MySQL
+SHOW COLUMNS FROM <database>.<table>;
+
+-- SQLite
+PRAGMA table_info(<table>);
+```
+
+**4. Compare** — does the column the code references actually exist in the schema? If not:
+- **Common root causes:** the column was renamed/dropped in a migration, the code was written against a different table version, or the query uses a column that never existed (typo, copy-paste from a different table)
+- **Check for collision:** sometimes `id` exists on most tables but not on newer ones (PostgreSQL views, materialized views, or schema-light tables may omit it)
+
+**5. Assess impact by execution order** — DB errors in scripts that run multiple queries may affect only a subset of operations. Check the source to see if the failing query runs before or after successful operations:
+- Queries that run AND commit before the failing query → their effects persist (price updates in price_guard continue to work even though the snapshot fails)
+- The failing query runs after success → the bug is noisy but non-fatal
+- The failing query runs first → no operations complete, all effects lost
+
+**Action:** Use `read_file` on the script to examine query ordering. Use terminal to run a schema introspection query against the actual database.
+
+**Case example (2026-06-12):** `intraday_price_guard.py` logged `UndefinedColumn: column "id"` 40+ times per trading day. The error chain: log → source line 117 `ORDER BY id` → `sf.live_trading_pool` has no `id` column (verified via `information_schema.columns`). Price UPDATE queries ran before the failing snapshot query and succeeded, so only the print-out snapshot was affected — price refreshes still worked.
+
 ### Phase 1 Completion Checklist
 
 - [ ] Error messages fully read and understood

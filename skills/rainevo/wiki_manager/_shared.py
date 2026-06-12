@@ -480,3 +480,97 @@ def write_quality_gate_failure(
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return path
+
+
+def generate_shadow_report(
+    *,
+    run_id: str,
+    compiled_items: list[dict[str, Any]],
+    failed_items: list[dict[str, Any]],
+) -> Path | None:
+    """Generate a structured shadow report from compiled items.
+
+    Aggregates shadow route diffs and quality gate results into a single
+    shadow_report.json for the run. Returns the report path, or None if
+    no shadow data was found.
+    """
+    route_diffs: list[dict[str, Any]] = []
+    quality_gate_results: list[dict[str, Any]] = []
+    all_items = list(compiled_items) + list(failed_items)
+
+    for item in all_items:
+        if not isinstance(item, dict):
+            continue
+
+        # Collect route shadow diffs
+        route_shadow = item.get("route_shadow")
+        if isinstance(route_shadow, dict):
+            has_diff = route_shadow.get("diff_category") or route_shadow.get("diff_subcategory")
+            if has_diff:
+                route_diffs.append({
+                    "raw": item.get("raw", ""),
+                    "compiled": item.get("compiled", ""),
+                    **route_shadow,
+                })
+
+        # Collect quality gate results (shadow/soft/hard)
+        qg = item.get("quality_gate")
+        if isinstance(qg, dict):
+            quality_gate_results.append({
+                "raw": item.get("raw", ""),
+                "compiled": item.get("compiled", ""),
+                "passed": qg.get("passed", False),
+                "score": qg.get("score", 0),
+                "blocking_findings_count": len(qg.get("blocking_findings", []) or []),
+                "category_correct": qg.get("category_correct"),
+                "source_coverage": qg.get("source_coverage", ""),
+                "hallucination_risk": qg.get("hallucination_risk", ""),
+            })
+
+    if not route_diffs and not quality_gate_results:
+        return None
+
+    # Aggregate statistics
+    qg_scores = [r["score"] for r in quality_gate_results]
+    avg_score = round(sum(qg_scores) / len(qg_scores), 1) if qg_scores else 0
+    qg_pass_count = sum(1 for r in quality_gate_results if r.get("passed"))
+    qg_fail_count = len(quality_gate_results) - qg_pass_count
+
+    report = {
+        "run_id": run_id,
+        "timestamp": now_iso(),
+        "route_shadow": {
+            "total_items": len(all_items),
+            "route_diff_count": len(route_diffs),
+            "route_diff_details": route_diffs,
+        },
+        "quality_gate": {
+            "total_evaluated": len(quality_gate_results),
+            "pass_count": qg_pass_count,
+            "fail_count": qg_fail_count,
+            "avg_score": avg_score,
+            "results": quality_gate_results,
+        },
+    }
+
+    state_base = WIKI_ROOT.parent / ".state"
+    report_dir = state_base / "shadow_reports"
+    ensure_dir(report_dir)
+    safe_run_id = re.sub(r"[^\w\-.]", "_", run_id)
+    report_path = report_dir / f"{safe_run_id}_shadow_report.json"
+    tmp = report_path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    tmp.replace(report_path)
+
+    # Print summary
+    print(
+        f"[shadow_report] run={run_id}: "
+        f"route_diffs={len(route_diffs)}, "
+        f"qg_pass={qg_pass_count}/fail={qg_fail_count}, "
+        f"avg_score={avg_score}",
+        flush=True,
+    )
+    return report_path

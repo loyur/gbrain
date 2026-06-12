@@ -53,6 +53,59 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - **每日信息汇总编译管线路径审计点**：见 `references/daily-info-pipeline-paths.md`。当需要迁移 compiled 输出目录、修改知识库根路径、或排查编译路径问题时必须参考。覆盖 6+ 硬编码路径文件、3 个 cron job prompt、周六清理脚本。
 - **编译流水线架构（LLM vs 脚本分布）**：见 `references/pipeline-architecture.md`。包含 raw → compiled 24 步数据流中每一步的 LLM/脚本标注、4 条 LLM 路径详细证据、以及 LLM-first 优化方案概要。修改编译逻辑前必读。
 
+## Quick Status Check — 编译流水线健康速查
+
+当主公问「今天的编译跑了吗」或「wiki 正常吗」时，按以下步骤快速诊断。**不要一上来就问主公路径配置**——先自行检查 6 个标准观测点。
+
+### 检查清单
+
+```bash
+# 1. Cron 调度是否就绪
+hermes cron list
+crontab -l 2>/dev/null
+
+# 2. 编译日志是否存在（有日志 = 至少跑过一次）
+ls -lt ~/.hermes/logs/wiki_compile* 2>/dev/null
+
+# 3. 知识库 compiled 目录是否有产出
+find ~/MacClaw/finance/compiled -type f -name "*.md" 2>/dev/null | head -20
+
+# 4. 编译脚本是否部署在 disk 上
+find ~/.hermes/skills/rainevo/wiki_manager/ -type f 2>/dev/null | head -20
+# 备选路径：如果 skills 目录空，可能脚本在别处（git repo、其他 profile）
+find ~/ -path "*/wiki_manager/*.py" -maxdepth 5 2>/dev/null | head -10
+
+# 5. Raw 数据源目录是否存在
+ls -d ~/MacClaw/finance/raw 2>/dev/null
+# 注意：raw 目录是编译的前提条件
+
+# 6. 全面巡检 — gateway 日志和 cron output
+ls ~/.hermes/cron/output/ 2>/dev/null | head -5
+ls ~/.hermes/logs/gateway.log 2>/dev/null | xargs wc -l 2>/dev/null
+```
+
+### 典型诊断模式 vs 结论
+
+| 观测结果 | 结论 | 下一步 |
+|----------|------|--------|
+| Cron 空 + 无日志 + 无脚本文件 + compiled 空 | **流水线未部署** | 需要搭建：安装脚本、配置 cron、创建 raw 目录 |
+| Cron 存在 + 有日志 + compiled 有文件 | **流水线运行中** | 看最近日志确认最后一次完成状态 |
+| Cron 存在 + 日志显示 Traceback | **流水线崩溃** | 走下方 Compilation Crash Troubleshooting |
+| Cron 存在 + 日志无输出 + compiled 无更新 | **Cron 未触发** | 检查 cron 时间表 + 主机是否睡眠 + launchd 状态 |
+| Cron 空 + 但 compiled 有文件 | **之前手动跑过，现无调度** | 主公是否移除了 cron？需确认后重建 |
+
+### 报告格式
+
+向主公汇报时用表格（如上），不要列原始命令输出。只报告结论和下一步建议。
+
+### ⚠️ Pitfall — Profile 隔离
+
+Hermes 多 profile 下，cron、logs、skills 目录随 profile 不同而不同。检查前先确认当前 profile：
+- Profile 路径：`~/.hermes/profiles/<当前profile>/skills/`
+- Default profile：`~/.hermes/skills/`
+- 如果当前 profile 下无 wiki_manager，去 default profile 查：`~/.hermes/skills/rainevo/wiki_manager/`
+- 跨 profile 写操作默认禁用，需主公明确授权
+
 ## 已修复 P0（2026-06-12 朱雀方案 → 青蛇落地）
 
 以下问题已在本次优化中修复：

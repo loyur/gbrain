@@ -543,6 +543,23 @@ def _process_raw_file(
         if route_enabled and llm_route_result is not None:
             # ── P3: LLM route enabled — apply route decision ────────────
             llm_confidence = str(llm_route_result.get("confidence", "low")).lower()
+
+            # ── Empty route fallback: if LLM returned empty paths, log warn
+            # and fall back to script route regardless of confidence level. ──
+            llm_cat = llm_route_result.get("category", "")
+            llm_kind = llm_route_result.get("target_kind", "")
+            if not llm_cat and not llm_kind:
+                print(
+                    f"[compile] LLM ROUTE EMPTY: {_wiki_relative(raw_path)} "
+                    f"category='' target_kind=''; falling back to script route "
+                    f"{resolved_category}",
+                    file=sys.stderr, flush=True,
+                )
+                route_warning = (
+                    f"LLM returned empty route: reason={llm_route_result.get('reason', '')}"
+                )
+                llm_confidence = "low"  # Force low so we skip applying LLM route
+
             if llm_confidence == "high":
                 # Directly adopt LLM route
                 resolved_category = llm_route_result.get("category") or resolved_category

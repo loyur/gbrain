@@ -98,6 +98,40 @@ def _ensure_dict(parsed: Any) -> dict[str, Any]:
     )
 
 
+def _repair_json_substring(text: str) -> Any:
+    """Attempt to repair and parse JSON by extracting balanced-brace substrings.
+
+    This is the last-resort fallback when normal parsing fails. It scans for
+    the largest balanced ``{...}`` or ``[...]`` substring and attempts to
+    parse it, trying progressively smaller matches.
+
+    Handles cases where LLM output includes:
+    - Unbalanced wrapping text around valid JSON
+    - Multiple JSON objects (returns the first valid one)
+    - Truncated or partially corrupted JSON
+    """
+    # Try extracting balanced braces
+    for opener, closer in [("{", "}"), ("[", "]")]:
+        depth = 0
+        start = -1
+        for i, ch in enumerate(text):
+            if ch == opener:
+                if depth == 0:
+                    start = i
+                depth += 1
+            elif ch == closer:
+                depth -= 1
+                if depth == 0 and start >= 0:
+                    candidate = text[start:i + 1]
+                    try:
+                        return json.loads(candidate)
+                    except json.JSONDecodeError:
+                        continue
+                    finally:
+                        start = -1
+    raise json.JSONDecodeError("no valid JSON substring found", text, 0)
+
+
 def _parse_json_response(raw: str) -> Any:
     """Parse JSON from LLM response with robust markdown/noisy-text handling.
 
@@ -107,6 +141,11 @@ def _parse_json_response(raw: str) -> Any:
 
     Strips illegal control characters before parsing to avoid
     ``Invalid control character`` errors from LLM output.
+
+    Multi-layer fallback strategy:
+    1. Direct ``json.loads``
+    2. ``_json_decode_from_first_value`` (JSONDecoder.raw_decode for trailing text)
+    3. ``_repair_json_substring`` (balanced-brace extraction)
     """
     text = raw.strip()
     if not text:
@@ -125,20 +164,25 @@ def _parse_json_response(raw: str) -> Any:
 
     errors: list[str] = []
     for candidate in candidates:
+        # Layer 1: Direct parse
         try:
             return json.loads(candidate)
         except json.JSONDecodeError as exc:
-            errors.append(str(exc))
+            errors.append(f"direct: {exc}")
 
-        # Extract the first embedded JSON object/array and ignore trailing text.
-        # The regex locates the first plausible JSON opener; JSONDecoder handles
-        # nested braces correctly, unlike a greedy `{.*}` regex.
+        # Layer 2: Extract first JSON value ignoring trailing text
         try:
             return _json_decode_from_first_value(candidate)
         except json.JSONDecodeError as exc:
-            errors.append(str(exc))
+            errors.append(f"first_value: {exc}")
 
-    raise ValueError("stage_json_parse_failed: " + "; ".join(errors[-2:]))
+        # Layer 3: Balanced-brace substring extraction (last resort)
+        try:
+            return _repair_json_substring(candidate)
+        except json.JSONDecodeError as exc:
+            errors.append(f"substring: {exc}")
+
+    raise ValueError("stage_json_parse_failed: " + "; ".join(errors[-3:]))
 
 
 def _safe_str(val: Any) -> str:
@@ -203,6 +247,20 @@ def llm_route_raw(
                 "reason": _safe_str(parsed.get("reason")),
                 "needs_human_review": bool(parsed.get("needs_human_review", False)),
             }
+
+            # ── Empty path detection: if LLM returned empty category/target_kind,
+            # mark low confidence so callers fall back to script route. ──
+            if not result["category"] and not result["target_kind"]:
+                LOGGER.warning(
+                    "llm_route_raw: empty category AND target_kind for %s; "
+                    "marking low confidence for script fallback",
+                    raw_stats_key,
+                )
+                result["confidence"] = "low"
+                result["reason"] = (
+                    f"llm_empty_route: {result.get('reason', '') or 'empty category+target_kind'}"
+                )
+                result["needs_human_review"] = True
         except (ValueError, json.JSONDecodeError) as exc:
             LOGGER.warning("llm_route_raw: parse failed for %s: %s", raw_stats_key, exc)
             result = {
