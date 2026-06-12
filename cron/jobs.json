@@ -187,7 +187,11 @@
       "next_run_at": "2026-06-13T00:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T08:03:09.000000+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "crawl-02-morning",
@@ -1105,7 +1109,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 14400 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log\"\n```\n\n验收：exec 输出应包含转发结果统计（成功数/失败数/跳过数），然后 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log。最终只汇报转发数量和日志路径。将通知发到微信。",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 14400 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab; LOG=/Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log; FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh > \"$LOG\" 2>&1; RC=$?; echo \"转发日志: $LOG\"; echo \"---最后20行---\"; tail -20 \"$LOG\" 2>/dev/null | head -20; echo \"---\"; echo \"HERMES_CRON_EXIT huben-forward-final rc=$RC\"; exit $RC'\n```\n\n注意：不使用 `| tee -a` 管道（避免 Broken pipe），直接重定向到日志文件。验收：检查日志文件存在且包含转发结果统计。最终只汇报转发数量和日志路径。将通知发到飞书。",
         "thinking": "off",
         "timeoutSeconds": 14400,
         "lightContext": true,
@@ -1119,14 +1123,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T23:00:00+08:00",
+      "next_run_at": "2026-06-13T23:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
-      "skill": null,
-      "last_run_at": "2026-06-11T23:03:20.444014+08:00",
-      "last_status": "ok",
-      "last_error": null,
-      "last_delivery_error": null
+      "skill": null
     },
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
@@ -1768,7 +1768,9 @@
       "last_run_at": "2026-06-12T08:48:17.085890+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null
+      "last_delivery_error": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "d2a1df47-44d2-4515-83e0-b865140cec4f",
@@ -1947,7 +1949,7 @@
       "last_run_at": "2026-06-12T21:31:33.583865+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": "no delivery target resolved for deliver=hermes-weixin",
+      "last_delivery_error": null,
       "deliver": "feishu",
       "origin": null,
       "enabled_toolsets": [
@@ -1992,7 +1994,7 @@
       "last_run_at": "2026-06-12T18:03:56.559824+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": "no delivery target resolved for deliver=hermes-weixin",
+      "last_delivery_error": null,
       "deliver": "feishu",
       "origin": null,
       "enabled_toolsets": [
@@ -2081,15 +2083,15 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-13T16:30:00+08:00",
+      "next_run_at": "2026-06-13T22:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T16:31:59.457806+08:00",
-      "last_status": "ok",
+      "last_run_at": null,
+      "last_status": null,
       "last_error": null,
       "last_delivery_error": null
     }
   ],
-  "updated_at": "2026-06-12T22:44:17.464416"
+  "updated_at": "2026-06-12T23:24:02.137190+08:00"
 }
