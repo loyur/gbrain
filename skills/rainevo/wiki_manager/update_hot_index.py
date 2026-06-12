@@ -16,6 +16,7 @@ update_hot_index.py — 编译完成后更新 hot.md 和 index.md
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -23,6 +24,8 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+
+_RUN_REPORTS_DIR = Path.home() / ".hermes" / "state" / "run_reports"
 
 def _strip_provenance(path: Path) -> None:
     """macOS Sequoia+ 安全属性：移除 com.apple.provenance 以允许 Python 写入。"""
@@ -91,6 +94,102 @@ def _get_recent_files(compiled_dir: Path, limit: int = 10) -> list[Path]:
     """获取最近修改的文件"""
     files = sorted(compiled_dir.rglob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
     return [f for f in files if f.parent.name != "index" and not f.name.startswith("index")][:limit]
+
+
+def _load_recent_reports(domain: str, limit: int = 10) -> list[dict]:
+    """从 state/run_reports/ 加载该域最近 N 条 RunReport JSON。
+
+    RunReport 文件名格式: {domain}-{timestamp}.json 或 wiki-route-{domain}-*.json。
+    按文件修改时间倒序（最近编译排在前面）。
+    """
+    if not _RUN_REPORTS_DIR.exists():
+        return []
+
+    reports: list[dict] = []
+    for f in sorted(_RUN_REPORTS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not f.is_file() or not f.name.endswith(".json"):
+            continue
+        # 匹配 domain 前缀：精确匹配 "finance-"、"ai-"、"reading-"
+        # 以及 wiki-route-* 中间含 domain 且不含 stock_merge 的格式
+        if not (f.name.startswith(f"{domain}-") or f"-{domain}-" in f.name):
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if not isinstance(data, dict) or "run_id" not in data:
+            continue
+        reports.append(data)
+        if len(reports) >= limit:
+            break
+
+    return reports
+
+
+def _format_compile_record(report_data: dict) -> str:
+    """将单条 RunReport 格式化为 Markdown 摘要段落。
+
+    格式参见方案文档 wiki-index-auto-update.md 示例。
+    """
+    run_id = report_data.get("run_id", "unknown")
+    started_at = report_data.get("started_at", "")
+    duration = report_data.get("duration_seconds", 0)
+    compiled_count = report_data.get("compiled_count", 0)
+    skipped_count = report_data.get("skipped_count", 0)
+    failed_count = report_data.get("failed_count", 0)
+    compiled_files = report_data.get("compiled_files", []) or []
+    failed_files = report_data.get("failed_files", []) or []
+    fallback_summary = report_data.get("fallback_summary", {}) or {}
+
+    # 解析时间戳 -> CST
+    ts_str = started_at
+    label = run_id
+    try:
+        if started_at:
+            dt = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+            dt_cst = dt.astimezone(timezone(timedelta(hours=8)))
+            ts_str = dt_cst.strftime("%Y-%m-%d %H:%M CST")
+    except (ValueError, TypeError):
+        pass
+
+    # LLM provider 成功率字符串
+    llm_parts: list[str] = []
+    by_provider = fallback_summary.get("by_provider", {}) or {}
+    for pname, pdata in by_provider.items():
+        sr = pdata.get("success_rate", 0)
+        llm_parts.append(f"{pname}: {sr * 100:.0f}%")
+    llm_str = ", ".join(llm_parts) if llm_parts else "N/A"
+
+    md = ""
+    md += f"### {ts_str} · `{run_id}`\n\n"
+    md += "| 指标 | 值 |\n"
+    md += "|------|------|\n"
+    md += f"| 耗时 | {duration:.1f}s |\n"
+    md += f"| 编译 | {compiled_count} |\n"
+    md += f"| 跳过 | {skipped_count} |\n"
+    md += f"| 失败 | {failed_count} |\n"
+    md += f"| LLM | {llm_str} |\n"
+    md += "\n"
+
+    if compiled_files:
+        md += "**更新页面**：\n"
+        # 取相对路径（已相对 finance/compiled/xxx）
+        # compiled_files 中的路径类似 "finance/compiled/个股分析/xxx.md"
+        for fp in compiled_files[:20]:  # 最多显示 20 条
+            md += f"- `{fp}`\n"
+        if len(compiled_files) > 20:
+            md += f"- ...（共 {len(compiled_files)} 页）\n"
+        md += "\n"
+
+    if failed_files:
+        md += "**失败/跳过项**：\n"
+        for ff in failed_files:
+            path = ff.get("path", "?")
+            err = ff.get("error", "?")
+            md += f"- `{path}` → 失败：{err[:80]}\n"
+        md += "\n"
+
+    return md
 
 
 def generate_hot_md(domain: str, compiled_stats: dict[str, int],
@@ -163,6 +262,15 @@ generated_by: "wiki_compile"
         md += f"- [[{domain}/compiled/{name}/{category_index}|{name}]]（{count}篇）\n"
 
     md += f"\n## 原始素材\n\n- [[{domain}/raw/|{domain_label} raw 目录]]\n"
+
+    # 追加最近编译记录
+    recent_reports = _load_recent_reports(domain, limit=10)
+    if recent_reports:
+        md += "\n## 📋 最近编译记录\n\n"
+        for report_data in recent_reports:
+            md += _format_compile_record(report_data)
+            md += "---\n\n"
+
     return md
 
 
