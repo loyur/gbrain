@@ -87,6 +87,16 @@ grep -A 10 '^approvals:' ~/.hermes/config.yaml
 
 ## 2. Cron 管理
 
+### jobs.json 热加载（无需重启 gateway）
+
+Hermes cron scheduler 的 `tick()` 每 ~60s 调用 `get_due_jobs()` → `load_jobs()`，后者**每次从磁盘重新读取 `jobs.json`**（无内存缓存）。这意味着：
+
+- **直接编辑 `jobs.json` 后不需要重启 gateway**，下一个 tick 自动读到新配置
+- 适用于：prompt 修改、agentId 修正、schedule 变更、delivery channel 切换
+- **不适用于**：scheduler 源码改动（如 `cron/scheduler.py` 的 Python 代码修改）——代码变更需要 gateway 重启才能加载新进程
+
+验证方式：修改后执行 `python3 -c "import json; ..."` 读 jobs.json 确认内容已写入。
+
 ### 批量修改 cron 交付目标
 
 **直达方案（推荐）：直接编辑 `~/.hermes/cron/jobs.json`**
@@ -342,6 +352,52 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **案例：** 2026-06-12 六个 crawl 系列任务全部因 `state: {}` 从未调度，详见 `references/cron-state-init-failure-crawl-2026-06-12.md`。
 
+### lightContext + exec → Broken pipe → no_agent script 转换
+
+**场景：** cron job 配置为 `lightContext: true` + `toolsAllow: ["exec"]`，payload 为 agentTurn 消息内含 shell 命令。执行时报 `RuntimeError: [Errno 32] Broken pipe`。
+
+**根因：** Hermes cron runner 在 `lightContext` 模式下通过 pipe 捕获子进程 stdout/sdterr。当子进程（如 Python 脚本）写入 stdout 时，runner 侧可能因内部状态提前关闭 pipe 读取端，导致子进程 `print()` 触发 SIGPIPE → Python 抛出 `BrokenPipeError` 包装为 `RuntimeError`。
+
+**注意：** 命令本身没有错误（在终端直接执行成功），是 runner 的 pipe 基础设施问题。
+
+**修复方案（可靠）：转为 no_agent 脚本模式**
+
+将 `lightContext + exec` 的 agentTurn job 完全重建为 `no_agent=True` + `script` 的纯脚本 job：
+
+```bash
+# 1. 创建 wrapper 脚本 ~/.hermes/scripts/<name>.sh
+#!/bin/bash
+cd /Users/loyuruan/.hermes
+/usr/bin/env python3 -m skills.<module> <command> $@ 2>&1 || echo "No output"
+```
+
+```bash
+# 2. 更新 cron job
+chmod +x ~/.hermes/scripts/<name>.sh
+cronjob action=update job_id=<id> script=<name>.sh no_agent=True
+```
+
+**优势：**
+- 完全绕过 Hermes cron runner 的 pipe 捕获路径
+- 零 token 开销（无 LLM 参与）
+- stdout 由 no_agent 路径直发 delivery channel
+- job 更可靠：不依赖 agent 会话生命周期
+
+**什么场景用此方案：**
+- ✅ 确定性脚本任务（数据采集、批量查询、定时报告生成）
+- ✅ 无需 LLM 推理的纯执行任务
+- ✅ 已有 shell 命令可调用的任务
+
+**什么场景不适合：**
+- ❌ 需要 LLM 推理/摘要的报告任务（如将原始数据加工为结构化报告）
+- ❌ 需要条件分支的复杂任务
+- ❌ 任务执行需要多步骤工具调用
+
+**验证：** 更新后立即用 `cronjob(action='run', job_id=...)` 触发一次，确认正常投递到目标频道。
+
+**案例（2026-06-12）：** `wiki-review-notify`（agentId: xuanwu, domain: all, schedule: 22:30 CST），
+`lightContext + exec` 模式每次报 Broken pipe，转为 `no_agent=True` 后正常。详见 `references/cron-broken-pipe-fix-wiki-review-notify-2026-06-12.md`。
+
 ### exec: → agentTurn prompt 转换（摘要报告缺失修复）
 
 **场景：** cron job 配置为 `agentTurn` 类型，但 `payload.message` 包含旧格式 `exec:python3 /path/to/script.py` 或为空字符串。任务触发后 LLM 醒来发现无事可做 → 输出 `[SILENT]` → 用户收不到任何报告。
@@ -416,7 +472,7 @@ with open(JOBS_PATH, 'w') as f:
     json.dump(data, f, ensure_ascii=False, indent=2)
 ```
 
-**案例（2026-06-12 一次修复 6 个任务）：**
+**案例（2026-06-12 一次修复 6 个任务）：** 详见 `references/cron-exec-to-agenturn-conversion-2026-06-12.md`。
 
 | 任务 | 旧 payload | 新 prompt 类型 | agentId |
 |------|-----------|---------------|---------|
@@ -426,9 +482,11 @@ with open(JOBS_PATH, 'w') as f:
 | 每日信息汇总-早间/中午/晚间 | `exec:.../wiki_manager daily-info-incremental` | 管道触发+汇报增量结果 | xuanwu |
 
 **验证方法：**
-1. 修改后执行 `python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(f'{j[\"id\"][:12]} agent={j[\"agentId\"]} prompt={len(j[\"payload\"][\"message\"])} tools={j[\"payload\"].get(\"toolsAllow\")} light={j[\"payload\"].get(\"lightContext\")}') for j in d['jobs'] if j['id'] in PATCHES]"`
+1. 修改后执行 `python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(f'{j[\\\"id\\\"][:12]} agent={j[\\\"agentId\\\"]} prompt={len(j[\\\"payload\\\"][\\\"message\\\"])} tools={j[\\\"payload\\\"].get(\\\"toolsAllow\\\")} light={j[\\\"payload\\\"].get(\\\"lightContext\\\")}') for j in d['jobs'] if j['id'] in PATCHES]\"`
 2. 等待 cron 触发下一周期 → 检查 `~/.hermes/cron/output/<job-id>/` 是否有非 `[SILENT]` 的新产出
 3. 确认用户在飞书收到报告
+
+**⚠️ 时序陷阱：** 修改 jobs.json 后，如果目标任务的当日触发时间已过（如 16:00 的任务在 22:00 才修改），新 prompt 要等到**下一次调度周期**才生效。output 目录中的旧文件仍是修改前产出的 `[SILENT]`，不代表修改无效。确认 `next_run_at` 时间在未来即可。
 
 ### Cron 唤醒 — 正常间隙诊断
 
@@ -615,6 +673,48 @@ for d in del_errs:
 | 目标产出物 | 存在（日志文件/编译计划/输出） | 不存在或不完整 |
 
 **规律（2026-06-12 实测）：** 当 `last_status` 为 `ok` 且 `last_error` 为 `null`，仅 `last_delivery_error` 有内容时 → 100% 是投递限速问题，job 本身无异常。
+
+#### Cron-heal-watcher 投递配置盲区（双重静默）
+
+**症状：** job 的 `last_status: "ok"`，`last_error: null`，但 `last_delivery_error` 为 `"no delivery target resolved for deliver=hermes-weixin"`。job 成功执行但无人收到报告。
+
+**根因：** cron job 的顶层 `deliver` 字段值（如 `hermes-weixin`）与 gateway 注册的通道名（`weixin`）不匹配。这不是网络限速，而是**交付配置错误**。
+
+**双重静默机制（关键发现）：** 两个故障检测机制均未捕获此问题——在 cron-heal-watcher 的 `cron_heal_watcher.py` L506 处：
+
+```python
+log(f"INFO master alert notification skipped in-script: delivery moved to job-level hermes-weixin; message={message[:300]}")
+```
+
+| 层 | 行为 | 结果 |
+|----|------|------|
+| cron-heal-watcher（每 3h 巡检） | 看到 `deliver=hermes-weixin` → 跳过自己的告警通知，**信任 job 级交付** | ❌ 无告警 |
+| job 级交付 | `hermes-weixin` 不是注册通道 → 静默失败 | ❌ 无投递 |
+| 用户 | — | ❌ 收不到任何报告 |
+
+**诊断确认：**
+1. 确认 `last_status: "ok"` 且 `last_delivery_error` 不是 Weixin 限速字符串（不含 "rate limited"）
+2. 在 `jobs.json` 中检查该 job 的 `deliver` 字段是否与 gateway channel_directory 注册名一致
+3. 验证方法：
+   ```bash
+   # 列出所有与 channel_directory 不匹配的 deliver 值
+   python3 -c "
+   import json
+   chan = json.load(open('/Users/loyuruan/.hermes/channel_directory.json'))
+   valid = list(chan['platforms'].keys())
+   jobs = json.load(open('/Users/loyuruan/.hermes/cron/jobs.json'))
+   for j in jobs['jobs']:
+       d = j.get('deliver','')
+       if d and d not in valid and d not in ('local', 'origin', 'all'):
+           print(f'{j[\"name\"]}: deliver={d!r} (unknown channel)')
+   "
+   ```
+
+**修复：** 将 job 的 `deliver` 字段从错误值改为正确的通道名（如 `hermes-weixin` → `weixin`）。
+
+**什么时候需要报告此问题：**
+- ✅ 首次发现时：报告给用户（job 执行成功但无人收到通知）
+- ❌ 已记录在文档中且未修复：在健康巡检的「需关注」项中标注"仍待修复"，但**无需每轮重复详细报告**
 
 #### Cron "RuntimeError: Connection error" 却脚本成功
 
@@ -823,6 +923,34 @@ Python 127.0.0.1:9119      # launchd 自动重启，仅 localhost
 - **`/auth/password-login` 不是 `/api/auth/password-login`**。auth 中间件拦截 `/api/*` 路径并检查 cookie，未登录时返回 401 "no_cookie"。正确路径无 `/api/` 前缀。
 - **password-login 请求体必须含 `provider` 字段**。`_PasswordLoginBody` 模型需要 `provider`、`username`、`password` 三个字段。provider 值固定为 `"basic"`。缺少 `provider` 会默默返回 404（不泄露 provider 存在性）。
 - **bash 后台启动 dashboard**：`hermes dashboard --host 0.0.0.0` 会 fork 子进程，父进程退出后子进程继续运行（PID 可复用）。检查 `ps` 确认存活，不要依赖 exit code。
+
+### `cronjob(action='run')` 手动触发陷阱
+
+**`cronjob(action='run', job_id='...')` 不保证立即执行。** 它只把 `next_run_at` 设为当前时间。调度器 `tick()`（每 ~60s）下次运行时，可能：
+
+1. **只跑了 `advance_next_run()` 就把 `next_run_at` 推到下一周期**（防止崩溃后重复触发）
+2. 未实际执行 `run_job()` — 尤其当 `tick()` 的时间窗口紧贴 `next_run_at` 时
+
+**验证修复的正确方法（不使用 `cronjob(action='run')`）：**
+
+```bash
+# ✅ 方案一：直接通过 terminal 运行脚本（适用于 no_agent 任务）
+cd /path/to/job && ./script.sh
+
+# ✅ 方案二：用 hermes --profile 直接执行提示词中的命令（适用于 agentTurn 任务）
+hermes --profile <agentId> exec 'cd /path && command'
+
+# ✅ 方案三：查看 cron 产出对比（适用于已过触发时间的任务）
+# 如果目标任务的当日触发时间已过，新的 prompt 要等下一周期才生效
+# 检查 next_run_at 确认时间在未来即可
+python3 -c "import json; d=json.load(open('$HOME/.hermes/cron/jobs.json')); [print(f'{j.get(\"name\",\"\")}: {j.get(\"next_run_at\")}') for j in d['jobs'] if j['id']=='<job-id>']"
+```
+
+**❌ 不要依赖以下方式验证：**
+- `cronjob(action='run')` + 等几秒看 output 目录 — 大概率不执行
+- 看 `last_status` / `last_run_at` — 调度没跑就不会更新
+
+**只确认 `jobs.json` 中的 `next_run_at` 指向未来时间即可。**
 
 ## 4. Provider 接入与 OAuth 认证
 

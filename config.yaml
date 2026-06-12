@@ -336,8 +336,8 @@ auxiliary:
     timeout: 360
     extra_body: {}
   compression:
-    provider: auto
-    model: zai/glm-5.1
+    provider: zai
+    model: glm-5.1
     base_url: ''
     api_key: ''
     timeout: 120
