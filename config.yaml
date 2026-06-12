@@ -1,6 +1,6 @@
 model:
   default: glm-5.1
-  max_tokens: 8192
+  max_tokens: 16384
   provider: zai
 providers:
   zai:
@@ -210,7 +210,7 @@ terminal:
   docker_run_as_host_user: false
   persistent_shell: true
 web:
-  backend: ''
+  backend: firecrawl
   search_backend: ''
   extract_backend: ''
 browser:
@@ -424,10 +424,10 @@ dashboard:
     client_id: ''
     portal_url: ''
   basic_auth:
-    username: ''
-    password_hash: ''
+    username: loyuruan
+    password_hash: scrypt$16384$8$1$PWRQLTcPmv9QDXXzM3RUYg==$cHbacgn/zLclFjBO2ctEJU26cZF+7ixuf/0mM4ttYFI=
     password: ''
-    secret: ''
+    secret: Tb_g3HJWr2LNuiEylGbku4Yn8Qq-Ed9ESu-P_kp9ATg
     session_ttl_seconds: 0
   public_url: ''
 privacy:
@@ -521,6 +521,9 @@ skills:
   inline_shell_timeout: 10
   guard_agent_created: false
   write_approval: false
+  disabled:
+  - apple-notes
+  - apple-reminders
 curator:
   enabled: true
   interval_hours: 168
@@ -591,13 +594,17 @@ command_allowlist:
 - macOS system operations (xattr, launchctl)
 - delete in root path
 - python script execution (skills/rainevo/scripts/*)
+- shell command via -c/-lc flag
 - in-place edit of Hermes config/env
 - file read/write operations (cron scripts, compiled pages)
+- overwrite project env/config via redirection
 - process management (bg processes, subprocess launch)
 - script execution via -e/-c flag
 - shell command execution via subprocess
 - git operations (add, commit, push, pull)
 - network fetch/download (crawlers, API calls)
+- kill hermes/gateway process (self-termination)
+- overwrite system file via redirection
 - stop/restart hermes gateway (kills running agents)
 - stop/restart system service
 quick_commands: {}
@@ -836,25 +843,3 @@ agents:
   defaults:
     subagents:
       subagent_auto_approve: true
-
-# ── Fallback Model ────────────────────────────────────────────────────
-# Automatic provider failover when primary is unavailable.
-# Uncomment and configure to enable. Triggers on rate limits (429),
-# overload (529), service errors (503), or connection failures.
-#
-# Supported providers:
-#   openrouter   (OPENROUTER_API_KEY)  — routes to any model
-#   openai-codex (OAuth — hermes auth) — OpenAI Codex
-#   nous         (OAuth — hermes auth) — Nous Portal
-#   zai          (ZAI_API_KEY)         — Z.AI / GLM
-#   kimi-coding  (KIMI_API_KEY)        — Kimi / Moonshot
-#   kimi-coding-cn (KIMI_CN_API_KEY)   — Kimi / Moonshot (China)
-#   minimax      (MINIMAX_API_KEY)     — MiniMax
-#   minimax-cn   (MINIMAX_CN_API_KEY)  — MiniMax (China)
-#   bedrock      (AWS IAM / boto3)     — AWS Bedrock (Converse API)
-#
-# For custom OpenAI-compatible endpoints, add base_url and key_env.
-#
-# fallback_model:
-#   provider: openrouter
-#   model: anthropic/claude-sonnet-4
