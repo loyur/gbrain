@@ -21,8 +21,8 @@ providers:
         max_output_tokens: 1024
   codex:
     name: codex
-    api: https://chatgpt.com/backend-api/v1
-    key_env: CODEX_API_KEY
+    api: http://127.0.0.1:8787/v1
+    key_env: OPENAI_API_KEY
     transport: codex_responses
     default_model: gpt-5.5
     models:
@@ -34,6 +34,44 @@ providers:
         max_output_tokens: 32768
       gpt-5.3-codex-spark:
         context_length: 272000
+        max_output_tokens: 128000
+  openai:
+    name: openai
+    api: http://127.0.0.1:8787/v1
+    key_env: OPENAI_API_KEY
+    transport: codex_responses
+    default_model: gpt-5.5
+    models:
+      gpt-5.5:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.4:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.3-codex:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.3-codex-spark:
+        context_length: 400000
+        max_output_tokens: 128000
+  openai-headroom:
+    name: openai-headroom
+    api: http://127.0.0.1:8787/v1
+    key_env: OPENAI_API_KEY
+    transport: codex_responses
+    default_model: gpt-5.5
+    models:
+      gpt-5.5:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.4:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.3-codex:
+        context_length: 400000
+        max_output_tokens: 32768
+      gpt-5.3-codex-spark:
+        context_length: 400000
         max_output_tokens: 128000
   deepseek:
     name: deepseek
