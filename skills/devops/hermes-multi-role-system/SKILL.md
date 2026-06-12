@@ -519,6 +519,15 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
 
 ## 陷阱
 
+0. **Review gate auto-commit 在有 untracked 文件时拒绝**。`scripts/review_gate.sh` 的 auto-commit 在检测到 `??` 文件存在时会输出 `REFUSED — untracked files present`。这不是审查失败——verdict 仍然是 `PASS`——但需要手动 `git add && git commit`。可选的简化流程：
+
+   ```bash
+   # 确认 untracked 文件可以提交后
+   git add -A && git commit -m "..."
+   ```
+
+   如果 untracked 文件是知识库临时产物、日志、或不应 commit 的内容，先加 `.gitignore` 再跑审查门禁。
+
 1. Profile 不存在时派工静默失败。Kanban 对未知 assignee 不报错，任务卡在 ready。派工前 `hermes profile list` 确认。
 2. 大象不能自称在执行。大象说「正在检查/修复」就是串位——应直接派工到目标 profile。
 3. `delegate_task` 不是持久任务。父会话被中断时子任务也取消。长任务用 Kanban 或 `hermes --profile` 进程。

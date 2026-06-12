@@ -230,6 +230,28 @@ rm -f prompts/<域>/源目录名.md
 ### 6. 清理 prompt 索引（如果需要）
 - 如果 `prompts/<域>.md` 中有对该目录的引用，同步移除
 
+## ⚠️ Pitfall — MacClaw 知识库不被 git 跟踪
+
+MacClaw vault (`memory/MacClaw/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
+
+已由 `.gitignore` 统一排除（commit 9512b44, 2026-06-12）：
+```
+memory/MacClaw/
+memory/MacClaw/**
+```
+
+**任何涉及 MacClaw 文件的操作前检查**：
+```bash
+# 确认 git 不跟踪 MacClaw
+cd ~/.hermes
+git ls-files --cached "memory/MacClaw/" | head -5
+# 应该返回 0 行
+```
+
+**操作 MacClaw 后注意**：不要在 `git add -A` 时把 MacClaw 带进去。`git status` 中 MacClaw 文件应标记为 `??`（untracked）而不是 `M`（modified）。
+
+**原因**：知识库体积大（16,000+ 文件），版本控制无意义；Obsidian vault 备份通过 Nutstore 同步完成，不走 git。
+
 ## 编译提示词审计与补齐工作流
 
 定期审计 compiled 目录是否存在对应的类别级 prompt 文件。

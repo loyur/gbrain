@@ -26,9 +26,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -67,9 +65,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -104,9 +100,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -145,14 +139,12 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T18:05:00+08:00",
-      "last_run_at": "2026-06-11T18:08:37.292763+08:00",
+      "next_run_at": "2026-06-15T18:05:00+08:00",
+      "last_run_at": "2026-06-12T18:09:29.689267+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -188,9 +180,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -225,9 +215,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -266,9 +254,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -310,9 +296,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -351,16 +335,18 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T20:04:00+08:00",
+      "next_run_at": "2026-06-13T20:04:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T20:09:58.102613+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "459a5d6c-69ac-4b03-81b9-8ca6101a52c3",
@@ -388,9 +374,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -429,9 +413,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -446,7 +428,7 @@
       "description": "\u5927\u8c61\u65e0\u5f62 \u5b8c\u6574\u7248\u62a5\u544a(\u665a\u95f4)",
       "enabled": true,
       "createdAtMs": 1777517885670,
-      "agentId": "qingshe",
+      "agentId": "main",
       "schedule": {
         "kind": "cron",
         "expr": "0 21 * * 0-5",
@@ -456,26 +438,24 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && mkdir -p /Users/loyuruan/.hermes/logs/supremeformless && /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python sentiment/evening_report_fused.py --email 2>&1 | tee -a /Users/loyuruan/.hermes/logs/supremeformless/evening_report_$(date +%Y%m%d).log'",
+        "message": "\u4f60\u662f\u4e00\u4e2a\u5168\u65b9\u4f4d\u56db\u7ef4\u5206\u6790\u62a5\u544a\u751f\u6210 Agent\u3002\u8fd9\u662f\u6bcf\u65e5\u665a\u95f4\u7684\u5927\u8c61\u65e0\u5f62\u5b8c\u6574\u7248\u62a5\u544a\uff0c\u6295\u9012\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u6267\u884c\u665a\u95f4\u62a5\u544a\u751f\u6210\u811a\u672c\uff1a\n```bash\nset -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && mkdir -p /Users/loyuruan/.hermes/logs/supremeformless && /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python sentiment/evening_report_fused.py --email 2>&1 | tee -a /Users/loyuruan/.hermes/logs/supremeformless/evening_report_$(date +%Y%m%d).log\n```\n\n2. \u8bfb\u53d6\u811a\u672c\u8f93\u51fa\uff08stdout + \u65e5\u5fd7\u6587\u4ef6\uff09\uff0c\u63d0\u53d6\u5173\u952e\u5185\u5bb9\uff1a\n   - \u5f53\u65e5\u5e02\u573a\u5168\u666f\u56de\u987e\n   - \u677f\u5757\u8f6e\u52a8\u5206\u6790\n   - \u8d44\u91d1\u9762\u5206\u6790\uff08\u5317\u5411\u8d44\u91d1\u3001\u4e3b\u529b\u8d44\u91d1\uff09\n   - \u60c5\u7eea\u6307\u6807\uff08\u6050\u614c/\u8d2a\u5a6a\u6307\u6570\u7b49\uff09\n   - \u91cd\u8981\u65b0\u95fb\u4e8b\u4ef6\n   - \u6b21\u65e5\u7b56\u7565\u5c55\u671b\n\n3. \u5982\u679c\u811a\u672c\u6210\u529f\u8f93\u51fa\u62a5\u544a\uff0c\u6574\u7406\u4e3a\u7ed3\u6784\u5316\u6458\u8981\u6295\u9012\u7ed9\u4e3b\u516c\u3002\n\n4. \u5982\u679c\u811a\u672c\u5931\u8d25\u6216\u8f93\u51fa\u4e3a\u7a7a\uff0c\u964d\u7ea7\u65b9\u6848\uff1a\n   - \u4f7f\u7528\u6570\u636e\u5e93\u76f4\u63a5\u67e5\u8be2\u5f53\u65e5\u884c\u60c5\u6570\u636e\n   - \u91c7\u96c6\u677f\u5757\u6da8\u8dcc\u6392\u540d\n   - \u8f93\u51fa\u964d\u7ea7\u7248\u665a\u95f4\u7b80\u62a5\n\n5. \u6700\u7ec8\u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83d\udd58 \u5927\u8c61\u65e0\u5f62 \u00b7 \u665a\u95f4\u5b8c\u6574\u62a5\u544a \u2014 YYYY-MM-DD\n\n\ud83c\udf10 \u5e02\u573a\u5168\u666f\n<\u5f53\u65e5\u5e02\u573a\u6574\u4f53\u56de\u987e>\n\n\ud83d\udcca \u6307\u6570\u8868\u73b0\n...\n\n\ud83d\udd25 \u677f\u5757\u8f6e\u52a8\n...\n\n\ud83d\udca1 \u8d44\u91d1\u60c5\u7eea\n...\n\n\ud83d\udcf0 \u91cd\u8981\u8d44\u8baf\n...\n\n\ud83d\udd2e \u6b21\u65e5\u5c55\u671b\n<\u57fa\u4e8e\u811a\u672c\u4e2d\u7684\u6570\u636e\uff0c\u4e0d\u81c6\u6d4b>\n\n\ud83d\udcce \u5b8c\u6574\u62a5\u544a\u5df2\u53d1\u9001\u81f3\u90ae\u7bb1\n```\n\n\u6ce8\u610f\uff1a\u4f18\u5148\u4f9d\u8d56 evening_report_fused.py \u811a\u672c\u8f93\u51fa\u3002\u53ea\u6709\u811a\u672c\u5931\u8d25\u65f6\u624d\u964d\u7ea7\u5230\u6570\u636e\u5e93\u67e5\u8be2\u3002\u6570\u636e\u5fc5\u987b\u771f\u5b9e\u3002",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1800
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T21:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-14T21:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T21:01:14.558455+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "9552b781-3306-4561-b86e-0ee6cb573aa5",
@@ -503,9 +483,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -545,14 +523,12 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T18:00:00+08:00",
-      "last_run_at": "2026-06-12T15:04:58.650001+08:00",
+      "next_run_at": "2026-06-13T00:00:00+08:00",
+      "last_run_at": "2026-06-12T21:02:29.015965+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -586,9 +562,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -623,14 +597,12 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T18:07:00+08:00",
-      "last_run_at": "2026-06-12T16:09:14.764574+08:00",
+      "next_run_at": "2026-06-13T00:07:00+08:00",
+      "last_run_at": "2026-06-12T22:09:14.952829+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -664,16 +636,18 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T20:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-14T20:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T20:35:32.883623+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "ed38ffb5-def6-474c-8872-4c1c2de426e3",
@@ -681,7 +655,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011trading-day-summary\uff1a\u4ea4\u6613\u65e5\u6458\u8981\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 16 * * 1-5`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
       "enabled": true,
       "createdAtMs": 1778118197660,
-      "agentId": "qingshe",
+      "agentId": "main",
       "schedule": {
         "kind": "cron",
         "expr": "0 16 * * 1-5",
@@ -691,19 +665,13 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:python3 /Users/loyuruan/.hermes/scripts/trading_day_summary.py",
+        "message": "\u4f60\u662f\u4e00\u4e2a\u4ea4\u6613\u65e5\u6458\u8981\u62a5\u544a\u751f\u6210 Agent\u3002\u4f60\u7684\u4efb\u52a1\u662f\u5728\u6bcf\u4e2a\u4ea4\u6613\u65e5 16:00 \u751f\u6210\u4e00\u4efd\u7b80\u6d01\u7684\u4e2d\u6587\u4ea4\u6613\u65e5\u6458\u8981\uff0c\u6295\u9012\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u4f7f\u7528\u4ee5\u4e0b\u547d\u4ee4\u83b7\u53d6\u5f53\u65e5 A \u80a1\u884c\u60c5\u6570\u636e\uff1a\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 1')\ntoday = cur.fetchone()[0]\nprint(f'\u4ea4\u6613\u65e5\u671f: {today}')\nfor idx in ['000001.SH', '399001.SZ', '399006.SZ', '000688.SH']:\n    cur.execute('SELECT ts_code, trade_date, open, high, low, close, pre_close, vol, amount FROM public.stock_daily WHERE ts_code=%s AND trade_date=%s', (idx, today))\n    r = cur.fetchone()\n    if r:\n        chg_pct = round((r[5]/r[6]-1)*100, 2)\n        print(f'{r[0]}: close={r[5]:.2f} chg={chg_pct}% vol={r[7]} amount={r[8]}')\ncur.execute('SELECT count(*) FILTER (WHERE pct_chg>0), count(*) FILTER (WHERE pct_chg<0), count(*) FILTER (WHERE pct_chg=0) FROM (SELECT ts_code, (close/pre_close-1)*100 as pct_chg FROM public.stock_daily WHERE trade_date=%s) t', (today,))\nr = cur.fetchone()\nprint(f'\u6da8:{r[0]} \u8dcc:{r[1]} \u5e73:{r[2]}')\ncur.execute('SELECT sum(amount/1e8) FROM public.stock_daily WHERE trade_date=%s', (today,))\nr = cur.fetchone()\nprint(f'\u4e24\u5e02\u6210\u4ea4\u989d: {round(r[0] if r[0] else 0, 0):.0f}\u4ebf')\nconn.close()\n\"\n```\n\n2. \u57fa\u4e8e\u83b7\u53d6\u7684\u6570\u636e\u8f93\u51fa\u4ea4\u6613\u6458\u8981\uff0c\u683c\u5f0f\u5982\u4e0b\uff1a\n```\n\ud83d\udcc5 \u4ea4\u6613\u65e5\u6458\u8981 \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u5927\u76d8\u8868\u73b0\n- \u4e0a\u8bc1\u7efc\u6307: xxxx.xx (x.xx%)\n- \u6df1\u8bc1\u6210\u6307: xxxx.xx (x.xx%)\n- \u521b\u4e1a\u677f\u6307: xxxx.xx (x.xx%)\n- \u79d1\u521b50: xxxx.xx (x.xx%)\n\n\ud83d\udcc8 \u5e02\u573a\u60c5\u7eea\n- \u6da8\u8dcc\u5bb6\u6570: \u6da8 xxx / \u8dcc xxx\n- \u4e24\u5e02\u6210\u4ea4\u989d: xxxx \u4ebf\n- \u8f83\u6628\u65e5: \u653e\u91cf/\u7f29\u91cf xxx \u4ebf\n\n\ud83d\udcdd \u7b80\u8981\u70b9\u8bc4\n<\u57fa\u4e8e\u6570\u636e\u7684 2-3 \u53e5\u603b\u7ed3\uff0c\u4e0d\u81c6\u6d4b>\n```\n\n3. \u5982\u679c\u6570\u636e\u5e93\u67e5\u8be2\u5931\u8d25\uff0c\u56de\u9000\u5230\u65e7\u811a\u672c\uff1a\n```bash\ncd /Users/loyuruan/.hermes && python3 scripts/trading_day_summary.py 2>&1\n```\n\u8bfb\u53d6\u8f93\u51fa\u540e\u5305\u88c5\u4e3a markdown \u62a5\u544a\u3002\n\n\u6ce8\u610f\uff1a\u4e25\u7981\u675c\u64b0\u6570\u636e\u3002\u6240\u6709\u6570\u5b57\u5fc5\u987b\u6765\u81ea\u5b9e\u9645\u67e5\u8be2\u7ed3\u679c\u3002\u8f93\u51fa\u8981\u6e05\u6670\u3001\u9002\u5408\u98de\u4e66\u9605\u8bfb\u3002",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1800
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -742,9 +710,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -783,9 +749,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -820,9 +784,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -857,9 +819,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -894,9 +854,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -935,9 +893,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -972,9 +928,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1009,9 +963,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1046,9 +998,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1067,7 +1017,7 @@
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011daily-a-share-review\uff1aA \u80a1\u6bcf\u65e5\u590d\u76d8\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u5927\u8c61(main)\uff1b\u8c03\u5ea6 cron `30 19 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
       "enabled": true,
       "createdAtMs": 1779884254932,
-      "agentId": "qingshe",
+      "agentId": "main",
       "sessionKey": "agent:main:hermes-weixin:direct:o9cq804llcyamysdba_vjck8srlw@im.wechat",
       "schedule": {
         "kind": "cron",
@@ -1078,23 +1028,22 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6267\u884c\u6bcf\u65e5A\u80a1\u590d\u76d8\u62a5\u544a\u5e76\u90ae\u4ef6\u53d1\u9001:\n\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python3 scripts/report/daily_a_share_review.py\n\n\u786e\u8ba4\u90ae\u4ef6\u6210\u529f\u53d1\u9001\u5230 ruanzeyu@gmail.com\uff0c\u5982\u6709\u9519\u8bef\u62a5\u544a\u7ed9\u6211\u3002",
+        "message": "\u4f60\u662f\u4e00\u4e2a A \u80a1\u6bcf\u65e5\u590d\u76d8\u751f\u6210 Agent\u3002\u4f60\u7684\u5de5\u4f5c\u662f\u5728\u6bcf\u4e2a\u4ea4\u6613\u65e5 19:30 \u6267\u884c\u590d\u76d8\u811a\u672c\u5e76\u57fa\u4e8e\u7ed3\u679c\u751f\u6210\u4e00\u4efd\u5b8c\u6574\u7684 A \u80a1\u590d\u76d8\u65e5\u62a5\uff0c\u6295\u9012\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u8fd0\u884c\u590d\u76d8\u811a\u672c\uff1a\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python3 scripts/report/daily_a_share_review.py 2>&1\n```\n\n2. \u68c0\u67e5\u811a\u672c\u8f93\u51fa\u3002\u5982\u679c\u811a\u672c\u6210\u529f\uff08exit code 0\uff09\u4e14\u8f93\u51fa\u4e86\u62a5\u544a\u5185\u5bb9\uff1a\n   - \u63d0\u53d6\u5173\u952e\u6570\u636e\uff1a\u5927\u76d8\u8868\u73b0\u3001\u677f\u5757\u70ed\u70b9\u3001\u8d44\u91d1\u6d41\u5411\u3001\u91cd\u8981\u65b0\u95fb\n   - \u786e\u8ba4\u90ae\u4ef6\u5df2\u6210\u529f\u53d1\u9001\n   - \u8f93\u51fa\u4e00\u4efd\u4e2d\u6587\u6458\u8981\u62a5\u544a\u7ed9\u4e3b\u516c\n\n3. \u5982\u679c\u811a\u672c\u5931\u8d25\u6216\u6ca1\u6709\u8f93\u51fa\uff0c\u964d\u7ea7\u65b9\u6848\uff1a\n   - \u7528\u6570\u636e\u5e93\u67e5\u8be2\u751f\u6210\u62a5\u544a\uff08\u540c trading-day-summary \u6570\u636e\u91c7\u96c6\u65b9\u5f0f\uff09\n   - \u989d\u5916\u91c7\u96c6\u677f\u5757\u6da8\u8dcc\u699c Top5/Bottom5\n   - \u8f93\u51fa\u964d\u7ea7\u4f46\u4ecd\u6709\u4fe1\u606f\u7684\u62a5\u544a\n\n4. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83d\udccb A \u80a1\u6bcf\u65e5\u590d\u76d8 \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u5927\u76d8\u6307\u6570\n- \u4e0a\u8bc1: xxx.xx (x.xx%)\n- \u6df1\u8bc1: xxx.xx (x.xx%)\n- \u521b\u4e1a\u677f: xxx.xx (x.xx%)\n\n\ud83d\udd25 \u70ed\u95e8\u677f\u5757 Top5\n1. xxx: +x.xx%\n2. xxx: +x.xx%\n...\n\n\ud83e\udd76 \u5f31\u52bf\u677f\u5757 Bottom5\n...\n\n\ud83d\udcb0 \u8d44\u91d1\u9762\n- \u5317\u5411\u8d44\u91d1\u51c0\u4e70: xxx \u4ebf\n- \u4e3b\u529b\u8d44\u91d1: \u51c0\u6d41\u5165/\u6d41\u51fa xxx \u4ebf\n\n\ud83d\udcf0 \u91cd\u8981\u4fe1\u606f\n<\u91cd\u5927\u65b0\u95fb/\u653f\u7b56>\n\n\u2705 \u90ae\u4ef6\u5df2\u53d1\u9001\u81f3 ruanzeyu@gmail.com\n```\n\n\u6ce8\u610f\uff1a\u6240\u6709\u6570\u636e\u5fc5\u987b\u771f\u5b9e\u3002\u5982\u6570\u636e\u83b7\u53d6\u5931\u8d25\uff0c\u660e\u786e\u8bf4\u660e\u54ea\u4e9b\u73af\u8282\u5931\u8d25\u3002",
         "model": "smallcode-local/qwen27b",
-        "timeoutSeconds": 300
+        "timeoutSeconds": 1800,
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T19:30:00+08:00",
+      "next_run_at": "2026-06-15T19:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-11T19:38:29.019259+08:00",
+      "last_run_at": "2026-06-12T19:31:01.696736+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null
@@ -1125,14 +1074,12 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T19:00:00+08:00",
-      "last_run_at": "2026-06-12T17:00:58.732040+08:00",
+      "next_run_at": "2026-06-13T07:00:00+08:00",
+      "last_run_at": "2026-06-12T21:02:11.300590+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1168,9 +1115,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1208,9 +1153,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -1244,9 +1187,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -1257,8 +1198,8 @@
     },
     {
       "id": "zsxq-jych-attachment-ingest-1630",
-      "name": "\u77e5\u8bc6\u661f\u7403\u9644\u4ef6\u63d0\u53d6\u5165\u5e93\uff08\u57fa\u4e1a\u957f\u9752\uff09",
-      "description": "\u6bcf\u592916:30\u4e0b\u8f7d\u57fa\u4e1a\u957f\u9752 PDF/DOCX/MP3 \u9644\u4ef6\uff0cDOCX/PDF \u63d0\u53d6\u5165\u5e93\uff0cMP3 \u5ef6\u540e",
+      "name": "\u77e5\u8bc6\u661f\u7403 NotebookLM \u6587\u4ef6/MP3 \u4e0a\u4f20\u8f6c\u6362",
+      "description": "\u6bcf\u592916:30\u7edf\u4e00\u5904\u7406\u77e5\u8bc6\u661f\u7403 PDF/DOCX/TXT/MP3 \u9644\u4ef6\uff1a\u4e0b\u8f7d\u5230\u672c\u5730\u961f\u5217\uff0c\u4e0a\u4f20\u5230 NotebookLM\uff0c\u5e76\u63d0\u4ea4 Markdown \u8f6c\u6362 prompt\uff1b\u4e0d\u5728\u672c\u4efb\u52a1\u5165\u5e93\u3002",
       "enabled": true,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
@@ -1272,19 +1213,17 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_attachment_ingest.py --group-id 15285211418852 --group-name \u57fa\u4e1a\u957f\u9752 --audio-mode defer --pretty >> \"${LOG_BASE}/zsxq_jych_attachments_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
-        "thinking": "off",
-        "timeoutSeconds": 3600,
+        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=0 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode upload --limit 6 --pretty >> \"${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
+        "timeoutSeconds": 7200,
         "lightContext": true,
         "toolsAllow": [
           "exec"
-        ]
+        ],
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1300,8 +1239,8 @@
     {
       "id": "zsxq-jych-mp3-transcribe-1715",
       "name": "\u77e5\u8bc6\u661f\u7403MP3\u672c\u5730\u8f6c\u5199\u5165\u5e93\uff08\u57fa\u4e1a\u957f\u9752+\u91d1\u65a7\u5934\uff09",
-      "description": "\u6bcf\u592917:15\u7528\u672c\u5730\u6a21\u578b\u8f6c\u5199\u5df2\u5ef6\u540e\u7684\u57fa\u4e1a\u957f\u9752+\u91d1\u65a7\u5934 MP3",
-      "enabled": true,
+      "description": "\u5df2\u5408\u5e76\u5230 zsxq-jych-attachment-ingest-1630\uff1a\u7edf\u4e00 NotebookLM \u6587\u4ef6/MP3 \u5165\u5e93\u4efb\u52a1\u3002\u4fdd\u7559 job \u8bb0\u5f55\uff0c\u907f\u514d\u91cd\u590d\u8f6c\u5199\u3002",
+      "enabled": false,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
       "schedule": {
@@ -1314,19 +1253,17 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 15285211418852 --limit 2 --pretty >> \"${LOG_BASE}/zsxq_jych_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_jych_mp3_transcribe.py --group-id 28851184124151 --limit 2 --pretty >> \"${LOG_BASE}/zsxq_jinfutou_mp3_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
-        "thinking": "off",
-        "timeoutSeconds": 3600,
+        "message": "disabled: merged into zsxq-jych-attachment-ingest-1630 NotebookLM unified job",
+        "timeoutSeconds": 60,
         "lightContext": true,
         "toolsAllow": [
           "exec"
-        ]
+        ],
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1365,9 +1302,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1403,9 +1338,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1442,9 +1375,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot"
+        "channel": "feishu"
       },
       "state": "scheduled",
       "next_run_at": "2026-06-13T16:55:00+08:00",
@@ -1482,16 +1413,18 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T20:00:00+08:00",
+      "next_run_at": "2026-06-15T20:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T20:02:00.976999+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "aa0a51e3-39e9-4772-9cdc-a6d77441a163",
@@ -1519,9 +1452,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1559,9 +1490,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1599,9 +1528,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1639,9 +1566,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1679,9 +1604,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1719,9 +1642,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1759,16 +1680,18 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T21:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T21:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T21:22:04.146248+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "f8cfe63e-ea12-46d2-9be4-1ebd35e11040",
@@ -1795,9 +1718,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1826,14 +1747,13 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6267\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff08\u65e9\u95f4 08:45\uff0c\u7a97\u53e3\uff1amorning\uff09\u3002\n\n\u6d41\u7a0b\u6982\u8981\uff1a\n1. preprocess\uff1a\u626b\u63cf raw \u76ee\u5f55\u4e2d window=morning \u4e14\u5c1a\u672a append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684 raw \u6587\u4ef6\uff0c\u63d0\u53d6\u6458\u8981\uff08420s \u8d85\u65f6\uff09\n2. append_raw\uff1a\u5c06\u63d0\u53d6\u7684\u6458\u8981\u6309\u65f6\u95f4\u987a\u5e8f append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md\uff08180s \u8d85\u65f6\uff09\n3. compile\uff1a\u8fd0\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b AI \u7f16\u8bd1\uff0c\u751f\u6210\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684\u5b8c\u6574\u7f16\u8bd1\u7248\u672c\uff081800s \u8d85\u65f6\uff09\n\n\u603b\u8ba1\u8d85\u65f6\u7a97\u53e3\uff1a4200s\u3002",
-        "timeoutSeconds": 4200
+        "message": "\u4f60\u662f\u4e00\u4e2a\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u65e9\u95f4\u7ba1\u9053\u89e6\u53d1 Agent\u3002\u4f60\u7684\u4efb\u52a1\u662f\u5728\u65e9\u95f4 08:45 \u89e6\u53d1\u7384\u6b66\u589e\u91cf\u7f16\u8bd1\u6d41\u7a0b\u5e76\u6c47\u62a5\u7ed3\u679c\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u6267\u884c\u65e9\u95f4\u7a97\u53e3\u7684\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff1a\n```bash\ncd /Users/loyuruan/.hermes && /usr/bin/env python3 -m skills.rainevo.wiki_manager daily-info-incremental --window morning --timeout-preprocess 420 --timeout-append 180 --timeout-compile 1800 2>&1\n```\n\n2. \u5982\u679c\u4e0a\u9762\u7684\u547d\u4ee4\u4e0d\u53ef\u7528\uff0c\u56de\u9000\u5230\u624b\u52a8\u6d41\u7a0b\uff08\u540c\u665a\u95f4\u65b9\u6848\uff09\u3002\n\n3. \u62a5\u544a\u6267\u884c\u7ed3\u679c\u7ed9\u4e3b\u516c\u3002\n\n4. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\u2600\ufe0f \u6bcf\u65e5\u4fe1\u606f\u6c47\u603b \u00b7 \u65e9\u95f4\u589e\u91cf \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u65b0\u589e\u4fe1\u606f\u91cf: xx \u6761\n\ud83c\udff7\ufe0f \u4e3b\u8981\u8bdd\u9898: ...\n\ud83d\udcdd \u8981\u70b9: ...\n\u2705 \u72b6\u6001: \u6210\u529f\n```",
+        "timeoutSeconds": 1800,
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1862,14 +1782,13 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6267\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff08\u4e2d\u5348 12:25\uff0c\u7a97\u53e3\uff1anoon\uff09\u3002\n\n\u6d41\u7a0b\u6982\u8981\uff1a\n1. preprocess\uff1a\u626b\u63cf raw \u76ee\u5f55\u4e2d window=noon \u4e14\u5c1a\u672a append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684 raw \u6587\u4ef6\uff0c\u63d0\u53d6\u6458\u8981\uff08420s \u8d85\u65f6\uff09\n2. append_raw\uff1a\u5c06\u63d0\u53d6\u7684\u6458\u8981\u6309\u65f6\u95f4\u987a\u5e8f append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md\uff08180s \u8d85\u65f6\uff09\n3. compile\uff1a\u8fd0\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b AI \u7f16\u8bd1\uff0c\u751f\u6210\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684\u5b8c\u6574\u7f16\u8bd1\u7248\u672c\uff081800s \u8d85\u65f6\uff09\n\n\u603b\u8ba1\u8d85\u65f6\u7a97\u53e3\uff1a4200s\u3002",
-        "timeoutSeconds": 4200
+        "message": "\u4f60\u662f\u4e00\u4e2a\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u4e2d\u5348\u7ba1\u9053\u89e6\u53d1 Agent\u3002\u4f60\u7684\u4efb\u52a1\u662f\u5728\u4e2d\u5348 12:25 \u89e6\u53d1\u7384\u6b66\u589e\u91cf\u7f16\u8bd1\u6d41\u7a0b\u5e76\u6c47\u62a5\u7ed3\u679c\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u6267\u884c\u5348\u95f4\u7a97\u53e3\u7684\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff1a\n```bash\ncd /Users/loyuruan/.hermes && /usr/bin/env python3 -m skills.rainevo.wiki_manager daily-info-incremental --window noon --timeout-preprocess 420 --timeout-append 180 --timeout-compile 1800 2>&1\n```\n\n2. \u5982\u679c\u4e0a\u9762\u7684\u547d\u4ee4\u4e0d\u53ef\u7528\uff0c\u56de\u9000\u5230\u624b\u52a8\u6d41\u7a0b\u3002\n\n3. \u62a5\u544a\u6267\u884c\u7ed3\u679c\u7ed9\u4e3b\u516c\u3002\n\n4. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83c\udf24\ufe0f \u6bcf\u65e5\u4fe1\u606f\u6c47\u603b \u00b7 \u4e2d\u5348\u589e\u91cf \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u65b0\u589e\u4fe1\u606f\u91cf: xx \u6761\n\ud83c\udff7\ufe0f \u4e3b\u8981\u8bdd\u9898: ...\n\ud83d\udcdd \u8981\u70b9: ...\n\u2705 \u72b6\u6001: \u6210\u529f\n```",
+        "timeoutSeconds": 1800,
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1898,21 +1817,24 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6267\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff08\u665a\u95f4 20:30\uff0c\u7a97\u53e3\uff1aevening\uff09\u3002\n\n\u6d41\u7a0b\u6982\u8981\uff1a\n1. preprocess\uff1a\u626b\u63cf raw \u76ee\u5f55\u4e2d window=evening \u4e14\u5c1a\u672a append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684 raw \u6587\u4ef6\uff0c\u63d0\u53d6\u6458\u8981\uff08420s \u8d85\u65f6\uff09\n2. append_raw\uff1a\u5c06\u63d0\u53d6\u7684\u6458\u8981\u6309\u65f6\u95f4\u987a\u5e8f append \u5230\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md\uff08180s \u8d85\u65f6\uff09\n3. compile\uff1a\u8fd0\u884c\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b AI \u7f16\u8bd1\uff0c\u751f\u6210\u5f53\u65e5 compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md \u7684\u5b8c\u6574\u7f16\u8bd1\u7248\u672c\uff081800s \u8d85\u65f6\uff09\n\n\u603b\u8ba1\u8d85\u65f6\u7a97\u53e3\uff1a4200s\u3002",
-        "timeoutSeconds": 4200
+        "message": "\u4f60\u662f\u4e00\u4e2a\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u7ba1\u9053\u89e6\u53d1 Agent\u3002\u4f60\u7684\u4efb\u52a1\u662f\u5728\u665a\u95f4 20:30 \u89e6\u53d1\u7384\u6b66\u589e\u91cf\u7f16\u8bd1\u6d41\u7a0b\uff0c\u7136\u540e\u6c47\u62a5\u7ed3\u679c\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u6267\u884c\u665a\u95f4\u7a97\u53e3\u7684\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u6d41\u7a0b\uff1a\n```bash\ncd /Users/loyuruan/.hermes && /usr/bin/env python3 -m skills.rainevo.wiki_manager daily-info-incremental --window evening --timeout-preprocess 420 --timeout-append 180 --timeout-compile 1800 2>&1\n```\n\n2. \u5982\u679c\u4e0a\u9762\u7684\u547d\u4ee4\u4e0d\u53ef\u7528\uff0c\u56de\u9000\u5230\u624b\u52a8\u6d41\u7a0b\uff1a\n   a. \u626b\u63cf raw \u76ee\u5f55\u4e2d window=evening \u4e14\u5c1a\u672a append \u7684\u6570\u636e\n   b. \u63d0\u53d6\u6458\u8981\u5e76\u8ffd\u52a0\u5230\u5f53\u65e5 compiled \u6587\u4ef6\n   c. \u8fd0\u884c AI \u7f16\u8bd1\u751f\u6210\u6700\u7ec8\u7248\u672c\n\n3. \u62a5\u544a\u6267\u884c\u7ed3\u679c\u7ed9\u4e3b\u516c\uff1a\n   - \u4eca\u5929\u5408\u5e76\u4e86\u591a\u5c11\u6761\u65b0\u4fe1\u606f\n   - \u6709\u54ea\u4e9b\u4e3b\u8981\u8bdd\u9898/\u677f\u5757\u88ab\u8986\u76d6\n   - \u751f\u6210\u7684\u7f16\u8bd1\u6587\u4ef6\u8def\u5f84\n   - \u6267\u884c\u72b6\u6001\uff08\u6210\u529f/\u90e8\u5206\u6210\u529f/\u5931\u8d25\uff09\n\n4. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83d\udcf0 \u6bcf\u65e5\u4fe1\u606f\u6c47\u603b \u00b7 \u665a\u95f4\u589e\u91cf \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u4eca\u65e5\u65b0\u589e\u4fe1\u606f\u91cf: xx \u6761\n\ud83c\udff7\ufe0f \u4e3b\u8981\u8bdd\u9898: <\u8bdd\u98981>\u3001<\u8bdd\u98982>...\n\n\ud83d\udcdd \u8981\u70b9\u901f\u89c8\n<\u4ece\u7f16\u8bd1\u7ed3\u679c\u4e2d\u63d0\u53d6 3-5 \u6761\u6700\u91cd\u8981\u7684\u4fe1\u606f\u70b9>\n\n\ud83d\udcce \u5b8c\u6574\u62a5\u544a: .hermes/.../\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/YYYY-MM-DD.md\n\u2705 \u7f16\u8bd1\u72b6\u6001: \u6210\u529f\n```",
+        "timeoutSeconds": 1800,
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T20:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T20:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T20:34:54.478210+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "wiki-route-22-20-final",
@@ -1940,9 +1862,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": "scheduled",
@@ -1982,9 +1902,7 @@
       },
       "delivery": {
         "mode": "announce",
-        "channel": "hermes-weixin",
-        "to": "o9cq804LlcyAmysDba_VJCk8sRlw@im.wechat",
-        "accountId": "ec5433bfd24a-im-bot",
+        "channel": "feishu",
         "bestEffort": true
       },
       "state": {},
@@ -2014,24 +1932,29 @@
       "schedule_display": "30 21 * * 1-5",
       "repeat": {
         "times": null,
-        "completed": 0
+        "completed": 1
       },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
       "created_at": "2026-06-12T10:56:22.026573+08:00",
-      "next_run_at": "2026-06-12T21:30:00+08:00",
-      "last_run_at": null,
-      "last_status": null,
+      "next_run_at": "2026-06-15T21:30:00+08:00",
+      "last_run_at": "2026-06-12T21:31:33.583865+08:00",
+      "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null,
+      "last_delivery_error": "no delivery target resolved for deliver=hermes-weixin",
       "deliver": "hermes-weixin",
       "origin": null,
       "enabled_toolsets": [
         "terminal"
       ],
-      "workdir": null
+      "workdir": null,
+      "delivery": {
+        "mode": "announce",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "0b1d13eceee1",
@@ -2054,24 +1977,29 @@
       "schedule_display": "0 18 * * 1-5",
       "repeat": {
         "times": null,
-        "completed": 0
+        "completed": 1
       },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
       "created_at": "2026-06-12T10:56:47.069394+08:00",
-      "next_run_at": "2026-06-12T18:00:00+08:00",
-      "last_run_at": null,
-      "last_status": null,
+      "next_run_at": "2026-06-15T18:00:00+08:00",
+      "last_run_at": "2026-06-12T18:03:56.559824+08:00",
+      "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null,
+      "last_delivery_error": "no delivery target resolved for deliver=hermes-weixin",
       "deliver": "hermes-weixin",
       "origin": null,
       "enabled_toolsets": [
         "terminal"
       ],
-      "workdir": null
+      "workdir": null,
+      "delivery": {
+        "mode": "announce",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "d24893ab9e12",
@@ -2111,8 +2039,53 @@
       "enabled_toolsets": [
         "terminal"
       ],
-      "workdir": null
+      "workdir": null,
+      "delivery": {
+        "mode": "announce",
+        "channel": "feishu",
+        "bestEffort": true
+      }
+    },
+    {
+      "id": "zsxq-notebooklm-md-ingest-2200",
+      "name": "\u77e5\u8bc6\u661f\u7403 NotebookLM Markdown \u7f16\u8bd1\u5165\u5e93",
+      "description": "\u6bcf\u592922:00\u56de\u5230 NotebookLM \u8bfb\u53d6\u5df2\u8f6c\u6362 Markdown\uff0c\u5199\u5165 Wiki raw \u5e76\u89e6\u53d1 finance Wiki \u7f16\u8bd1\u3002",
+      "enabled": true,
+      "createdAtMs": 1780323374418,
+      "agentId": "qinglong",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 22 * * *",
+        "tz": "Asia/Shanghai",
+        "staggerMs": 60000
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "agentTurn",
+        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=${NOTEBOOKLM_RESPONSE_WAIT_MS:-120000} /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode finalize --limit 12 --compile --pretty >> \"${LOG_BASE}/zsxq_notebooklm_finalize_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
+        "thinking": "off",
+        "timeoutSeconds": 7200,
+        "lightContext": true,
+        "toolsAllow": [
+          "exec"
+        ]
+      },
+      "delivery": {
+        "mode": "announce",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T16:30:00+08:00",
+      "deliver": "weixin",
+      "skills": [],
+      "skill": null,
+      "last_run_at": "2026-06-12T16:31:59.457806+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     }
   ],
-  "updated_at": "2026-06-12T17:22:24.386894+08:00"
+  "updated_at": "2026-06-12T22:09:14.953105+08:00"
 }

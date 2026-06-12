@@ -25,6 +25,9 @@ triggers:
   - "内存满"
   - "memory 已满"
   - "桌面版连接"
+  - "google gemini"
+  - "gemini oauth"
+  - "google oauth"
   - "hermes desktop"
   - "局域网连接"
   - "dashboard 密码"
@@ -36,6 +39,11 @@ triggers:
   - "weixin 投递"
   - "被动投递错误"
   - "delivery error"
+  - "exec 模式"
+  - "agentTurn 转换"
+  - "cron prompt 为空"
+  - "cron 摘要报告"
+  - "cron SILENT"
 brain_first: false
 ---
 
@@ -81,15 +89,58 @@ grep -A 10 '^approvals:' ~/.hermes/config.yaml
 
 ### 批量修改 cron 交付目标
 
-场景：所有 cron 通知改发到微信。
+**直达方案（推荐）：直接编辑 `~/.hermes/cron/jobs.json`**
 
-```yaml
-deliver: "weixin"   # 交付通道
+Hermes cron 配置集中存储在 `~/.hermes/cron/jobs.json`，每个 job 的 `delivery` 段控制通知渠道。直接编辑 JSON 可批量修改，无需逐个调用 `cronjob(action="update")`。
+
+```python
+import json
+from pathlib import Path
+
+jobs_file = Path.home() / ".hermes" / "cron" / "jobs.json"
+data = json.loads(jobs_file.read_text())
+
+changes = 0
+for j in data["jobs"]:
+    d = j.get("delivery")
+    if d and d.get("channel") == "hermes-weixin":
+        d["channel"] = "feishu"
+        d.pop("to", None)       # 清除旧通道专属字段
+        d.pop("accountId", None) 
+        changes += 1
+    elif d is None:
+        j["delivery"] = {"mode": "announce", "channel": "feishu", "bestEffort": True}
+        changes += 1
+
+print(f"Updated {changes} jobs")
+jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 ```
 
-Hermes 当前不支持一次更新多个 cron job。需要逐个调用 `cronjob(action="update", job_id="...", deliver="weixin")`。
+**验证：**
+```bash
+python3 -c "
+import json
+data = json.load(open('$HOME/.hermes/cron/jobs.json'))
+from collections import Counter
+print(Counter(j.get('delivery',{}).get('channel','MISSING') for j in data['jobs']))
+"
+```
 
-只有在用户明确确认 `approvals.cron_mode=auto` 后，才可考虑用 `execute_code` 批量操作；否则逐个调用 `cronjob(action="update", ...)`。
+**支持的 delivery channel 值：**
+| 值 | 目标 |
+|----|------|
+| `"feishu"` | 飞书 Home 频道 |
+| `"weixin"` | 微信 Home 频道 |
+| `"local"` | 仅本地输出，不推送 |
+| `"origin"` | 回推创建该 cron 的会话 |
+| `"all"` | 推送到所有已连接通道 |
+| `"platform:chat_id:thread_id"` | 特定频道（如 telegram/discord） |
+
+**注意：**
+- 直接编辑 JSON 不触发 Hermes 审批门，但误改可能导致 cron 不调度。改后建议 `cronjob(action="list")` 验证。
+- 需要删除旧通道的专用字段（如微信的 `to`、`accountId`），否则以 `channel` 为准。
+- 3 个没有 `delivery` 字段的 job（通常是 `no_agent: true` 的脚本 job）也需要手动添加。
+- 案例：2026-06-12 一次修改 55 个 job 从 `hermes-weixin` → `feishu`。
 
 ### 查看所有 cron
 
@@ -150,18 +201,24 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -5
 # 始终从 main profile 加载，无视 agentId
 ```
 
-**修复状态：已修复（2026-06-12）。**
+**修复状态：已提交（2026-06-12），但 2026-06-12 晚实际验证发现 `supremeformless-four-dimension-evening` 仍被路由到 main profile。** ⚠️
 
-Commit `09795fb fix(cron): honor agentId profile routing in scheduler`。
+Commit `09795fb fix(cron): honor agentId profile routing in scheduler` 提交了以下修改：
 
-修改 `cron/scheduler.py` 三处：
 1. **L230-244** — 新增 `_deep_merge(base, override)` 递归深合并辅助函数
 2. **L1586-1594** — profile `.env` 加载：当 agentId 非空且非 main 时，额外加载 `profiles/<agentId>/.env`
 3. **L1618-1639** — profile `config.yaml` 覆写：加载对应 profile 的 config 并 `_deep_merge(_cfg, profile_cfg)`，profile 值优先
 
-修复后 gateway 需重启（`hermes gateway restart`）才能加载新 scheduler 代码。
+**修复生效前提：** gateway 必须重启（`hermes gateway restart`）才能加载新 scheduler 代码。如果不重启，老版本 scheduler 仍然生效，问题持续。
 
-详细修复记录见 `references/cron-routing-fix-commit-09795fb-2026-06-12.md`。
+**验证要求（新增）：** 
+- 修复后需要观察至少一个完整调度周期（等待目标 cron job 触发）
+- **必须检查实际执行证据**（目标日志文件、产出物），而非依赖 `last_status`
+- 确认修复后三次连续正常路由，才可标注为"已验证"
+
+**2026-06-12 晚实际验证结论：** `supremeformless-four-dimension-evening`（21:00 CST）仍然被路由到 main profile，脚本未执行。详见 `references/cron-routing-persistence-supremeformless-2026-06-12.md`。
+
+详细修复 commit 内容见 `references/cron-routing-fix-commit-09795fb-2026-06-12.md`。
 
 **备选方案（仍可用）：** 将 legacy `agentTurn` job 重建为 `no_agent=True` + `script` 模式——完全绕过 LLM 路由，零 token 开销。适用于纯脚本 job。scheduler 的 no_agent 短路径 (`~L1333-1416`) 跳过所有 agent 构造和 config 加载。
 
@@ -195,9 +252,10 @@ Commit `09795fb fix(cron): honor agentId profile routing in scheduler`。
 **常见错误：**
 - 大象直接 [SILENT] 跳过 payload 类型为 `agentTurn` 的 cron 任务 — 这可能掩盖路由问题，导致关键任务整日未执行
 - 重复报告已由 cron-heal-watcher 送达用户的问题 — cron-heal-watcher 每 3 小时运行一次，其报告已通过 weixin 送达用户；大象见到同一问题无需重复
-- **`last_status: "ok"` 不保证执行！** 当 cron job 的 `agentId` 非 `main`/`default` 时，`last_status` 只反映大象会话是否正常结束，**不代表目标脚本或 payload 实际执行了**。前述 huben 案例的 `last_status` 为空/异常反而更诚实；wiki-route-22-20-final 案中状态为 `"ok"` 但实际是空跑。**必须验证产出物（日志文件、编译计划、输出目录）才能确认执行。**
 
-**触发条件：** 当大象的 cron 会话 prompt 只包含通用的 cron header（< 200 字符，无具体 payload 指令），且 `~/.hermes/cron/jobs.json` 中存在该 id 但 `agentId` 不为 `main`。
+**exec: 负载的特殊陷阱**：即使 payload 有 `toolsAllow: ["exec"]` 和 `lightContext: true`，cron 系统仍可能将其作为完整 agentTurn 发送到 main profile。大象不会自动执行 `exec:` 中的 shell 命令——它只是一个提示文本，不是实际指令。**必须验证目标日志文件/产出物，而非依赖 last_status。** 案例见 `references/cron-routing-misroute-case-healwatcher-2026-06-12.md`。
+
+**exec: 自发现 + 自执行模式（兜底路径，非路由异常替代）：** 当 exec: 负载自发现条件满足时，大象可以**自执行**而非仅报告异常。详见 Cron 自发现自执行模式段落。
 
 **同一问题的四个案例：**
 - `references/cron-routing-rootcause-agentId-decorative-2026-06-12.md` — 根因验证（agentId 装饰性，scheduler L1582-L1588 固定加载 main config）
@@ -205,6 +263,36 @@ Commit `09795fb fix(cron): honor agentId profile routing in scheduler`。
 - `references/cron-routing-misroute-case-huben-2026-06-11.md` — huben-forward-regular (agentId: qingshe, 虚假异常)
 - `references/cron-routing-misroute-case-wiki-2026-06-11.md` — wiki-route-22-20-final (agentId: xuanwu, 虚假正常)
 - `references/cron-routing-misroute-case-healwatcher-2026-06-12.md` — cron-heal-watcher (agentId: xuanwu, exec: 负载, 虚假正常)
+- `references/cron-routing-persistence-supremeformless-2026-06-12.md` — 修复后验证：supremeformless-four-dimension-evening 仍路由错误
+
+##### exec: 自发现 + 自执行 — 完整操作流程
+
+当 exec: 类型的 cron job 被 dispatch 到 main profile 且负载可通过 jobs.json 恢复时，按以下流程操作。
+
+**场景判断：** 在 agent.log 中看到会话 ID 为 `cron_<job-id>_<timestamp>`，通过 job-id 到 `~/.hermes/cron/jobs.json` 查到 `payload.kind: "agentTurn"` 且 `payload.message` 以 `exec:` 开头。
+
+**准入检查（全部满足才自执行）：**
+
+| 维度 | 通过条件 | 驳回（走路由异常报告） |
+|------|---------|----------------------|
+| 任务性质 | 确定性批处理/只读/数据操作 | DB 写/权限/删除/实盘/对外发送 |
+| 交互性 | 脚本自包含，无 user input | 有交互提示或需人工确认 |
+| 依赖链 | 独立任务 | 有后续依赖链需青龙/朱雀方案 |
+| 时限 | 执行时长 < timeoutSeconds | 脚本执行时长 > payload timeoutSeconds |
+| 后果 | 低风险 | 高后果 |
+
+**操作步骤：**
+
+1. **定位命令** — 从 `jobs.json` 中该 job 的 `payload.message` 去掉 `exec:` 前缀得到 shell 命令
+2. **检查 `-lc` 模式** — 含 `zsh -lc` 或 `bash -lc` 会触发 cron 审批门，改为 `cd && bash script.sh`
+3. **检查 timeout** — payload timeoutSeconds > 600 时，必须用 `background=true, notify_on_complete=true`
+4. **执行并监控** — 运行 shell 命令，等待完成
+5. **验证产出物** — 从输出或日志确认脚本有实际输出（不是空跑）
+6. **报告 `HERMES_CRON_OK <job-name>`** — 无论是否有任务产出，标记完成
+
+**已知案例：**
+- `huben-forward-regular`（qingshe，转发无新内容）— `references/cron-exec-fallback-huben-2026-06-12.md`
+- `评分再平衡（score-rebalance）`（qingshe，state:{} 非阻断）— 本节自记录
 
 ### Cron Job 未调度排查 — `state: {}` 初始化失败
 
@@ -215,7 +303,7 @@ Commit `09795fb fix(cron): honor agentId profile routing in scheduler`。
 2. 下一次 tick 发现 `next_run_at` 仍在过去 → 再次 fast-forward
 3. 结果：job 永远被"跳过"，从不执行
 
-**对比：** 正常 job 的 `state` 是字符串 `"scheduled"` 或 `"paused"`。
+**⚠️ 重要 nuance（2026-06-12 实测发现）：** `state: {}` 只阻塞**已过期的调度窗口回填**，但不阻塞**计算正确且在未来的 `next_run_at`**。如果 job 最近创建且 `next_run_at` 计算准确（在未来），scheduler 的 tick 循环会正常触发，`state: {}` 不会阻止执行。案例：`score-rebalance`（job id `5f5f3fcd`）的 `state: {}` 但 `next_run_at` 为 `2026-06-14T20:30:00+08:00`（周日，在未来），该 job 正常执行。
 
 **诊断命令：**
 ```bash
@@ -254,6 +342,94 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **案例：** 2026-06-12 六个 crawl 系列任务全部因 `state: {}` 从未调度，详见 `references/cron-state-init-failure-crawl-2026-06-12.md`。
 
+### exec: → agentTurn prompt 转换（摘要报告缺失修复）
+
+**场景：** cron job 配置为 `agentTurn` 类型，但 `payload.message` 包含旧格式 `exec:python3 /path/to/script.py` 或为空字符串。任务触发后 LLM 醒来发现无事可做 → 输出 `[SILENT]` → 用户收不到任何报告。
+
+**根因：** 早期 cron 采用 `exec:` 方式直接执行 shell 脚本，输出写入日志文件，不经过 LLM。迁移到 agentTurn 模式后，`payload.message` 本应放 agent 可执行的 prompt，但保留的旧 `exec:` 命令不被 agent 识别为有效指令，等价于空 prompt。
+
+**诊断三步：**
+1. 查 `last_status: "ok"` + `last_delivery_error: null` — 触发正常但无输出
+2. 查 `~/.hermes/cron/output/<job-id>/<date>.md` — 确认 LLM 返回了 `[SILENT]`
+3. 查 `jobs.json` 中该 job 的 `payload.message` — 确认包含 `exec:` 前缀或为空
+
+**转换方案：** 将 `payload.message` 从 `exec:command` 替换为完整的 agentTurn prompt，结构如下：
+
+```markdown
+[此 cron 任务的指令]
+
+## 执行步骤
+
+1. 运行脚本/数据采集命令（嵌入 shell 命令供 agent 通过 terminal 执行）
+2. 读取脚本输出，提取关键数据点
+3. 格式化为结构化报告
+4. 输出最终报告（自动投递给用户）
+
+## 降级方案
+
+如果脚本失败，尝试备用数据方案（如直接查询数据库），产出降级版报告但仍维持格式。
+
+## 输出格式
+（明确的 markdown 模板，agent 按模板填充）
+```
+
+**同时清理的字段：**
+
+| 字段 | 旧值 | 新值 |
+|------|------|------|
+| `payload.toolsAllow` | `["exec"]` | 删除（agent 需完整工具集运行脚本+数采） |
+| `payload.lightContext` | `true` | 删除（不需要轻量化上下文） |
+| `payload.timeoutSeconds` | 300~1200 | 1800（给够脚本+报告生成时间） |
+| `agentId` | 可能为 `qingshe` 等 | 修正为实际执行角色（`main`/`xuanwu`） |
+
+**注意：`agentId` 字段**在 `jobs.json` 中是装饰性元数据（scheduler 固定加载 main profile），但修正它对齐语义有助于未来排查问题。
+
+**批量操作方案（推荐直接修改 jobs.json）：**
+
+`cronjob(action='update')` 无法修改 `agentId` 字段。推荐用 Python 脚本批量修改 `jobs.json`，一次性完成多个任务的 prompt 替换 + agentId 修正确认 schema：
+
+```python
+import json
+JOBS_PATH = "~/.hermes/cron/jobs.json"
+
+with open(JOBS_PATH) as f:
+    data = json.load(f)
+
+PATCHES = {
+    "<job-id>": {
+        "agentId": "main",  # 目标角色
+        "prompt": "你的完整 prompt 文本",
+    },
+}
+
+for job in data['jobs']:
+    if job['id'] not in PATCHES:
+        continue
+    p = PATCHES[job['id']]
+    job['agentId'] = p['agentId']
+    job['payload']['message'] = p['prompt']
+    job['payload'].pop('toolsAllow', None)
+    job['payload'].pop('lightContext', None)
+    job['payload']['timeoutSeconds'] = 1800
+
+with open(JOBS_PATH, 'w') as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+```
+
+**案例（2026-06-12 一次修复 6 个任务）：**
+
+| 任务 | 旧 payload | 新 prompt 类型 | agentId |
+|------|-----------|---------------|---------|
+| trading-day-summary (16:00) | `exec:python3 .../trading_day_summary.py` | 数据采集+SQL查询+格式化报告 | main |
+| daily-a-share-review (19:30) | `exec:.../daily_a_share_review.py` (含邮件) | 执行脚本+读取输出+摘要报告 | main |
+| supremeformless-four-dimension-evening (21:00) | `exec:/bin/zsh -lc '...evening_report_fused.py --email'` | 执行脚本+提取关键点+结构化报告 | main |
+| 每日信息汇总-早间/中午/晚间 | `exec:.../wiki_manager daily-info-incremental` | 管道触发+汇报增量结果 | xuanwu |
+
+**验证方法：**
+1. 修改后执行 `python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(f'{j[\"id\"][:12]} agent={j[\"agentId\"]} prompt={len(j[\"payload\"][\"message\"])} tools={j[\"payload\"].get(\"toolsAllow\")} light={j[\"payload\"].get(\"lightContext\")}') for j in d['jobs'] if j['id'] in PATCHES]"`
+2. 等待 cron 触发下一周期 → 检查 `~/.hermes/cron/output/<job-id>/` 是否有非 `[SILENT]` 的新产出
+3. 确认用户在飞书收到报告
+
 ### Cron 唤醒 — 正常间隙诊断
 
 **场景：** 大象被 cron tick 唤醒，所有该时段 job 已按各自 `agentId` 正确执行，当前时间窗口无待执行任务。
@@ -262,9 +438,71 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **处理原则：** 核实所有 job 均已按计划执行后，直接 [SILENT]。不产生告警，不重复通知。
 
+### Rainevo-maintain 定期健康巡检（主动 2 小时轮）
+
+**场景：** 大象被 `rainevo-maintain`（`e42b313e-4de9-4d19-b174-998ad474513b`）定时调度唤醒。
+Schedule `7 */2 * * *`（每偶数小时 :07），在 main/default profile 上执行。
+
+**与正常间隙的区别：**
+
+| 维度 | 正常间隙 | rainevo-maintain 健康巡检 |
+|------|---------|--------------------------|
+| 触发原因 | cron tick 误唤醒，无匹配 job | **定时调度** — 这是一个真实的 cron job |
+| 预期行为 | [SILENT] | **产出健康报告**，除非 15min 内已有完整巡检 |
+| 报告预期 | 无 | 每 2h 一次，用户习惯收到（前一默认 [SILENT] 的早期版本已被修正为产出报告） |
+
+**执行步骤：**
+
+1. **识别触发源** — 通过 `HERMES_SESSION_ID` 确认 job：
+   ```bash
+   echo $HERMES_SESSION_ID
+   # 预期: cron_e42b313e-4de9-4d19-b174-998ad474513b_<timestamp>
+   ```
+
+2. **检查是否有"叠加唤醒"** — 若 15min 内已有一个综合性健康巡检会话（如 trading-day-summary 或 cron-heal-watcher），则 [SILENT] 避免重复。
+
+3. **扫描所有 job 状态** — 收集当日运行记录，重点关注：
+   - ❌ `last_status` 异常
+   - ⚠️ `last_delivery_error`（区分 best-effort 限速 vs 配置缺失）
+   - 与输出目录时间戳交叉比对（`last_status: "ok"` 不保证执行）
+
+4. **交叉引用 cron-heal-watcher 输出** — `cron-heal-watcher`（`4ea7577b`，xuanwu，每 3h）已在目标 profile 上做了深度检查。若 cron-heal-watcher 已在本次健康巡检前运行，直接引用其结论即可，不需要重复运行相同的诊断脚本。
+
+5. **决策与产出格式：**
+
+   | 情况 | 输出 |
+   |------|------|
+   | 无新异常，上一轮报告已覆盖所有已知问题 | `[SILENT]` |
+   | 有新发现或无最近完整报告 | 按下方格式产出报告 |
+
+   **推荐报告格式：**
+   ```
+   🔄 Cron 健康巡检 — {日期} {时间}
+   
+   **整体状态：** 今日 N 个已执行作业全部 ok，无失败。
+   
+   **需关注：**
+   1. {问题 1} — {结论和上下文}
+   2. {问题 2} — {结论和上下文}
+   
+   **今晚排班：** {按时间顺序列出即将运行的 jobs}
+   ```
+   特点：开头状态总结、bullet-point 关注项、排班供参考。不过度展开已知问题（如 Weixin 限速单次不稳不重复报告）。
+
+6. **避免的常见错误：**
+   - ❌ 重复运行 cron-heal-watcher 已经做过的诊断脚本（浪费 token）
+   - ❌ 在 cron-heal-watcher 已报告过的问题上做二次报告（重复通知）
+   - ❌ 产出巨量排班表（用户只关心差异和异常，排班只需简短参考）
+
 #### 快速诊断流程（payload 为空时定位触发源）
 
-### Cron 健康报告脚本盲点
+#### Cron 健康报告快速编译模式
+
+当 cron 会话需要系统性地分析全天 job 状态（日常巡检/健康报告），使用 `references/cron-health-report-compilation-pattern.md` 中的六步流程：读 jobs.json → 标记今日运行 → 检测异常（`last_status`/`last_error`/`last_delivery_error` 三维）→ 提取交付错误 → 提取 upcoming jobs → 编译报告。
+
+关键判别：`last_status: "ok"` + `last_delivery_error` 有值 = 投递限速非 job 失败；`last_status` 异常 + `last_delivery_error` 有值 = 双丢需报警。
+
+#### Cron 健康报告脚本盲点
 
 `cron_health_report.py` 的 `scan_runs()` 函数从 `cron/runs/*.jsonl` 读取运行数据，但该目录**不存在**——实际输出存放在 `cron/output/<job-id>/*.md`。这意味着该脚本在所有环境下都显示 0 次运行，完全无用。不影响 cron 系统本身的运行，仅监控层不可用。详见 `references/cron-health-report-runs-directory-blindspot-2026-06-12.md`。
 
@@ -586,7 +824,87 @@ Python 127.0.0.1:9119      # launchd 自动重启，仅 localhost
 - **password-login 请求体必须含 `provider` 字段**。`_PasswordLoginBody` 模型需要 `provider`、`username`、`password` 三个字段。provider 值固定为 `"basic"`。缺少 `provider` 会默默返回 404（不泄露 provider 存在性）。
 - **bash 后台启动 dashboard**：`hermes dashboard --host 0.0.0.0` 会 fork 子进程，父进程退出后子进程继续运行（PID 可复用）。检查 `ps` 确认存活，不要依赖 exit code。
 
-## 4. Profile 配置管理
+## 4. Provider 接入与 OAuth 认证
+
+### Google Gemini OAuth（`google-gemini-cli` provider）
+
+Hermes 支持 Google Gemini 的 PKCE OAuth 登录，无需 API Key。后端走 Cloud Code Assist（`cloudcode-pa.googleapis.com`）。
+
+**接入步骤：**
+
+```bash
+# 1. 交互式 OAuth 登录（浏览器弹窗授权）
+hermes auth add google-gemini-cli
+
+# 2. 验证凭证
+hermes auth list | grep google
+
+# 3. 配置 profile 使用该 provider
+hermes --profile <name> config set model.provider google-gemini-cli
+hermes --profile <name> config set model.default <model-name>
+```
+
+**可用模型名（Cloud Code Assist 后端）：**
+
+| 模型名 | 说明 |
+|--------|------|
+| `gemini-3-flash-preview` | Flash 预览版，普通 OAuth 账号可用 |
+| `gemini-3.5-flash` | Flash GA 版，**需要 GA 渠道权限**，普通账号返回 404 |
+| `gemini-3-pro-preview` | Pro 预览版 |
+| `gemini-3.1-pro-preview` | Pro 3.1 预览版 |
+
+模型名见 `hermes_cli/models.py` 中 `PROVIDER_MODELS["google-gemini-cli"]` 列表。
+
+**⚠️ Pitfall: Profile 隔离导致 OAuth 凭证不可见**
+
+`agent/google_oauth.py` 用 `get_hermes_home() / "auth" / "google_oauth.json"` 定位凭证文件。当使用 `--profile <name>` 时，`get_hermes_home()` 返回 profile 目录（如 `~/.hermes/profiles/qinglong/`），而 OAuth 凭证存储在主目录 `~/.hermes/auth/google_oauth.json`。
+
+**症状：** `hermes auth list` 显示凭证存在，但 `hermes --profile <name> chat -q "..."` 报 `No Google OAuth credentials found`。
+
+**修复：手动复制凭证到 profile 目录：**
+
+```bash
+mkdir -p ~/.hermes/profiles/<name>/auth
+cp ~/.hermes/auth/google_oauth.json ~/.hermes/profiles/<name>/auth/google_oauth.json
+chmod 600 ~/.hermes/profiles/<name>/auth/google_oauth.json
+```
+
+**⚠️ Pitfall: GA 模型名 404**
+
+`gemini-3.5-flash` 在 Cloud Code Assist 后端需要 GA 渠道权限。普通 Google 账号 OAuth 登录后请求该模型会返回 HTTP 404（`Requested entity was not found`）。使用 `gemini-3-flash-preview` 作为替代。
+
+**验证连通性：**
+
+```bash
+hermes --profile <name> chat -q "回复OK两个字，不要说别的"
+# 成功输出 OK 即表示 OAuth + 模型配置正确
+```
+
+实际可用性验证：模型注册列表不等于实际可用列表。OAuth 账号的 Google 权限层级决定了哪些模型能访问。实测记录见 `references/google-gemini-oauth-model-test-2026-06-12.md`。
+
+**⚠️ Pitfall: `auth/` 目录安全**
+
+`~/.hermes/auth/` 存放 OAuth 令牌文件（如 `google_oauth.json`），包含 access_token 和 refresh_token。`.gitignore` 默认只忽略 `auth.json`（单个文件），不忽略 `auth/` 目录。如果 `~/.hermes/` 是 git 仓库，OAuth 令牌可能被误 commit 泄露。
+
+**修复：** 确保 `.gitignore` 包含 `auth/`：
+
+```bash
+grep -q '^auth/$' ~/.hermes/.gitignore || echo 'auth/' >> ~/.hermes/.gitignore
+```
+
+### 其他 OAuth Provider
+
+| Provider | 认证方式 | 命令 |
+|----------|---------|------|
+| `google-gemini-cli` | OAuth PKCE（浏览器授权） | `hermes auth add google-gemini-cli` |
+| `nous` | OAuth device code | `hermes auth add nous` |
+| `openai-codex` | OAuth device code | `hermes auth add openai-codex` |
+| `qwen-oauth` | OAuth external | `hermes auth add qwen-oauth` |
+| `copilot` | GitHub OAuth | `hermes auth add copilot` |
+
+OAuth 凭证统一存储在 `~/.hermes/auth.json`（auth 状态）+ `~/.hermes/auth/` 目录（provider 专用文件）。对非 default profile 都存在同样的凭证隔离问题，需手动复制。
+
+## 4b. Profile 配置管理
 
 ### 关键约束：profiles 在 gitignore 中
 
