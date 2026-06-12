@@ -120,3 +120,4 @@ logs/
 
 # Local binaries
 bin/tirith
+auth/
