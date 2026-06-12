@@ -6,6 +6,13 @@ import re
 from pathlib import Path
 from typing import Any
 
+# ASCII control chars (0x00-0x1F) that are NOT valid inside JSON strings
+# unless properly escaped.  We strip everything except tab (0x09), LF (0x0A),
+# and CR (0x0D) which are structural whitespace in JSON and handled by the
+# parser itself.  This prevents "Invalid control character" parse failures
+# caused by LLM output containing raw control bytes inside string values.
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
 from .llm_adapter import call_with_fallback, fallback_stats
 
 LOGGER = logging.getLogger(__name__)
@@ -59,22 +66,60 @@ def _json_decode_from_first_value(text: str) -> Any:
     raise json.JSONDecodeError("no JSON object or array found", text, 0)
 
 
+def _strip_control_characters(text: str) -> str:
+    """Remove illegal control characters that break JSON strict parsing.
+
+    Keeps tab (0x09), LF (0x0A), CR (0x0D) which are valid JSON whitespace.
+    """
+    return _CONTROL_CHAR_RE.sub("", text)
+
+
+def _ensure_dict(parsed: Any) -> dict[str, Any]:
+    """Normalise a parsed JSON value to a dict.
+
+    LLMs occasionally return a JSON *array* wrapping a single object, e.g.
+    ``[{...}]`` instead of ``{...}``.  When the caller expects a dict this
+    causes ``AttributeError: 'list' object has no attribute 'get'``.
+    This helper unwraps such arrays and raises a clear error for truly
+    unexpected types.
+    """
+    if isinstance(parsed, dict):
+        return parsed
+    if isinstance(parsed, list):
+        for item in parsed:
+            if isinstance(item, dict):
+                return item
+        raise ValueError(
+            f"stage_json_unwrap_failed: JSON array contains no dict element "
+            f"(length={len(parsed)}, types={[type(x).__name__ for x in parsed[:3]]})"
+        )
+    raise ValueError(
+        f"stage_json_unwrap_failed: expected dict, got {type(parsed).__name__}"
+    )
+
+
 def _parse_json_response(raw: str) -> Any:
     """Parse JSON from LLM response with robust markdown/noisy-text handling.
 
     Handles fully fenced JSON, fenced JSON embedded after thinking text,
     leading/trailing whitespace, prose before the JSON, and prose after it.
     Existing callers keep their own fallback behavior when parsing fails.
+
+    Strips illegal control characters before parsing to avoid
+    ``Invalid control character`` errors from LLM output.
     """
     text = raw.strip()
     if not text:
         raise ValueError("stage_json_parse_failed: empty response")
 
+    # Remove control characters that are illegal inside JSON strings.
+    text = _strip_control_characters(text)
+
     candidates = [text]
 
     # Prefer a markdown code-fenced JSON block when the model wraps the answer.
     for fence_match in _FENCED_JSON_RE.finditer(text):
-        fenced_body = fence_match.group("body").strip()
+        fenced_body = _strip_control_characters(fence_match.group("body").strip())
         if fenced_body:
             candidates.insert(0, fenced_body)
 
@@ -147,7 +192,7 @@ def llm_route_raw(
     result: dict[str, Any] = {}
     if generated.strip():
         try:
-            parsed = _parse_json_response(generated)
+            parsed = _ensure_dict(_parse_json_response(generated))
             result = {
                 "target_kind": _safe_str(parsed.get("target_kind")),
                 "category": _safe_str(parsed.get("category")),
@@ -240,7 +285,7 @@ def llm_quality_gate(
     result: dict[str, Any] = {}
     if generated.strip():
         try:
-            parsed = _parse_json_response(generated)
+            parsed = _ensure_dict(_parse_json_response(generated))
             result = {
                 "passed": bool(parsed.get("passed", False)),
                 "score": int(parsed.get("score", 0)),
@@ -619,7 +664,7 @@ def llm_enrich_links(
 
     if generated.strip():
         try:
-            parsed = _parse_json_response(generated)
+            parsed = _ensure_dict(_parse_json_response(generated))
             result = {
                 "source_anchors": parsed.get("source_anchors", []) or [],
                 "timeline": parsed.get("timeline", []) or [],
@@ -680,7 +725,7 @@ def llm_thesis_check(
 
     if generated.strip():
         try:
-            parsed = _parse_json_response(generated)
+            parsed = _ensure_dict(_parse_json_response(generated))
             result = {
                 "contradictions": parsed.get("contradictions", []) or [],
                 "new_risks": parsed.get("new_risks", []) or [],
