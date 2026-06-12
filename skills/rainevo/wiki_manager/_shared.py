@@ -112,7 +112,7 @@ def ensure_dir(path: Path) -> Path:
 
 
 def load_markdown(path: Path) -> tuple[dict[str, Any], str]:
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8", errors="replace")
     if not text.startswith("---\n"):
         return {}, text
     rest = text[4:]
@@ -344,3 +344,139 @@ def backup_directory(src: Path, *, keep_recent: int = 2) -> Path:
         for old_backup in backups_to_remove:
             shutil.rmtree(old_backup)
     return backup
+
+
+# ── Quality Gate helpers ───────────────────────────────────────────────────
+
+def get_quality_gate_mode(config: object | None = None) -> str:
+    """Return the quality gate mode with env override.
+
+    Priority: WIKI_COMPILE_QUALITY_GATE env > config.quality_gate_mode > 'shadow'.
+    """
+    env_val = os.environ.get("WIKI_COMPILE_QUALITY_GATE", "").strip().lower()
+    if env_val in ("shadow", "soft", "hard"):
+        return env_val
+    if config is not None:
+        cfg_val = str(getattr(config, "quality_gate_mode", "") or "").strip().lower()
+        if cfg_val in ("shadow", "soft", "hard"):
+            return cfg_val
+    return "shadow"
+
+
+def get_llm_route_enabled(config: object | None = None) -> bool:
+    """Return whether LLM route is enabled, with env override.
+
+    Priority: WIKI_COMPILE_LLM_ROUTE env > config.llm_route_enabled > False.
+    """
+    env_val = os.environ.get("WIKI_COMPILE_LLM_ROUTE", "").strip()
+    if env_val in ("1", "true", "yes"):
+        return True
+    if env_val in ("0", "false", "no"):
+        return False
+    if config is not None:
+        return bool(getattr(config, "llm_route_enabled", False))
+    return False
+
+
+def get_llm_enrich_enabled(config: object | None = None) -> bool:
+    """Return whether LLM enrich is enabled, with env override.
+
+    Priority: WIKI_COMPILE_LLM_ENRICH env > config.llm_enrich_enabled > False.
+    """
+    env_val = os.environ.get("WIKI_COMPILE_LLM_ENRICH", "").strip()
+    if env_val in ("1", "true", "yes"):
+        return True
+    if env_val in ("0", "false", "no"):
+        return False
+    if config is not None:
+        return bool(getattr(config, "llm_enrich_enabled", False))
+    return False
+
+
+def get_llm_thesis_enabled(config: object | None = None) -> bool:
+    """Return whether LLM thesis check is enabled, with env override.
+
+    Priority: WIKI_COMPILE_LLM_THESIS env > config.llm_thesis_enabled > False.
+    """
+    env_val = os.environ.get("WIKI_COMPILE_LLM_THESIS", "").strip()
+    if env_val in ("1", "true", "yes"):
+        return True
+    if env_val in ("0", "false", "no"):
+        return False
+    if config is not None:
+        return bool(getattr(config, "llm_thesis_enabled", False))
+    return False
+
+
+def get_llm_cleaner_enabled(config: object | None = None) -> bool:
+    """Return whether LLM cleaner is enabled, with env override.
+
+    Priority: WIKI_COMPILE_LLM_CLEANER env > config.llm_cleaner_enabled > False.
+    """
+    env_val = os.environ.get("WIKI_COMPILE_LLM_CLEANER", "").strip()
+    if env_val in ("1", "true", "yes"):
+        return True
+    if env_val in ("0", "false", "no"):
+        return False
+    if config is not None:
+        return bool(getattr(config, "llm_cleaner_enabled", False))
+    return False
+
+
+def pending_routes_dir() -> Path:
+    """Return the path to state/wiki_compile_pending_routes/."""
+    state_base = WIKI_ROOT.parent / ".state"
+    pending_dir = state_base / "wiki_compile_pending_routes"
+    return pending_dir
+
+
+def write_pending_route(
+    *,
+    raw_path: str,
+    llm_route_result: dict[str, Any],
+    script_category: str,
+    script_subcategory: str | None = None,
+) -> Path:
+    """Write a pending route record for human review (low-confidence LLM routes)."""
+    pending_dir = pending_routes_dir()
+    ensure_dir(pending_dir)
+    record = {
+        "raw_path": raw_path,
+        "script_category": script_category,
+        "script_subcategory": script_subcategory,
+        "llm_route": llm_route_result,
+        "timestamp": now_iso(),
+        "status": "pending",
+    }
+    safe_name = re.sub(r"[^\w\-.]", "_", raw_path)
+    path = pending_dir / f"{safe_name}.json"
+    path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def write_quality_gate_failure(
+    *,
+    run_id: str,
+    raw_path: str,
+    compiled_path: str,
+    findings: list[dict[str, Any]] | dict[str, Any],
+    mode: str,
+    repaired: bool = False,
+) -> Path:
+    """Append a quality gate failure record to state/wiki_compile_failures/<run_id>.jsonl."""
+    state_base = WIKI_ROOT.parent / ".state"
+    failure_dir = state_base / "wiki_compile_failures"
+    ensure_dir(failure_dir)
+    record = {
+        "raw_path": raw_path,
+        "compiled_path": compiled_path,
+        "findings": findings,
+        "timestamp": now_iso(),
+        "mode": mode,
+        "repaired": repaired,
+    }
+    safe_run_id = re.sub(r"[^\w\-.]", "_", run_id)
+    path = failure_dir / f"{safe_run_id}.jsonl"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return path

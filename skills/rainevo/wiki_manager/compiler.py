@@ -58,7 +58,6 @@ from .normalizers import (
     _has_markdown_heading,
     _heading_has_substantive_content,
     _heading_name,
-    _heuristic_compile,
     _infer_subcategory,
     _load_prompt,
     _manual_notes,

@@ -45,7 +45,33 @@ python3 -c "import yaml; c=yaml.safe_load(open('/Users/loyuruan/.hermes/config.y
 
 **级别：** ⚠️ **警告级，不阻断编译。**
 
-**根因：** thesis_check 在扫描 compiled 文件中遇到非 UTF-8 字节（byte 0xb8 是常见的中文 GBK/GB2312 编码字节）。
+**根因（2026-06-12 修复确认）：** 实际根因是 `thesis_tracker.py` 中 `append_thesis_log()` 读取 `thesis_contradictions.log` 日志文件时遇到非 UTF-8 字节。该日志文件因累加写入大量 JSON 记录，其中某条包含 GBK 编码字符（`超5亿元.md` 中的 `超` 字的 `0xb8` 字节），导致 `path.read_text(encoding="utf-8")` 抛出 UnicodeDecodeError。**不是 compiled 文件本身的问题。**
+
+**修复：** 
+- `thesis_tracker.py:L122` — `read_text(encoding="utf-8")` → `read_text(encoding="utf-8", errors="replace")`
+- `_shared.py:L115`（`load_markdown`）—— 同加固，作为通用防御
+- 6 份已损坏的 `thesis_contradictions.log` 已用 `errors="replace"` 重写修复
+
+### 5. finance_category_unresolved SKIP
+
+**症状：** compile 日志显示 `SKIP: finance/raw/... reason=finance_category_unresolved`，特定 raw 文件持续跳过不编译。
+
+**级别：** ⚠️ 警告级，不阻断编译，但被跳过的文件永不会被编译
+
+**根因（2026-06-12 修复确认）：** `~/.hermes/config/wiki_classification.yaml` 不存在，导致 `ClassificationRules` 初始化时 `_data = {}`。`domain_categories("finance")` 返回 `[]`，任何 category 都回退为 `__pending__`，触发 SKIP。
+
+**诊断：**
+```bash
+ls -la ~/.hermes/config/wiki_classification.yaml  # 文件是否存在？
+python3 -c "from skills.rainevo.wiki_manager.classification import ClassificationRules; c=ClassificationRules(); print(c.domain_categories('finance'))"
+# 空列表 = 配置文件缺失
+```
+
+**修复：** 创建 `~/.hermes/config/wiki_classification.yaml`，包含：
+- 17 个 finance 标准分类（AI算力、行业基本面研究、高端制造……）
+- `category_aliases`（如 `AI板块 → AI算力`）
+- `source_category_map`（如 `finance_raw → 行业基本面研究`）
+- `category_rules.finance`（关键词规则用于 `infer_category`）
 
 ### 4. Weixin 限流导致 cron 投递失败
 

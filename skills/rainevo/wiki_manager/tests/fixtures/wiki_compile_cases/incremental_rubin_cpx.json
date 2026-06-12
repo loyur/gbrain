@@ -1,0 +1,26 @@
+{
+  "case_id": "incremental_rubin_cpx_002",
+  "category": "增量更新",
+  "raw_title": "Rubin CPX项目作废/英伟达转向Groq — 多 raw 增量",
+  "raw_excerpt": "## 已有 raw 1（行业基本面研究/raw，2026-05-28）\n\n标题：突发！Rubin CPX项目实质上作废，英伟达推理战略全面转向Groq\n\n内容来源：manual_note\n核心事实：\n- 2026年5月27日，据韩媒报道，英伟达Rubin CPX GPU上市前景不明朗\n- 供应链无相关内存与基板订单\n- 2026年3月GTC 2026大会后从路线图中删除\n- 英伟达高管确认：'Rubin产品线焦点已转向Groq解决方案'\n- 英伟达200亿美元押注Groq\n- 历史背景：2025年9月宣布'2026年下半年上市'，仅8个月后搁置\n\n## 已有 raw 2（行业基本面研究/raw，另一来源，2026-06-01）\n\n消息来源：韩媒The Elec\n补充细节：\n- GDDR7内存厂商（三星、SK海力士、美光）的扩张计划被迫调整\n- 基板厂商（大德电子、深南电路等）产能闲置\n- 原本为GDDR7基板准备的产能转向其他产品\n\n## 新增 raw 3（2026-06-10 最新消息）\n\nGroq收购英伟达推理芯片部门，交易金额350亿美元\n- Groq以股票+现金方式收购英伟达推理芯片部门\n- 英伟达推理产品线将整合至Groq现有架构\n- 英伟达将专注于训练芯片和汽车芯片\n- 监管审批预计6-12个月\n\n## 增量影响分析\n旧compiled页面（raw1+raw2编译）结论：\n- Rubin CPX搁置，英伟达转向Groq\n- 受益/受损厂商分析\n\n新增raw3带来：\n1. 全新事件：Groq收购英伟达推理部门（远超'转向Groq'的幅度）\n2. 原结论'英伟达巩固推理市场垄断地位'需要根本性重写\n3. 需要大幅更新受益/受损图谱\n4. 交易金额350亿美元是重要事实",
+  "script_route": {"category": "行业基本面研究", "target_kind": "concept"},
+  "expected_route": {"category": "行业基本面研究", "target_kind": "concept", "confidence": "high", "reason": "内容为英伟达/半导体行业的重大事件更新分析，属于行业基本面研究。"},
+  "quality_checks": {
+    "must_keep": [
+      "Rubin CPX搁置的核心事实（供应链无订单、路线图移除）",
+      "GDDR7和基板厂商产能调整",
+      "Groq收购英伟达推理芯片部门（350亿美元）",
+      "英伟达战略重心转向训练芯片和汽车芯片",
+      "监管审批预期6-12个月"
+    ],
+    "must_not_include": [
+      "不应删除旧结论中仍有效的基础事实",
+      "不应出现英伟达'巩固垄断'的旧结论（需要更新为'战略收缩-拆分'叙事）",
+      "无来源的推测（如'对A股影响'如果raw未提供）"
+    ],
+    "expected_sections": ["## 摘要", "## 来源锚点"],
+    "expected_category": "行业基本面研究"
+  },
+  "quality_expectations": "增量编译需要:\n1. 识别新增raw3带来的范式转变：从'技术转向'→'资产出售/收购'，原有页面结论需要根本性更新\n2. 保留raw1+raw2中仍然有效的基础事实\n3. 新增raw3的重大事实（收购金额、业务拆分、监管时间线）\n4. 更新受益/受损图谱\n5. LLM需判断哪些旧结论已过时（如'英伟达进一步巩固推理市场'→已不再成立）\n\n此样本测试LLM能否识别范式性转变（incremental update可能需要full rewrite），而非仅追加新事实。",
+  "source": "finance/raw/行业基本面研究/note-行业-突发-rubin-cpx项目实质上作废-英伟达推理战略全面转向groq.md + finance/raw/AI算力/2026-05-28-rubin-cpx作废-英伟达转向groq.md + 模拟新增raw3"
+}

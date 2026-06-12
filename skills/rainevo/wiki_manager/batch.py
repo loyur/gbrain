@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ._shared import DomainConfig, dump_markdown, ensure_dir, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str
+from ._shared import DomainConfig, dump_markdown, ensure_dir, get_quality_gate_mode, get_llm_route_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
 from .llm_adapter import FallbackRecord, call_with_fallback, fallback_stats
 from .normalizers import (
     _apply_subcategory,
@@ -23,8 +24,9 @@ from .normalizers import (
 )
 from .quality import quality_report_dict
 from .renderer import _wiki_relative
-from .finance_compiled_cleaner import clean_stock_compiled_body
+from .finance_compiled_cleaner import clean_stock_compiled_body, CleanResult
 from .size_gate import enforce_compiled_size
+from .llm_stages import llm_quality_gate, llm_repair_normalize, llm_route_raw, llm_incremental_merge, llm_stock_pollution_judge, route_shadow_diff, make_route_result, build_target_manifest, _compute_body_hash
 
 
 # Lazy import helpers to avoid circular imports (stock_merge imports from batch)
@@ -37,6 +39,91 @@ def _get_stock_merge_helpers():
 def _stock_size_strategy(config: object, target_path: Path) -> str:
     """Return the configured size strategy. Split is no longer supported."""
     return str(getattr(config, "compiled_size_strategy", None) or "passthrough").strip().lower()
+
+
+def _apply_llm_cleaner_if_enabled(
+    rendered_body: str,
+    *,
+    clean_result: CleanResult,
+    frontmatter: dict[str, Any],
+    config: object | None = None,
+) -> str:
+    """Apply LLM stock pollution judgment if enabled, falling back to regex-based cleaning.
+
+    When WIKI_COMPILE_LLM_CLEANER=1 or config.llm_cleaner_enabled=True, uses
+    llm_stock_pollution_judge to evaluate each snippet instead of the regex-based
+    clean_stock_markdown approach.
+
+    Args:
+        rendered_body: The rendered body after regex cleaning.
+        clean_result: The result from clean_stock_compiled_body (script regex).
+        frontmatter: The page frontmatter (must include stock_code and stock_name).
+        config: Optional compile config object.
+
+    Returns:
+        The cleaned body text.
+    """
+    from ._shared import get_llm_cleaner_enabled
+
+    if not get_llm_cleaner_enabled(config):
+        # Fall back to script-based clean result
+        return clean_result.text
+
+    stock_code = str(frontmatter.get("stock_code") or "").strip()
+    stock_name = str(frontmatter.get("stock_name") or "").strip()
+    if not stock_code or not stock_name:
+        return rendered_body
+
+    # Split rendered_body into snippets (paragraphs) for LLM judgment
+    import re as _re
+    paragraphs = _re.split(r"\n\s*\n", rendered_body)
+    body_snippets = []
+    for idx, para in enumerate(paragraphs):
+        if para.strip():
+            body_snippets.append({
+                "snippet_idx": idx,
+                "text": para.strip()[:800],
+                "context_before": paragraphs[idx - 1].strip()[:200] if idx > 0 else "",
+                "context_after": paragraphs[idx + 1].strip()[:200] if idx + 1 < len(paragraphs) else "",
+            })
+
+    candidate_offenders = []
+    if hasattr(clean_result, "removed_markers"):
+        candidate_offenders = list(clean_result.removed_markers)
+
+    judgments = llm_stock_pollution_judge(
+        target_stock_code=stock_code,
+        target_stock_name=stock_name,
+        body_snippets=body_snippets[:40],  # Limit to 40 snippets to avoid token overflow
+        candidate_offenders=candidate_offenders[:20],
+    )
+
+    if not judgments:
+        # LLM returned nothing — fall back to script result
+        return clean_result.text
+
+    # Apply judgments
+    actions_by_idx: dict[int, str] = {}
+    for j in judgments:
+        idx = j.get("snippet_idx")
+        action = j.get("action", "keep")
+        if isinstance(idx, int) and action in ("keep", "remove", "rewrite"):
+            actions_by_idx[idx] = action
+
+    kept_paragraphs: list[str] = []
+    for idx, para in enumerate(paragraphs):
+        action = actions_by_idx.get(idx, "keep")
+        if action == "remove":
+            continue
+        kept_paragraphs.append(para)
+
+    result = "\n\n".join(kept_paragraphs)
+    print(
+        f"[llm_cleaner] {stock_code}: {len(actions_by_idx)} judgments applied, "
+        f"{sum(1 for a in actions_by_idx.values() if a == 'remove')} paragraphs removed",
+        flush=True,
+    )
+    return result
 
 
 def _build_batch_prompt(
@@ -214,6 +301,138 @@ def _serialize_fallback_records(records: list[FallbackRecord]) -> list[dict[str,
     ]
 
 
+def _extract_required_sections(domain: str, category: str | None) -> list[str]:
+    """Derive required sections from domain prompt template heading structure."""
+    from .normalizers import _load_prompt
+    try:
+        template = _load_prompt(domain, category)
+    except Exception:
+        return ["摘要", "关键信息", "来源锚点", "板块归类"]
+    # Extract ## headings from template
+    import re as _re
+    headings = _re.findall(r"^##\s+(.+)$", template, _re.MULTILINE)
+    if headings:
+        return [h.strip() for h in headings]
+    return ["摘要", "关键信息", "来源锚点", "板块归类"]
+
+
+def _run_quality_gate(
+    *,
+    raw_bundle: str | list[str],
+    generated_body: str,
+    route_decision: dict[str, Any] | None,
+    required_sections: list[str],
+    mode: str,
+    run_id: str,
+    raw_path_str: str,
+    compiled_path_str: str,
+) -> dict[str, Any] | None:
+    """Run LLM quality gate in the given mode. Returns gate result or None on error.
+
+    For hard mode, if gate fails, attempts repair and re-gate.
+    Returns None if gate passes or mode is shadow/soft (caller should proceed).
+    Returns a dict with gate results if hard mode blocks the write.
+    """
+    import sys
+    try:
+        gate_result = llm_quality_gate(
+            raw_bundle=raw_bundle,
+            compiled_body=generated_body,
+            route_decision=route_decision,
+            required_sections=required_sections,
+        )
+    except Exception as exc:
+        print(
+            f"[quality_gate] FAIL: {raw_path_str}: {type(exc).__name__}: {exc}",
+            file=sys.stderr, flush=True,
+        )
+        return None
+
+    passed = gate_result.get("passed", False)
+    findings = gate_result.get("blocking_findings", [])
+
+    if passed:
+        return gate_result  # Gate passed, return for reporting
+
+    # Gate failed
+    if mode == "shadow":
+        print(
+            f"[quality_gate] SHADOW FAIL: {compiled_path_str} "
+            f"score={gate_result.get('score', 0)}",
+            flush=True,
+        )
+        return gate_result  # Don't block
+
+    if mode == "soft":
+        print(
+            f"[quality_gate] SOFT WARN: {compiled_path_str} "
+            f"score={gate_result.get('score', 0)} findings={len(findings)}",
+            file=sys.stderr, flush=True,
+        )
+        return gate_result  # Don't block, just warn
+
+    # hard mode: attempt repair then re-gate
+    print(
+        f"[quality_gate] HARD FAIL: {compiled_path_str} "
+        f"score={gate_result.get('score', 0)}, attempting repair...",
+        file=sys.stderr, flush=True,
+    )
+    try:
+        schema_req = json.dumps(
+            {"required_sections": required_sections},
+            ensure_ascii=False,
+        )
+        repair_result = llm_repair_normalize(
+            draft=generated_body,
+            schema_requirements=schema_req,
+            raw_source_index=raw_bundle if isinstance(raw_bundle, str) else "\n".join(raw_bundle),
+            quality_findings=findings,
+        )
+        repaired_body = repair_result.get("repaired_body", generated_body)
+        # Re-run gate on repaired body
+        re_gate = llm_quality_gate(
+            raw_bundle=raw_bundle,
+            compiled_body=repaired_body,
+            route_decision=route_decision,
+            required_sections=required_sections,
+        )
+        if re_gate.get("passed", False):
+            # Repair succeeded — update generated_body via mutation indicator
+            print(
+                f"[quality_gate] HARD REPAIR OK: {compiled_path_str}",
+                flush=True,
+            )
+            re_gate["_repaired_body"] = repaired_body
+            return re_gate
+
+        # Repair still fails
+        write_quality_gate_failure(
+            run_id=run_id,
+            raw_path=raw_path_str,
+            compiled_path=compiled_path_str,
+            findings=re_gate.get("blocking_findings", findings),
+            mode=mode,
+            repaired=True,
+        )
+        re_gate["_blocked"] = True
+        return re_gate
+    except Exception as exc:
+        print(
+            f"[quality_gate] REPAIR FAIL: {compiled_path_str}: {type(exc).__name__}: {exc}",
+            file=sys.stderr, flush=True,
+        )
+        write_quality_gate_failure(
+            run_id=run_id,
+            raw_path=raw_path_str,
+            compiled_path=compiled_path_str,
+            findings=findings,
+            mode=mode,
+            repaired=True,
+        )
+        gate_result["_blocked"] = True
+        return gate_result
+
+
 def _process_raw_file(
     raw_path,
     config,
@@ -282,10 +501,115 @@ def _process_raw_file(
                 }
 
         resolved_category = _resolve_category(config, raw_path, source_root, title, fm, body, category)
+        subcategory = _infer_subcategory(raw_path, resolved_category, title, body) if config.domain == "finance" else None
+
+        # ── LLM Route (shadow mode + enabled mode) ─────────────────────────
+        llm_route_result: dict[str, Any] | None = None
+        shadow_mismatch: dict[str, Any] | None = None
+        route_warning: str = ""
+        route_pending = False
+
+        route_shadow_active = os.environ.get("WIKI_COMPILE_LLM_ROUTE_SHADOW") == "1"
+        route_enabled = get_llm_route_enabled(config)
+
+        if route_shadow_active or route_enabled:
+            from .classification import get_classification_rules
+            allowed_cats = (
+                getattr(config, "domain_categories", None)
+                or get_classification_rules().domain_categories(config.domain)
+            ) if config.domain else []
+            allowed_concepts = []
+            if config.domain == "finance":
+                subcats = get_classification_rules().finance_subcategories()
+                for cat_subcats in subcats.values():
+                    allowed_concepts.extend(cat_subcats)
+            try:
+                llm_route_result = llm_route_raw(
+                    raw_path=raw_path,
+                    frontmatter=fm,
+                    title=title,
+                    raw_excerpt=body[:2000],
+                    allowed_categories=allowed_cats or [],
+                    allowed_concepts=allowed_concepts,
+                    stock_registry_summary="",
+                )
+            except Exception as route_exc:
+                print(
+                    f"[compile] LLM ROUTE FAIL: {_wiki_relative(raw_path)}: {type(route_exc).__name__}: {route_exc}",
+                    file=sys.stderr, flush=True,
+                )
+                llm_route_result = None
+
+        if route_enabled and llm_route_result is not None:
+            # ── P3: LLM route enabled — apply route decision ────────────
+            llm_confidence = str(llm_route_result.get("confidence", "low")).lower()
+            if llm_confidence == "high":
+                # Directly adopt LLM route
+                resolved_category = llm_route_result.get("category") or resolved_category
+                if llm_route_result.get("subcategory"):
+                    subcategory = llm_route_result.get("subcategory")
+                print(
+                    f"[compile] LLM ROUTE HIGH: {_wiki_relative(raw_path)} "
+                    f"-> {resolved_category}/{subcategory or ''}",
+                    flush=True,
+                )
+            elif llm_confidence == "medium":
+                # Adopt but record warning
+                resolved_category = llm_route_result.get("category") or resolved_category
+                if llm_route_result.get("subcategory"):
+                    subcategory = llm_route_result.get("subcategory")
+                route_warning = (
+                    f"LLM route medium confidence: reason={llm_route_result.get('reason', '')}"
+                )
+                print(
+                    f"[compile] LLM ROUTE MEDIUM: {_wiki_relative(raw_path)} "
+                    f"-> {resolved_category}/{subcategory or ''} (warning)",
+                    flush=True,
+                )
+            else:
+                # Low confidence — write to pending, don't write compiled
+                route_pending = True
+                write_pending_route(
+                    raw_path=_wiki_relative(raw_path),
+                    llm_route_result=llm_route_result,
+                    script_category=resolved_category,
+                    script_subcategory=subcategory,
+                )
+                print(
+                    f"[compile] LLM ROUTE LOW: {_wiki_relative(raw_path)} "
+                    f"-> pending review",
+                    flush=True,
+                )
+        elif route_shadow_active and llm_route_result is not None:
+            # ── Legacy shadow mode — just log diff ──────────────────────
+            shadow_mismatch = route_shadow_diff(
+                script_category=resolved_category,
+                script_subcategory=subcategory,
+                llm_result=llm_route_result,
+            )
+            if shadow_mismatch.get("diff_category") or shadow_mismatch.get("diff_subcategory"):
+                print(
+                    f"[compile] ROUTE SHADOW: {_wiki_relative(raw_path)}: "
+                    f"script={resolved_category}/{subcategory or ''}, "
+                    f"llm={llm_route_result.get('category', '')}/{llm_route_result.get('subcategory', '') or ''}",
+                    flush=True,
+                )
+        # ── End LLM Route ──────────────────────────────────────────────────
+
+        if route_pending:
+            # Low-confidence route — skip compiled write, pending human review
+            return {
+                "raw": _wiki_relative(raw_path),
+                "category": resolved_category,
+                "subcategory": subcategory,
+                "skipped": True,
+                "skip_reason": "llm_route_low_confidence_pending",
+                "llm_route": llm_route_result,
+            }
+
         if config.domain == "finance" and _finance_category_is_pending(resolved_category):
             print(f"[compile] SKIP: {_wiki_relative(raw_path)} reason=finance_category_unresolved", flush=True)
             return None
-        subcategory = _infer_subcategory(raw_path, resolved_category, title, body) if config.domain == "finance" else None
         target_path = _compiled_target_path(target_root, config.domain, resolved_category, raw_path, subcategory)
         ensure_dir(target_path.parent)
 
@@ -293,6 +617,53 @@ def _process_raw_file(
         existing_body = ""
         if target_path.exists():
             existing_fm, existing_body = load_markdown(target_path)
+
+        # ── P4: Incremental compile when manifest exists ────────────────────
+        manifest_path = target_path.parent / f".{target_path.stem}.manifest.json"
+        existing_manifest: dict[str, Any] | None = None
+        used_incremental = False
+        generated = ""
+        provider_used = ""
+        attempts: list = []
+
+        if existing_body and manifest_path.exists():
+            try:
+                existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except Exception:
+                existing_manifest = None
+
+        if existing_body and existing_manifest is not None:
+            try:
+                inc_result = llm_incremental_merge(
+                    existing_body=existing_body,
+                    new_raw_content=body[:6000],
+                    old_manifest_summary=json.dumps(
+                        {k: existing_manifest.get(k) for k in ("raw_files", "last_compiled_at")},
+                        ensure_ascii=False,
+                    ),
+                    target_title=title,
+                    target_category=resolved_category,
+                )
+                inc_body = inc_result.get("merged_body", "")
+                if inc_body.strip():
+                    generated = inc_body
+                    used_incremental = True
+                    provider_used = inc_result.get("provider", provider_used)
+                    attempts = []  # incremental stats tracked in inc_result
+                    print(
+                        f"[compile] INCREMENTAL: {_wiki_relative(raw_path)} "
+                        f"type={inc_result.get('merge_type', 'unknown')} "
+                        f"changes={len(inc_result.get('changes_summary', []))}",
+                        flush=True,
+                )
+            except Exception as inc_exc:
+                print(
+                    f"[compile] INCREMENTAL FAIL: {_wiki_relative(raw_path)}: "
+                    f"{type(inc_exc).__name__}: {inc_exc}, falling back to full compile",
+                    file=sys.stderr, flush=True,
+                )
+                used_incremental = False
+        # ── End P4 Incremental ─────────────────────────────────────────────
 
         sources_raw = fm.get("sources", [])
         if isinstance(sources_raw, str):
@@ -302,30 +673,36 @@ def _process_raw_file(
             sources = [_wiki_relative(raw_path)]
 
         manual_notes = _manual_notes(existing_body)
-        if config.domain == "finance" and subcategory and existing_body:
-            existing_summary = _markdown_heading_content(existing_body, "摘要")
-            existing_key_info = _markdown_heading_content(existing_body, "关键信息")
-            existing_sources = _markdown_heading_content(existing_body, "来源锚点")
-            previous_parts = []
-            if existing_summary:
-                previous_parts.append("### 已有概念 WIKI 摘要\n" + existing_summary[:2400])
-            if existing_key_info:
-                previous_parts.append("### 已有关键信息\n" + existing_key_info[:5000])
-            if existing_sources:
-                previous_parts.append("### 已有来源锚点\n" + existing_sources[:2400])
-            if previous_parts:
-                body = "\n\n".join(previous_parts) + "\n\n### 新增 raw 素材\n" + body
 
-        # Single-pass compilation (was: analyze → generate two-phase)
-        prompt = _build_unified_prompt(config.domain, title, resolved_category, body, sources, manual_notes)
-        raw_stats_key = _wiki_relative(raw_path)
-        generated, provider_used = call_with_fallback(
-            prompt,
-            max_tokens=6000,
-            system_context=system_context,
-            raw_path=raw_stats_key,
-        )
-        attempts = fallback_stats.records_for_path(raw_stats_key)
+        if not used_incremental:
+            # Full compilation path (original logic)
+            if config.domain == "finance" and subcategory and existing_body:
+                existing_summary = _markdown_heading_content(existing_body, "摘要")
+                existing_key_info = _markdown_heading_content(existing_body, "关键信息")
+                existing_sources = _markdown_heading_content(existing_body, "来源锚点")
+                previous_parts = []
+                if existing_summary:
+                    previous_parts.append("### 已有概念 WIKI 摘要\n" + existing_summary[:2400])
+                if existing_key_info:
+                    previous_parts.append("### 已有关键信息\n" + existing_key_info[:5000])
+                if existing_sources:
+                    previous_parts.append("### 已有来源锚点\n" + existing_sources[:2400])
+                if previous_parts:
+                    body = "\n\n".join(previous_parts) + "\n\n### 新增 raw 素材\n" + body
+
+            # Single-pass compilation (was: analyze → generate two-phase)
+            prompt = _build_unified_prompt(config.domain, title, resolved_category, body, sources, manual_notes)
+            raw_stats_key = _wiki_relative(raw_path)
+            generated, provider_used = call_with_fallback(
+                prompt,
+                max_tokens=6000,
+                system_context=system_context,
+                raw_path=raw_stats_key,
+            )
+            attempts = fallback_stats.records_for_path(raw_stats_key)
+        else:
+            raw_stats_key = _wiki_relative(raw_path)
+            # For incremental, generated is already set above
         used_generation_fallback = False
         if not generated.strip():
             used_generation_fallback = True
@@ -387,6 +764,7 @@ def _process_raw_file(
                 "category": resolved_category,
                 "subcategory": subcategory,
             }],
+            config=config,
         )
 
         rendered_body = _render_generated(generated) + "\n" + _manual_notes(existing_body)
@@ -396,8 +774,56 @@ def _process_raw_file(
                 frontmatter=normalized_fm,
                 compiled_root=target_root,
             )
-            rendered_body = clean_result.text
+            rendered_body = _apply_llm_cleaner_if_enabled(
+                rendered_body,
+                clean_result=clean_result,
+                frontmatter=normalized_fm,
+                config=config,
+            )
         quality_report = quality_report_dict(normalized_fm, rendered_body)
+
+        # ── LLM Quality Gate ──────────────────────────────────────────────
+        qg_mode = get_quality_gate_mode(config)
+        qg_result: dict[str, Any] | None = None
+        if qg_mode in ("shadow", "soft", "hard"):
+            try:
+                qg_sections = _extract_required_sections(config.domain, resolved_category)
+                qg_raw_bundle = body[:6000]  # raw source material
+                qg_result = _run_quality_gate(
+                    raw_bundle=qg_raw_bundle,
+                    generated_body=rendered_body,
+                    route_decision=llm_route_result,
+                    required_sections=qg_sections,
+                    mode=qg_mode,
+                    run_id=compile_state.get("run_id", "") if isinstance(compile_state, dict) else "",
+                    raw_path_str=_wiki_relative(raw_path),
+                    compiled_path_str=_wiki_relative(target_path),
+                )
+                # Handle hard mode block
+                if qg_result and qg_result.get("_blocked"):
+                    print(
+                        f"[quality_gate] HARD BLOCK: {_wiki_relative(target_path)} "
+                        f"not writing compiled page",
+                        file=sys.stderr, flush=True,
+                    )
+                    return {
+                        "raw": _wiki_relative(raw_path),
+                        "compiled": _wiki_relative(target_path),
+                        "category": resolved_category,
+                        "subcategory": subcategory,
+                        "error": "quality_gate_hard_blocked",
+                        "quality_gate": qg_result,
+                    }
+                # Handle repaired body from hard mode
+                if qg_result and qg_result.get("_repaired_body"):
+                    rendered_body = qg_result["_repaired_body"]
+            except Exception as qg_exc:
+                print(
+                    f"[quality_gate] ERROR: {_wiki_relative(raw_path)}: {type(qg_exc).__name__}: {qg_exc}",
+                    file=sys.stderr, flush=True,
+                )
+        # ── End LLM Quality Gate ──────────────────────────────────────────
+
         content = dump_markdown(normalized_fm, rendered_body)
 
         size_gate_result = enforce_compiled_size(
@@ -423,6 +849,24 @@ def _process_raw_file(
                     compile_state, raw_path=raw_path, target_path=target_path,
                     domain=config.domain, category=resolved_category,
                 )
+            # ── Write per-target manifest for future incremental compiles ──
+            try:
+                raw_hash = _compute_body_hash(body)
+                manifest = build_target_manifest(
+                    target_path=_wiki_relative(target_path),
+                    raw_files=sources,
+                    raw_hashes={_wiki_relative(raw_path): raw_hash},
+                    compiled_body_hash=_compute_body_hash(rendered_body),
+                    llm_provider=provider_used or "unknown",
+                    compiled_at=now_iso(),
+                )
+                manifest_path_write = target_path.parent / f".{target_path.stem}.manifest.json"
+                manifest_path_write.write_text(
+                    json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass  # manifest is best-effort
 
         item = {
             "raw": _wiki_relative(raw_path),
@@ -434,6 +878,16 @@ def _process_raw_file(
             "quality": quality_report,
             "size_gate": size_gate_result.as_dict(),
         }
+        if used_incremental:
+            item["incremental"] = True
+        if route_warning:
+            item["route_warning"] = route_warning
+        if qg_result is not None:
+            item["quality_gate"] = qg_result
+        if shadow_mismatch is not None:
+            item["route_shadow"] = shadow_mismatch
+        if llm_route_result is not None:
+            item["llm_route"] = llm_route_result
         if not quality_report["passed"]:
             print(
                 f"[compile] WARN: quality check failed for {item['compiled']} "
@@ -707,6 +1161,7 @@ def _process_raw_batch(
                 "category": f["category"],
                 "subcategory": f.get("subcategory"),
             }],
+            config=config,
         )
 
         rendered_body = _render_generated(normalized) + "\n" + _manual_notes("")
@@ -716,7 +1171,12 @@ def _process_raw_batch(
                 frontmatter=normalized_fm,
                 compiled_root=target_root,
             )
-            rendered_body = clean_result.text
+            rendered_body = _apply_llm_cleaner_if_enabled(
+                rendered_body,
+                clean_result=clean_result,
+                frontmatter=normalized_fm,
+                config=config,
+            )
         quality_report = quality_report_dict(normalized_fm, rendered_body)
         content = dump_markdown(normalized_fm, rendered_body)
         size_gate_result = enforce_compiled_size(

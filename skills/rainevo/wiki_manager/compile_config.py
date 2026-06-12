@@ -89,6 +89,39 @@ class CompileConfig:
     compiled_max_bytes: int = 500 * 1024
     compiled_size_strategy: str = "passthrough"
 
+    # Per-stage model overrides (Optional[str] = None means use default model)
+    route_model: str | None = None
+    compile_model: str | None = None
+    merge_model: str | None = None
+    repair_model: str | None = None
+    quality_model: str | None = None
+    decompose_model: str | None = None
+    allow_fallback_for_final_compile: bool = True
+
+    # Route shadow mode: run LLM route alongside script route but don't use result
+    llm_route_shadow: bool = False
+
+    # LLM route enabled: use LLM route results for category/subcategory/stock_targets
+    # When True, LLM route replaces script route (subject to confidence thresholds).
+    # Env override: WIKI_COMPILE_LLM_ROUTE=1
+    llm_route_enabled: bool = False
+
+    # LLM enrich enabled: use LLM to generate source anchors, timeline, cross-links.
+    # When True, replaces script-generated enrichment sections.
+    # Env override: WIKI_COMPILE_LLM_ENRICH=1
+    llm_enrich_enabled: bool = False
+
+    # LLM thesis check enabled: use LLM to detect thesis contradictions.
+    # Env override: WIKI_COMPILE_LLM_THESIS=1
+    llm_thesis_enabled: bool = False
+
+    # LLM cleaner enabled: use LLM stock pollution judge to replace regex-based cleaning.
+    # Env override: WIKI_COMPILE_LLM_CLEANER=1
+    llm_cleaner_enabled: bool = False
+
+    # Quality gate mode: shadow (log only), soft (warn but write), hard (block + repair)
+    quality_gate_mode: str = "shadow"
+
     def __post_init__(self) -> None:
         int_constraints = {
             "workers": self.workers,
@@ -127,6 +160,11 @@ class CompileConfig:
         if strategy not in {"reject", "passthrough"}:
             raise ValueError("compiled_size_strategy must be passthrough or reject")
         object.__setattr__(self, "compiled_size_strategy", strategy)
+
+        qg_mode = str(self.quality_gate_mode or "shadow").strip().lower()
+        if qg_mode not in {"shadow", "soft", "hard"}:
+            raise ValueError("quality_gate_mode must be shadow, soft, or hard")
+        object.__setattr__(self, "quality_gate_mode", qg_mode)
 
     @classmethod
     def from_file(cls, path: Path) -> "CompileConfig":

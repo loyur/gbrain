@@ -22,11 +22,21 @@
 ## Cron Job 路径引用
 
 3 个每日信息汇总 cron job 的 prompt 中写有 `compiled/每日信息汇总/YYYY-MM-DD.md` 路径描述：
-- `68f17d30` — 08:45 早间
-- `d2a1df47` — 12:25 中午
-- `97ed15dc` — 20:30 晚间
+- `68f17d30` — 08:45 早间（prompt 写 `morning`）
+- `d2a1df47` — 12:25 中午（prompt 写 `noon`，但 CLI `--window` 实际值为 `midday`）
+- `97ed15dc` — 20:30 晚间（prompt 写 `evening`）
+
+⚠ **窗口命名映射**：cron prompt 中用 `noon`，但 `daily_info_daily_cron.py --window` 接受的枚举值为 `{morning, midday, evening}`（无 `noon`）。若手动重跑需用 `--window midday`。
 
 迁移时需同步更新 cron job payload message（通过 `cronjob action=update`）。
+
+## 编译总控脚本位置
+
+`daily_info_daily_cron.py` 位于 `~/.hermes/scripts/`（不在 wiki_manager skill 目录内），是三步合一的入口：
+```bash
+python3 ~/.hermes/scripts/daily_info_daily_cron.py --window midday --date 2026-06-12
+```
+子脚本同理在 `~/.hermes/scripts/`：`daily_info_preprocess.py`、`daily_info_append_raw.py`、`daily_info_compile.py`。
 
 ## 已知问题
 

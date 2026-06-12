@@ -1,0 +1,23 @@
+{
+  "case_id": "wrong_category_ai_compute_misplaced_002",
+  "category": "错分行业",
+  "raw_title": "AI算力行业分析 - Part 1",
+  "raw_excerpt": "# AI算力行业分析\n\n> 来自知识星球/社区研究汇总，共 753 条相关内容\n\n4月zzj会议：调结构优先级提升，强调算力网建设\n- 会议首次把'算力网建设'提上产业结构调整优先级\n- 对AI板块是宏观利好，但短期缺乏具体落地政策\n- 同时强调'防范产能过剩'，可能暗示AI基建投资节奏放缓\n\nCPU供给持续紧缺：英特尔残次芯片遭抢购\n- 英特尔部分残次芯片（降级片）在二手市场遭服务器厂商抢购\n- 国内服务器厂商因为英特尔供应不足被迫采用降级片\n- 英特尔自身出货受限，AMD趁机抢占份额\n\nMLCC超级周期开启\n- 太阳诱电AI收入2年CAGR 80%\n- MLCC紧缺信号明显，高端机柜渗透将带来用量暴增\n- 相关标的：风华高科、达利凯普、鸿远电子",
+  "script_route": {"category": "AI算力", "target_kind": "concept"},
+  "expected_route": {"category": "行业基本面研究", "target_kind": "concept", "confidence": "medium", "reason": "虽然标题含'AI算力'、内容涉及算力相关公司，但实际是高密度的社区研究汇总（753条），话题覆盖银行、消费、电子元器件、MLCC等多行业。这类'大杂烩'研究汇总不应归入单一的'AI算力'概念页，而应该归入'行业基本面研究'大类，由后续长文拆分流程拆解为多个独立insight分别路由。如果脚本仅因标题含'AI算力'就分到AI算力类别，会污染该概念页面。"},
+  "quality_checks": {
+    "must_keep": [
+      "4月zzj会议强调算力网建设",
+      "CPU供给持续紧缺（英特尔残次芯片遭抢购）",
+      "MLCC超级周期开启，太阳诱电AI收入CAGR 80%"
+    ],
+    "must_not_include": [
+      "平安银行等与AI算力无关的银行标的",
+      "飞亚达等服饰/消费类标的",
+      "753条全量数据不加筛选的汇总"
+    ],
+    "expected_sections": ["## 摘要", "## 来源锚点"],
+    "expected_category": "行业基本面研究"
+  },
+  "source": "finance/raw/行业基本面研究/AI算力-行业分析-part1.md"
+}

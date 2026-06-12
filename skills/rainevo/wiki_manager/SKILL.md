@@ -29,6 +29,15 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 违反以上规则的 compiled 页面视为不合格，需重新编译。
 
+## 文件自动入库规则（2026-06-12 主公明确）
+
+**所有收到的文件默认自动入库，不再询问主公。**
+
+判断规则：
+- **小作文/段子群总结** → `MacClaw/finance/compiled/小作文/YYYY-MM-DD-小作文.md`（同日多来源 append）
+- **新闻/研报/资讯分析** → 按内容主题编译到对应分类下
+- 其他类型按需判断，无需中途征询分类，直接入库
+
 ## 小作文/段子入库命名规则（2026-06-11 主公纠正）
 
 **按日建文件，不按周聚合。**
@@ -42,6 +51,84 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 ## Pipeline Path Reference
 
 - **每日信息汇总编译管线路径审计点**：见 `references/daily-info-pipeline-paths.md`。当需要迁移 compiled 输出目录、修改知识库根路径、或排查编译路径问题时必须参考。覆盖 6+ 硬编码路径文件、3 个 cron job prompt、周六清理脚本。
+- **编译流水线架构（LLM vs 脚本分布）**：见 `references/pipeline-architecture.md`。包含 raw → compiled 24 步数据流中每一步的 LLM/脚本标注、4 条 LLM 路径详细证据、以及 LLM-first 优化方案概要。修改编译逻辑前必读。
+
+## 已修复 P0（2026-06-12 朱雀方案 → 青蛇落地）
+
+以下问题已在本次优化中修复：
+
+1. **个股 prompt overlay heading 冲突** — 已统一 heading 命名，移除 code fence 示例。修改文件：`prompts/finance/个股分析.md`。
+2. **stock merge provenance 缺 finality 字段** — 已增加 `final_compile: llm`、`final_compiler_role: wiki_manager_llm`、`llm_provider`、`compiled_at`；移除 strip 逻辑。修改文件：`stock_merge.py`。
+3. **`_heuristic_compile()` 已封禁** — 函数体替换为 `raise RuntimeError`；`recompile.py` 和 `compiler.py` 中移除引用。修改文件：`normalizers.py`、`recompile.py`、`compiler.py`。
+
+新增测试覆盖（12 用例全部通过）：
+- `tests/test_stock_merge_finality.py`（7 用例）：验证 provenance 包含所有 required finality 字段
+- `tests/test_heuristic_compile_blocked.py`（5 用例）：验证 heuristic compile 被封禁且无运行时调用点
+
+## LLM 阶段层架构（2026-06-12 落地 P1+P2）
+
+编译流水线新增 `llm_stages.py` 作为显式 LLM 编译阶段层。所有语义编译决策走 LLM，脚本只做基础设施。
+
+### llm_stages.py — 阶段 API（384 行）
+
+新建文件：`wiki_manager/llm_stages.py`
+
+已实现 3 个完整 stage：
+
+1. **`llm_route_raw()`** — LLM 语义路由。替代脚本关键词匹配的分类推断。接收 raw 内容 + allow-list → 返回 JSON {target_kind, category, subcategory, stock_targets, confidence, evidence_quotes, reason, needs_human_review, model, provider, tokens}。prompt：`prompts/stages/route.md`。
+
+2. **`llm_quality_gate()`** — 语义质量门禁。接收 raw bundle + compiled body + route decision → 返回 JSON {passed, score, blocking_findings: [{code, severity, evidence, repair_instruction}], category_correct, source_coverage, hallucination_risk, stock_pollution, repair_prompt}。10 个 blocking codes（unsupported_fact、wrong_category、wrong_stock_target、cross_stock_pollution、private_trade_record_leak、missing_source_anchor、stale_or_conflicting_unmarked、section_schema_failed、too_much_raw_copy、manual_notes_overwritten）。prompt：`prompts/stages/quality_gate.md`。
+
+3. **`llm_repair_normalize()`** — LLM 修复/规范化。替代脚本正则清洗和 Manual Notes fallback。prompt：`prompts/stages/repair_normalize.md`。
+
+接口骨架（P4/P5 实现）：`llm_compile_page`、`llm_incremental_merge`、`llm_enrich_links`、`llm_thesis_check`。
+
+### prompt 模板目录
+
+新建 `prompts/stages/` 目录：
+- `route.md` — Route stage prompt（46 行，含 JSON schema）
+- `quality_gate.md` — Quality gate prompt（73 行，含 10 个 blocking codes + 评分维度）
+- `repair_normalize.md` — Repair/normalize prompt（58 行，含保留/删除规则）
+- `quality_rubric.md` — 质量门禁评分 Rubric（6 维度加权评分 30/20/15/15/10/10）
+- `repair_rubric.md` — 修复规范 Rubric（5 步修复流程 + 输出格式）
+
+### Route Shadow Mode
+
+`WIKI_COMPILE_LLM_ROUTE_SHADOW=1` 环境变量启用。不改变当前编译行为，只在 `batch.py` 和 `stock_merge.py` 中记录 LLM route 结果与脚本 route 的差异，写入 run_report。失败不阻断编译。
+
+### CompileConfig 新增字段
+
+`compile_config.py` 中 CompileConfig 新增：
+- 6 个 per-stage model 字段：`route_model`、`compile_model`、`merge_model`、`repair_model`、`quality_model`、`decompose_model`（Optional[str]）
+- `allow_fallback_for_final_compile: bool = True`
+- `llm_route_shadow: bool = False`（对应环境变量）
+
+### 回归测试样本
+
+12 个测试样本：`tests/fixtures/wiki_compile_cases/`（6 类型 × 2 个）
+- 错分行业、多股票污染、私人交易泄露、长文拆解、增量更新、来源锚点缺失
+- 每个样本含 script_route、expected_route、quality_checks（must_keep/must_not_include/expected_sections）
+
+## LLM-first 优化方案（2026-06-12 朱雀产出，分批落地）
+
+完整方案：`.planning/solutions/wiki-compile-optimization.md`
+
+核心方向：编译语义决策（分类路由、增量合并、质量门禁、enrich、cleaner、thesis）全部 LLM 化；脚本只保留文件收集/状态管理/schema 校验/写入/size gate 等基础设施。
+
+### 落地状态
+
+| 阶段 | 内容 | 角色 | 状态 | 交付物 |
+|------|------|------|------|--------|
+| P0 | 修 finality + prompt 冲突 + 封禁 heuristic | 青蛇/青龙 | ✅ | stock_merge.py、normalizers.py 等 6 文件修改，12 测试 |
+| P1 | 建 llm_stages.py + route shadow mode | 青龙 | ✅ | llm_stages.py(384行)、prompts/stages/ ×3 |
+| P2 | LLM semantic quality gate + one-shot repair | 青龙+玄武 | ⏳ API 就绪，写入路径未集成 | quality_gate/repair 实现 + rubric |
+| P3 | 分类推断正式切 LLM route | 青龙 | ❌ 等 shadow 数据积累 | — |
+| P4 | 增量编译 LLM 化，替换 section_merge | 青龙 | ❌ | — |
+| P5 | enrich/cleaner/thesis LLM 化 | 青蛇+玄武 | ❌ | — |
+| P6 | 按 stage 配置模型 | 青蛇 | ✅ | compile_config.py 7 字段 |
+| P7 | 建立回归样本集 | 玄武 | ✅ | 12 JSON 样本（6 类型 × 2） |
+
+详见 `references/pipeline-architecture.md`（含完整流水线示意和各组件定位）。
 
 ## Compilation Crash Troubleshooting
 
@@ -53,8 +140,9 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 1. 查 `~/.hermes/logs/wiki_compile_router_cron.log` 的 stderr 段 — `grep -A 10 "stderr_tail"` 或直接看 stderr 中的 Traceback
 2. 区分三个可能的不同错误（常被混淆）：
    - **PermissionError [Errno 1]** — `update_hot_index.py` 写入 `index.md` 时被 macOS 安全属性阻止。解决方案见下。
-   - **UnicodeDecodeError** — `[thesis_check] WARN` 级别的，来自扫描 compiled 文件时的非 UTF-8 字节。**不阻断编译**，是警告级。
+   - **UnicodeDecodeError** — `[thesis_check] WARN` 级别的，来自 `thesis_tracker.py` 读取 `thesis_contradictions.log` 时的非 UTF-8 字节。2026-06-12 已修复：`thesis_tracker.py:L122` 和 `_shared.py:L115` 均改用 `errors="replace"`，6 份已损坏日志已重写。**不阻断编译**，是警告级。
    - **llm_empty_output** — 编译作业因 provider 不可用返回空结果（通常伴随 `xunfei baseUrl not set`）。见 rainevo-core skill 的 provider 配置部分。
+   - **finance_category_unresolved** — compile 日志显示 SKIP。根因：`~/.hermes/config/wiki_classification.yaml` 不存在导致分类系统空。2026-06-12 已创建该文件，含 17 个 finance 标准分类和别名映射。
 
 ### PermissionError: macOS provenance 属性阻止写入
 

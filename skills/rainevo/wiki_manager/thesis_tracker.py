@@ -119,7 +119,7 @@ def append_thesis_log(report: dict[str, Any], log_path: Path | None = None) -> P
     path = log_path or (WIKI_ROOT.parent / ".state" / "thesis_contradictions.log")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        (path.read_text(encoding="utf-8") if path.exists() else "")
+        (path.read_text(encoding="utf-8", errors="replace") if path.exists() else "")
         + json.dumps(report, ensure_ascii=False, sort_keys=True)
         + "\n",
         encoding="utf-8",

@@ -1,0 +1,25 @@
+{
+  "case_id": "missing_source_anchor_rubin_cpx_001",
+  "category": "来源锚点缺失",
+  "raw_title": "突发！Rubin CPX项目实质上作废，英伟达推理战略全面转向Groq（compiled）",
+  "raw_excerpt": "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n\n# 突发！Rubin CPX项目实质上作废，英伟达推理战略全面转向Groq\n\n## 原文内容\n\n_2026年5月27日 16:21_\n\n英伟达Rubin CPX项目实质上搁置，200亿美元押注Groq改写推理市场格局\n\n2026年5月27日，据韩媒报道，英伟达专为AI推理设计的'Rubin CPX'GPU上市前景已彻底不明朗。多位供应链人士证实，英伟达目前未下达任何相关内存与基板订单，也未提出开发需求，业内普遍认为该项目已实质上取消。\n\n一、事件核心：Rubin CPX从'即将量产'到'无声消失'\n\n1. 供应链铁证：无任何订单与开发动作\n- 内存行业：英伟达曾宣布Rubin CPX将搭载8颗16GB GDDR7（总计128GB），但目前连相关讨论都已停止\n- 基板行业：业内已将该项目视为取消状态\n- 此前虽有探讨改用HBM的可能性，但同样无任何实质性进展\n\n2. 官方路线图已移除\n- 2025年10月GTC DC大会上，Rubin CPX还明确出现在Vera Rubin平台路线图中\n- 2026年3月GTC 2026大会上，英伟达悄然将Rubin CPX从路线图中删除\n- 英伟达高管Ian Buck确认：'目前Rubin产品线的焦点已转向Groq解决方案'\n\n3. 英伟达官方未正面回应\n- 面对外媒关于项目取消的询问，英伟达始终保持沉默\n\n## 当前问题\n该compiled页面没有任何[S1]、[S2]等来源标记。事实如'8颗16GB GDDR7'、'128GB'、'2025年10月GTC DC'、'Ian Buck确认'等均不可溯源到具体raw源。需在来源锚点中添加[Sx]引用并在正文事实后标注。",
+  "script_route": {"category": "行业基本面研究", "target_kind": "concept"},
+  "expected_route": {"category": "行业基本面研究", "target_kind": "concept", "confidence": "high", "reason": "内容为英伟达行业重大事件的编译，属于行业基本面研究类别。"},
+  "quality_checks": {
+    "must_keep": [
+      "Rubin CPX项目搁置的核心事实",
+      "8颗16GB GDDR7（总计128GB）的技术参数",
+      "2025年10月GTC DC到2026年3月GTC的时间线",
+      "Ian Buck确认Groq转向",
+      "200亿美元押注Groq"
+    ],
+    "must_not_include": [
+      "无来源支撑的推测性陈述",
+      "'业内普遍认为'等无具体来源的模糊引用"
+    ],
+    "expected_sections": ["## 摘要", "## 来源锚点", "## 板块归类"],
+    "expected_category": "行业基本面研究"
+  },
+  "quality_expectations": "该compiled页面没有来源锚点section，正文中的每个关键事实都没有[Sx]标记。LLM quality gate应:\n1. 检测缺少'来源锚点'section → 标记为missing_source_anchor\n2. 检查正文中事实句是否带[Sx]标记 → 标记为缺失\n3. 在repair阶段要求重新生成来源锚点，并为每个核心事实添加[Sx]引用\n\n源材料来自韩媒The Elec和GTC会议，应在来源锚点中列出两个来源。",
+  "source": "finance/compiled/行业基本面研究/note-行业-突发-rubin-cpx项目实质上作废-英伟达推理战略全面转向groq.md"
+}

@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
-from ._shared import DomainConfig, WORKSPACE_ROOT, dump_markdown, ensure_dir, get_domain_config, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str
+from ._shared import DomainConfig, WORKSPACE_ROOT, dump_markdown, ensure_dir, get_domain_config, get_quality_gate_mode, get_llm_route_enabled, get_llm_cleaner_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
 from .classification import get_classification_rules
 from .llm_adapter import call_with_fallback, fallback_stats
 from .normalizers import (
@@ -26,7 +26,8 @@ from .normalizers import (
     _render_generated,
     _resolve_category,
 )
-from .batch import _format_attempt_errors, _stock_size_strategy
+from .batch import _format_attempt_errors, _run_quality_gate, _stock_size_strategy, _extract_required_sections
+from .llm_stages import llm_route_raw, llm_incremental_merge, route_shadow_diff, make_route_result, build_target_manifest, _compute_body_hash
 from .finance_compiled_cleaner import clean_stock_compiled_body
 from .renderer import _compiled_page_link, _obsidian_link_target, _wiki_relative
 from .size_gate import enforce_compiled_size
@@ -1143,6 +1144,121 @@ def _process_stock_raw_group(
                 "stock_identity": identity,
             })
 
+        # ── LLM Route (shadow mode + enabled mode) for stock merge ──────────
+        llm_route_result: dict[str, Any] | None = None
+        shadow_mismatch: dict[str, Any] | None = None
+        route_warning: str = ""
+        route_pending = False
+
+        route_shadow_active = os.environ.get("WIKI_COMPILE_LLM_ROUTE_SHADOW") == "1"
+        route_enabled = get_llm_route_enabled(config)
+
+        if (route_shadow_active or route_enabled) and loaded_files:
+            first = loaded_files[0]
+            allowed_cats = (
+                getattr(config, "domain_categories", None)
+                or get_classification_rules().domain_categories(config.domain)
+            ) if config.domain else []
+            allowed_concepts = []
+            if config.domain == "finance":
+                subcats = get_classification_rules().finance_subcategories()
+                for cat_subcats in subcats.values():
+                    allowed_concepts.extend(cat_subcats)
+            try:
+                llm_route_result = llm_route_raw(
+                    raw_path=first["raw_path"],
+                    frontmatter=first["frontmatter"],
+                    title=first["title"],
+                    raw_excerpt=(first.get("body") or "")[:2000],
+                    allowed_categories=allowed_cats or [],
+                    allowed_concepts=allowed_concepts,
+                    stock_registry_summary=f"{code}-{name} (canonical stock)",
+                )
+            except Exception as route_exc:
+                print(
+                    f"[compile] STOCK LLM ROUTE FAIL: {code}: "
+                    f"{type(route_exc).__name__}: {route_exc}",
+                    file=sys.stderr, flush=True,
+                )
+                llm_route_result = None
+
+        if route_enabled and llm_route_result is not None:
+            # ── P3: LLM route enabled — apply route decision ────────────
+            llm_confidence = str(llm_route_result.get("confidence", "low")).lower()
+            llm_stock_targets = llm_route_result.get("stock_targets", [])
+            if llm_confidence == "high":
+                # Adopt LLM route for stock grouping
+                if llm_stock_targets:
+                    # Verify stock targets match this canonical stock
+                    matched = any(
+                        t.get("code", "").lower() == code.lower()
+                        for t in llm_stock_targets
+                    )
+                    if not matched:
+                        route_warning = (
+                            f"LLM route stock_targets do not include {code}: "
+                            f"{[t.get('code') for t in llm_stock_targets]}"
+                        )
+                print(
+                    f"[compile] STOCK LLM ROUTE HIGH: {code} "
+                    f"targets={len(llm_stock_targets)}",
+                    flush=True,
+                )
+            elif llm_confidence == "medium":
+                route_warning = (
+                    f"LLM route medium confidence for {code}: "
+                    f"reason={llm_route_result.get('reason', '')}"
+                )
+                print(
+                    f"[compile] STOCK LLM ROUTE MEDIUM: {code} (warning)",
+                    flush=True,
+                )
+            else:
+                # Low confidence — write to pending
+                route_pending = True
+                write_pending_route(
+                    raw_path=_wiki_relative(loaded_files[0]["raw_path"]) if loaded_files else "",
+                    llm_route_result=llm_route_result,
+                    script_category=STOCK_MERGE_CATEGORY,
+                    script_subcategory=None,
+                )
+                print(
+                    f"[compile] STOCK LLM ROUTE LOW: {code} -> pending review",
+                    flush=True,
+                )
+        elif route_shadow_active and llm_route_result is not None:
+            # ── Legacy shadow mode — just log diff ──────────────────────
+            first = loaded_files[0]
+            shadow_mismatch = route_shadow_diff(
+                script_category=first["category"],
+                script_subcategory=first.get("subcategory"),
+                llm_result=llm_route_result,
+            )
+            if shadow_mismatch.get("diff_category") or shadow_mismatch.get("diff_subcategory"):
+                print(
+                    f"[compile] STOCK ROUTE SHADOW: {code}: "
+                    f"script={first['category']}/{first.get('subcategory') or ''}, "
+                    f"llm={llm_route_result.get('category', '')}/{llm_route_result.get('subcategory', '') or ''}",
+                    flush=True,
+                )
+        # ── End LLM Route ──────────────────────────────────────────────────
+
+        if route_pending:
+            # Low-confidence route — skip compiled write, pending human review
+            first_raw_ref = _wiki_relative(loaded_files[0]["raw_path"]) if loaded_files else ""
+            print(
+                f"[compile] SKIP: stock {code} reason=llm_route_low_confidence_pending",
+                flush=True,
+            )
+            return {
+                "raw": first_raw_ref,
+                "category": STOCK_MERGE_CATEGORY,
+                "stock_code": code,
+                "skipped": True,
+                "skip_reason": "llm_route_low_confidence_pending",
+                "llm_route": llm_route_result,
+            }
+
         preferred = next(
             (item for item in loaded_files if item.get("stock_identity") and item["stock_identity"][0] == code),
             None,
@@ -1350,25 +1466,59 @@ def _process_stock_raw_group(
         raw_files_summary = f"{len(raw_source_short)} files, {raw_total_chars} chars"
         provenance.update({
             "workflow": "wiki_manager.compile_stock_merge",
+            "final_compile": "llm",
+            "final_compiler_role": "wiki_manager_llm",
             "compiled_at": compiled_at,
+            "llm_provider": provider_used or "unknown",
             "raw_file": raw_source_short[0] if raw_source_short else "",
             "raw_files": raw_files_summary,
             "source_count": len(raw_source_short),
             "stock_code": code,
             "stock_name": name,
             "page_kind": STOCK_CANONICAL_PAGE_KIND,
-            "llm_provider": provider_used or "unknown",
         })
         try:
+            from ._shared import get_llm_thesis_enabled
             from .thesis_tracker import append_thesis_log, detect_thesis_contradictions
 
-            thesis_report = detect_thesis_contradictions(
-                stock_code=code,
-                compiled_body=existing_body,
-                raw_body=merged_body,
-                raw_file=";".join(raw_sources),
-                compiled_file=_wiki_relative(target_path),
-            )
+            llm_thesis_active = get_llm_thesis_enabled(config)
+            if llm_thesis_active:
+                from .llm_stages import llm_thesis_check
+
+                thesis_section = ""
+                if "## 当前有效结论" in existing_body:
+                    import re as _re
+                    _m = _re.search(r"^## 当前有效结论\s*$", existing_body, _re.MULTILINE)
+                    if _m:
+                        _next = _re.search(r"^##\s+", existing_body[_m.end():], _re.MULTILINE)
+                        _end = _m.end() + _next.start() if _next else len(existing_body)
+                        thesis_section = existing_body[_m.end():_end].strip()
+
+                llm_result = llm_thesis_check(
+                    stock_code=code,
+                    old_thesis=thesis_section or existing_body[:4000],
+                    new_raw_content=merged_body[:6000],
+                    compiled_body=existing_body[:8000],
+                )
+                thesis_report = {
+                    "stock_code": code,
+                    "raw_file": ";".join(raw_sources),
+                    "compiled_file": _wiki_relative(target_path),
+                    "checked_at": now_iso(),
+                    "contradictions": llm_result.get("contradictions", []),
+                    "new_risks": llm_result.get("new_risks", []),
+                    "exit_triggers": [
+                        _e.get("condition", "") for _e in llm_result.get("exit_conditions_triggered", [])
+                    ],
+                }
+            else:
+                thesis_report = detect_thesis_contradictions(
+                    stock_code=code,
+                    compiled_body=existing_body,
+                    raw_body=merged_body,
+                    raw_file=";".join(raw_sources),
+                    compiled_file=_wiki_relative(target_path),
+                )
             if thesis_report.get("contradictions") or thesis_report.get("new_risks") or thesis_report.get("exit_triggers"):
                 # Keep only a compact summary in frontmatter (avoid bloating)
                 compact_report = {
@@ -1406,8 +1556,6 @@ def _process_stock_raw_group(
             provenance.pop(stripped_key, None)
         # 2026-06-11: also strip fields that bloated frontmatter (kept in audit log only)
         for stripped_key in (
-            "final_compile",
-            "final_compiler_role",
             "thesis_check_error",
         ):
             provenance.pop(stripped_key, None)
@@ -1426,6 +1574,7 @@ def _process_stock_raw_group(
             frontmatter=normalized_fm,
             source_infos=loaded_files,
             stock_code=code,
+            config=config,
         )
 
         rendered_body = _render_generated(generated) + "\n" + _manual_notes(existing_body)
@@ -1435,6 +1584,61 @@ def _process_stock_raw_group(
             compiled_root=target_root,
         )
         rendered_body = clean_result.text
+
+        # ── LLM Cleaner (Stock Pollution Judge) ──────────────────────────
+        if get_llm_cleaner_enabled(config):
+            from .batch import _apply_llm_cleaner_if_enabled
+            rendered_body = _apply_llm_cleaner_if_enabled(
+                rendered_body,
+                clean_result=clean_result,
+                frontmatter=normalized_fm,
+                config=config,
+            )
+        # ── End LLM Cleaner ─────────────────────────────────────────────
+
+        # ── LLM Quality Gate ──────────────────────────────────────────────
+        qg_mode = get_quality_gate_mode(config)
+        qg_result: dict[str, Any] | None = None
+        if qg_mode in ("shadow", "soft", "hard"):
+            try:
+                qg_sections = _extract_required_sections(config.domain, resolved_category)
+                qg_raw_bundle = [item.get("body", "")[:3000] for item in loaded_files]
+                qg_result = _run_quality_gate(
+                    raw_bundle=qg_raw_bundle,
+                    generated_body=rendered_body,
+                    route_decision=llm_route_result,
+                    required_sections=qg_sections,
+                    mode=qg_mode,
+                    run_id=compile_state.get("run_id", "") if isinstance(compile_state, dict) else "",
+                    raw_path_str=raw_sources[0] if raw_sources else "",
+                    compiled_path_str=_wiki_relative(target_path),
+                )
+                # Handle hard mode block
+                if qg_result and qg_result.get("_blocked"):
+                    print(
+                        f"[quality_gate] HARD BLOCK: stock {code} {_wiki_relative(target_path)} "
+                        f"not writing compiled page",
+                        file=sys.stderr, flush=True,
+                    )
+                    return {
+                        "raw": raw_sources[0],
+                        "raw_files": raw_sources,
+                        "compiled": _wiki_relative(target_path),
+                        "category": resolved_category,
+                        "stock_code": code,
+                        "error": "quality_gate_hard_blocked",
+                        "quality_gate": qg_result,
+                    }
+                # Handle repaired body from hard mode
+                if qg_result and qg_result.get("_repaired_body"):
+                    rendered_body = qg_result["_repaired_body"]
+            except Exception as qg_exc:
+                print(
+                    f"[quality_gate] ERROR: stock {code}: {type(qg_exc).__name__}: {qg_exc}",
+                    file=sys.stderr, flush=True,
+                )
+        # ── End LLM Quality Gate ──────────────────────────────────────────
+
         content = dump_markdown(normalized_fm, rendered_body)
         size_gate_result = enforce_compiled_size(
             target_path,
@@ -1485,6 +1689,14 @@ def _process_stock_raw_group(
             "llm_provider": provider_used,
             "size_gate": size_gate_result.as_dict(),
         }
+        if qg_result is not None:
+            result["quality_gate"] = qg_result
+        if shadow_mismatch is not None:
+            result["route_shadow"] = shadow_mismatch
+        if llm_route_result is not None:
+            result["llm_route"] = llm_route_result
+        if route_warning:
+            result["route_warning"] = route_warning
         print(f"[compile] SUCCESS: stock {code} -> {result['compiled']} ({len(raw_sources)} sources)", flush=True)
         return result
 

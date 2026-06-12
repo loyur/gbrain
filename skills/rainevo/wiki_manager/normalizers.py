@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -29,6 +30,8 @@ FINANCE_STOCK_REF_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:\d{5,6})\.(?:SZ|SH|BJ|HK)|[A-Z]{1,6}\.US|(?:sz|sh|bj|hk)\d{5,6})(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 # 2026-06-11: Block personal securities trading ledger rows from entering
 # any Wiki section (timeline, key info, sources, conflict notes). These are
@@ -231,37 +234,7 @@ def _build_unified_prompt(
 
 
 def _heuristic_compile(title: str, category: str, raw_body: str, sources: list[str]) -> str:
-    lines = [line.strip() for line in raw_body.splitlines() if line.strip()]
-    paragraphs = []
-    current: list[str] = []
-    for line in lines:
-        current.append(line)
-        if len(" ".join(current)) >= 220:
-            paragraphs.append(" ".join(current))
-            current = []
-    if current:
-        paragraphs.append(" ".join(current))
-    summary = paragraphs[0] if paragraphs else raw_body.strip()[:240]
-    bullets = paragraphs[:3] if paragraphs else [raw_body.strip()[:120]]
-    rendered = [
-        f"# {title}",
-        "",
-        "## 摘要",
-        summary[:320] or "素材不足。",
-        "",
-        "## 关键信息",
-    ]
-    for idx, bullet in enumerate(bullets, start=1):
-        rendered.append(f"### 要点 {idx}")
-        rendered.append(bullet[:520] or "素材不足。")
-        rendered.append("")
-    rendered.extend([
-        "## 来源锚点",
-        *(f"- {source}" for source in sources),
-        "",
-        f"## 板块归类\n- 当前板块：{category}",
-    ])
-    return "\n".join(rendered).strip() + "\n"
+    raise RuntimeError("_heuristic_compile is forbidden at runtime. All compilation must use LLM.")
 
 
 def _has_markdown_heading(body: str, heading: str) -> bool:
@@ -537,6 +510,55 @@ def _remove_cross_link_subsection(text: str) -> str:
     return pattern.sub("", text)
 
 
+def _build_candidate_related_pages(
+    *,
+    target_root: Path,
+    target_path: Path,
+    category: str,
+    frontmatter: dict[str, Any],
+    stock_code: str | None = None,
+) -> list[dict[str, Any]]:
+    """Build a candidate list of related pages for LLM enrich to select from.
+
+    Returns list of dicts, each with keys: target (page link), reason (auto-detected).
+    """
+    from .renderer import _obsidian_link_target, _compiled_page_link
+
+    pages: list[dict[str, Any]] = []
+    seen_targets: set[str] = set()
+
+    def add(label: str, path: Path) -> None:
+        if not path.exists() or path == target_path:
+            return
+        link = _compiled_page_link(path)
+        p_target = _obsidian_link_target(_wiki_relative(path))
+        if not p_target or p_target in seen_targets:
+            return
+        seen_targets.add(p_target)
+        pages.append({
+            "target": link,
+            "reason": label,
+            "path": str(path),
+        })
+
+    add("领域索引", target_root / "index.md")
+    category_readme = target_root / category / "README.md" if category else None
+    if category_readme and category_readme.exists():
+        add("分类索引", category_readme)
+    else:
+        category_index = target_root / category / "index.md" if category else None
+        if category_index:
+            add("分类索引", category_index)
+
+    # Related stocks from frontmatter
+    for stock_ref in _coerce_str_list(frontmatter.get("related_stocks"))[:30]:
+        stock_page = target_root / "个股分析" / f"{stock_ref}.md"
+        if stock_page.exists():
+            add("关联个股", stock_page)
+
+    return pages
+
+
 def _enrich_compiled_body(
     generated: str,
     *,
@@ -546,6 +568,7 @@ def _enrich_compiled_body(
     frontmatter: dict[str, Any],
     source_infos: list[dict[str, Any]],
     stock_code: str | None = None,
+    config: object | None = None,
 ) -> str:
     """Add deterministic wiki links and dated timeline entries before writing.
 
@@ -553,7 +576,131 @@ def _enrich_compiled_body(
     ``_ensure_stock_canonical_sections`` using the short format. Re-running
     the legacy ``_ensure_source_anchors`` here would overwrite it with the
     verbose path/category format, so we skip that step for stock pages.
+
+    When *config* has llm_enrich_enabled=True (or env WIKI_COMPILE_LLM_ENRICH=1),
+    uses LLM to generate source anchors, timeline, related links instead of
+    script-generated candidate lists.
     """
+    from .llm_stages import llm_enrich_links
+    from ._shared import get_llm_enrich_enabled
+
+    llm_enrich_active = get_llm_enrich_enabled(config)
+
+    if llm_enrich_active:
+        # Build candidate source list
+        candidate_sources = []
+        for idx, item in enumerate(source_infos, start=1):
+            raw_ref = _wiki_relative(item["raw_path"]) if item.get("raw_path") else ""
+            candidate_sources.append({
+                "ref": f"S{idx}",
+                "raw_path": raw_ref,
+                "title": str(item.get("title") or Path(raw_ref).stem or f"S{idx}").strip(),
+                "category": str(item.get("category") or "").strip() or "未分类",
+                "type": str(item.get("frontmatter", {}).get("type", "") or "").strip(),
+                "date": str(item.get("frontmatter", {}).get("event_date", item.get("frontmatter", {}).get("published_at", "")) or "").strip(),
+            })
+
+        # Build candidate related pages list
+        candidate_related_pages = _build_candidate_related_pages(
+            target_root=target_root,
+            target_path=target_path,
+            category=category,
+            frontmatter=frontmatter,
+            stock_code=stock_code,
+        )
+
+        # Build raw dates from source_infos
+        raw_dates = []
+        for item in source_infos:
+            fm = item.get("frontmatter", {}) or {}
+            for key in TIMELINE_DATE_FIELDS:
+                val = fm.get(key)
+                if val:
+                    raw_dates.append({"date": str(val), "source": str(fm.get("title", ""))})
+                    break
+
+        enrich_result = llm_enrich_links(
+            compiled_body=generated,
+            candidate_sources=candidate_sources,
+            candidate_related_pages=candidate_related_pages,
+            raw_dates=raw_dates,
+        )
+
+        text = _normalize_source_heading_aliases(generated.strip())
+
+        # Replace source anchors section
+        if enrich_result.get("source_anchors"):
+            anchor_lines = []
+            for anchor in enrich_result["source_anchors"]:
+                ref = str(anchor.get("ref", ""))
+                desc = str(anchor.get("description", ""))
+                rel = str(anchor.get("relation", ""))
+                line = f"- [{ref}] {desc}"
+                if rel:
+                    line += f"（{rel}）"
+                anchor_lines.append(line)
+            if anchor_lines:
+                text = replace_section(text, "来源锚点", "\n".join(anchor_lines))
+
+        # Replace timeline section
+        if enrich_result.get("timeline"):
+            timeline_lines = []
+            for entry in enrich_result["timeline"]:
+                date = str(entry.get("date", ""))
+                event = str(entry.get("event", ""))
+                sig = str(entry.get("significance", ""))
+                line = f"- {date} — {event}"
+                if sig:
+                    line += f"（{sig}）"
+                timeline_lines.append(line)
+            if timeline_lines:
+                timeline_content = "### 自动提取时间线\n\n" + "\n".join(timeline_lines)
+                text = replace_section(text, "时间线", timeline_content)
+
+        # Replace related links section
+        if enrich_result.get("related_links"):
+            link_lines = []
+            for link in enrich_result["related_links"]:
+                target = str(link.get("target", ""))
+                reason = str(link.get("reason", ""))
+                line = f"- {target}"
+                if reason:
+                    line += f" — {reason}"
+                link_lines.append(line)
+            if link_lines:
+                addition = "### 自动交叉链接\n\n" + "\n".join(link_lines)
+                if _has_markdown_heading(text, "关联知识"):
+                    text = _remove_cross_link_subsection(text)
+                    text = _append_to_markdown_heading(text, "关联知识", addition)
+                else:
+                    text = text.rstrip() + "\n\n## 关联知识\n\n" + addition + "\n"
+
+        # Add conflicts section
+        if enrich_result.get("conflicts"):
+            conflict_lines = []
+            for conflict in enrich_result["conflicts"]:
+                fact = str(conflict.get("fact", ""))
+                sources = conflict.get("sources", [])
+                resolution = str(conflict.get("resolution", ""))
+                sources_str = " / ".join(str(s) for s in sources)
+                line = f"- {fact}（来源：{sources_str}）"
+                if resolution:
+                    line += f" → {resolution}"
+                conflict_lines.append(line)
+            if conflict_lines:
+                text = replace_section(text, "冲突与待核实", "\n".join(conflict_lines))
+
+        text = _ensure_category_section(text, category)
+        _enrich_log = {
+            "source_anchors": len(enrich_result.get("source_anchors", [])),
+            "timeline_entries": len(enrich_result.get("timeline", [])),
+            "related_links": len(enrich_result.get("related_links", [])),
+            "conflicts": len(enrich_result.get("conflicts", [])),
+        }
+        LOGGER.info("_enrich_compiled_body: LLM enrich: %s", _enrich_log)
+        return text.strip() + "\n"
+
+    # Original script-based enrichment (unchanged)
     if stock_code:
         # Stock pages: 来源锚点 already done in _ensure_stock_canonical_sections
         text = _normalize_source_heading_aliases(generated.strip())

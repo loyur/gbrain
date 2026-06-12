@@ -8,7 +8,7 @@ from typing import Any
 from ._shared import (WORKSPACE_ROOT, WIKI_ROOT, DomainConfig, dump_markdown, ensure_dir, get_domain_config, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str)
 from .compiler import _content_hash, _load_compiled_state, _save_compiled_state, maybe_update_hot_index_after_compile
 from .llm_adapter import call_with_fallback, fallback_stats
-from .normalizers import (_apply_subcategory, _build_unified_prompt, _compiled_target_path, _enrich_compiled_body, _finance_category_is_pending, _finance_concept_candidate, _finance_frontmatter_hint, _heuristic_compile, _infer_subcategory, _manual_notes, _normalize_generated, _render_generated, _resolve_category, render_source_block, render_source_marker, render_expired_marker, render_conflict_marker, render_expire_block, render_conflict_block, inject_source_markers)
+from .normalizers import (_apply_subcategory, _build_unified_prompt, _compiled_target_path, _enrich_compiled_body, _finance_category_is_pending, _finance_concept_candidate, _finance_frontmatter_hint, _infer_subcategory, _manual_notes, _normalize_generated, _render_generated, _resolve_category, render_source_block, render_source_marker, render_expired_marker, render_conflict_marker, render_expire_block, render_conflict_block, inject_source_markers)
 from .renderer import _wiki_relative
 from .source_graph import SourceGraph, TargetJob, build_source_graph, _target_category_from_path
 from .stock_merge import (STOCK_MERGE_CATEGORY, _stock_identity_from_raw_content, _stock_identity_from_raw_path, _stock_merged_compiled_path, _stock_raw_groups, _group_compile_inputs, _stock_group_key)
@@ -109,8 +109,10 @@ def _compile_target_to_shadow(job: TargetJob, *, raw_root: Path, compiled_root: 
     attempts = fallback_stats.records_for_path(raw_stats_key)
     used_fallback = False
     if not generated.strip():
-        used_fallback = True
-        generated = _heuristic_compile(title, job.target_category, merged_body, raw_sources)
+        raise RuntimeError(
+            f"LLM produced empty output for {title} ({job.stock_code or 'no code'}). "
+            "_heuristic_compile fallback is forbidden — all compilation must use LLM."
+        )
     generated = _normalize_generated(title, generated)
     source_blocks: list[str] = []
     for idx, item in enumerate(loaded_files, start=1):
