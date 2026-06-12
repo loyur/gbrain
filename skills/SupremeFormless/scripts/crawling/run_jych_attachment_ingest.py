@@ -32,7 +32,7 @@ def _configure_27b_preprocess() -> None:
     os.environ["SF_CRAWLER_PREPROCESS_BACKEND"] = "llama"
     os.environ["SF_CRAWLER_PREPROCESS_MODEL_NAME"] = "Hermes Qwen3.6 27B MTP"
     os.environ["SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL"] = "http://127.0.0.1:18085/v1"
-    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_MODEL"] = "hermes-smallcode-qwen36-27b-mtp"
+    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_MODEL"] = "qwen27b"
     os.environ["SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX"] = "0"
     os.environ["SF_CRAWLER_PREPROCESS_MAX_CHARS"] = "3500"
     os.environ["SF_CRAWLER_PREPROCESS_MAX_TOKENS"] = "600"

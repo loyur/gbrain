@@ -76,7 +76,7 @@ Red 项：跨模块实现、SQL、迁移、权限/密钥/provider、删除/清�
 
 ## localmodel / SmallCode
 
-只读预处理走 `scripts/localmodel_assist.py`；受限执行走 `scripts/smallcode_local_exec.py --tier <simple|simple-code|medium>`。青蛇 simple/simple-code `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`；青蛇 medium `smallcode-local/hermes-smallcode-qwen36-27b-mtp`。青龙高难度云端主模型是 `minimax/MiniMax-M3`。localmodel 输出只作候选，正式角色必须自行验证。
+只读预处理走 `scripts/localmodel_assist.py`；受限执行走 `scripts/smallcode_local_exec.py --tier <simple|simple-code|medium>`。青蛇 simple/simple-code `smallcode-llama/gemma12b`；青蛇 medium `smallcode-local/qwen27b`。青龙高难度云端主模型是 `minimax/MiniMax-M3`。localmodel 输出只作候选，正式角色必须自行验证。
 
 ## 微信文档附件
 

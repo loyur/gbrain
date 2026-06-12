@@ -189,7 +189,7 @@ def test_tiers_route_low_end_to_12b_and_medium_to_27b() -> None:
     assert smallcode.TIER_CONFIG["simple"].endpoint == smallcode.DEFAULT_12B_MTP_ENDPOINT
     assert smallcode.TIER_CONFIG["simple-code"].model == smallcode.SMALLCODE_12B_MODEL
     assert smallcode.TIER_CONFIG["simple-code"].endpoint == smallcode.DEFAULT_12B_MTP_ENDPOINT
-    assert smallcode.TIER_CONFIG["medium"].model == "hermes-smallcode-qwen36-27b-mtp"
+    assert smallcode.TIER_CONFIG["medium"].model == "qwen27b"
     assert smallcode.TIER_CONFIG["medium"].endpoint == "http://127.0.0.1:18085/v1"
     assert smallcode.TIER_CONFIG["simple"].timeout == 300
     assert smallcode.TIER_CONFIG["simple-code"].timeout == 300
@@ -237,7 +237,7 @@ def test_make_smallcode_env_sets_stable_code_graph_db(tmp_path, monkeypatch) -> 
     graph_db = tmp_path / "state" / "codegraph" / "graph.db"
     monkeypatch.setattr(smallcode, "DEFAULT_CODE_GRAPH_DB", graph_db)
 
-    env = smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "hermes-smallcode-qwen36-27b-mtp")
+    env = smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "qwen27b")
 
     assert env["CODE_GRAPH_DB"] == str(graph_db)
     assert graph_db.parent.exists()
@@ -249,7 +249,7 @@ def test_make_smallcode_env_ignores_code_graph_db_override(tmp_path, monkeypatch
     monkeypatch.setattr(smallcode, "DEFAULT_CODE_GRAPH_DB", graph_db)
     monkeypatch.setenv("CODE_GRAPH_DB", str(tmp_path / "outside" / "graph.db"))
 
-    env = smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "hermes-smallcode-qwen36-27b-mtp")
+    env = smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "qwen27b")
 
     assert env["CODE_GRAPH_DB"] == str(graph_db)
 
@@ -263,7 +263,7 @@ def test_make_smallcode_env_rejects_code_graph_parent_symlink(tmp_path, monkeypa
     monkeypatch.setattr(smallcode, "DEFAULT_CODE_GRAPH_DB", link / "graph.db")
 
     try:
-        smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "hermes-smallcode-qwen36-27b-mtp")
+        smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "qwen27b")
     except RuntimeError as exc:
         assert "parent must not be a symlink" in str(exc)
     else:
@@ -281,7 +281,7 @@ def test_make_smallcode_env_rejects_code_graph_db_symlink(tmp_path, monkeypatch)
     monkeypatch.setattr(smallcode, "DEFAULT_CODE_GRAPH_DB", graph_db)
 
     try:
-        smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "hermes-smallcode-qwen36-27b-mtp")
+        smallcode.make_smallcode_env("http://127.0.0.1:18084/v1", "qwen27b")
     except RuntimeError as exc:
         assert "must not be a symlink" in str(exc)
     else:

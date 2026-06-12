@@ -21,7 +21,7 @@ from typing import Any, Iterator
 
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_MODEL = "gemma-4-12B-it-Q4_K_M.gguf"
+DEFAULT_MODEL = "gemma12b"
 DEFAULT_ENDPOINT = "http://127.0.0.1:18113/v1"
 DEFAULT_MODEL_PATH = WORKSPACE_ROOT / "models" / "gguf" / "gemma-4-12b-it" / "gemma-4-12B-it-Q4_K_M.gguf"
 DEFAULT_DRAFT_MODEL_PATH = WORKSPACE_ROOT / "models" / "gguf" / "gemma-4-12b-it" / "MTP" / "gemma-4-12b-it-Q8_0-MTP.gguf"
@@ -394,7 +394,7 @@ def _safe_terminate_server(pid: int) -> bool:
         ).stdout
     except Exception:
         command = ""
-    if "llama-server" not in command or "gemma-4-12B-it-Q4_K_M.gguf" not in command:
+    if "llama-server" not in command or str(DEFAULT_MODEL_PATH) not in command:
         return False
     os.kill(pid, 15)
     deadline = time.monotonic() + 15
@@ -468,6 +468,8 @@ def maybe_server(
         str(model_info.get("server_binary") or "llama-server"),
         "-m",
         str(model_info["model_path"]),
+        "--alias",
+        str(model_info.get("alias") or DEFAULT_MODEL),
         "--host",
         host,
         "--port",

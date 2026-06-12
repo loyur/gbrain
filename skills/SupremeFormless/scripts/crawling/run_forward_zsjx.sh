@@ -10,7 +10,7 @@ export PYTHONPATH="/Users/loyuruan/.hermes:${PYTHONPATH:-}"
 export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
 export FORWARD_BROWSER_PROFILE="${FORWARD_BROWSER_PROFILE:-$FORWARD_BROWSER_PROFILE_DIR}"
 export FORWARD_ENABLE_27B_CLEANUP="${FORWARD_ENABLE_27B_CLEANUP:-1}"
-export SF_CRAWLER_CLEANUP_27B_MODEL="${SF_CRAWLER_CLEANUP_27B_MODEL:-hermes-smallcode-qwen36-27b-mtp}"
+export SF_CRAWLER_CLEANUP_27B_MODEL="${SF_CRAWLER_CLEANUP_27B_MODEL:-qwen27b}"
 export SF_CRAWLER_CLEANUP_27B_TIMEOUT="${SF_CRAWLER_CLEANUP_27B_TIMEOUT:-45}"
 
 # 发帖任务：纯浏览器模式，增量全发，只保留 5s 帖子间隔（不设数量上限）。

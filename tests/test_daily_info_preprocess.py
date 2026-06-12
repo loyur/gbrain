@@ -83,7 +83,7 @@ def test_check_triage_output_validates_cli_parsed_payload(tmp_path):
         json.dumps(
             {
                 "ok": True,
-                "model": "hermes-smallcode-qwen36-27b-mtp",
+                "model": "qwen27b",
                 "runtime": "llama.cpp",
                 "mode": "wiki-news",
                 "parsed": _valid_triage_payload(),
@@ -107,7 +107,7 @@ def test_check_triage_output_rejects_cli_raw_payload(tmp_path):
         json.dumps(
             {
                 "ok": True,
-                "model": "hermes-smallcode-qwen36-27b-mtp",
+                "model": "qwen27b",
                 "runtime": "llama.cpp",
                 "mode": "wiki-news",
                 "parsed": {"raw": '{"symbols": ["300001.SZ"]'},  # 截断
@@ -369,7 +369,7 @@ def test_check_triage_output_recovers_from_raw_complete(tmp_path):
         json.dumps(
             {
                 "ok": True,
-                "model": "hermes-smallcode-qwen36-27b-mtp",
+                "model": "qwen27b",
                 "runtime": "llama.cpp",
                 "mode": "wiki-news",
                 "parsed": {"raw": raw_json},

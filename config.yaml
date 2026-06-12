@@ -119,9 +119,9 @@ providers:
     api: http://127.0.0.1:18085/v1
     key_env: LOCALMODEL_LOCAL_API_KEY
     transport: chat_completions
-    default_model: hermes-smallcode-qwen36-27b-mtp
+    default_model: qwen27b
     models:
-      hermes-smallcode-qwen36-27b-mtp:
+      qwen27b:
         context_length: 65536
         max_output_tokens: 32768
   smallcode-local:
@@ -129,9 +129,9 @@ providers:
     api: http://127.0.0.1:18085/v1
     key_env: SMALLCODE_LOCAL_API_KEY
     transport: chat_completions
-    default_model: hermes-smallcode-qwen36-27b-mtp
+    default_model: qwen27b
     models:
-      hermes-smallcode-qwen36-27b-mtp:
+      qwen27b:
         context_length: 65536
         max_output_tokens: 16384
   smallcode-llama:
@@ -139,9 +139,9 @@ providers:
     api: http://127.0.0.1:18113/v1
     key_env: SMALLCODE_LLAMA_API_KEY
     transport: chat_completions
-    default_model: gemma-4-12B-it-Q4_K_M.gguf
+    default_model: gemma12b
     models:
-      gemma-4-12B-it-Q4_K_M.gguf:
+      gemma12b:
         context_length: 65536
         max_output_tokens: 8192
   llama:
@@ -800,27 +800,27 @@ custom_providers:
   base_url: http://127.0.0.1:18085/v1
   key_env: LOCALMODEL_LOCAL_API_KEY
   api_mode: chat_completions
-  model: hermes-smallcode-qwen36-27b-mtp
+  model: qwen27b
   models:
-    hermes-smallcode-qwen36-27b-mtp:
+    qwen27b:
       context_length: 65536
       max_output_tokens: 32768
 - name: smallcode-local
   base_url: http://127.0.0.1:18085/v1
   key_env: SMALLCODE_LOCAL_API_KEY
   api_mode: chat_completions
-  model: hermes-smallcode-qwen36-27b-mtp
+  model: qwen27b
   models:
-    hermes-smallcode-qwen36-27b-mtp:
+    qwen27b:
       context_length: 65536
       max_output_tokens: 16384
 - name: smallcode-llama
   base_url: http://127.0.0.1:18113/v1
   key_env: SMALLCODE_LLAMA_API_KEY
   api_mode: chat_completions
-  model: gemma-4-12B-it-Q4_K_M.gguf
+  model: gemma12b
   models:
-    gemma-4-12B-it-Q4_K_M.gguf:
+    gemma12b:
       context_length: 65536
       max_output_tokens: 8192
 - name: llama

@@ -17,7 +17,7 @@ from typing import Any
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
 DEFAULT_BASE_URL = "http://127.0.0.1:18085/v1"
-DEFAULT_MODEL = "hermes-smallcode-qwen36-27b-mtp"
+DEFAULT_MODEL = "qwen27b"
 
 PROMPTS: dict[str, str] = {
     "log-summary": (

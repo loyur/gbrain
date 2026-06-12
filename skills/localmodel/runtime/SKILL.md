@@ -23,8 +23,8 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 - Runtime: oMLX OpenAI-compatible server on `http://127.0.0.1:18084/v1`.
 - Model path:
   `/Users/loyuruan/.hermes/models/omlx/Qwen3.6-27B-OptiQ-4bit`.
-- API model alias: `hermes-smallcode-qwen36-27b-mtp`.
-- Hermes read-only route: `localmodel-local/hermes-smallcode-qwen36-27b-mtp`.
+- API model alias: `qwen27b`.
+- Hermes read-only route: `localmodel-local/qwen27b`.
 - Hermes Wiki use: explicit preflight/simple-draft helper only. It is not in
   Xuanwu's formal cloud compile fallback chain.
 - Resource defaults: `65536` context, `4096` helper output tokens, native MTP enabled, one parallel slot, thinking disabled, `900s` idle TTL.
@@ -39,9 +39,9 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 - Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18085/v1`.
 - Model path:
   `/Users/loyuruan/.hermes/models/omlx/Qwen3.6-27B-OptiQ-4bit`.
-- API model alias: `hermes-smallcode-qwen36-27b-mtp`.
+- API model alias: `qwen27b`.
 - Hermes role route:
-  `qingshe` primary model `smallcode-local/hermes-smallcode-qwen36-27b-mtp`.
+  `qingshe` primary model `smallcode-local/qwen27b`.
 - Resource defaults: `65536` context, `8192` max output tokens, native MTP
   enabled, one parallel slot, thinking disabled, `900s` idle TTL.
 - Entry:
@@ -57,12 +57,12 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 - Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18113/v1`
   with Gemma 4 12B Q4_K_M target plus Q8_0 MTP drafter.
 - Model path:
-  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma-4-12B-it-Q4_K_M.gguf`.
+  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma12b`.
 - Draft model path:
   `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/MTP/gemma-4-12b-it-Q8_0-MTP.gguf`.
-- API model alias: `gemma-4-12B-it-Q4_K_M.gguf`.
+- API model alias: `gemma12b`.
 - Hermes role route:
-  `qingshe` fallback model `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`.
+  `qingshe` fallback model `smallcode-llama/gemma12b`.
 - Resource defaults: `65536` context, `2048` max output tokens, one parallel
   slot, thinking disabled, `300s` idle TTL.
 - Entry:
@@ -79,10 +79,10 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 - Runtime: llama.cpp OpenAI-compatible server on `http://127.0.0.1:18113/v1`
   with Gemma 4 12B Q4_K_M target plus Q8_0 MTP drafter.
 - Model path:
-  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma-4-12B-it-Q4_K_M.gguf`.
+  `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/gemma12b`.
 - Draft model path:
   `/Users/loyuruan/.hermes/models/gguf/gemma-4-12b-it/MTP/gemma-4-12b-it-Q8_0-MTP.gguf`.
-- API model alias: `gemma-4-12B-it-Q4_K_M.gguf`.
+- API model alias: `gemma12b`.
 - Resource defaults: `65536` context, `700` max output tokens, one parallel
   slot, thinking disabled, on-demand startup, `300s` idle auto-stop.
 - Entry:
@@ -129,7 +129,7 @@ Runtime modules expose trained local models for explicit, on-demand calls.
 
 `xuanwu-qwen36-27b-mtp` is the local Wiki/knowledge preprocessor for Rainevo
 summary, classification, and simple-draft routes. Use API model alias
-`hermes-smallcode-qwen36-27b-mtp` through the localmodel helper entrypoint.
+`qwen27b` through the localmodel helper entrypoint.
 Do not add it to Xuanwu's formal compile fallback chain.
 
 Do not enable the tested `Qwen3.6-35B-A3B-DFlash` route for production: it

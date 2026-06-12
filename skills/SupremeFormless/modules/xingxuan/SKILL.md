@@ -27,7 +27,7 @@ description: 当需要执行星选资讯分析、从知识星球/韭研公社信
 - Cron 运行约定：保留 Hermes 调度，但使用 `lightContext: true`、`toolsAllow: ["exec"]`、`delivery.mode=none`，避免长日志进入 agent 上下文。
 - 输出目录：`logs/supremeformless/xingxuan/`
 - Cron 日志：`logs/supremeformless/xingxuan/cron.log`
-- 模型：`mimo/mimo-v2.5`；`wiki-local/hermes-smallcode-qwen36-27b-mtp` 为本地 fallback；`minimax/MiniMax-M2.7` 为兜底
+- 模型：`mimo/mimo-v2.5`；`wiki-local/qwen27b` 为本地 fallback；`minimax/MiniMax-M2.7` 为兜底
 
 ## 运行
 

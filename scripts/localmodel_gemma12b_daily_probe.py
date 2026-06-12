@@ -23,7 +23,7 @@ HERMES_HOME = Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes")).expan
 WORKSPACE_ROOT = HERMES_HOME
 MODEL_PATH = HERMES_HOME / "models" / "gguf" / "gemma-4-12b-it" / "gemma-4-12B-it-Q4_K_M.gguf"
 DRAFT_MODEL_PATH = HERMES_HOME / "models" / "gguf" / "gemma-4-12b-it" / "MTP" / "gemma-4-12b-it-Q8_0-MTP.gguf"
-DEFAULT_MODEL = "gemma-4-12B-it-Q4_K_M.gguf"
+DEFAULT_MODEL = "gemma12b"
 DEFAULT_ENDPOINT = "http://127.0.0.1:18113/v1"
 DEFAULT_LLAMA_SERVER = "/opt/homebrew/bin/llama-server"
 
@@ -137,6 +137,8 @@ def start_server(
         server_binary,
         "-m",
         str(MODEL_PATH),
+        "--alias",
+        DEFAULT_MODEL,
         "--host",
         host,
         "--port",

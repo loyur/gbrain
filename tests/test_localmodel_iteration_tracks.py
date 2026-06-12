@@ -65,7 +65,7 @@ def test_localmodel_registry_records_role_routes_and_independent_modules():
 def test_routing_doc_separates_role_routes_from_independent_modules():
     routing = (WORKSPACE_ROOT / "rules" / "routing.md").read_text(encoding="utf-8")
 
-    assert "青蛇 simple/simple-code `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf`" in routing
-    assert "青蛇 medium `smallcode-local/hermes-smallcode-qwen36-27b-mtp`" in routing
+    assert "青蛇 simple/simple-code `smallcode-llama/gemma12b`" in routing
+    assert "青蛇 medium `smallcode-local/qwen27b`" in routing
     assert "只读预处理走 `scripts/localmodel_assist.py`" in routing
     assert "localmodel 输出只作候选，正式角色必须自行验证" in routing

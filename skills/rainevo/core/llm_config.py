@@ -324,7 +324,7 @@ def _call_openai_compatible_llm(
         payload["thinking"] = {"type": "disabled"}
     if "xunfei" in provider.lower() or "astron" in model_id.lower():
         payload["enable_thinking"] = False
-    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("hermes-smallcode-qwen36-27b-mtp"):
+    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
 

@@ -41,12 +41,12 @@ Use this skill instead of adding new model-specific top-level skills.
 
 | Local model | Placement | Owner / caller | Keep reason |
 |---|---|---|---|
-| `hermes-smallcode-qwen36-27b-mtp` | Role route | `qingshe` primary via `smallcode-local/hermes-smallcode-qwen36-27b-mtp` | 青蛇 27B 中低难度执行主模型；必须通过 SmallCode + CodeGraph，失败或越界升级青龙。 |
-| `gemma-4-12B-it-Q4_K_M.gguf` | Role fallback | `qingshe` fallback via `smallcode-llama/gemma-4-12B-it-Q4_K_M.gguf` | 青蛇 12B 低成本 simple/simple-code fallback；底层为 llama.cpp MTP，必须通过 SmallCode + CodeGraph。 |
-| `hermes-smallcode-qwen36-27b-mtp` | Shared weights, separated providers | `qingshe` via `smallcode-local`; read-only helpers via `localmodel-local` | 同一套 27B MTP 权重按 provider 区分青蛇执行和只读预处理；不进入玄武正式编译 fallback。 |
+| `qwen27b` | Role route | `qingshe` primary via `smallcode-local/qwen27b` | 青蛇 27B 中低难度执行主模型；必须通过 SmallCode + CodeGraph，失败或越界升级青龙。 |
+| `gemma12b` | Role fallback | `qingshe` fallback via `smallcode-llama/gemma12b` | 青蛇 12B 低成本 simple/simple-code fallback；底层为 llama.cpp MTP，必须通过 SmallCode + CodeGraph。 |
+| `qwen27b` | Shared weights, separated providers | `qingshe` via `smallcode-local`; read-only helpers via `localmodel-local` | 同一套 27B MTP 权重按 provider 区分青蛇执行和只读预处理；不进入玄武正式编译 fallback。 |
 | `crawler-8b` | Independent `localmodel` module | SupremeFormless crawler/news preprocessors | 生产爬虫严格 JSON 元数据预处理；不作为角色模型。 |
 | `hermes-crawler-8b` | Independent canary module | `crawler-8b-omlx` canary only | 8B adapter fuse 后灰度验证；未晋级前不承接生产。 |
-| `gemma-4-12B-it-Q4_K_M.gguf` | Independent sidecar module and Qingshe SmallCode route | 12B daily probes / autoresearch candidate generation / Qingshe simple tiers | 只读 sidecar 仍只作候选；独立 `smallcode-gemma4-12b-llama` 路由承接青蛇低端写链，不作为主会话、正式 review 或 commit authority。 |
+| `gemma12b` | Independent sidecar module and Qingshe SmallCode route | 12B daily probes / autoresearch candidate generation / Qingshe simple tiers | 只读 sidecar 仍只作候选；独立 `smallcode-gemma4-12b-llama` 路由承接青蛇低端写链，不作为主会话、正式 review 或 commit authority。 |
 | `hermes-gemma4-e4b` | Independent `localmodel` module | `image-vlm` OCR/VLM callers | 图片、截图、PDF/image frame 本地识别；不作为角色模型。 |
 | `hermes-embedding-gte-qwen2-1.5b-1536` | Independent infrastructure module | Hermes/Rainevo embedding calls | 本地 embedding 能力；不参与角色对话和每周模型迭代。 |
 | `openrouter` (nvidia/nemotron-3-super-120b-a12b:free) | Independent remote `localmodel` module | OpenRouter remote Wiki preflight/draft and text tasks | 远程免费模型，用作讯飞(medium-tier)Wiki 编译的替代/分担路由；text-only，不走 VLM。 |
@@ -122,8 +122,8 @@ Ollama 模型管理（GGUF 导入、Modelfile 编写、Gemma 模板修复）见 
 | Wiki medium-tier compile | `openrouter` | Xunfei Astron Code primary; OpenRouter Nemotron Super fallback/alternative | OpenRouter 免费远程 120B MoE 模型可替代讯飞处理 medium 级 Wiki 编译，减少讯飞 API 调用量。 |
 | Qingshe local execution | `smallcode-qwen36-27b-mtp` for low/medium repo-contained tasks | Qinglong MiniMax-M3 cloud on first local failure, boundary overflow, or external-side-effect work | Runs in isolated git worktree with CodeGraph and optional Understand-Anything context. |
 | Review / commit gate | `xuanwu-qwen36-27b-mtp` for commit summary/review prescan | Cloud model if low confidence | Advisory pre-scan only; formal gate remains authoritative. |
-| SmallCode local execution | `smallcode_local_exec.py --tier simple|simple-code|medium` (`hermes-smallcode-qwen36-27b-mtp`) | 12B is fallback/canary; Qinglong MiniMax-M3 handles high difficulty | Runs in isolated git worktree; applies only validated allowlisted diffs; tier models cannot be overridden to Xuanwu or unrelated remote fallbacks. |
-| Qingshe restricted execution | `hermes-smallcode-qwen36-27b-mtp` through SmallCode simple/simple-code/medium tiers | Qinglong MiniMax-M3 on first local failure or boundary overflow | Handles low/medium bounded tasks; never owns high-risk restart, migration, secrets, provider changes, or external-side-effect work. |
+| SmallCode local execution | `smallcode_local_exec.py --tier simple|simple-code|medium` (`qwen27b`) | 12B is fallback/canary; Qinglong MiniMax-M3 handles high difficulty | Runs in isolated git worktree; applies only validated allowlisted diffs; tier models cannot be overridden to Xuanwu or unrelated remote fallbacks. |
+| Qingshe restricted execution | `qwen27b` through SmallCode simple/simple-code/medium tiers | Qinglong MiniMax-M3 on first local failure or boundary overflow | Handles low/medium bounded tasks; never owns high-risk restart, migration, secrets, provider changes, or external-side-effect work. |
 
 ## CLI
 

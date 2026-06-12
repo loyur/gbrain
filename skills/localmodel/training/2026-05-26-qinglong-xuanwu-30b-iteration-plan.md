@@ -10,14 +10,14 @@ This file keeps its original name for link stability. The old Qinglong/Xuanwu
 
 Current production routing is local-first with explicit tier split:
 
-- Qinglong uses `smallcode-local/hermes-smallcode-qwen36-27b-mtp` as the 27B
+- Qinglong uses `smallcode-local/qwen27b` as the 27B
   local-first route for medium and higher repo-contained execution. First local
   failure, timeout, validation error, review finding, test failure, or external
   side-effect/high-consequence work escalates to cloud fallback.
-- Qingshe uses `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` as the
+- Qingshe uses `smallcode-llama/gemma12b` as the
   12B low-end route for bounded `simple` and `simple-code` SmallCode tasks.
 - Active local model iteration tracks are `crawler-8b`,
-  `xuanwu-qwen36-27b-mtp`, `smallcode-gemma4-12b-ollama`, and
+  `xuanwu-qwen36-27b-mtp`, `smallcode-gemma4-12b-llama`, and
   `smallcode-qwen36-27b-mtp`.
 - 14B/35B SmallCode and `xuanwu-35b` experiments are retired archives. Do not
   spend new iteration effort on them.
@@ -29,11 +29,11 @@ iteration policy, not a second source of runtime configuration.
 
 | Role / module | Current route | Runtime policy |
 |---|---|---|
-| Qinglong | `smallcode-local/hermes-smallcode-qwen36-27b-mtp`, fallback cloud models from `config.yaml` | 27B local-first for medium and higher repo-contained code/config/file work; cloud fallback for first local failure and external-side-effect/high-consequence work. |
+| Qinglong | `smallcode-local/qwen27b`, fallback cloud models from `config.yaml` | 27B local-first for medium and higher repo-contained code/config/file work; cloud fallback for first local failure and external-side-effect/high-consequence work. |
 | Xuanwu | cloud-first route | Wiki compile/fallback, knowledge extraction, and health checks use cloud/formal deterministic flow; no active local training target. |
-| Qingshe | `smallcode-ollama/hermes-gemma4-12b-sidecar:latest` | Ollama Gemma 4 12B; SmallCode + fixed CodeGraph DB; restricted `simple` and `simple-code` tiers only. Boundary overflow escalates to Qinglong. |
-| Qingshe fallback | `smallcode-local/hermes-smallcode-qwen36-27b-mtp` via `config.yaml` | 27B fallback is Qinglong-owned; use only as escalation path, not as Qingshe's normal medium route. |
-| Xuanwu read-only helper | `localmodel-local/hermes-smallcode-qwen36-27b-mtp` | Read-only 27B helper for summaries, simple routing, JSON repair, and Wiki/news prechecks. Not a SmallCode route. |
+| Qingshe | `smallcode-llama/gemma12b` | llama.cpp Gemma 4 12B; SmallCode + fixed CodeGraph DB; restricted `simple` and `simple-code` tiers only. Boundary overflow escalates to Qinglong. |
+| Qingshe fallback | `smallcode-local/qwen27b` via `config.yaml` | 27B fallback is Qinglong-owned; use only as escalation path, not as Qingshe's normal medium route. |
+| Xuanwu read-only helper | `localmodel-local/qwen27b` | Read-only 27B helper for summaries, simple routing, JSON repair, and Wiki/news prechecks. Not a SmallCode route. |
 | Crawler worker | `crawler-8b` | Production crawler/news preprocessing worker; train only on crawler preprocess data. |
 | Embedding | `llama.cpp/hermes-embedding-gte-qwen2-1.5b-1536` | Health check only; not a model iteration or training track. |
 
@@ -45,7 +45,7 @@ Start collecting iteration evidence from the models that are actually in use:
 |---|---|---|
 | `crawler-8b` | crawler run logs, preprocess JSON gates, canary reports | Strict JSON failures, truncation, source-specific parse failures, and infrastructure OOM/timeout separation. |
 | `xuanwu-qwen36-27b-mtp` | localmodel helper invocations and Wiki preflight logs | Read-only summary/routing usefulness, JSON stability, MTP activation/accept rate, and latency without benchmarking it as a SmallCode replacement. |
-| `smallcode-gemma4-12b-ollama` | `smallcode_local_exec.py --tier simple|simple-code` outputs, Ollama latency, SmallCode smoke reports, review handoff notes | Low-end diff quality, validation failures, latency, CodeGraph usefulness, and escalation rate to Qinglong. |
+| `smallcode-gemma4-12b-llama` | `smallcode_local_exec.py --tier simple|simple-code` outputs, llama.cpp latency, SmallCode smoke reports, review handoff notes | Low-end diff quality, validation failures, latency, CodeGraph usefulness, and escalation rate to Qinglong. |
 | `smallcode-qwen36-27b-mtp` | `smallcode_local_exec.py --tier medium` outputs, MTP logs, SmallCode smoke reports, review handoff notes | Medium/higher repo-contained diff quality, MTP activation/accept rate, latency, validation failures, CodeGraph usefulness, and cloud fallback rate. |
 
 Do not collect new production iteration samples for retired 14B/35B SmallCode

@@ -332,7 +332,7 @@ model:
 
 # 青蛇 — 中低难度本地
 model:
-  default: hermes-smallcode-qwen36-27b-mtp
+  default: qwen27b
   provider: smallcode-local
 ```
 

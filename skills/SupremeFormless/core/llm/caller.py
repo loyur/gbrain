@@ -3,7 +3,7 @@
 Provides call_llm() and call_llm_str() for all SupremeFormless modules.
 
 Default model chain: local 27B first, deepseek/flash fallback.
-Env override: LLM_MODEL=localmodel-local/hermes-smallcode-qwen36-27b-mtp,
+Env override: LLM_MODEL=localmodel-local/qwen27b,
 deepseek/deepseek-v4-flash, or provider/model.
 
 Retry: global rate lease + exponential backoff + jitter (base=1s, max=60s).
@@ -32,7 +32,7 @@ LOGGER = logging.getLogger("sf.llm")
 
 # ── Default Configuration ─────────────────────────────────────────────────────
 
-_DEFAULT_MODEL = "localmodel-local/hermes-smallcode-qwen36-27b-mtp"
+_DEFAULT_MODEL = "localmodel-local/qwen27b"
 _XUANWU_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
 _DEFAULT_BASE_URL = "https://aigw-gzgy2.cucloud.cn:8443/v1"
 _HERMES_CONFIG_PATH = Path.home() / ".hermes" / "config.yaml"
@@ -449,7 +449,7 @@ def _call_openai_compatible_llm(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    if provider in {"localmodel-local", "smallcode-local"} or model_id.lower().endswith("hermes-smallcode-qwen36-27b-mtp"):
+    if provider in {"localmodel-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
     if response_format:

@@ -9,6 +9,8 @@
     <string>/opt/homebrew/bin/llama-server</string>
     <string>-m</string>
     <string>/Users/loyuruan/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf</string>
+    <string>--alias</string>
+    <string>qwen27b</string>
     <string>--host</string>
     <string>127.0.0.1</string>
     <string>--port</string>
