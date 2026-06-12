@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -20,21 +21,79 @@ def _load_stage_prompt(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _parse_json_response(raw: str) -> dict[str, Any]:
-    """Parse JSON from LLM response, stripping code fences if present."""
+_FENCED_JSON_RE = re.compile(
+    r"(?P<fence>`{3,}|~{3,})\s*(?:json)?\s*\n?(?P<body>.*?)(?P=fence)",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+_JSON_START_RE = re.compile(r"[\{\[]")
+
+
+def _render_stage_prompt(template: str, **values: Any) -> str:
+    """Render only explicit stage placeholders without interpreting JSON schema braces.
+
+    Stage prompt files include example JSON objects.  Python str.format() treats
+    those literal braces as replacement fields and raises KeyError values like
+    '\n  "target_kind"'.  These templates only use simple `{name}` placeholders,
+    so do direct token replacement and leave all other braces untouched.
+    """
+    rendered = template
+    for key, value in values.items():
+        rendered = rendered.replace("{" + key + "}", str(value))
+    return rendered
+
+
+def _json_decode_from_first_value(text: str) -> Any:
+    """Decode the first JSON object/array embedded in text."""
+    decoder = json.JSONDecoder()
+    last_error: json.JSONDecodeError | None = None
+    for match in _JSON_START_RE.finditer(text):
+        candidate = text[match.start():].lstrip()
+        try:
+            value, _ = decoder.raw_decode(candidate)
+            return value
+        except json.JSONDecodeError as exc:
+            last_error = exc
+            continue
+    if last_error is not None:
+        raise last_error
+    raise json.JSONDecodeError("no JSON object or array found", text, 0)
+
+
+def _parse_json_response(raw: str) -> Any:
+    """Parse JSON from LLM response with robust markdown/noisy-text handling.
+
+    Handles fully fenced JSON, fenced JSON embedded after thinking text,
+    leading/trailing whitespace, prose before the JSON, and prose after it.
+    Existing callers keep their own fallback behavior when parsing fails.
+    """
     text = raw.strip()
-    # Strip markdown code fences if the entire response is wrapped
-    fence_match = __import__("re").fullmatch(
-        r"```(?:json)?\s*(.*?)\s*```",
-        text,
-        flags=__import__("re").DOTALL | __import__("re").IGNORECASE,
-    )
-    if fence_match:
-        text = fence_match.group(1).strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"stage_json_parse_failed: {exc}") from exc
+    if not text:
+        raise ValueError("stage_json_parse_failed: empty response")
+
+    candidates = [text]
+
+    # Prefer a markdown code-fenced JSON block when the model wraps the answer.
+    for fence_match in _FENCED_JSON_RE.finditer(text):
+        fenced_body = fence_match.group("body").strip()
+        if fenced_body:
+            candidates.insert(0, fenced_body)
+
+    errors: list[str] = []
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError as exc:
+            errors.append(str(exc))
+
+        # Extract the first embedded JSON object/array and ignore trailing text.
+        # The regex locates the first plausible JSON opener; JSONDecoder handles
+        # nested braces correctly, unlike a greedy `{.*}` regex.
+        try:
+            return _json_decode_from_first_value(candidate)
+        except json.JSONDecodeError as exc:
+            errors.append(str(exc))
+
+    raise ValueError("stage_json_parse_failed: " + "; ".join(errors[-2:]))
 
 
 def _safe_str(val: Any) -> str:
@@ -68,7 +127,7 @@ def llm_route_raw(
     allowed_cats_str = _format_json_list(allowed_categories)
     allowed_concepts_str = _format_json_list(allowed_concepts)
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         title=title,
         raw_excerpt=raw_excerpt[:2000],
         allowed_categories=allowed_cats_str,
@@ -163,7 +222,7 @@ def llm_quality_gate(
         "摘要", "关键信息", "来源锚点", "板块归类"
     ])
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         raw_bundle=raw_bundle_str[:6000],
         compiled_body=compiled_body[:8000],
         route_decision=route_str[:2000],
@@ -249,7 +308,7 @@ def llm_repair_normalize(
         quality_findings, ensure_ascii=False, indent=2
     ) if quality_findings else "[]"
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         draft=draft[:8000],
         schema_requirements=schema_requirements[:2000],
         raw_source_index=raw_source_index[:4000],
@@ -273,22 +332,14 @@ def llm_repair_normalize(
         parts = repaired_body.split("---BEGIN CHANGES---", 1)
         repaired_body = parts[0].strip()
         changes_raw = parts[1].strip()
-        # Strip code fence if present around JSON
-        fenced = __import__("re").fullmatch(
-            r"```(?:json)?\s*(.*?)\s*```",
-            changes_raw,
-            flags=__import__("re").DOTALL | __import__("re").IGNORECASE,
-        )
-        if fenced:
-            changes_raw = fenced.group(1).strip()
         try:
-            changes_parsed = json.loads(changes_raw)
+            changes_parsed = _parse_json_response(changes_raw)
             if isinstance(changes_parsed, dict):
                 changes_summary = changes_parsed
                 deleted_spans = changes_parsed.get("deleted_spans", []) or []
             elif isinstance(changes_parsed, list):
                 changes_summary = {"changes": changes_parsed}
-        except json.JSONDecodeError as exc:
+        except (ValueError, json.JSONDecodeError) as exc:
             LOGGER.warning("llm_repair_normalize: changes parse failed: %s", exc)
 
     if not repaired_body:
@@ -400,7 +451,7 @@ def llm_incremental_merge(
     req_sections = required_sections or ["摘要", "关键信息", "来源锚点", "板块归类"]
     req_sections_str = _format_json_list(req_sections)
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         existing_body=existing_body[:8000],
         new_raw_content=new_raw_content[:6000],
         old_manifest_summary=old_manifest_summary[:2000] or "无",
@@ -544,7 +595,7 @@ def llm_enrich_links(
     candidate_related_str = json.dumps(candidate_related_pages, ensure_ascii=False, indent=2)
     raw_dates_str = json.dumps(raw_dates or [], ensure_ascii=False, indent=2)
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         compiled_body=compiled_body[:8000],
         candidate_sources=candidate_sources_str[:4000],
         candidate_related_pages=candidate_related_str[:4000],
@@ -605,7 +656,7 @@ def llm_thesis_check(
     """
     prompt_template = _load_stage_prompt("thesis_check")
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         old_thesis=old_thesis[:4000],
         new_raw_content=new_raw_content[:6000],
         compiled_body=compiled_body[:8000],
@@ -671,7 +722,7 @@ def llm_stock_pollution_judge(
     body_snippets_str = json.dumps(body_snippets, ensure_ascii=False, indent=2)
     candidate_offenders_str = json.dumps(candidate_offenders or [], ensure_ascii=False)
 
-    prompt_text = prompt_template.format(
+    prompt_text = _render_stage_prompt(prompt_template,
         target_stock_code=target_stock_code,
         target_stock_name=target_stock_name,
         body_snippets=body_snippets_str[:6000],
