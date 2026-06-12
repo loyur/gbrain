@@ -242,6 +242,30 @@ def resolve_trade_date_from_db(
     return resolved
 
 
+def cross_sectional_normalize(scores_dict: dict) -> dict:
+    """跨股票 z-score 归一化，映射到 0-100
+
+    对每个评分维度在全部股票间做 z-score 标准化，
+    使评分具有真实的排名意义。
+
+    Args:
+        scores_dict: {ts_code: raw_score, ...}
+    Returns:
+        {ts_code: normalized_score, ...}
+    """
+    if not scores_dict:
+        return {}
+    values = np.array(list(scores_dict.values()), dtype=float)
+    mean = np.nanmean(values)
+    std = np.nanstd(values)
+    if std < 1e-6:
+        return {k: 50.0 for k in scores_dict}
+    z = (values - mean) / std
+    z_clipped = np.clip(z, -3.0, 3.0)
+    normalized = (z_clipped / 3.0) * 40.0 + 50.0
+    return dict(zip(scores_dict.keys(), normalized))
+
+
 @dataclass
 class ScoreResult:
     """评分结果数据类"""
@@ -254,7 +278,7 @@ class ScoreResult:
     fund_score: float = 50.0
     factor_score: float = 50.0
     # 注意: market_sentiment/trending_score 为展示或独立调池字段，不参与 total_score 计算
-    # total_score = clamp(tech*0.50 + fund*0.40 + data*0.10 + news_bonus.score)
+    # total_score = clamp(tech*0.30 + fund*0.40 + data*0.10 + factor*0.20 + news_bonus_effective)
     market_sentiment: float = 50.0
     news_bonus: Optional[dict[str, Any]] = None
     trending_score: Optional[float] = None
@@ -277,7 +301,12 @@ class ScoreResult:
     historical_dimensions: Optional[list[str]] = None
     data_health_risk: bool = False
     data_health_detail: Optional[dict[str, Any]] = None
-    
+    # 横截面归一化前的原始分数（用于回测对比）
+    raw_tech_score: Optional[float] = None
+    raw_fund_score: Optional[float] = None
+    raw_data_score: Optional[float] = None
+    raw_total_score: Optional[float] = None
+
     def to_dict(self) -> Dict:
         d = asdict(self)
         # 序列化时排除内部字段
@@ -708,7 +737,60 @@ class BatchStockScoring:
                 error=str(e),
                 scored_at=datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             )
-    
+
+    @staticmethod
+    def _apply_cross_sectional_normalization(results: List['ScoreResult']) -> None:
+        """对成功评分的结果做横截面 z-score 归一化（原地修改）。
+
+        归一化维度：tech_score, fund_score, data_score。
+        factor_score 和 news_bonus 不做归一化（有独立含义）。
+        归一化后按 tech*0.30 + fund*0.40 + data*0.10 + factor*0.20 + news_bonus_effective
+        重新计算 total_score。
+        """
+        valid = [r for r in results if r.error is None]
+        if len(valid) < 2:
+            return  # 少于 2 只无需归一化
+
+        # 收集原始分数
+        tech_raw = {r.ts_code: r.tech_score for r in valid}
+        fund_raw = {r.ts_code: r.fund_score for r in valid}
+        data_raw = {r.ts_code: r.data_score for r in valid}
+
+        # z-score 归一化
+        tech_norm = cross_sectional_normalize(tech_raw)
+        fund_norm = cross_sectional_normalize(fund_raw)
+        data_norm = cross_sectional_normalize(data_raw)
+
+        # 写回并重算 total_score
+        for r in valid:
+            # 保留原始分数
+            r.raw_tech_score = r.tech_score
+            r.raw_fund_score = r.fund_score
+            r.raw_data_score = r.data_score
+            r.raw_total_score = r.total_score
+
+            # 替换为归一化分数
+            r.tech_score = round(tech_norm.get(r.ts_code, r.tech_score), 2)
+            r.fund_score = round(fund_norm.get(r.ts_code, r.fund_score), 2)
+            r.data_score = round(data_norm.get(r.ts_code, r.data_score), 2)
+
+            # 重算 total_score：tech*0.30 + fund*0.40 + data*0.10 + factor*0.20 + news_bonus*0.33
+            base_score = (
+                r.tech_score * 0.30
+                + r.fund_score * 0.40
+                + r.data_score * 0.10
+                + r.factor_score * 0.20
+            )
+            news_bonus_score = 0.0
+            if isinstance(r.news_bonus, dict):
+                raw_bonus = r.news_bonus.get('score')
+                if raw_bonus is not None:
+                    try:
+                        news_bonus_score = float(raw_bonus) * 0.33
+                    except (TypeError, ValueError):
+                        pass
+            r.total_score = round(max(0.0, min(100.0, base_score + news_bonus_score)), 2)
+
     def score_stocks(self, 
                      stocks: List[str],
                      progress_callback=None) -> List[ScoreResult]:
@@ -806,6 +888,10 @@ class BatchStockScoring:
         
         # 按总分排序
         results = list(cached_results.values()) + results
+
+        # 横截面归一化（z-score 跨股排名）
+        self._apply_cross_sectional_normalization(results)
+
         valid_results = [r for r in results if r.error is None]
         valid_results.sort(key=lambda x: x.total_score, reverse=True)
         
@@ -901,6 +987,9 @@ class BatchStockScoring:
         print(f"✅ 批量评分完成: {len(results)}只, 耗时{elapsed:.1f}秒")
         
         # 排序
+        # 横截面归一化（z-score 跨股排名）
+        self._apply_cross_sectional_normalization(results)
+
         valid_results = [r for r in results if r.error is None]
         valid_results.sort(key=lambda x: x.total_score, reverse=True)
         for i, r in enumerate(valid_results):
@@ -1044,13 +1133,56 @@ class BatchStockScoring:
                 except Exception as e:
                     print(f"   保存失败 {result.ts_code}: {e}")
             
+            # 回望：为高分股自动创建 hindsight_claim
+            try:
+                self._create_hindsight_claims(conn, results, threshold=80)
+            except Exception:
+                pass
+
             conn.commit()
             print(f"✅ 数据库保存完成: {saved}条")
             return saved
-            
+
         finally:
             cur.close()
             self._put_connection(conn)
+
+    @staticmethod
+    def _create_hindsight_claims(conn, results, threshold=80):
+        """为高分股自动创建 hindsight claim"""
+        try:
+            from skills.SupremeFormless.core.hindsight import HindsightStore
+        except ImportError:
+            return 0
+        store = HindsightStore(conn=conn)
+        created = 0
+        for r in results:
+            ts_code = r.ts_code if hasattr(r, 'ts_code') else None
+            total = r.total_score if hasattr(r, 'total_score') else 0
+            if not ts_code or (total or 0) < threshold:
+                continue
+            # 去重：不重复创建 active claim
+            try:
+                existing = store.query_claims(ts_code=ts_code, status='active')
+                if existing:
+                    continue
+            except Exception:
+                pass
+            try:
+                store.create_claim(
+                    claim_type='score_high',
+                    ts_code=ts_code,
+                    hypothesis=f'三维评分{total:.1f}分调池建议',
+                    stage='S7',
+                    status='draft',
+                    tags=['auto', 'three_dimension'],
+                )
+                created += 1
+            except Exception:
+                continue
+        if created:
+            print(f'  🏷️ 创建 {created} 条 hindsight_claim（评分 >= {threshold}）')
+        return created
     
     def get_stocks_from_pool(self, pool_type: str = 'all', 
                              limit: int = None) -> List[str]:

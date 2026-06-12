@@ -330,10 +330,13 @@ model:
   default: gpt-5.3-codex-spark
   provider: openai-codex
 
-# 青蛇 — 中低难度本地
+# 青蛇 — 中低难度本地（llama-server / 小型本地模型）
 model:
   default: qwen27b
-  provider: smallcode-local
+  max_tokens: 32768
+  provider: custom
+  base_url: http://127.0.0.1:18085/v1
+  api_key: placeholder
 ```
 
 ---
@@ -424,27 +427,63 @@ hermes cron create "0 9 * * 1-5" \
 
 ### ⚠️ Cron agentId 路由陷阱
 
-cron job 的 `agentId` 字段是**元数据标识，不是路由指令**。当一个 cron job 设了 `agentId: "xuanwu"`，它仍然在**当前 profile 的 cron 系统**中醒来——默认是 `default`（大象）profile。结果：
+#### 根因（代码级）
+
+cron job 的 `agentId` 字段是**元数据标识，不是路由指令**。Hermes cron scheduler 的 `run_job()` 函数在 `cron/scheduler.py` L1582-L1588 固定加载 `~/.hermes/config.yaml`（main/default profile），**完全不读取 `agentId`**。`job.get("agentId")` 在整个 scheduler 的 LLM agent 路径中从未被调用于 profile 切换。
+
+这意味着 legacy 格式（`payload.kind: "agentTurn"`）的 cron job 无论设什么 `agentId`，都始终在 main profile 上运行。
+
+#### 表现
 
 1. 大象的 SOUL.md 禁止执行脚本（"不跑业务脚本"）
-2. 大象的工具集可能没有 `exec` 权限  
-3. 任务日志仍然显示 `last_status: "ok"`，实际是空跑（no-op）
+2. 大象的工具集可能与目标 profile 不同
+3. **任务日志显示 `last_status: "ok"`，但实际是空跑**——agent 读取 prompt 后要么输出 `[SILENT]`，要么瞎编执行结果
+4. 目标日志文件（如 `logs/system_crontab/xxx.log`）无更新
 
-**正确做法**：在 cron 的 payload 中明确写明由大象派工到目标 profile，或直接在目标 profile 的 cron 系统中创建该 cron job：
+**验证案例**：`huben-forward-regular`（agentId: qinglong）连续两天路由到 main profile，shell 脚本从未执行。6/12 六轮发帖中仅 07:00 人工兜底的那轮成功，其余五轮全是空跑 `[SILENT]`。
 
-```bash
-# 选项 A：在目标 profile 的 cron 系统中注册
-hermes --profile xuanwu cron create "20 22 * * *" \
-  --name "Wiki 编译-全等级路由" \
-  --prompt "运行脚本 ..." \
-  --deliver "weixin"
+#### 修复方案
 
-# 选项 B：大象层 cron payload 显式写明派工
+| 路径 | 方式 | 适用场景 |
+|------|------|----------|
+| A. scheduler 代码修复（根治） | L1588 后加 profile config 深合并 | 所有 legacy agentTurn job |
+| B. no_agent 模式转换 | 重建为 `no_agent=True` + `script` | 纯 shell 脚本 job（无 LLM 推理需求） |
+
+**方案 B 细节（绕过路由问题的最快方式）：**
+
+`scheduler.py` 的 `no_agent` 路径（L1333-L1416）直接运行 shell 脚本并投递 stdout，跳过所有 AIAgent 构造和 config 加载，完全不受 `agentId` 路由问题影响。
+
+```python
+cronjob(action="create",
+    schedule="...",
+    script="/absolute/path/to/script.sh",
+    no_agent=True)
 ```
 
-**诊断方法**：如果 cron 日志显示 `last_status="ok"` 但检查目标产出（compile plans、log 文件等）为空，多半是 agentId 路由失效导致空跑。
+优点：零 token 开销、路由无关、无 LLM 幻觉
+缺点：只适用于确定性脚本
 
-**最佳实践**：对 `xuanwu`、`qinglong`、`qinglong` 等执行角色的 cron，如果无法直接在对应 profile 下注册，就在大象层 cron 的 prompt 中写清楚「路由到 xuanwu profile 执行」的步骤，不要依赖 agentId 自动路由。
+#### 诊断方法
+
+```bash
+# 1. 检查目标日志文件是否存在
+ls -la ~/.hermes/logs/system_crontab/<job-name>.log
+
+# 2. 比对 cron output 内容（[SILENT] = 空跑）
+cat ~/.hermes/cron/output/<job-id>/latest.md
+
+# 3. 验证代码级根因
+grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
+# L1585: _cfg_path = str(_get_hermes_home() / "config.yaml")
+# 从不加载 profile 级 config
+```
+
+#### 最佳实践
+
+- **对 `xuanwu`、`qinglong`、`qingshe` 等非 main profile 的 cron**，不要依赖 `agentId` 自动路由（无效）
+- **纯脚本 cron** → 优先转为 `no_agent=True` 模式
+- **需要 LLM 推理的 cron** → 在 prompt 中写明「本任务应由 <profile> 执行」由大象派工
+- cron 系统是**集中式**的（`~/.hermes/cron/jobs.json`），profile 间不共享 cron 命名空间
 
 ---
 
@@ -459,11 +498,45 @@ hermes --profile xuanwu cron create "20 22 * * *" \
 - [ ] Kanban 已初始化（`hermes kanban init`）
 - [ ] 慢性规则已写入 memory：cron 投递渠道、大象派工行为、角色串位检测
 
+## Cron 会话诊断：我是在哪个 job 里醒来的？
+
+当 cron 会话醒来但 prompt 中没有明确 job ID 时，按以下顺序定位：
+
+1. **环境变量**：`HERMES_CRON_SESSION=1` 确认是 cron 会话；`HERMES_CRON_AUTO_DELIVER_PLATFORM` / `HERMES_CRON_AUTO_DELIVER_CHAT_ID` 指示投递目标；但目前**没有** `HERMES_CRON_JOB_ID` 环境变量。
+2. **output 目录时间戳**：`ls -lt ~/.hermes/cron/output/` 按修改时间排序，最近创建的子目录即当前或刚完成的 job。
+3. **jobs.json 调度匹配**：解析 `~/.hermes/cron/jobs.json` 的 cron expr，与当前时间比对，找出匹配的 job。
+4. **无任务时返回 `[SILENT]`**：如果 prompt 只有 cron header 没有具体任务指令，且环境变量也无法定位到特定 job，直接返回 `[SILENT]`（系统会抑制投递）。不要凭空生成报告或猜测任务。
+
+```python
+# 诊断速查命令
+# env vars
+import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.upper()]
+# 最近 output
+# ls -lt ~/.hermes/cron/output/ | head -5
+# 当前时间匹配的 job
+# python3 -c "import json; ... match cron expr against now"
+```
+
 ## 陷阱
 
-1. **Profile 不存在时派工静默失败。** Kanban 对未知 assignee 不报错，任务卡在 ready。派工前 `hermes profile list` 确认。
-2. **大象不能自称在执行。** 大象说"正在检查/修复"就是串位——应直接派工到目标 profile。
-3. **`delegate_task` 不是持久任务。** 父会话被中断时子任务也取消。长任务用 Kanban 或 `hermes --profile` 进程。
-4. **review_gate.sh 不能跳过。** 修改后必须先 fresh verification 再跑门禁——不能复用缓存结果。
-5. **cron 投递默认回对话渠道。** 如果对话渠道和期望投递渠道不同，必须显式设置 deliver 参数。
-6. **各 profile 的 memory 完全隔离。** 跨 session 长期知识应走 gbrain/Rainevo，而非 profile 的 memory。
+1. Profile 不存在时派工静默失败。Kanban 对未知 assignee 不报错，任务卡在 ready。派工前 `hermes profile list` 确认。
+2. 大象不能自称在执行。大象说「正在检查/修复」就是串位——应直接派工到目标 profile。
+3. `delegate_task` 不是持久任务。父会话被中断时子任务也取消。长任务用 Kanban 或 `hermes --profile` 进程。
+4. `hermes --profile` 配合管道（`| tail`）可能误导退出码。`exit code 0` 来自 `tail` 而非 hermes，真实输出可能被截断或丢失。替代方案：
+   - 短任务（P0 级别）：用 `delegate_task`，走当前 profile 模型更可靠
+   - 长任务：`hermes --profile` + `background=true` + `notify_on_complete=true`，不要加 `| tail`
+   - 目标 profile provider 不可用时（如 qingshe 的 `smallcode-local`），`delegate_task` 是最优降级方案
+5. `review_gate.sh` 不能跳过。修改后必须先 fresh verification 再跑门禁——不能复用缓存结果。
+6. cron 投递默认回对话渠道。如果对话渠道和期望投递渠道不同，必须显式设置 deliver 参数。
+7. 各 profile 的 memory 完全隔离。跨 session 长期知识应走 gbrain/Rainevo，而非 profile 的 memory。
+8. 派审查前必须确认目标仓库是活跃的。不能扫到哪个 `.git` 就审哪个——先确认用户当前实际使用的仓库（如 `~/.hermes`），废弃项目（如已迁移的 `.openclaw`）的未提交改动不应审查更不应 commit。派工 Brief 中必须写明目标仓库绝对路径。
+9. **Profile config 的 `provider:` 字段只能填 Hermes 内置 provider 名**（`zai`、`deepseek`、`openai-codex`、`custom` 等）。即使主 config 的 `custom_providers:` 段定义了 `smallcode-local` 等，profile config 写 `provider: smallcode-local` 会报 `Unknown provider`。**本地模型的正确写法**：
+   ```yaml
+   model:
+     default: qwen27b
+     provider: custom
+     base_url: http://127.0.0.1:18085/v1
+     api_key: placeholder
+   ```
+   这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
+10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。

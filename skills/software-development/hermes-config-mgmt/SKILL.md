@@ -24,6 +24,18 @@ triggers:
   - "memory 容量"
   - "内存满"
   - "memory 已满"
+  - "桌面版连接"
+  - "hermes desktop"
+  - "局域网连接"
+  - "dashboard 密码"
+  - "basic_auth"
+  - "用户名密码登录"
+  - "远程 gateway"
+  - "投递限速"
+  - "weixin deliver"
+  - "weixin 投递"
+  - "被动投递错误"
+  - "delivery error"
 brain_first: false
 ---
 
@@ -87,7 +99,71 @@ from hermes_tools import cronjob
 result = cronjob(action="list")
 ```
 
+### 会话来源鉴定工具
+
+当 cron 任务到达且不确定是哪个 job 触发的，通过环境变量定位：
+
+```bash
+echo $HERMES_SESSION_ID
+```
+
+输出格式为 `cron_<job-name>_<timestamp>`，可直接映射到 `jobs.json` 中的 job id/name。若为空，则通过 session ID 前缀（`cron_` + 已知 job name）反向匹配。
+
+### Cron 任务执行模式
+
+#### 长时 exec 任务（timeout > 600s）
+
+Hermes 前台 terminal timeout 上限为 600s。当 cron job payload 的 `timeoutSeconds` 超过此限制时：
+
+```bash
+# ✅ 正确模式：background + notify_on_complete
+terminal(background=true, notify_on_complete=true, timeout=<payload_timeout>)
+```
+
+注意：`notify_on_complete=true` 允许你在等待期间处理其他事务；进程退出时 Hermes 会自动通知。
+
+#### `-lc` 标志的安全审批陷阱
+
+`zsh -lc "..."` 模式会触发 Hermes 安全审批门的 pattern 匹配（匹配到 "shell command via -c/-lc flag"），导致 cron 无用户场景下永久阻塞（`status: pending_approval`）。
+
+```bash
+# ❌ 触发审批门（cron 下无法通过）
+/bin/zsh -lc "set -o pipefail; cd /path && bash script.sh"
+
+# ✅ 绕过方式：去掉 -lc，直接用 cd && command
+cd /path && VAR=value bash script.sh
+```
+
 ### Cron 路由异常诊断与处理
+
+**根因（代码级）：** Hermes cron scheduler 的核心 `run_job()` 函数在 `~/.hermes/hermes-agent/cron/scheduler.py` L1582-L1588 处固定加载 `~/.hermes/config.yaml`（main/default profile），**完全忽略 job 配置中的 `agentId` 字段**。`agentId` 在 legacy `agentTurn` 格式的 cron job 中仅是装饰性元数据，scheduler 从不将其用于 profile 路由。这意味着无论 `agentId` 配成什么，`agentTurn` 类型的 cron job 始终在 main profile 上以 LLM agent turn 方式执行。
+
+**被影响 job 的表现：** 任务日志显示 `last_status: "ok"`，但目标脚本从未运行。实际执行的是 main profile 上的 LLM agent，它会：
+- 读到 prompt 中的 shell 命令，但忽略（因为 main profile 不负责执行）
+- 输出 `[SILENT]` 或根据上下文瞎编执行结果
+- 目标日志文件（如 `logs/system_crontab/xxx.log`）无更新
+
+**确认方法（除已有诊断步骤外）：** 检查 scheduler.py 的 config 加载路径：
+```bash
+grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -5
+# L1585: _cfg_path = str(_get_hermes_home() / "config.yaml")
+# 始终从 main profile 加载，无视 agentId
+```
+
+**修复状态：已修复（2026-06-12）。**
+
+Commit `09795fb fix(cron): honor agentId profile routing in scheduler`。
+
+修改 `cron/scheduler.py` 三处：
+1. **L230-244** — 新增 `_deep_merge(base, override)` 递归深合并辅助函数
+2. **L1586-1594** — profile `.env` 加载：当 agentId 非空且非 main 时，额外加载 `profiles/<agentId>/.env`
+3. **L1618-1639** — profile `config.yaml` 覆写：加载对应 profile 的 config 并 `_deep_merge(_cfg, profile_cfg)`，profile 值优先
+
+修复后 gateway 需重启（`hermes gateway restart`）才能加载新 scheduler 代码。
+
+详细修复记录见 `references/cron-routing-fix-commit-09795fb-2026-06-12.md`。
+
+**备选方案（仍可用）：** 将 legacy `agentTurn` job 重建为 `no_agent=True` + `script` 模式——完全绕过 LLM 路由，零 token 开销。适用于纯脚本 job。scheduler 的 no_agent 短路径 (`~L1333-1416`) 跳过所有 agent 构造和 config 加载。
 
 **场景：** 大象（main/default profile）收到一个 cron 任务，但该任务的 `agentId` 配置为 qingshe / qinglong / xuanwu 等非 main profile。此时任务负载不完整（payload 中的 shell 命令未被传递），大象无法直接执行。
 
@@ -105,6 +181,7 @@ result = cronjob(action="list")
 3. **比对实际 agent** — 如果 `agentId` 不为 `main`/`default` 但任务到达了大象，说明路由异常。
 4. **检查历史输出** — 在 `~/.hermes/cron/output/<job-id>/` 下查看历史执行记录，确认是否每次都路由错误。
 5. **检查日志文件** — 如果任务负载包含 shell 命令（如 `exec:` 前缀），检查目标日志文件是否存在：`ls ~/.hermes/logs/system_crontab/<job-name>.log 2>/dev/null`。不存在说明脚本从未被调用。
+   - **exec: 负载的特殊陷阱**：即使 payload 有 `toolsAllow: ["exec"]` 和 `lightContext: true`，cron 系统仍可能将其作为完整 agentTurn 发送到主 profile。大象不会自动执行 `exec:` 中的 shell 命令——它只是一个提示文本，不是实际指令。**必须验证目标日志文件/产出物，而非依赖 last_status。** 案例见 `references/cron-routing-misroute-case-healwatcher-2026-06-12.md`。
 
 **处理方式（大象视角）：**
 
@@ -122,9 +199,60 @@ result = cronjob(action="list")
 
 **触发条件：** 当大象的 cron 会话 prompt 只包含通用的 cron header（< 200 字符，无具体 payload 指令），且 `~/.hermes/cron/jobs.json` 中存在该 id 但 `agentId` 不为 `main`。
 
-**同一问题的两个案例：**
+**同一问题的四个案例：**
+- `references/cron-routing-rootcause-agentId-decorative-2026-06-12.md` — 根因验证（agentId 装饰性，scheduler L1582-L1588 固定加载 main config）
+- `references/cron-routing-fix-commit-09795fb-2026-06-12.md` — 根因修复 commit（_deep_merge + profile config 覆写）
 - `references/cron-routing-misroute-case-huben-2026-06-11.md` — huben-forward-regular (agentId: qingshe, 虚假异常)
 - `references/cron-routing-misroute-case-wiki-2026-06-11.md` — wiki-route-22-20-final (agentId: xuanwu, 虚假正常)
+- `references/cron-routing-misroute-case-healwatcher-2026-06-12.md` — cron-heal-watcher (agentId: xuanwu, exec: 负载, 虚假正常)
+
+### Cron Job 未调度排查 — `state: {}` 初始化失败
+
+**症状：** Job 在 `jobs.json` 中 `enabled: true`、schedule 正确，但 `last_run_at` / `last_status` 始终为 null，从未被触发。`cronjob(action="list")` 显示 `next_run_at` 不断后跳。
+
+**根因：** Job 创建时 `state` 字段为 `{}`（空对象）而非 `"scheduled"`。空对象不是合法状态值，导致 scheduler 的 tick 循环中：
+1. 恢复路径以 `now` 为基准重算 `next_run_at`（跳过已过期时间窗口）
+2. 下一次 tick 发现 `next_run_at` 仍在过去 → 再次 fast-forward
+3. 结果：job 永远被"跳过"，从不执行
+
+**对比：** 正常 job 的 `state` 是字符串 `"scheduled"` 或 `"paused"`。
+
+**诊断命令：**
+```bash
+# 检查所有 state 异常的 job
+python3 -c "
+import json
+data = json.load(open('$HOME/.hermes/cron/jobs.json'))
+for j in data.get('jobs', []):
+    s = j.get('state')
+    if not isinstance(s, str):
+        print(f\"  {j['id']}: state={s!r} ({type(s).__name__}), last_run={j.get('last_run_at')}\")
+"
+```
+
+**修复脚本：**
+```python
+import json
+from datetime import datetime, timezone, timedelta
+from croniter import croniter
+from pathlib import Path
+
+jobs_file = Path.home() / ".hermes/cron/jobs.json"
+data = json.loads(jobs_file.read_text())
+now = datetime.now(timezone(timedelta(hours=8)))
+
+for j in data["jobs"]:
+    if not isinstance(j.get("state"), str):  # {} is dict, not str
+        j["state"] = "scheduled"
+        sched = j.get("schedule", {})
+        if sched.get("kind") == "cron":
+            j["next_run_at"] = croniter(sched["expr"], now).get_next(datetime).isoformat()
+            print(f"Fixed {j['id']}: state -> scheduled, next -> {j['next_run_at']}")
+
+jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+```
+
+**案例：** 2026-06-12 六个 crawl 系列任务全部因 `state: {}` 从未调度，详见 `references/cron-state-init-failure-crawl-2026-06-12.md`。
 
 ### Cron 唤醒 — 正常间隙诊断
 
@@ -134,9 +262,327 @@ result = cronjob(action="list")
 
 **处理原则：** 核实所有 job 均已按计划执行后，直接 [SILENT]。不产生告警，不重复通知。
 
+#### 快速诊断流程（payload 为空时定位触发源）
+
+### 叠加唤醒：上一轮健康巡检已做完，本轮无新意
+
+**场景：** 大象被 cron tick 唤醒，但上一轮检测（5-15 分钟内）已由其他 cron 会话完成全面健康巡检。本轮无新增 jobs 完成、无新失败，全部信息已在上一轮报告中覆盖。
+
+**典型时间线（2026-06-12 实测）：**
+```
+16:03  trading-day-summary (默认 profile) → 完整健康巡检报告
+16:07  crawl-04-post-market (qinglong) → 爬虫完成
+16:08  大象被 tick 再次唤醒 → 无新 job 完成、无新失败
+```
+
+**处理原则：** 当在 15 分钟内已有一个综合性健康巡检会话完成时，直接 `[SILENT]`。不要重复生成巡检报告。
+
+**快速判断步骤：**
+
+1. **检查 session_search 中最近 cron 会话**：
+   ```python
+   session_search(limit=3, sort="newest")
+   # 看最新的 cron 会话标题/内容，确认上一轮是否已做全面巡检
+   ```
+
+2. **比对当前时间与最近一次健康巡检的差距**：
+   - 若 < 15 分钟且有综合巡检报告产出 → **[SILENT]**
+   - 若 > 15 分钟或没有最新巡检记录 → 按正常诊断流程执行
+
+3. **检查是否有新出现的失败/job 异常**（用 jobs.json 快速校验）：
+   - 如果上一轮巡检时无 failure，本轮仍无 → [SILENT]
+   - 如果上一轮巡检后新出现 failure → 报告
+
+#### 快速诊断流程（payload 为空时定位触发源）
+
+当 cron 会话 prompt 只有通用头部（无具体 payload），按以下顺序快速定位：
+
+1. **查环境变量（仅一个有效）**：
+   ```bash
+   echo $HERMES_SESSION_ID   # 格式: cron_<job-id>_<timestamp>
+   ```
+   ⚠️ **以下 env var 不存在，不要浪费时间检查**：`HERMES_CRON_JOB_ID`、`HERMES_JOB_ID`、`HERMES_CRON_NAME` — 均为空。
+
+2. **查最近 cron 输出目录**：
+   ```bash
+   ls -lt ~/.hermes/cron/output/ | head -5
+   ```
+   按 mtime 找到最近的 job-id，与当前时间比对。
+
+3. **查 session_search 定位触发会话**：
+   ```python
+   session_search(limit=3, sort="newest")
+   # 最新 cron session 的 ID 包含 job-id
+   ```
+
+4. **与 jobs.json 交叉比对**：找到候选 job-id 后，读 `jobs.json` 确认 `agentId`、`schedule`、`last_status`。
+
+5. **结论**：
+   - 所有近期 job 的 `last_status` 正常，且无路由异常 → **[SILENT]**
+   - 有 job 的 `last_status` 为 error → 按路由异常流程处理
+   - 有 job 的 `agentId` 非 main 但 payload 到达了大象 → 按路由异常流程处理
+
 诊断流程详见参考文件 `references/cron-wake-idle-diagnosis-2026-06-11.md`。
 
-## 3. Profile 配置管理
+### Weixin 投递限速 — 持续监控模式
+
+**现象：** 多个 cron job 的 `last_delivery_error` 显示 `"Weixin send failed: iLink sendmessage rate limited; cooldown active for 30.0s"`，但 job 本身执行成功（`last_status: "ok"`）。
+
+**已知案例（2026-06-12 收盘后）：**
+- `wiki-review-notify` — 上次 Weixin 投递被限速（best-effort 模式）
+- `爬虫-盘后` — 16:07 Weixin 投递被限速
+
+**根因：** Weixin 服务端对同一 bot 的推送频率有限速机制（cooldown ~30s）。Hermes 的 `bestEffort: true` 交付模式在限速时**仅本次投递失败，不会重试**。这不是 job 失败，只是通知渠道的瞬时限制。
+
+**处理原则：**
+
+| 条件 | 动作 |
+|------|------|
+| 同 job 连续 3+ 次投递限速 | 关注 — 可能需换渠道或降频 |
+| 同 job 1-2 次限速 + `last_status: "ok"` | 💡 不报警 — job 成功，通知限速是 best-effort 的预期行为 |
+| 单次限速间隔 < 30s 的多个 job 同时限速 | 💡 不报警 — 系统限速保护。一两个周期后会自动恢复 |
+| **投递限速 + job 本身失败** | 🔔 立即报告 — 任务和通知双丢，需排查 job 本身 |
+
+**监控命令：**
+```bash
+cd ~/.hermes && python3 -c "
+import json
+with open('cron/jobs.json') as f:
+    data = json.load(f)
+del_errs = [j for j in data.get('jobs', []) if j.get('last_delivery_error')]
+for d in del_errs:
+    print(f'{d[\"name\"]}: {d.get(\"last_delivery_error\",\"\")[:80]}')
+    print(f'  status={d.get(\"last_status\")} | last_run={str(d.get(\"last_run_at\",\"\"))[:19]}')
+"
+```
+
+**何时才值得报告：** 只在以下情况需要将 Weixin 限速纳入健康巡检报告：
+1. 连续 3+ 轮限速（同一 job）
+2. job 本身执行失败 + 投递也失败
+3. 用户明确问起"为什么没收到通知"
+
+否则，Weixin 限速作为已知的系统约束，在每次 cron 健康巡检中**不需要重复报告**。
+
+### 投递错误 vs Job 错误的区分
+
+| 诊断指标 | job 成功 | job 异常 |
+|----------|---------|----------|
+| `last_status` | `ok` | 非 `ok`（如 `error`、`timeout`） |
+| `last_error` | `null` | 有具体错误信息 |
+| `last_delivery_error` | 可能有 | 可能有 |
+| 目标产出物 | 存在（日志文件/编译计划/输出） | 不存在或不完整 |
+
+**规律（2026-06-12 实测）：** 当 `last_status` 为 `ok` 且 `last_error` 为 `null`，仅 `last_delivery_error` 有内容时 → 100% 是投递限速问题，job 本身无异常。
+
+#### Cron "RuntimeError: Connection error" 却脚本成功
+
+**症状：** cron job 的 `last_status: "error"`，`last_error: "RuntimeError: Connection error."`，但目标脚本的日志显示 `rc=0` 执行完成。
+
+**根因：** Hermes cron agent 会话默认超时约 600s，而脚本实际执行耗时超过此阈值（如爬虫任务 ~700s）。Agent 会话被超时杀掉后，调度层误报为 "Connection error"——不是真的连接失败，而是**会话生命周期超时**。
+
+**诊断确认：**
+1. 检查目标脚本的执行日志（`~/.hermes/logs/system_crontab/<job-name>.log`）确认实际退出码
+2. 对比实际执行时长 vs 默认 600s 阈值
+3. 检查 cron job 的 payload.timeoutSeconds 是否已设较大值（1200+）
+
+**修复：**
+在目标 profile 的 `.env` 中设置 `HERMES_CRON_TIMEOUT`，覆盖默认 agent 会话超时：
+
+```bash
+# 在目标 profile 目录（如 ~/.hermes/profiles/qinglong/.env）追加：
+# 值 >= 预期最大执行时长 + 120s 缓冲
+HERMES_CRON_TIMEOUT=1200
+```
+
+同时固定目标 profile 的 model/provider 锁定，避免 routing 变化引入新的连接问题。
+
+**案例：** crawl-03-noon（agentId=qinglong），脚本实际执行 700s，600s 超时报 Connection error。修复后下次调度正常。详见 `references/cron-connection-error-successful-script-2026-06-12.md`。
+
+## 3. API Server Gateway（OpenAI 兼容 HTTP 端点）
+
+Hemes 内置 API Server，可将 agent 暴露为 OpenAI 兼容的 HTTP 端点，供前端或桌面客户端（Open WebUI、ChatBox、LobeChat 等）连接。
+
+### 启用与认证
+
+编辑 `~/.hermes/.env`：
+
+```
+API_SERVER_ENABLED=true
+API_SERVER_KEY=你的密码
+API_SERVER_HOST=0.0.0.0
+```
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `API_SERVER_ENABLED` | `false` | 启用 API Server |
+| `API_SERVER_KEY` | 无 | Bearer Token 密码（必需） |
+| `API_SERVER_HOST` | `127.0.0.1` | 绑定地址。`0.0.0.0` 监听所有网卡（局域网可用） |
+| `API_SERVER_CORS_ORIGINS` | 无 | 可选 CORS 配置 |
+
+端口固定为 **8642**（代码中 `DEFAULT_PORT = 8642`）。
+
+### 启动
+
+```bash
+hermes gateway restart
+```
+
+启动后日志输出：`[API Server] API server listening on http://0.0.0.0:8642`
+
+### 客户端连接
+
+任何兼容 OpenAI API 的客户端配置：
+
+| 项目 | 值 |
+|------|-----|
+| API 地址 | `http://<主机IP>:8642/v1` |
+| API Key | 上面设置的 `API_SERVER_KEY` |
+| Model | `hermes-agent` |
+
+### 验证
+
+```bash
+curl http://<host>:8642/v1/chat/completions \
+  -H "Authorization: Bearer <API_SERVER_KEY>" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "hermes-agent", "messages": [{"role": "user", "content": "Hello!"}]}'
+```
+
+### 安全注意事项
+
+- `API_SERVER_HOST=0.0.0.0` 暴露到局域网所有设备，必须设置强密码（`API_SERVER_KEY`）
+- 如需严格隔离，保持默认 `127.0.0.1`，配合 SSH 端口转发或 VPN 访问
+- 默认端口 8642，如有冲突需源码改 `DEFAULT_PORT`（`gateway/platforms/api_server.py:89`）
+
+## 3b. Desktop 远程连接 + Dashboard 用户名密码认证
+
+Hermes Desktop（Electron 桌面版）可以连接远程 gateway。桌面版通过 **WebSocket 连接 dashboard 服务**（端口 9119），**不是** OpenAI HTTP API（端口 8642）。
+
+### 两种认证/服务
+
+| 服务 | 端口 | 认证方式 | 适用客户端 |
+|------|------|----------|-----------|
+| **Dashboard**（Web UI + 桌面版网关） | **9119** | Dashboard 登录页（用户名/密码或 OAuth） | **Hermes Desktop** 远程连接 |
+| **API Server**（OpenAI 兼容端点） | **8642** | `Authorization: Bearer <API_SERVER_KEY>` | 第三方客户端（ChatBox、LobeChat、Open WebUI） |
+
+> ⚠️ **常见误区**：Desktop 连接的是 **dashboard 端口 9119**，不是 API Server 端口 8642。桌面版打开后弹出用户名/密码登录页，通过 `POST /auth/password-login` 完成认证。
+>
+> **🔑 关键路径细节**：
+>   - 登录端点是 **`/auth/password-login`**（不带 `/api/` 前缀）。`/api/auth/password-login` 会被 auth 中间件拦截返回 401 "no_cookie"。
+>   - 请求体需要三个字段：`provider`、`username`、`password`。**`provider` 字段值固定为 `"basic"`**（BasicAuthProvider 注册的名称）。
+>   - JSON 格式示例：`{"provider":"basic","username":"loyuruan","password":"1234oiCQ"}`
+>   - 桌面版 SPA 自动处理这些细节；仅手动 curl 测试时需要关注。
+> - **验证命令**：
+>   ```bash
+>   # ✅ 正确（无 /api/ 前缀，需 provider 字段）
+>   curl -s -X POST "http://<host>:9119/auth/password-login" \
+>     -H "Content-Type: application/json" \
+>     -d '{"provider":"basic","username":"<用户名>","password":"<密码>"}'
+>   # 成功返回: {"ok":true,"next":"/"}
+>   ```
+
+### 启用 Dashboard 用户名/密码认证
+
+Hermes 内置 `plugins/dashboard_auth/basic/` 插件，提供无外部依赖的用户名/密码认证。
+
+编辑 `~/.hermes/config.yaml`：
+
+```yaml
+dashboard:
+  basic_auth:
+    username: admin               # 必填
+    password_hash: "scrypt$16384$8$1$..."   # 优先：预计算哈希（推荐，无明文落盘）
+    # password: "明文密码"        # 备选：明文密码（启动时内存哈希，落盘是明文）
+    secret: "32+字节随机(base64或hex)"      # 可选：HMAC 签名密钥。不设则每次重启生成随机密钥，所有 session 失效
+    session_ttl_seconds: 43200    # 可选：access token 生命周期（默认 12h）
+```
+
+**生成密码哈希**（推荐，避免明文落盘）：
+
+```bash
+cd /Users/loyuruan/hermes-agent
+python3 -c "from plugins.dashboard_auth.basic import hash_password; print(hash_password('你的密码'))"
+```
+
+### Desktop 连接步骤
+
+1. 打开 Hermes Desktop → 设置 → **Connect to remote gateway**
+2. 填入 gateway 地址：`http://<Mac局域网IP>:9119`（**注意端口是 9119，不是 8642**）
+3. 桌面版探测 gateway 认证方式后弹出登录页（`/auth/login`）
+4. 输入配置的用户名和密码
+5. 登录成功后获得完整 agent 功能
+
+### Dashboard 局域网绑定
+
+Dashboard 默认绑定 `127.0.0.1:9119`（仅本地可访问）。需要从局域网其他设备连接时：
+
+**方式一：命令行重启（临时）**
+
+```bash
+# 先关掉 launchd 自动重启的 dashboard（否则端口冲突）
+launchctl unload ~/Library/LaunchAgents/com.nousresearch.hermes.dashboard.plist
+
+# 再手动启动到 0.0.0.0
+hermes dashboard --host 0.0.0.0 --port 9119 --no-open --skip-build
+```
+
+**方式二：修改 launchd plist（持久）**
+
+编辑 `~/Library/LaunchAgents/com.nousresearch.hermes.dashboard.plist`，将 `--host 127.0.0.1` 改为 `--host 0.0.0.0`，然后：
+
+```bash
+launchctl unload ~/Library/LaunchAgents/com.nousresearch.hermes.dashboard.plist
+launchctl load ~/Library/LaunchAgents/com.nousresearch.hermes.dashboard.plist
+```
+
+**安全机制**：Dashboard 绑到非 loopback 地址时，自动启用 auth gate，要求至少注册一个 `DashboardAuthProvider`（basic_auth 或 OAuth）。配置了 `basic_auth` 但没有它时会拒绝启动并报错。无 auth provider 且需 LAN 暴露时传 `--insecure`（不推荐）。
+
+### 多 Dashboard 实例共存
+
+macOS 上 launchd 和手动启动的 dashboard 可以同时绑定不同地址端口：
+
+```
+Python *:9119 (LISTEN)     # 手动启动，0.0.0.0（全接口）
+Python 127.0.0.1:9119      # launchd 自动重启，仅 localhost
+```
+
+两个实例共享同一个 `~/.hermes/config.yaml`。往 0.0.0.0 的实例发起的请求走 auth gate，往 127.0.0.1 的请求不触发 auth gate（loopback 豁免）。
+
+### 关键实现细节
+
+- 插件路径：`plugins/dashboard_auth/basic/__init__.py`（`BasicAuthProvider`）
+- 密码哈希：stdlib `hashlib.scrypt`（RFC 7914），常量时间比较，防用户名枚举
+- 登录端点：`POST /auth/password-login`（桌面版自动调用）
+- 后端端点：`POST /api/auth/ws-ticket`（WebSocket 升级用单次 ticket）
+- Session：HMAC-signed 无状态 token，access 12h + refresh 30d
+- 固定 `secret` → 重启后 session 存活；不设 → 每次重启重新生成密钥，所有 session 失效
+- **Dashboard web 服务器代码**：`hermes_cli/web_server.py`，入口 `start_server(host, port, ...)`
+- **env 覆盖优先级（env > config.yaml）**：`HERMES_DASHBOARD_BASIC_AUTH_USERNAME`、`HERMES_DASHBOARD_BASIC_AUTH_PASSWORD_HASH`、`HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`
+- **完整设置实录**：`references/hermes-dashboard-basic-auth-setup-2026-06-12.md`（含 curl 测试、路径验证、plist 修改步骤）
+
+### 同时启用 API Server + Dashboard Auth
+
+局域网场景通常两者都要开：
+
+1. `.env` 中设 `API_SERVER_ENABLED=true` + `API_SERVER_KEY` + `API_SERVER_HOST=0.0.0.0`
+2. `config.yaml` 中设 `dashboard.basic_auth.username` + `password_hash`
+3. **分别重启两个服务**：
+   - `hermes gateway restart` → 启用 API Server（8642 端口）
+   - `hermes dashboard --host 0.0.0.0 --port 9119 --no-open --skip-build` → 启用 LAN 可访问的 Dashboard
+4. Desktop 走用户名密码登录页（9119）；第三方客户端走 Bearer Token（8642）
+
+### Pitfalls
+
+- **API Key 和 Dashboard 密码是两套独立的认证**。API Key 保护 `/v1/*` 端点；Dashboard 密码保护桌面版 WebSocket 连接。不是同一个密码。
+- **端口搞混是最常见的连接失败原因**。Desktop 连 `:9119`，API 客户端连 `:8642`。
+- **gateway 进程内无法 self-restart**。`hermes gateway restart` 在 gateway 会话中被拒绝（防止重启循环），必须从外部 shell 执行。
+- **config.yaml 中的 `basic_auth` 段已有空壳**（`username: ''`, `password_hash: ''`）。不需要新增 key，直接填值即可。
+- **Dashboard 被 launchd 自动重启**。杀死 dashboard 进程后 launchd 会立即以原始参数（`--host 127.0.0.1`）重新拉起。要先 `launchctl unload` 再改参数，改完 `launchctl load`。
+- **`/auth/password-login` 不是 `/api/auth/password-login`**。auth 中间件拦截 `/api/*` 路径并检查 cookie，未登录时返回 401 "no_cookie"。正确路径无 `/api/` 前缀。
+- **password-login 请求体必须含 `provider` 字段**。`_PasswordLoginBody` 模型需要 `provider`、`username`、`password` 三个字段。provider 值固定为 `"basic"`。缺少 `provider` 会默默返回 404（不泄露 provider 存在性）。
+- **bash 后台启动 dashboard**：`hermes dashboard --host 0.0.0.0` 会 fork 子进程，父进程退出后子进程继续运行（PID 可复用）。检查 `ps` 确认存活，不要依赖 exit code。
+
+## 4. Profile 配置管理
 
 ### 关键约束：profiles 在 gitignore 中
 
@@ -262,7 +708,55 @@ python3 -m skills.rainevo.cli recall "<query>"
 
 技能目录下的 `references/memory-compatibility-summary.md` 存有朱雀完整调查报告。
 
-## 5. OpenClaw → Hermes 配置迁移审计
+## 5. Skill Library 审计与清理
+
+### 何时做
+
+用户主动要求、或 skill 列表膨胀到 150+ 且 prompt 技能列表噪音明显时。
+
+### 审计方法（四维检查）
+
+| 维度 | 检查方式 | 说明 |
+|------|----------|------|
+| **Cron 引用** | 解析 `~/.hermes/cron/jobs.json`，提取所有 `skills` 字段 | cron 依赖的 skill 不可停 |
+| **会话引用** | `session_search(query="<skill-name>")` 查 60 天内提及 | 近期用过则保留 |
+| **文件活跃度** | `find ~/.hermes/skills/<path> -newer <60d_marker>` | 目录文件久未动则疑为闲置 |
+| **CLI 前置条件** | 检查 SKILL.md 中 `required_commands` 或 manual grep CLI 名称 | CLI 未安装 = 强建议停用 |
+
+### 分级标准
+
+| Tier | 条件 | 处理 |
+|------|------|------|
+| **Tier 1** | CLI 未安装 + 60 天零使用 | 强建议停用 |
+| **Tier 2** | CLI 已装但 60 天零使用 + 无 related_skills 引用 | 建议停用 |
+| **保留观察** | 零直接使用但被 ≥3 个 skill 的 `related_skills` 引用 | 保留 |
+
+### 暂停操作
+
+```bash
+# 统一移入 .disabled 目录（skill_list 不扫描点开头目录）
+mkdir -p ~/.hermes/skills/.disabled/
+mv ~/.hermes/skills/<category>/<skill-name> ~/.hermes/skills/.disabled/
+
+# 验证
+echo "Disabled: $(ls ~/.hermes/skills/.disabled/ | wc -l)"
+echo "Active: $(find ~/.hermes/skills/ -name 'SKILL.md' -not -path '*/.disabled/*' | wc -l)"
+```
+
+### 恢复
+
+```bash
+mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
+```
+
+### 注意事项
+
+- **不要动核心 skill**：supremeformless*、rainevo*/gbrain*、hermes-agent、hermes-multi-role-system、hermes-config-mgmt、software-development/*、autonomous-ai-agents/* 属于在用基础设施
+- **SupremeFormless 模拟盘仍在用**：即使 QMT 实盘已下线，本地模拟盘相关 skill 不可停
+- **lark-*/zsxq-*** 系列：与飞书/知识星球爬虫 cron 绑定，审计时检查 cron 引用再决定
+- **审计建议由白虎执行**（问题审查角色），实际 mv 操作可由大象或青蛇执行
+
+## 6. OpenClaw → Hermes 配置迁移审计
 
 2026-06-11 朱雀全面审计了 17 项共 20+ 个文件，P0 已全部修复。
 

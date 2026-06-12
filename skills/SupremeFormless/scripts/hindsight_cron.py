@@ -18,6 +18,7 @@ from skills.SupremeFormless.analysis.hindsight.gap_analyzer import analyze_gap
 from skills.SupremeFormless.analysis.hindsight.outcome_tracker import track_outcomes
 from skills.SupremeFormless.analysis.hindsight.strategy_evaluator import evaluate_strategy_performance
 from skills.SupremeFormless.modules.operations.notify import send_feishu_message
+from skills.SupremeFormless.core.settings import get_db_url
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,8 +61,38 @@ def _load_records(trade_date: date) -> list[DecisionRecord]:
     records = load_decisions(DECISION_LOG_PATH)
     target = trade_date.isoformat()
     filtered = [record for record in records if record.trade_date == target]
+    if not filtered:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+            db_records = _load_records_from_db(trade_date)
+            if db_records:
+                logger.info("回退：从 hindsight 数据库读取 %d 条 claim 记录", len(db_records))
+                return db_records
+        except Exception:
+            pass
     logger.info("读取决策记录: %d 条 (%s)", len(filtered), target)
     return filtered
+
+
+def _load_records_from_db(trade_date: date, limit: int = 50) -> list[dict[str, Any]]:
+    """从 hindsight 数据库读取记录（JSONL 为空时的 fallback）"""
+    import psycopg
+    from psycopg.rows import dict_row
+    with psycopg.connect(get_db_url(), row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT c.id, c.ts_code, c.hypothesis, c.stage, c.status, c.created_at
+                FROM hindsight.hindsight_claim c
+                WHERE c.created_at::date = %s
+                ORDER BY c.created_at DESC
+                LIMIT %s
+                """,
+                (trade_date, limit),
+            )
+            cols = [desc[0] for desc in cur.description] if cur.description else []
+            return [dict(zip(cols, row)) for row in cur.fetchall()]
 
 
 def _build_gap_items(records: list[DecisionRecord], outcomes: list[dict[str, Any]]) -> list[dict[str, Any]]:

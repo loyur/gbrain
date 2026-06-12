@@ -73,6 +73,24 @@ def _fetch_pending_tasks(conn: psycopg.Connection, limit: int) -> list[dict[str,
         return [dict(row) for row in cur.fetchall()]
 
 
+def _fetch_pending_claims(conn: psycopg.Connection, limit: int = 20) -> list[dict[str, Any]]:
+    """直接从 claim 表获取待处理的评分建议（绕过空 task 表）"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c.id, c.ts_code, c.hypothesis, c.created_at
+            FROM hindsight.hindsight_claim c
+            WHERE c.stage = 'S7'
+              AND c.status = 'draft'
+            ORDER BY c.created_at ASC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        cols = [desc[0] for desc in cur.description] if cur.description else []
+        return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
 def _task_type(task: dict[str, Any]) -> str:
     return str(task.get("type") or task.get("source_type") or "").strip().lower()
 
@@ -267,6 +285,8 @@ def run(limit: int = 20) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     with psycopg.connect(get_db_url(), row_factory=dict_row) as conn:
         tasks = _fetch_pending_tasks(conn, limit)
+        if not tasks:
+            tasks = _fetch_pending_claims(conn, limit)
         for task in tasks:
             result = _handle_task(conn, task)
             conn.commit()

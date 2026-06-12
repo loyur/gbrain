@@ -118,7 +118,8 @@ Preflight help checks:
    - bounded eval or regression check
    - keep only if metrics improve or the repro is fixed
    - otherwise restore and record discard
-6. After the run completes, write the daily experience record under `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` and update that directory's `index.md`. These files are runtime records, not a second optimization target, not source commit paths, and not MacClaw git evidence.
+6. After the run completes, write the daily experience record under `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` (relative path from hermes-agent root — never use `~/` or `$HOME`) and update that directory's `index.md`. These files are runtime records, not a second optimization target, not source commit paths, and not MacClaw git evidence.
+7. The daily wiki record is **mandatory** for every run regardless of outcome. If the run finds no suitable target, the outcome is `no_change` and the record must explain why no target was chosen. Do **not** return `[SILENT]` in place of a wiki write.
 
 ## Round Isolation
 
@@ -271,3 +272,6 @@ Discard the candidate and update the AI wiki entry as `failure` when verificatio
 - Pulling high-consequence work into the daily loop instead of recording it as excluded.
 - Calling `scripts/codex_review_gate.sh` or `scripts/opencode_review_gate.sh` directly instead of the unified `scripts/review_gate.sh`.
 - Treating MacClaw AI wiki records as a git evidence repository or trying to commit/rollback them with nested git.
+- **Leaving stale script/command references in this skill after a refactor or rename.** After renaming or removing a script referenced anywhere in this SKILL.md (autoresearch commands, preflight checks, verification ledger), grep the full file for the old name and fix every match before the run is considered complete. Falling back on "the cleanup caught the prose but missed the code blocks" is the pattern — one grep passes both.
+- **Returning [SILENT] instead of writing a wiki record.** The cron agent must NEVER return `[SILENT]` when a wiki record is expected. If no suitable optimization/fix target is found on a given day, the outcome is `no_change` and a wiki record explaining why must still be written. `[SILENT]` is only valid when there is genuinely nothing to report (no task was due); it must never suppress an obligated wiki write. The cron prompt should contain an explicit enforcement block stating this.
+- **Using `~/` or `$HOME`-relative paths for wiki writes from cron-spawned subagents.** When the cron agent delegates to a subagent (e.g. via `delegate_task`), the subagent's working directory may differ from the parent's. Wiki record paths must use relative paths from the hermes-agent root (e.g. `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md`), not `~/skills/...` or other `$HOME`-dependent forms. The cron prompt should specify the relative path explicitly.

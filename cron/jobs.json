@@ -31,11 +31,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T15:05:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T15:05:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T15:07:24.199981+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "7200fc66-5158-4bd5-9227-377b21865cad",
@@ -189,7 +193,7 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
+      "state": "scheduled",
       "next_run_at": "2026-06-13T00:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
@@ -226,11 +230,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T08:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T08:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T08:00:54.763337+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "crawl-03-noon",
@@ -263,11 +271,17 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T11:40:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T11:40:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T12:37:03.644077+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "crawl-04-post-market",
@@ -301,11 +315,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T16:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T16:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T16:07:29.092470+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": "delivery error: Weixin send failed: iLink sendmessage rate limited; cooldown active for 30.0s"
     },
     {
       "id": "crawl-05-evening",
@@ -338,7 +356,7 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
+      "state": "scheduled",
       "next_run_at": "2026-06-12T20:04:00+08:00",
       "deliver": "weixin",
       "skills": [],
@@ -375,11 +393,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T03:15:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T03:15:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T03:17:14.538017+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "885b8f67-cdbf-48f9-ba5b-33796e01a972",
@@ -529,8 +551,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T03:00:00+08:00",
-      "last_run_at": "2026-06-11T18:05:12.902272+08:00",
+      "next_run_at": "2026-06-12T18:00:00+08:00",
+      "last_run_at": "2026-06-12T15:04:58.650001+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -607,8 +629,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T02:07:00+08:00",
-      "last_run_at": "2026-06-12T00:12:03.338212+08:00",
+      "next_run_at": "2026-06-12T18:07:00+08:00",
+      "last_run_at": "2026-06-12T16:09:14.764574+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -684,11 +706,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T16:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T16:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T16:03:47.383331+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "9cc9f901-edcf-48aa-a059-6bdd7f66e116",
@@ -721,11 +747,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T09:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T09:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T09:05:06.975110+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "3c467cd5-9f7c-41bc-8713-d948b4f36892",
@@ -939,11 +969,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T09:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T09:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T09:30:48.896593+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "f9cef12c-191f-4fcd-afd8-626b83d6fa72",
@@ -972,11 +1006,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T11:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T11:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T11:31:22.578279+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "6ff88ff7-c0c1-4204-a933-16d930341987",
@@ -1005,11 +1043,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T15:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-15T15:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T15:05:19.360929+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "d4886774-5ece-4feb-a92c-5b990d7b3962",
@@ -1081,14 +1123,16 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T07:00:00+08:00",
-      "last_run_at": "2026-06-11T22:05:11.658834+08:00",
+      "next_run_at": "2026-06-12T17:00:00+08:00",
+      "last_run_at": "2026-06-12T15:49:43.845569+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "huben-forward-final",
@@ -1314,11 +1358,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T03:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T03:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T03:21:15.625027+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "8ab3eccd-36a3-4099-a0b6-f1c702e31039",
@@ -1349,17 +1397,17 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T05:00:00+08:00",
+      "next_run_at": "2026-06-13T05:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
       "skill": null,
       "paused_at": null,
       "paused_reason": null,
-      "last_run_at": "2026-06-11T21:52:17.584557+08:00",
+      "last_run_at": "2026-06-12T05:14:24.335843+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
-      "prompt": "[cron:\u81ea\u52a8\u8fdb\u5316\u4efb\u52a1]\n\u4f60\u662f\u6731\u96c0\u3002\u5148\u8bfb skills/auto-evolution/SKILL.md\uff0c\u6309\u4eca\u65e5 Asia/Shanghai \u65e5\u671f\u5224\u65ad\uff1a\n- \u5076\u6570\u65e5=\u4f18\u5316\u65e5\uff0c\u5947\u6570\u65e5=\u4fee\u9519\u65e5\n- \u9009\u53d6 1 \u4e2a\u76ee\u6807\uff0c\u8f93\u51fa brief \u5230 reports/agent_artifacts/YYYY-MM-DD/\n- spawn \u9752\u86c7(qingshe)\u6267\u884c\uff0csessions_yield \u7b49\u5f85\u7ec8\u6001\n\n\u8fb9\u754c\uff1a\u7981\u6b62 provider/key/\u6743\u9650/\u4ea4\u6613/\u5220\u9664/\u8fc1\u79fb/\u91cd\u542f/\u7cfb\u7edf crontab\uff1b\u4e2d\u4f4e\u98ce\u9669\n\u6a21\u578b\u5206\u5c42\uff1a\u4e2d\u4f4e\u98ce\u9669\u8d70 12B(autoresearch)\uff0c\u4e2d\u9ad8\u98ce\u9669\u8d70 27B(autoresearch)\n\u843d\u5730\u95e8\u7981\uff1afresh verification + scripts/review_gate.sh\uff1b\u4e2d\u9ad8\u98ce\u9669\u52a0\u53cc review\n\n\u7ec8\u6001\u4ee5 DONE / DONE_WITH_CONCERNS / BLOCKED \u5f00\u5934\uff0c\u542b\u9a8c\u8bc1\u548c commit hash \u6216\u672a\u63d0\u4ea4\u539f\u56e0\u3002\n\u5b8c\u6210\u540e\u5199\u5165 AI Wiki: skills/rainevo/memory/MacClaw/ai/compiled/\u81ea\u52a8\u8fdb\u5316/YYYY-MM-DD.md\uff08YYYY-MM-DD \u4e3a\u6267\u884c\u65e5\u671f\uff09\u3002"
+      "prompt": "[cron:\u81ea\u52a8\u8fdb\u5316\u4efb\u52a1]\n\u4f60\u662f\u6731\u96c0\u3002\u5148\u8bfb skills/auto-evolution/SKILL.md\uff0c\u6309\u4eca\u65e5 Asia/Shanghai \u65e5\u671f\u5224\u65ad\uff1a\n- \u5076\u6570\u65e5=\u4f18\u5316\u65e5\uff0c\u5947\u6570\u65e5=\u4fee\u9519\u65e5\n- \u9009\u53d6 1 \u4e2a\u76ee\u6807\uff0c\u8f93\u51fa brief \u5230 reports/agent_artifacts/YYYY-MM-DD/\n- spawn \u9752\u86c7(qingshe)\u6267\u884c\uff0csessions_yield \u7b49\u5f85\u7ec8\u6001\n\n\u8fb9\u754c\uff1a\u7981\u6b62 provider/key/\u6743\u9650/\u4ea4\u6613/\u5220\u9664/\u8fc1\u79fb/\u91cd\u542f/\u7cfb\u7edf crontab\uff1b\u4e2d\u4f4e\u98ce\u9669\n\u6a21\u578b\u5206\u5c42\uff1a\u4e2d\u4f4e\u98ce\u9669\u8d70 12B(autoresearch)\uff0c\u4e2d\u9ad8\u98ce\u9669\u8d70 27B(autoresearch)\n\u843d\u5730\u95e8\u7981\uff1afresh verification + scripts/review_gate.sh\uff1b\u4e2d\u9ad8\u98ce\u9669\u52a0\u53cc review\n\n\u7ec8\u6001\u4ee5 DONE / DONE_WITH_CONCERNS / BLOCKED \u5f00\u5934\uff0c\u542b\u9a8c\u8bc1\u548c commit hash \u6216\u672a\u63d0\u4ea4\u539f\u56e0\u3002\n\n\u5f3a\u5236\u8981\u6c42\uff1a\u65e0\u8bba\u7ec8\u6001\u662f DONE / DONE_WITH_CONCERNS / BLOCKED / NO_CHANGE\uff0c\u5fc5\u987b\uff1a\n1. \u5199\u5165 AI Wiki \u6587\u4ef6 skills/rainevo/memory/MacClaw/ai/compiled/\u81ea\u52a8\u8fdb\u5316/YYYY-MM-DD.md\uff08\u4f7f\u7528\u76f8\u5bf9\u8def\u5f84\uff0c\u4e0e hermes-agent \u6839\u76ee\u5f55\u4e00\u81f4\uff09\n2. \u66f4\u65b0 index.md \u8ffd\u52a0\u5f53\u65e5\u6761\u76ee\n\u5982\u679c\u65e0\u6cd5\u627e\u5230\u5408\u9002\u7684\u4f18\u5316/\u4fee\u9519\u76ee\u6807\uff0c\u7ec8\u6001\u8bbe\u4e3a NO_CHANGE \u5e76\u5199\u5165 wiki \u8bb0\u5f55\u8bf4\u660e\u539f\u56e0\uff0c\u4e0d\u8981\u8fd4\u56de [SILENT]\u3002"
     },
     {
       "id": "44239524-8121-4e73-aca2-e785cdf13262",
@@ -1423,7 +1471,7 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
+      "state": "scheduled",
       "next_run_at": "2026-06-12T20:00:00+08:00",
       "deliver": "weixin",
       "skills": [],
@@ -1460,11 +1508,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T03:30:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T03:30:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T03:31:24.728472+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "4f870ad3-cf6e-427f-b49b-37b17f24196a",
@@ -1496,11 +1548,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T01:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T01:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T01:22:14.923458+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "821e3498-85a2-40e3-b145-5a3b8e78c292",
@@ -1532,11 +1588,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T05:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T05:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T05:21:20.857889+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "715139d4-f863-432c-9686-c764148425ed",
@@ -1568,11 +1628,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T09:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T09:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T09:24:32.949286+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "bed995a5-962f-4a80-933e-7ba9b466f7e9",
@@ -1604,11 +1668,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T13:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T13:20:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T13:25:36.250890+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "f0533c96-c285-4a78-a46f-5e5700b93e64",
@@ -1752,11 +1820,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T08:45:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T08:45:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T08:48:17.085890+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "d2a1df47-44d2-4515-83e0-b865140cec4f",
@@ -1784,11 +1856,15 @@
         "accountId": "ec5433bfd24a-im-bot",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-12T12:25:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-13T12:25:00+08:00",
       "deliver": "weixin",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-12T12:35:13.588277+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "97ed15dc-c3c7-4617-84ed-433c7228e8aa",
@@ -1900,7 +1976,127 @@
       "deliver": "weixin",
       "skills": [],
       "skill": null
+    },
+    {
+      "id": "a8fc70e87d0d",
+      "name": "\u8bc4\u5206\u6548\u679c\u9a8c\u8bc1-\u95ed\u73af",
+      "prompt": "\u4f60\u662f SupremeFormless \u8bc4\u5206\u6548\u679c\u9a8c\u8bc1\u95ed\u73af agent\u3002\u6bcf\u665a\u8bc4\u5206\u518d\u5e73\u8861\uff0820:30\uff09\u8dd1\u5b8c\u540e\uff0c\u81ea\u52a8\u5206\u6790\u65b0\u65e7\u8bc4\u5206\u4e0e\u5b9e\u9645\u6da8\u8dcc\u7684\u76f8\u5173\u6027\uff0c\u8f93\u51fa\u7ed3\u6784\u5316\u9a8c\u8bc1\u62a5\u544a\u3002\n\n## \u6b65\u9aa4\n\n1. \u8fde\u63a5\u6570\u636e\u5e93\u83b7\u53d6\u6700\u65b0\u8bc4\u5206\u548c\u884c\u60c5\u6570\u636e\uff1a\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# \u627e\u6700\u8fd1 2 \u4e2a\u4ea4\u6613\u65e5\u7684 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # \u6700\u65b0\nd_prev = dates[1]   # \u524d\u4e00\u4e2a\n\n# \u6700\u65b0\u8bc4\u5206\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1\u65e5\u30012\u65e5\u30014\u65e5\u6da8\u8dcc\nfor label, d1, d2 in [('1\u65e5', d_prev, d_today), ('2\u65e5', dates[2] if len(dates)>2 else d_prev, d_today), ('4\u65e5', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # \u76f8\u5173\u6027\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: \u6837\u672c\u4e0d\u8db3 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # \u5206\u6876\u80dc\u7387\n    print(f'\\n{label} \u5206\u6876\u80dc\u7387:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# \u8bc4\u5206\u5206\u5e03\nprint('\\n\u8bc4\u5206\u5206\u5e03:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# \u56de\u671b\u8868\u72b6\u6001\nprint('\\n\u56de\u671b\u8868\u884c\u6570:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83d\udcca \u8bc4\u5206\u6548\u679c\u9a8c\u8bc1\u62a5\u544a\uff08{\u65e5\u671f}\uff09\n\n## \u76f8\u5173\u6027\uff08\u5bf9\u6bd4\u57fa\u51c6\uff1a\u65e7\u8bc4\u5206 1\u65e5=0.029, 4\u65e5=0.355\uff09\n| \u7a97\u53e3 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1\u65e5  | ... | ... | ... | ... |\n| 2\u65e5  | ... | ... | ... | ... |\n| 4\u65e5  | ... | ... | ... | ... |\n\n## \u5206\u6876\u80dc\u7387\uff08{\u6700\u65b0\u7a97\u53e3}\uff09\n| \u6876 | n | \u80dc\u7387 | \u5747\u6da8 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## \u8bc4\u5206\u5206\u5e03\n| \u7ef4\u5ea6 | \u5747\u503c | \u6807\u51c6\u5dee | \u8303\u56f4 |\n|------|------|--------|------|\n...\n\n## \u56de\u671b\u72b6\u6001\n- hindsight_claim: N\u884c\n- hindsight_task: N\u884c\n\n## \u7ed3\u8bba\n{\u4e00\u53e5\u8bdd\u603b\u7ed3\uff1a\u6539\u5584/\u6301\u5e73/\u9000\u6b65\uff0c\u5173\u952e\u6307\u6807\u53d8\u5316}\n```\n\n3. \u5bf9\u6bd4\u57fa\u51c6\uff082026-06-12 \u6539\u52a8\u524d\u7684\u65e7\u6570\u636e\uff09\uff1a\n- 1\u65e5 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4\u65e5 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- \u9ad8\u5206\u6876(60+) 4\u65e5\u80dc\u7387=88.9%, \u5747\u6da8=+7.41%\n\n\u5982\u679c total_corr \u6301\u7eed\u4f4e\u4e8e 0.10 \u8d85\u8fc7 3 \u4e2a\u4ea4\u6613\u65e5\uff0c\u5728\u7ed3\u8bba\u4e2d\u6807\u6ce8 \u26a0\ufe0f \u9700\u8981\u8c03\u4f18\u3002\n\u5982\u679c\u56de\u671b\u8868\u4ecd\u4e3a 0 \u884c\uff0c\u6807\u6ce8 \u26a0\ufe0f \u56de\u671b\u95ed\u73af\u672a\u542f\u52a8\u3002",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 21 * * 1-5",
+        "display": "30 21 * * 1-5",
+        "tz": "Asia/Shanghai"
+      },
+      "schedule_display": "30 21 * * 1-5",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-12T10:56:22.026573+08:00",
+      "next_run_at": "2026-06-12T21:30:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "hermes-weixin",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal"
+      ],
+      "workdir": null
+    },
+    {
+      "id": "0b1d13eceee1",
+      "name": "\u56de\u671b\u95ed\u73af\u5065\u5eb7\u68c0\u67e5",
+      "prompt": "\u4f60\u662f SupremeFormless \u56de\u671b\u4f53\u7cfb\u5065\u5eb7\u68c0\u67e5 agent\u3002\u6bcf\u5929\u68c0\u67e5\u56de\u671b\u95ed\u73af\u7684\u8fd0\u884c\u72b6\u6001\uff0c\u53d1\u73b0\u95ee\u9898\u6807\u6ce8\u544a\u8b66\u3002\n\n## \u68c0\u67e5\u6b65\u9aa4\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. \u56de\u671b\u8868\u884c\u6570\ntables = ['hindsight_claim','hindsight_evidence','hindsight_artifact','hindsight_score','hindsight_decision','hindsight_validation','hindsight_task','hindsight_trade_link']\nprint('=== \u56de\u671b\u8868\u72b6\u6001 ===')\nfor t in tables:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        cnt = cur.fetchone()[0]\n        status = '\u2705' if cnt > 0 else '\u26a0\ufe0f \u7a7a'\n        print(f'  {t}: {cnt} {status}')\n    except Exception as e:\n        print(f'  {t}: \u274c {e}')\n\n# 2. \u4eca\u65e5\u65b0\u589e claim\ncur.execute('''\nSELECT count(*), count(CASE WHEN created_at::date = CURRENT_DATE THEN 1 END)\nFROM hindsight.hindsight_claim\n''')\nr = cur.fetchone()\nprint(f'\\n\u603b claim: {r[0]}, \u4eca\u65e5\u65b0\u589e: {r[1]}')\n\n# 3. S7\u2192S3 \u8f6c\u5316\u7387\ncur.execute('''\nSELECT stage, status, count(*)\nFROM hindsight.hindsight_claim\nGROUP BY stage, status\nORDER BY stage, status\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== Claim \u9636\u6bb5\u5206\u5e03 ===')\n    for r in rows:\n        print(f'  {r[0]} / {r[1]}: {r[2]}')\nelse:\n    print('\\n\u26a0\ufe0f \u65e0 claim \u6570\u636e\uff0c\u56de\u671b\u95ed\u73af\u672a\u542f\u52a8')\n\n# 4. \u8bc4\u5206\u518d\u5e73\u8861\u6700\u65b0\u72b6\u6001\ncur.execute('''\nSELECT created_at, count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE\nGROUP BY created_at\nORDER BY created_at DESC LIMIT 3\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== \u4eca\u65e5\u8bc4\u5206\u8bb0\u5f55 ===')\n    for r in rows:\n        print(f'  {r[0]}: {r[1]} \u6761')\nelse:\n    print('\\n\u26a0\ufe0f \u4eca\u65e5\u65e0\u8bc4\u5206\u8bb0\u5f55')\n\nconn.close()\n\"\n```\n\n## \u8f93\u51fa\u683c\u5f0f\n```\n\ud83d\udd04 \u56de\u671b\u95ed\u73af\u5065\u5eb7\u68c0\u67e5\uff08{\u65e5\u671f}\uff09\n\n| \u8868 | \u884c\u6570 | \u72b6\u6001 |\n|---|---|---|\n| hindsight_claim | N | \u2705/\u26a0\ufe0f |\n...\n\n\u4eca\u65e5\u65b0\u589e claim: N\nClaim \u9636\u6bb5\u5206\u5e03: ...\n\u4eca\u65e5\u8bc4\u5206: N\u6761\n\n{\u5982\u679c\u6240\u6709\u8868\u4ecd 0 \u884c: \u26a0\ufe0f \u56de\u671b\u95ed\u73af\u672a\u542f\u52a8\uff0c\u8bc4\u5206\u518d\u5e73\u8861\u53ef\u80fd\u5c1a\u672a\u8dd1\u65b0\u7248\u672c\u4ee3\u7801}\n{\u5982\u679c claim \u6709\u6570\u636e\u4f46 task/validation \u4e3a 0: \u26a0\ufe0f S7\u2192S3 \u8f6c\u5316\u5361\u4f4f}\n{\u5982\u679c\u4e00\u5207\u6b63\u5e38: \u2705 \u56de\u671b\u95ed\u73af\u6b63\u5e38\u8fd0\u8f6c}\n```",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 18 * * 1-5",
+        "display": "0 18 * * 1-5",
+        "tz": "Asia/Shanghai"
+      },
+      "schedule_display": "0 18 * * 1-5",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-12T10:56:47.069394+08:00",
+      "next_run_at": "2026-06-12T18:00:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "hermes-weixin",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal"
+      ],
+      "workdir": null
+    },
+    {
+      "id": "d24893ab9e12",
+      "name": "\u8bc4\u5206\u8d28\u91cf\u5468\u62a5-\u95ed\u73af",
+      "prompt": "\u4f60\u662f SupremeFormless \u8bc4\u5206\u8d28\u91cf\u5468\u62a5 agent\u3002\u6bcf\u5468\u65e5\u6c47\u603b\u672c\u5468\u8bc4\u5206\u6548\u679c\u8d8b\u52bf\uff0c\u5224\u65ad\u4f18\u5316\u662f\u5426\u6301\u7eed\u6709\u6548\u3002\n\n## \u6b65\u9aa4\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. \u672c\u5468\u6bcf\u65e5\u8bc4\u5206\u6570\u91cf\ncur.execute('''\nSELECT created_at::date, count(DISTINCT ts_code), count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('=== \u672c\u5468\u8bc4\u5206\u8bb0\u5f55 ===')\nfor r in cur.fetchall():\n    print(f'  {r[0]}: {r[1]} \u53ea\u80a1\u7968, {r[2]} \u6761\u8bb0\u5f55')\n\n# 2. \u56de\u671b\u95ed\u73af\u7d2f\u8ba1\u6570\u636e\nprint('\\n=== \u56de\u671b\u7d2f\u8ba1 ===')\nfor t in ['hindsight_claim','hindsight_validation','hindsight_task']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: pass\n\n# 3. \u9ad8\u5206\u80a1\u4ea7\u51fa\u8d8b\u52bf\ncur.execute('''\nSELECT created_at::date,\n       count(CASE WHEN total_score >= 70 THEN 1 END) as high_score,\n       count(CASE WHEN total_score >= 60 THEN 1 END) as mid_score,\n       count(*) as total\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('\\n=== \u9ad8\u5206\u80a1\u4ea7\u51fa\u8d8b\u52bf ===')\nfor r in cur.fetchall():\n    pct70 = r[1]/r[3]*100 if r[3] else 0\n    pct60 = r[2]/r[3]*100 if r[3] else 0\n    print(f'  {r[0]}: 70+={r[1]}({pct70:.0f}%) 60+={r[2]}({pct60:.0f}%) \u603b={r[3]}')\n\n# 4. \u8bc4\u5206\u5206\u5e03\u53d8\u5316\ncur.execute('''\nWITH latest AS (\n    SELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score\n    FROM public.stock_score ORDER BY ts_code, created_at DESC\n)\nSELECT \n    ROUND(AVG(total_score)::numeric,1),\n    ROUND(STDDEV(total_score)::numeric,1),\n    ROUND(AVG(tech_score)::numeric,1),\n    ROUND(STDDEV(tech_score)::numeric,1),\n    ROUND(AVG(fund_score)::numeric,1),\n    ROUND(STDDEV(fund_score)::numeric,1),\n    count(*)\nFROM latest\n''')\nr = cur.fetchone()\nif r:\n    print(f'\\n=== \u6700\u65b0\u8bc4\u5206\u5206\u5e03 ===')\n    print(f'  total: mean={r[0]} std={r[1]}')\n    print(f'  tech:  mean={r[2]} std={r[3]}')\n    print(f'  fund:  mean={r[4]} std={r[5]}')\n    print(f'  \u6837\u672c\u6570: {r[6]}')\n\nconn.close()\n\"\n```\n\n## \u8f93\u51fa\u683c\u5f0f\n```\n\ud83d\udcc5 \u8bc4\u5206\u8d28\u91cf\u5468\u62a5\uff08{\u5468\u4e00\u65e5\u671f}~{\u5468\u65e5\u65e5\u671f}\uff09\n\n## \u8bc4\u5206\u8986\u76d6\n{\u6bcf\u65e5\u8bc4\u5206\u6570\u91cf\u8d8b\u52bf}\n\n## \u9ad8\u5206\u80a1\u4ea7\u51fa\n{70+/60+\u5360\u6bd4\u8d8b\u52bf}\n\n## \u6700\u65b0\u8bc4\u5206\u5206\u5e03\ntotal: mean=X std=Y\ntech: mean=X std=Y\nfund: mean=X std=Y\n\n## \u56de\u671b\u95ed\u73af\n- \u7d2f\u8ba1 claim: N\n- \u7d2f\u8ba1 validation: N\n- \u7d2f\u8ba1 task: N\n\n## \u8d8b\u52bf\u5224\u65ad\n{\u5bf9\u6bd4\u4e0a\u5468\u57fa\u51c6\uff1a\n- total \u6807\u51c6\u5dee\u662f\u5426\u589e\u5927\uff08\u533a\u5206\u5ea6\u63d0\u5347\uff09\n- 70+ \u5360\u6bd4\u662f\u5426\u63d0\u5347\n- \u56de\u671b\u6570\u636e\u662f\u5426\u589e\u957f\n\u6807\u6ce8 \u2705\u6301\u7eed\u6539\u5584 / \u26a0\ufe0f\u505c\u6ede / \u274c\u9000\u6b65\n}\n```\n\n## \u5bf9\u6bd4\u57fa\u51c6\uff082026-06-12 \u4f18\u5316\u524d\uff09\n- total \u5747\u503c ~55, \u6807\u51c6\u5dee ~5\uff08\u533a\u5206\u5ea6\u6781\u4f4e\uff09\n- 70+ \u5360\u6bd4\u7ea6 0%\n- \u56de\u671b\u8868\u5168\u90e8 0 \u884c",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 10 * * 0",
+        "display": "30 10 * * 0",
+        "tz": "Asia/Shanghai"
+      },
+      "schedule_display": "30 10 * * 0",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-12T10:57:14.242381+08:00",
+      "next_run_at": "2026-06-14T10:30:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "hermes-weixin",
+      "origin": null,
+      "enabled_toolsets": [
+        "terminal"
+      ],
+      "workdir": null
     }
   ],
-  "updated_at": "2026-06-12T00:12:03.338513+08:00"
+  "updated_at": "2026-06-12T16:09:14.764864+08:00"
 }

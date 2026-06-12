@@ -65,6 +65,29 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - `tests/test_stock_merge_finality.py`（7 用例）：验证 provenance 包含所有 required finality 字段
 - `tests/test_heuristic_compile_blocked.py`（5 用例）：验证 heuristic compile 被封禁且无运行时调用点
 
+### ⚠️ Pitfall：`str.format()` 与 LLM prompt 模板中的 JSON schema 花括号碰撞
+
+**现象**：所有 LLM stage 调用报 `KeyError: '\n  "target_kind"'`（或 `'\n  "passed"'`），看起来像 JSON 解析失败，但实际是 **prompt 渲染阶段**崩溃。
+
+**根因**：`llm_stages.py` 原来用 `prompt_template.format(**values)` 渲染 prompt。Python `str.format()` 把 prompt 模板中 JSON schema 示例的 `{...}` 也当占位符解析，导致 `KeyError`。
+
+**修复**：新建 `_render_stage_prompt(template, **values)` 函数，只替换显式声明的占位符（`{title}`、`{raw_excerpt}` 等），不解释其他花括号。所有 7 个 `prompt_template.format(...)` 调用点统一替换。
+
+**教训**：任何包含 JSON schema 示例的 prompt 模板都**不能用** `str.format()` 渲染。用正则选择性替换或 `string.Template`（`$var` 语法）替代。
+
+### ⚠️ Pitfall：LLM 响应 JSON 解析需要 markdown fence 去除
+
+**现象**：LLM 返回 ````json\n{...}\n```` 而非纯 JSON，直接 `json.loads()` 失败。
+
+**修复**：`_parse_json_response()` 函数处理以下变体：
+- markdown code fence（3+ 个 backtick 或 tilde）
+- 前导/尾随空白和换行
+- JSON 前有 thinking/reasoning 文本
+- JSON 后有额外文本
+- 用 `json.JSONDecoder().raw_decode()` 处理嵌套对象，避免贪婪正则误匹配
+
+所有 `json.loads(llm_response)` 入口统一走 `_parse_json_response()`。
+
 ## LLM 阶段层架构（2026-06-12 落地 P1+P2）
 
 编译流水线新增 `llm_stages.py` 作为显式 LLM 编译阶段层。所有语义编译决策走 LLM，脚本只做基础设施。
@@ -119,14 +142,14 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 | 阶段 | 内容 | 角色 | 状态 | 交付物 |
 |------|------|------|------|--------|
-| P0 | 修 finality + prompt 冲突 + 封禁 heuristic | 青蛇/青龙 | ✅ | stock_merge.py、normalizers.py 等 6 文件修改，12 测试 |
-| P1 | 建 llm_stages.py + route shadow mode | 青龙 | ✅ | llm_stages.py(384行)、prompts/stages/ ×3 |
-| P2 | LLM semantic quality gate + one-shot repair | 青龙+玄武 | ⏳ API 就绪，写入路径未集成 | quality_gate/repair 实现 + rubric |
-| P3 | 分类推断正式切 LLM route | 青龙 | ❌ 等 shadow 数据积累 | — |
-| P4 | 增量编译 LLM 化，替换 section_merge | 青龙 | ❌ | — |
-| P5 | enrich/cleaner/thesis LLM 化 | 青蛇+玄武 | ❌ | — |
-| P6 | 按 stage 配置模型 | 青蛇 | ✅ | compile_config.py 7 字段 |
-| P7 | 建立回归样本集 | 玄武 | ✅ | 12 JSON 样本（6 类型 × 2） |
+| P0 | 修 finality + prompt 冲突 + 封禁 heuristic + JSON 解析 hotfix | 青蛇/朱雀 | ✅ | stock_merge.py、normalizers.py、llm_stages.py 等，commit 8d7d955 + de9a761 |
+| P1 | 建 llm_stages.py + route shadow mode | delegate_task | ✅ | llm_stages.py(384行)、prompts/stages/ ×3 |
+| P2 | LLM semantic quality gate + one-shot repair + 写入前集成 | delegate_task | ✅ | batch.py/stock_merge.py quality gate 三档(shadow/soft/hard) |
+| P3 | 分类推断正式切 LLM route（confidence 分级 + pending review） | delegate_task | ✅ | batch.py/stock_merge.py route enabled 路径 |
+| P4 | 增量编译 LLM 化（manifest + incremental merge prompt） | delegate_task | ✅ | llm_incremental_merge + prompts/stages/incremental_merge.md |
+| P5 | enrich/cleaner/thesis 三个环节 LLM 化 | delegate_task | ✅ | llm_enrich_links/llm_thesis_check + prompts + normalizers.py/cleaner 接入 |
+| P6 | 按 stage 配置模型 | delegate_task | ✅ | compile_config.py 7 字段 |
+| P7 | 建立回归样本集 + quality/repair rubric | delegate_task | ✅ | 12 JSON 样本 + 2 rubric |
 
 详见 `references/pipeline-architecture.md`（含完整流水线示意和各组件定位）。
 

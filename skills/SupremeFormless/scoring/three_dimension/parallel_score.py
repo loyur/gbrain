@@ -25,9 +25,9 @@ NEWS_BONUS_LOOKBACK_DAYS = 14
 NEWS_BONUS_LIMIT = 8
 NEWS_BONUS_NEUTRAL_MIN_SCORE = 45.0
 NEWS_BONUS_NEUTRAL_MAX_SCORE = 55.0
-BASE_TECH_WEIGHT = 0.20
-BASE_FUND_WEIGHT = 0.25
-BASE_DATA_WEIGHT = 0.35
+BASE_TECH_WEIGHT = 0.30
+BASE_FUND_WEIGHT = 0.40
+BASE_DATA_WEIGHT = 0.10
 DEFAULT_FACTOR_WEIGHT = 0.20
 NEWS_BONUS_SYSTEM_PROMPT = (
     "你是A股股票消息面评分器。只判断近期新闻对指定股票短线交易的影响。"
@@ -283,7 +283,9 @@ class ParallelStockScoring:
         )
         news_bonus = self._calculate_news_bonus(ts_code)
         news_bonus_score = _safe_float(news_bonus.get("score")) or 0.0
-        total_score = base_score + news_bonus_score
+        # news_bonus 影响衰减到 1/3
+        news_bonus_effective = news_bonus_score * 0.33
+        total_score = max(0.0, min(100.0, base_score + news_bonus_effective))
         return {
             "tech_score": tech_score,
             "news_score": news_score,
@@ -381,6 +383,8 @@ class ParallelStockScoring:
                         m.buy_sm_amount,
                         m.sell_sm_amount,
                         m.net_amount_main,
+                        m.buy_elg_amount,
+                        m.sell_elg_amount,
                         ss.sentiment_score,
                         ss.bullish,
                         ss.bearish,
@@ -453,6 +457,8 @@ class ParallelStockScoring:
                             m.buy_sm_amount,
                             m.sell_sm_amount,
                             m.net_amount_main,
+                            m.buy_elg_amount,
+                            m.sell_elg_amount,
                             ss.sentiment_score,
                             ss.bullish,
                             ss.bearish,
@@ -623,6 +629,87 @@ class ParallelStockScoring:
             values.append((_trade_date_key(row.get("trade_date")), adjusted, vol))
         return values
 
+    # ── Technical factor helpers ─────────────────────────────────────────
+    @staticmethod
+    def _calc_rsi(closes, period=6):
+        if len(closes) < period + 1:
+            return 50.0
+        gains = losses = 0.0
+        for i in range(-period, 0):
+            diff = closes[i] - closes[i - 1]
+            if diff > 0:
+                gains += diff
+            else:
+                losses -= diff
+        avg_gain = gains / period
+        avg_loss = losses / period
+        if avg_loss == 0:
+            return 100.0
+        return 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
+
+    @staticmethod
+    def _calc_ema(data, period):
+        if len(data) < period:
+            return None
+        multiplier = 2.0 / (period + 1)
+        ema = float(data[0])
+        for price in data[1:]:
+            ema = (price - ema) * multiplier + ema
+        return ema
+
+    def _calc_macd_signal(self, closes):
+        if len(closes) < 35:
+            return 0.0
+        ema12 = self._calc_ema(closes[-30:], 12)
+        ema26 = self._calc_ema(closes[-35:], 26)
+        if ema12 is None or ema26 is None:
+            return 0.0
+        dif = ema12 - ema26
+        prev_ema12 = self._calc_ema(closes[-31:-1], 12)
+        prev_ema26 = self._calc_ema(closes[-36:-1], 26)
+        if prev_ema12 and prev_ema26:
+            prev_dif = prev_ema12 - prev_ema26
+            if dif > 0 and prev_dif <= 0:
+                return 1.0   # 金叉
+            if dif < 0 and prev_dif >= 0:
+                return -1.0  # 死叉
+            if dif > 0 and dif > prev_dif:
+                return 0.5   # 红柱放大
+            if dif < 0 and dif < prev_dif:
+                return -0.5  # 绿柱放大
+        return 0.0
+
+    @staticmethod
+    def _calc_bollinger_position(closes, period=20):
+        if len(closes) < period:
+            return 0.5
+        recent = closes[-period:]
+        ma = sum(recent) / period
+        variance = sum((x - ma) ** 2 for x in recent) / period
+        std = variance ** 0.5
+        if std == 0:
+            return 0.5
+        bb_lower = ma - 2 * std
+        bb_upper = ma + 2 * std
+        position = (closes[-1] - bb_lower) / (bb_upper - bb_lower)
+        return max(0.0, min(1.0, position))
+
+    @staticmethod
+    def _calc_volume_divergence(closes, volumes, lookback=5):
+        if len(closes) < lookback + 1 or len(volumes) < lookback + 1:
+            return 0.0
+        avg_vol = sum(volumes[-lookback - 1:-1]) / lookback
+        if avg_vol == 0:
+            return 0.0
+        recent_vol_shrink = volumes[-1] < avg_vol * 0.7
+        recent_price_down = closes[-1] < closes[-lookback]
+        recent_price_up = closes[-1] > closes[-lookback]
+        if recent_price_down and recent_vol_shrink:
+            return 1.0   # 底背离
+        if recent_price_up and recent_vol_shrink:
+            return -1.0  # 顶背离
+        return 0.0
+
     def _calculate_tech_score(self, ts_code: str) -> float:
         rows = self._fetch_stock_rows(ts_code)
         prices = self._adjusted_closes(rows)
@@ -646,6 +733,35 @@ class ParallelStockScoring:
         trend = math.tanh(((latest_close / ma20) - 1.0) / 0.08) if ma20 > 0 else 0.0
         activity = math.tanh((volume_ratio - 1.0) / 1.5)
         score = 50.0 + momentum * 22.0 + trend * 12.0 + activity * 6.0
+
+        # ── Factor 1: RSI-6 超买超卖 ──
+        rsi = self._calc_rsi(closes, 6)
+        if rsi < 30:
+            rsi_factor = (30 - rsi) / 30          # 0~1, 超卖加分
+        elif rsi > 70:
+            rsi_factor = -(rsi - 70) / 30          # -1~0, 超买减分
+        else:
+            rsi_factor = 0.0
+        rsi_score = rsi_factor * 8.0               # ±8分
+
+        # ── Factor 2: MACD 金叉/死叉 ──
+        macd_signal = self._calc_macd_signal(closes)
+        macd_score = macd_signal * 6.0             # ±6分
+
+        # ── Factor 3: 布林带位置 ──
+        bb_pos = self._calc_bollinger_position(closes)
+        if bb_pos < 0.2:
+            bb_score = (0.2 - bb_pos) / 0.2 * 5.0
+        elif bb_pos > 0.8:
+            bb_score = -(bb_pos - 0.8) / 0.2 * 5.0
+        else:
+            bb_score = 0.0
+
+        # ── Factor 4: 量价背离 ──
+        divergence = self._calc_volume_divergence(closes, vols)
+        divergence_score = divergence * 4.0         # ±4分
+
+        score = score + rsi_score + macd_score + bb_score + divergence_score
         return _clamp(score)
 
     def _calculate_news_bonus(self, ts_code: str) -> dict[str, Any]:
@@ -902,13 +1018,26 @@ class ParallelStockScoring:
     def _calculate_fund_score(self, ts_code: str) -> float:
         rows = self._fetch_stock_rows(ts_code)
         flow_rows = []
+        elg_data = []  # (elg_net, total_amount) per day
+        closes = []
+        vols = []
         for row in rows:
             net_main = _safe_float(row.get("net_amount_main"))
             amount = _safe_float(row.get("amount"))
             vol = _safe_float(row.get("vol")) or 0.0
+            close = _safe_float(row.get("close"))
             if net_main is None or amount is None or amount <= 0 or vol <= 0:
                 continue
             flow_rows.append(net_main / amount * 100.0)
+            # 特大单净流入
+            buy_elg = _safe_float(row.get("buy_elg_amount"))
+            sell_elg = _safe_float(row.get("sell_elg_amount"))
+            if buy_elg is not None and sell_elg is not None:
+                elg_data.append((buy_elg - sell_elg, amount))
+            # 收盘价和成交量（量价配合用）
+            if close is not None:
+                closes.append(close)
+            vols.append(vol)
 
         if not flow_rows:
             return 50.0
@@ -917,20 +1046,56 @@ class ParallelStockScoring:
         avg_main_pct = sum(recent) / len(recent)
         last_main_pct = recent[-1]
         positive_ratio = sum(1 for value in recent if value > 0) / len(recent)
-        score = (
+        fund_raw = (
             50.0
             + math.tanh(avg_main_pct / 8.0) * 24.0
             + math.tanh(last_main_pct / 10.0) * 10.0
             + (positive_ratio - 0.5) * 16.0
         )
-        return _clamp(score)
+
+        # ── 因子 1：特大单净流入占比（权重约 fund_score 的 15%）──
+        try:
+            if elg_data:
+                last_elg_net, last_total_amount = elg_data[-1]
+                if last_elg_net is not None and last_total_amount and last_total_amount > 0:
+                    elg_ratio = last_elg_net / last_total_amount
+                    elg_factor = math.tanh(elg_ratio / 0.1)  # 标准化
+                    fund_raw += elg_factor * 8.0  # ±8 分
+        except Exception:
+            pass
+
+        # ── 因子 2：量价配合（权重约 fund_score 的 10%）──
+        try:
+            if len(closes) >= 2 and len(vols) >= 2:
+                close_today = closes[-1]
+                close_prev = closes[-2]
+                vol_today = vols[-1]
+                vol_prev = vols[-2]
+                if close_prev and vol_prev and vol_prev > 0:
+                    price_up = close_today > close_prev
+                    vol_up = vol_today > vol_prev * 1.2  # 放量 20%+
+                    price_down = close_today < close_prev
+                    vol_down_shrink = vol_today < vol_prev * 0.8  # 缩量 20%+
+
+                    if price_up and vol_up:
+                        vp_score = 6.0   # 放量上涨：强势
+                    elif price_down and vol_down_shrink:
+                        vp_score = 3.0   # 缩量下跌：抛压减弱
+                    elif price_down and vol_up:
+                        vp_score = -6.0  # 放量下跌：弱势
+                    elif price_up and not vol_up:
+                        vp_score = -3.0  # 缩量上涨：跟风不足
+                    else:
+                        vp_score = 0.0
+                    fund_raw += vp_score
+        except Exception:
+            pass
+
+        return _clamp(fund_raw)
 
     def _calculate_data_score(self, ts_code: str) -> float:
         market_data_score = self._calculate_market_data_score(ts_code)
-        quality_score = self._calculate_fundamental_quality_score(ts_code)
-        if quality_score is None:
-            return market_data_score
-        return _clamp(market_data_score * 0.45 + quality_score * 0.55)
+        return market_data_score
 
     def _calculate_market_data_score(self, ts_code: str) -> float:
         rows = self._fetch_stock_rows(ts_code)

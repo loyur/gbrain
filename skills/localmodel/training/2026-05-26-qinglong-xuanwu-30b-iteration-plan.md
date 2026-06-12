@@ -14,8 +14,8 @@ Current production routing is local-first with explicit tier split:
   local-first route for medium and higher repo-contained execution. First local
   failure, timeout, validation error, review finding, test failure, or external
   side-effect/high-consequence work escalates to cloud fallback.
-- Qingshe uses `smallcode-llama/gemma12b` as the
-  12B low-end route for bounded `simple` and `simple-code` SmallCode tasks.
+- Qingshe uses `smallcode-llama/gemma12b` as the 12B low-end route for bounded
+  `simple` and `simple-code` SmallCode tasks.
 - Active local model iteration tracks are `crawler-8b`,
   `xuanwu-qwen36-27b-mtp`, `smallcode-gemma4-12b-llama`, and
   `smallcode-qwen36-27b-mtp`.

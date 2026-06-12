@@ -1,0 +1,243 @@
+# Wiki Classification Rules for Rainevo
+# Hot-reloaded by ClassificationRules; changes take effect on next stat check.
+---
+sectors:
+  AI半导体: [GPU, 算力, 芯片, 半导体, 光模块, 光通信, CPO, HBM, AI服务器, PCB]
+  金融: [金融, 证券, 银行, 保险, 券商, 财经, 股市, 板块, 涨停, 资金, 行情, 热点]
+  策略: [方法论, 交易, 策略, 系统运维, QMT]
+  宏观: [宏观, 政策, 经济, 利率, 汇率, 央行]
+
+fallback_sector: 其他
+fallback_category:
+  finance: ""
+
+categories:
+  AI算力: [算力, 光模块, 光通信, CPO, HBM, GPU, AI服务器, 数据中心, 半导体, 芯片, PCB, 液冷]
+  新能源: [新能源, 光伏, 锂电, 储能, 风电, 电动车, 电池, 碳酸锂]
+  消费医药: [医药, 药品, CRO, 创新药, 消费, 白酒, 食品饮料, 零售]
+  高端制造: [机器人, 军工, 航天, 低空经济, 机床, 自动化, 智能制造, 设备]
+  周期行业: [化工, 有色, 钢铁, 煤炭, 石油, 稀有金属, 材料, 期货]
+  金融地产: [银行, 券商, 保险, 地产, 房地产, 非银]
+  宏观研究: [宏观, 政策, 央行, 利率, 汇率, CPI, GDP, 财政, 出口, 关税]
+  市场热点: [涨停, 板块, 指数, ETF, 行情, 资金, 题材, 概念, 异动]
+  行业基本面研究: [行业, 基本面, 产业, 产业链, 行业分析]
+  QMT实盘: [QMT, 实盘, xtquant]
+  个股分析: [个股, 股票, 代码, 300, 600, 000, SZ, SH]
+  交易规则: [交易规则, 交易制度]
+  系统运维: [系统, 运维, 部署, 服务器]
+  方法论: [方法论, 投资体系, 框架]
+  每日信息汇总: [每日, 日报, 信息汇总]
+  小作文: [小作文, 消息]
+  政策: [政策, 监管, 法规]
+
+domain_categories:
+  finance:
+    - AI算力
+    - QMT实盘
+    - 个股分析
+    - 交易规则
+    - 周期行业
+    - 宏观研究
+    - 小作文
+    - 政策
+    - 新能源
+    - 方法论
+    - 每日信息汇总
+    - 消费医药
+    - 系统运维
+    - 行业基本面研究
+    - 金融地产
+    - 高端制造
+    - 市场热点
+
+category_rules:
+  finance:
+    AI算力: [算力, 光模块, 光通信, CPO, HBM, GPU, AI服务器, 数据中心, 半导体, 芯片, PCB, 液冷]
+    新能源: [新能源, 光伏, 锂电, 储能, 风电, 电动车, 电池, 碳酸锂]
+    消费医药: [医药, 药品, CRO, 创新药, 消费, 白酒, 食品饮料, 零售]
+    高端制造: [机器人, 军工, 航天, 低空经济, 机床, 自动化, 智能制造, 设备]
+    周期行业: [化工, 有色, 钢铁, 煤炭, 石油, 稀有金属, 材料, 期货]
+    金融地产: [银行, 券商, 保险, 地产, 房地产, 非银]
+    宏观研究: [宏观, 政策, 央行, 利率, 汇率, CPI, GDP, 财政, 出口, 关税]
+    市场热点: [涨停, 板块, 指数, ETF, 行情, 资金, 题材, 概念, 异动]
+    行业基本面研究: [行业, 基本面, 行业分析, 产业分析]
+    QMT实盘: [QMT, 实盘, xtquant]
+    个股分析: [个股分析, 股票分析]
+
+stem_rules:
+  finance: []
+
+finance:
+  source_category_map:
+    finance_raw: "行业基本面研究"
+    stock: "个股分析"
+    QMT实盘: "QMT实盘"
+
+  category_aliases:
+    AI板块: "AI算力"
+    板块: "市场热点"
+    热点: "市场热点"
+    研报: "行业基本面研究"
+    行业: "行业基本面研究"
+    行业研究: "行业基本面研究"
+
+  source_special: {}
+
+  concept_wikis:
+    AI算力:
+      - 半导体
+      - 光模块
+      - 光通信
+      - 液冷
+      - 服务器
+      - PCB
+      - AI芯片
+      - 数据中心
+      - 算力租赁
+      - 存储芯片
+      - 铜缆高速连接
+      - 人形机器人
+      - 机器人
+      - 通信
+      - 记忆系统
+    QMT实盘:
+      - 交易策略
+    行业基本面研究:
+      - AI产业
+      - 半导体
+      - 券商研报
+      - 储能
+      - 光伏
+      - 军工
+      - 医药
+      - 地产
+      - 新能源
+      - 汽车
+      - 消费
+    finance_raw:
+      - AI产业
+      - 半导体
+      - 储能
+      - 光伏
+      - 军工
+      - 医药
+      - 地产
+      - 新能源
+      - 汽车
+      - 消费
+    金融地产:
+      - 保险
+      - 银行
+      - 券商
+      - 地产
+      - 非银
+    高端制造:
+      - 军工
+      - 商业航天
+      - 低空经济
+    新能源:
+      - 锂电
+      - 储能
+      - 光伏
+    市场热点:
+      - 每日信息汇总
+    宏观研究:
+      - 会议纪要
+    消费医药:
+      - 医药
+      - 白酒
+      - 消费
+    周期行业:
+      - 化工
+      - 有色
+      - 钢铁
+    小作文:
+      - 小作文
+
+  pending_concept_policy:
+    AI算力: "AI算力"
+    行业基本面研究: "行业基本面研究"
+    高端制造: "高端制造"
+
+  concept_map:
+    tushare:
+      液冷服务器:
+        category: AI算力
+        concept: 液冷
+      液冷:
+        category: AI算力
+        concept: 液冷
+      光伏:
+        category: 新能源
+        concept: 光伏
+      锂电池:
+        category: 新能源
+        concept: 锂电
+      储能:
+        category: 新能源
+        concept: 储能
+      机器人:
+        category: 高端制造
+        concept: 机器人
+      人工智能:
+        category: AI算力
+        concept: AI产业
+      AI:
+        category: AI算力
+        concept: AI产业
+      半导体:
+        category: AI算力
+        concept: 半导体
+      芯片:
+        category: AI算力
+        concept: AI芯片
+    aliases:
+      液冷:
+        category: AI算力
+        concept: 液冷
+      AI:
+        category: AI算力
+        concept: AI产业
+      人工智能:
+        category: AI算力
+        concept: AI产业
+      机器人:
+        category: 高端制造
+        concept: 机器人
+      半导体:
+        category: AI算力
+        concept: 半导体
+      光伏:
+        category: 新能源
+        concept: 光伏
+      储能:
+        category: 新能源
+        concept: 储能
+      军工:
+        category: 高端制造
+        concept: 军工
+      商业航天:
+        category: 高端制造
+        concept: 军工
+      低空经济:
+        category: 高端制造
+        concept: 低空经济
+      房地产:
+        category: 金融地产
+        concept: 地产
+      医药:
+        category: 消费医药
+        concept: 医药
+      AI应用:
+        category: 行业基本面研究
+        concept: AI产业
+      AI产业:
+        category: 行业基本面研究
+        concept: AI产业
+
+  sector_display_names:
+    AI半导体: "AI 半导体"
+    金融: "金融"
+    策略: "策略"
+    宏观: "宏观"
+    其他: "其他"

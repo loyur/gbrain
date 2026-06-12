@@ -118,6 +118,7 @@ or compiled Wiki pages before crystallizing knowledge.
 - For exact commands, read [commands](references/commands.md).
 - For legacy path migration, read [migration](references/migration.md).
 - For cross-Agent ops contracts, read [agent_ops interface](agent_ops/references/interface.md) and [agent_ops checklist](agent_ops/references/checklist.md).
+- For 小作文/段子群文档自动入库流程，read [小作文入库](references/小作文入库.md)（收到文件不询问直接入库）。
 - After changes, run the narrow relevant checks plus `python3 -m skills.rainevo.cli doctor` when practical.
 
 ## Ops Hygiene
