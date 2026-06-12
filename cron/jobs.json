@@ -16,13 +16,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'cd /Users/loyuruan/.hermes && skills/SupremeFormless/venv/bin/python skills/SupremeFormless/scripts/finalize_pending_closes.py'",
+        "message": "你是 T+0 回转确认 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 T+0 回转确认，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\ncd /Users/loyuruan/.hermes && skills/SupremeFormless/venv/bin/python skills/SupremeFormless/scripts/finalize_pending_closes.py\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 待确认的 pending_close 数量、确认结果\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 T+0 回转确认 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 待确认的 pending_close 数量、确认结果\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 300
       },
       "delivery": {
         "mode": "announce",
@@ -55,13 +51,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/backtest/run_all_strategies.py 2>/dev/null\"",
+        "message": "你是 回望-三策略自动监控 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 回望-三策略自动监控，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/backtest/run_all_strategies.py 2>/dev/null\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 各策略运行状态、backtest 结果概要\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 回望-三策略自动监控 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 各策略运行状态、backtest 结果概要\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 300
       },
       "delivery": {
         "mode": "announce",
@@ -90,12 +82,8 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/rainevo/scripts/memory_consolidation/memory_l1_search.py --reindex 2>&1",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 900 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/rainevo/scripts/memory_consolidation/memory_l1_search.py --reindex 2>&1'\n```\n\n验收：检查命令 exit code 和输出。汇报执行结果（索引条目数、重建状态）。将通知发到飞书。",
         "thinking": "off",
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ],
         "timeoutSeconds": 900
       },
       "delivery": {
@@ -104,11 +92,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-12T23:55:00+08:00",
+      "next_run_at": "2026-06-13T23:55:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-11T23:55:26.549097+08:00",
+      "last_run_at": "2026-06-12T23:56:17.877576+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null
@@ -129,13 +117,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh core_daily_all 2>&1 | tee -a logs/run_tushare_group_core_daily_all_crontab.log\"",
+        "message": "你是 Tushare 数据同步 Agent。这是定时 cron 任务。\n\n## 任务\n执行 核心日更新 数据同步，完成后汇报同步结果给主公。\n此任务可能运行较长时间（timeout=7800秒），耐心等待。\n\n## 执行步骤\n\n1. 运行以下命令（timeout 必须设为 7800 秒）：\n```bash\nset -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh core_daily_all 2>&1 | tee -a logs/run_tushare_group_core_daily_all_crontab.log\n```\n\n2. 检查命令输出，提取关键信息：\n   - 同步了哪些数据组\n   - 每组成功/失败/跳过的记录数\n   - 总耗时\n   - 是否有锁文件冲突（run/locks/）\n\n3. 如果命令失败（exit code ≠ 0）：\n   - 报告失败的数据组\n   - 检查 logs/ 目录下的日志文件获取详细错误\n\n## 输出格式\n```\n🔄 Tushare 核心日更新 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/部分成功/失败\n📊 数据组:\n  - {组名}: {成功数} 成功, {失败数} 失败\n⏱️ 耗时: {分钟}\n⚠️ 异常: {如有}\n```",
         "thinking": "off",
-        "timeoutSeconds": 7800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7800
       },
       "delivery": {
         "mode": "announce",
@@ -172,11 +156,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq' CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-01-midnight\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/crawl-01-midnight.pid 存在，并 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/crawl-01-midnight.log。最终只汇报 pid、log 路径和启动状态。将通知发到微信。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -184,14 +164,16 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-13T00:00:00+08:00",
+      "next_run_at": "2026-06-14T00:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T08:03:09.000000+08:00",
+      "last_run_at": "2026-06-13T00:20:12.917077+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null
+      "last_delivery_error": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "crawl-02-morning",
@@ -209,13 +191,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan sina_finance eastmoney_report eastmoney_news fxbaogao jinfutou_zsxq' RUN_XUEQIU_STAGE=0 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-02-morning\"",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan sina_finance eastmoney_report eastmoney_news fxbaogao jinfutou_zsxq' RUN_XUEQIU_STAGE=0 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-02-morning\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/crawl-02-morning.pid 存在，并 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/crawl-02-morning.log。最终只汇报 pid、log 路径和启动状态。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -250,11 +228,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-03-noon\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/crawl-03-noon.pid 存在，并 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/crawl-03-noon.log。最终只汇报 pid、log 路径和启动状态。将通知发到微信。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -290,13 +264,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=0 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-04-post-market\"",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=0 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-04-post-market\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/crawl-04-post-market.pid 存在，并 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/crawl-04-post-market.log。最终只汇报 pid、log 路径和启动状态。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -329,13 +299,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-05-evening\"",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-05-evening\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/crawl-05-evening.pid 存在，并 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/crawl-05-evening.log。最终只汇报 pid、log 路径和启动状态。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -368,13 +334,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"cd /Users/loyuruan/.hermes/skills/SupremeFormless && /bin/bash scripts/cleanup_logs.sh >> /Users/loyuruan/.hermes/logs/supremeformless/cleanup_cron.log 2>&1 && echo HERMES_CRON_OK cleanup-logs\"",
+        "message": "你是系统维护 Agent。这是定时 cron 任务。\n\n## 任务\n清理 SupremeFormless 日志文件，完成后汇报执行结果。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/bin/zsh -lc \"cd /Users/loyuruan/.hermes/skills/SupremeFormless && /bin/bash scripts/cleanup_logs.sh >> /Users/loyuruan/.hermes/logs/supremeformless/cleanup_cron.log 2>&1 && echo HERMES_CRON_OK cleanup-logs\"\n```\n\n2. 检查命令输出，确认：\n   - 执行成功/失败\n   - 清理的日志大小\n   - 是否有异常\n\n3. 如果成功且无异常，简洁汇报即可。\n\n## 输出格式\n```\n🔧 日志清理 — YYYY-MM-DD HH:MM\n✅ 状态: 成功\n📋 结果: {简要结果}\n```\n\n如果无异常且执行正常，可以用更简洁的格式汇报。",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 300
       },
       "delivery": {
         "mode": "announce",
@@ -407,24 +369,24 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p /Users/loyuruan/.hermes/logs && /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/rainevo/scripts/memory_consolidation/memory_orchestrator.py prune >> /Users/loyuruan/.hermes/logs/rainevo_consolidation_forget_cron.log 2>&1 && echo HERMES_CRON_OK rainevo-forget-prune'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 900 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p /Users/loyuruan/.hermes/logs && /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/rainevo/scripts/memory_consolidation/memory_orchestrator.py prune >> /Users/loyuruan/.hermes/logs/rainevo_consolidation_forget_cron.log 2>&1 && echo HERMES_CRON_OK rainevo-forget-prune'\n```\n\n验收：检查命令 exit code 和输出。汇报执行结果（清理的记录数）。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 900,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 900
       },
       "delivery": {
         "mode": "announce",
         "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-13T00:20:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-20T00:20:00+08:00",
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "last_run_at": "2026-06-13T00:22:20.978174+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "3387f249-b906-4486-ba55-e230aa627aa5",
@@ -477,13 +439,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"cd /Users/loyuruan/.hermes && mkdir -p logs/pattern_selector && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/SupremeFormless/stock_pool/pattern_selector.py >> logs/pattern_selector/cron.log 2>&1 && echo HERMES_CRON_OK pattern-selector\"",
+        "message": "你是 形态选股 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 形态选股，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\ncd /Users/loyuruan/.hermes && mkdir -p logs/pattern_selector && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/SupremeFormless/stock_pool/pattern_selector.py >> logs/pattern_selector/cron.log 2>&1 && echo HERMES_CRON_OK pattern-selector\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 选中股票数量、top 股票代码及评分\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 形态选股 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 选中股票数量、top 股票代码及评分\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -518,12 +476,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/rainevo/heal/cron_heal_watcher.py >> /Users/loyuruan/.hermes/logs/wiki_cron_heal_watcher.log 2>&1 && echo HERMES_CRON_OK cron-heal-watcher'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 900 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/rainevo/heal/cron_heal_watcher.py > /Users/loyuruan/.hermes/logs/wiki_cron_heal_watcher.log 2>&1 && echo HERMES_CRON_OK cron-heal-watcher'\n```\n\n验收：检查命令 exit code 和日志文件。汇报执行结果（修复的 Wiki 数量）。将通知发到飞书。",
         "timeoutSeconds": 900,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -531,10 +486,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-13T00:00:00+08:00",
-      "last_run_at": "2026-06-12T21:02:29.015965+08:00",
-      "last_status": "ok",
-      "last_error": null,
+      "next_run_at": "2026-06-13T03:00:00+08:00",
+      "last_run_at": "2026-06-13T00:09:46.324921+08:00",
+      "last_status": "error",
+      "last_error": "RuntimeError: [Errno 32] Broken pipe",
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
@@ -556,13 +511,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && [ -x /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh ] && /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh >> /Users/loyuruan/.hermes/logs/rainevo_sunday_cron.log 2>&1 && echo HERMES_CRON_OK rainevo-sunday'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 1200 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && [ -x /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh ] && /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh > /Users/loyuruan/.hermes/logs/rainevo_sunday_cron.log 2>&1 && echo HERMES_CRON_OK rainevo-sunday'\n```\n\n验收：检查命令 exit code 和日志文件。汇报执行结果。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -591,13 +542,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && [ -x /Users/loyuruan/.hermes/skills/rainevo/cron/maintain.sh ] && /Users/loyuruan/.hermes/skills/rainevo/cron/maintain.sh >> /Users/loyuruan/.hermes/logs/rainevo_maintain_cron.log 2>&1'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 300 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && [ -x /Users/loyuruan/.hermes/skills/rainevo/cron/maintain.sh ] && /Users/loyuruan/.hermes/skills/rainevo/cron/maintain.sh > /Users/loyuruan/.hermes/logs/rainevo_maintain_cron.log 2>&1'\n```\n\n验收：检查命令 exit code 和日志文件。汇报执行结果。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 300
       },
       "delivery": {
         "mode": "announce",
@@ -605,8 +552,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-13T00:07:00+08:00",
-      "last_run_at": "2026-06-12T22:09:14.952829+08:00",
+      "next_run_at": "2026-06-13T02:07:00+08:00",
+      "last_run_at": "2026-06-13T00:08:22.399029+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -630,13 +577,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"cd /Users/loyuruan/.hermes && TUSHARE_EXTENSIONS_TIMEOUT_SECONDS=420 bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/run_score_cron_wrapper.sh >> /Users/loyuruan/.hermes/logs/system_crontab/supremeformless-score-rebalance.log 2>&1 && echo HERMES_CRON_OK score-rebalance\"",
+        "message": "你是 评分再平衡 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 评分再平衡，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\ncd /Users/loyuruan/.hermes && TUSHARE_EXTENSIONS_TIMEOUT_SECONDS=420 bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/run_score_cron_wrapper.sh >> /Users/loyuruan/.hermes/logs/system_crontab/supremeformless-score-rebalance.log 2>&1 && echo HERMES_CRON_OK score-rebalance\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 重新评分的股票数、评分变化统计\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 评分再平衡 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 重新评分的股票数、评分变化统计\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 2400,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 2400
       },
       "delivery": {
         "mode": "announce",
@@ -704,13 +647,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:bash /Users/loyuruan/.hermes/skills/SupremeFormless/modules/xingxuan/run_xingxuan.sh",
+        "message": "你是 星选资讯分析 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 星选资讯分析，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\nbash /Users/loyuruan/.hermes/skills/SupremeFormless/modules/xingxuan/run_xingxuan.sh\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 分析的资讯数、关注建议摘要\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 星选资讯分析 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 分析的资讯数、关注建议摘要\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 1800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1800
       },
       "delivery": {
         "mode": "announce",
@@ -743,13 +682,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh --all-weekly 2>&1 | tee -a logs/tushare_weekly_crontab.log\"",
+        "message": "你是 Tushare 数据同步 Agent。这是定时 cron 任务。\n\n## 任务\n执行 全量周更新 数据同步，完成后汇报同步结果给主公。\n此任务可能运行较长时间（timeout=7800秒），耐心等待。\n\n## 执行步骤\n\n1. 运行以下命令（timeout 必须设为 7800 秒）：\n```bash\nset -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh --all-weekly 2>&1 | tee -a logs/tushare_weekly_crontab.log\n```\n\n2. 检查命令输出，提取关键信息：\n   - 同步了哪些数据组\n   - 每组成功/失败/跳过的记录数\n   - 总耗时\n   - 是否有锁文件冲突（run/locks/）\n\n3. 如果命令失败（exit code ≠ 0）：\n   - 报告失败的数据组\n   - 检查 logs/ 目录下的日志文件获取详细错误\n\n## 输出格式\n```\n🔄 Tushare 全量周更新 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/部分成功/失败\n📊 数据组:\n  - {组名}: {成功数} 成功, {失败数} 失败\n⏱️ 耗时: {分钟}\n⚠️ 异常: {如有}\n```",
         "thinking": "off",
-        "timeoutSeconds": 7800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7800
       },
       "delivery": {
         "mode": "announce",
@@ -778,13 +713,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log\"",
+        "message": "你是 Tushare 数据同步 Agent。这是定时 cron 任务。\n\n## 任务\n执行 同花顺会员 数据同步，完成后汇报同步结果给主公。\n此任务可能运行较长时间（timeout=7800秒），耐心等待。\n\n## 执行步骤\n\n1. 运行以下命令（timeout 必须设为 7800 秒）：\n```bash\nset -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log\n```\n\n2. 检查命令输出，提取关键信息：\n   - 同步了哪些数据组\n   - 每组成功/失败/跳过的记录数\n   - 总耗时\n   - 是否有锁文件冲突（run/locks/）\n\n3. 如果命令失败（exit code ≠ 0）：\n   - 报告失败的数据组\n   - 检查 logs/ 目录下的日志文件获取详细错误\n\n## 输出格式\n```\n🔄 Tushare 同花顺会员 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/部分成功/失败\n📊 数据组:\n  - {组名}: {成功数} 成功, {失败数} 失败\n⏱️ 耗时: {分钟}\n⚠️ 异常: {如有}\n```",
         "thinking": "off",
-        "timeoutSeconds": 7800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7800
       },
       "delivery": {
         "mode": "announce",
@@ -813,13 +744,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs/session_archive && /usr/bin/env python3 /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1; /usr/bin/env python3 scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1 && echo HERMES_CRON_OK session-archive-weekly'",
+        "message": "你是系统维护 Agent。这是定时 cron 任务。\n\n## 任务\n执行会话归档，压缩和归档各 agent 的会话历史，完成后汇报执行结果。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs/session_archive && /usr/bin/env python3 /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1; /usr/bin/env python3 scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1 && echo HERMES_CRON_OK session-archive-weekly'\n```\n\n2. 检查命令输出，确认：\n   - 执行成功/失败\n   - 归档的 session 数量\n   - 是否有异常\n\n3. 如果成功且无异常，简洁汇报即可。\n\n## 输出格式\n```\n🔧 会话归档 — YYYY-MM-DD HH:MM\n✅ 状态: 成功\n📋 结果: 归档了 {n} 个 session\n```\n\n如果无异常且执行正常，可以用更简洁的格式汇报。",
         "thinking": "off",
-        "timeoutSeconds": 1800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1800
       },
       "delivery": {
         "mode": "announce",
@@ -848,13 +775,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -o pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs/supremeformless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/SupremeFormless/scripts/hindsight_s73_cron.py >> logs/supremeformless/hindsight_s73_cron.log 2>&1; echo \"EXIT_CODE=$?\"'",
+        "message": "你是 回望-S7→S3 自动闭环 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 回望-S7→S3 自动闭环，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\ncd /Users/loyuruan/.hermes && mkdir -p logs/supremeformless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python skills/SupremeFormless/scripts/hindsight_s73_cron.py >> logs/supremeformless/hindsight_s73_cron.log 2>&1; echo \"EXIT_CODE=$?\"\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 分派的 task 数量、各 stage/status 分布\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 回望-S7→S3 自动闭环 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 分派的 task 数量、各 stage/status 分布\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 2400,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 2400
       },
       "delivery": {
         "mode": "announce",
@@ -887,13 +810,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -o pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs/supremeformless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python -m skills.SupremeFormless.analysis.hindsight.score_calculator --min-validation-count 1 >> logs/supremeformless/hindsight_score_calculator.log 2>&1; echo \"EXIT_CODE=$?\"'",
+        "message": "你是 回望-verified_score 批量计算 执行 Agent。这是定时 cron 任务。\n\n## 任务\n执行 回望-verified_score 批量计算，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\ncd /Users/loyuruan/.hermes && mkdir -p logs/supremeformless && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python -m skills.SupremeFormless.analysis.hindsight.score_calculator --min-validation-count 1 >> logs/supremeformless/hindsight_score_calculator.log 2>&1; echo \"EXIT_CODE=$?\"\n```\n\n2. 检查命令输出，提取关键信息：\n   - 执行状态（成功/失败）\n   - 计算的 score 数量、平均分、高分占比\n   - 耗时和异常\n\n3. 如果命令失败（exit code ≠ 0），汇报错误信息。\n\n## 输出格式\n```\n📊 回望-verified_score 批量计算 — YYYY-MM-DD HH:MM\n\n✅ 状态: 成功/失败\n📈 计算的 score 数量、平均分、高分占比\n⚠️ 异常: {如有}\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -926,9 +845,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_morning_trade.py 2>&1; echo \"EXIT_CODE=$?\"",
+        "message": "你是 QMT 模拟盘 早盘买入 Agent。这是定时 cron 任务。\n\n## 任务\n执行 QMT 模拟盘早盘买入，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_morning_trade.py 2>&1; echo \"EXIT_CODE=$?\"\n```\n\n2. 检查命令输出，提取关键信息：\n   - 买入的股票代码、价格、数量\n   - 执行状态和异常\n\n3. 如果命令失败，汇报错误信息。\n\n## 输出格式\n```\n💰 QMT 模拟盘 · 早盘买入 — YYYY-MM-DD HH:MM\n\n📈 买入: {代码} {价格} × {数量}\n✅ 状态: 成功/失败\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "timeoutSeconds": 600,
-        "lightContext": true
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -961,9 +880,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_position_report.py --time morning 2>&1; echo \"EXIT_CODE=$?\"",
+        "message": "你是 QMT 模拟盘 午间持仓报送 Agent。这是定时 cron 任务。\n\n## 任务\n执行 QMT 模拟盘午间持仓报送，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_position_report.py --time morning 2>&1; echo \"EXIT_CODE=$?\"\n```\n\n2. 检查命令输出，提取关键信息：\n   - 持仓列表、盈亏、总资产\n   - 执行状态和异常\n\n3. 如果命令失败，汇报错误信息。\n\n## 输出格式\n```\n💰 QMT 模拟盘 · 午间持仓报送 — YYYY-MM-DD HH:MM\n\n📊 持仓数: {n} 只\n💵 总资产: {金额}\n📈 当日盈亏: {百分比}\n✅ 状态: 成功/失败\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "timeoutSeconds": 600,
-        "lightContext": true
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -996,9 +915,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_position_report.py --time afternoon 2>&1; echo \"EXIT_CODE=$?\"",
+        "message": "你是 QMT 模拟盘 收盘持仓报送 Agent。这是定时 cron 任务。\n\n## 任务\n执行 QMT 模拟盘收盘持仓报送，完成后汇报结果给主公。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/qmt/scripts/sim_position_report.py --time afternoon 2>&1; echo \"EXIT_CODE=$?\"\n```\n\n2. 检查命令输出，提取关键信息：\n   - 持仓列表、盈亏、总资产\n   - 执行状态和异常\n\n3. 如果命令失败，汇报错误信息。\n\n## 输出格式\n```\n💰 QMT 模拟盘 · 收盘持仓报送 — YYYY-MM-DD HH:MM\n\n📊 持仓数: {n} 只\n💵 总资产: {金额}\n📈 当日盈亏: {百分比}\n✅ 状态: 成功/失败\n```\n\n如果没有异常且执行正常，简洁汇报即可。",
         "timeoutSeconds": 600,
-        "lightContext": true
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -1070,11 +989,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 3600 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log\"\n```\n\n验收：exec 输出应包含转发结果统计（成功数/失败数/跳过数），然后 tail -20 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log。最终只汇报转发数量和日志路径。将通知发到微信。",
         "thinking": "off",
-        "timeoutSeconds": 3600,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 3600
       },
       "delivery": {
         "mode": "announce",
@@ -1111,11 +1026,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 14400 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab; LOG=/Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log; FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh > \"$LOG\" 2>&1; RC=$?; echo \"转发日志: $LOG\"; echo \"---最后20行---\"; tail -20 \"$LOG\" 2>/dev/null | head -20; echo \"---\"; echo \"HERMES_CRON_EXIT huben-forward-final rc=$RC\"; exit $RC'\n```\n\n注意：不使用 `| tee -a` 管道（避免 Broken pipe），直接重定向到日志文件。验收：检查日志文件存在且包含转发结果统计。最终只汇报转发数量和日志路径。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 14400,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 14400
       },
       "delivery": {
         "mode": "announce",
@@ -1126,7 +1037,13 @@
       "next_run_at": "2026-06-13T23:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "paused_at": null,
+      "paused_reason": null,
+      "last_run_at": "2026-06-13T00:20:18.275056+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
@@ -1144,12 +1061,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/bash -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && bash scripts/cron/understand_anything_update_sunday.sh'",
+        "message": "你是系统维护 Agent。这是定时 cron 任务。\n\n## 任务\n更新 Understand-Anything 候选 checkout，不自动切换运行时 symlink，审核后再激活。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/bin/bash -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && bash scripts/cron/understand_anything_update_sunday.sh'\n```\n\n2. 检查命令输出，确认：\n   - 执行成功/失败\n   - 更新的仓库列表\n   - 是否有异常\n\n3. 如果成功且无异常，简洁汇报即可。\n\n## 输出格式\n```\n🔧 UA 候选更新 — YYYY-MM-DD HH:MM\n✅ 状态: 成功\n📋 结果: {简要结果}\n```\n\n如果无异常且执行正常，可以用更简洁的格式汇报。",
         "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -1178,12 +1092,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/bash -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && bash scripts/cron/understand_anything_sunday_scan.sh'",
+        "message": "你是系统维护 Agent。这是定时 cron 任务。\n\n## 任务\n扫描待建图或图过期仓库，输出 Understand-Anything 候选清单，不自动建图。\n\n## 执行步骤\n\n1. 运行以下命令：\n```bash\n/bin/bash -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && bash scripts/cron/understand_anything_sunday_scan.sh'\n```\n\n2. 检查命令输出，确认：\n   - 执行成功/失败\n   - 候选仓库列表\n   - 是否有异常\n\n3. 如果成功且无异常，简洁汇报即可。\n\n## 输出格式\n```\n🔧 UA 候选扫描 — YYYY-MM-DD HH:MM\n✅ 状态: 成功\n📋 结果: {候选仓库列表}\n```\n\n如果无异常且执行正常，可以用更简洁的格式汇报。",
         "timeoutSeconds": 600,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -1213,12 +1124,8 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=0 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode upload --limit 6 --pretty >> \"${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 7200 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=0 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode upload --limit 6 --pretty >> \"${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log\" 2>&1'\n```\n\n验收：检查日志输出中的处理数量统计（上传成功/失败/跳过），tail -30 日志文件确认最终状态。汇报处理文件数和入库状态。将通知发到飞书。",
         "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ],
         "thinking": "off"
       },
       "delivery": {
@@ -1254,12 +1161,8 @@
       "payload": {
         "kind": "agentTurn",
         "message": "disabled: merged into zsxq-jych-attachment-ingest-1630 NotebookLM unified job",
-        "timeoutSeconds": 60,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ],
-        "thinking": "off"
+        "thinking": "off",
+        "timeoutSeconds": 60
       },
       "delivery": {
         "mode": "announce",
@@ -1294,11 +1197,7 @@
         "kind": "agentTurn",
         "message": "执行 Hermes skill/rules regression gate。\n\n步骤：\n1. 只用 exec 运行：cd /Users/loyuruan/.hermes && python3 scripts/skill_regression_gate.py --write-report --json\n2. 基于脚本 JSON 输出给出 8 行以内摘要：status、passed/caseCount、failed、reports 路径。\n3. 如果脚本 exit code != 0 或 status != pass，明确标记为规则回归失败，并列出失败 case id。\n4. 不修改文件、不展开长日志、不运行额外 review。",
         "thinking": "off",
-        "timeoutSeconds": 300,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 300
       },
       "delivery": {
         "mode": "announce",
@@ -1403,13 +1302,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_AUTORESEARCH_SOURCE_LAYERING=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-06-xueqiu\"",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 1200 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_AUTORESEARCH_SOURCE_LAYERING=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-06-xueqiu\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；然后检查 /Users/loyuruan/.hermes/run/crawler_cron/ 目录下对应 pid 文件存在，并 tail -20 对应日志文件。最终只汇报 pid、log 路径和启动状态。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1200
       },
       "delivery": {
         "mode": "announce",
@@ -1442,13 +1337,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc \"set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron; cd /Users/loyuruan/.hermes; echo HERMES_CRON_STARTED crawl-07-jinfutou-backfill log=/Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; set +e; JINFUTOU_AUTO_BACKFILL_PREPROCESS=1 JINFUTOU_AUTO_BACKFILL_LIMIT=500 SF_CRAWLER_PREPROCESS_ENABLED=1 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/data/crawlers/zsxq_jinfutou_browser_crawler.py --backfill-preprocess --limit 500 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; rc=${pipestatus[1]}; set -e; echo HERMES_CRAWLER_EXIT crawl-07-jinfutou-backfill rc=$rc at=$(date '+%Y-%m-%dT%H:%M:%S%z') | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; exit $rc\"",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 1800 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc \"set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron; cd /Users/loyuruan/.hermes; echo HERMES_CRON_STARTED crawl-07-jinfutou-backfill log=/Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; set +e; JINFUTOU_AUTO_BACKFILL_PREPROCESS=1 JINFUTOU_AUTO_BACKFILL_LIMIT=500 SF_CRAWLER_PREPROCESS_ENABLED=1 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/data/crawlers/zsxq_jinfutou_browser_crawler.py --backfill-preprocess --limit 500 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; rc=${pipestatus[1]}; set -e; echo HERMES_CRAWLER_EXIT crawl-07-jinfutou-backfill rc=$rc at=$(date '+%Y-%m-%dT%H:%M:%S%z') | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; exit $rc\"\n```\n\n验收：exec 输出应包含 HERMES_CRON_STARTED；检查日志文件中处理数量统计。最终只汇报处理记录数和日志路径。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 1800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 1800
       },
       "delivery": {
         "mode": "announce",
@@ -1482,11 +1373,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-low-0120'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1520,11 +1407,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-medium-0520'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1558,11 +1441,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-low-0920'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1596,11 +1475,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-medium-1320'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1634,11 +1509,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-high-1720'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1672,11 +1543,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-high-2120'\n```\n\n完成后只汇报本轮是否成功、编译数量和日志路径。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1710,11 +1577,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 3600 秒。运行命令：\n\n```bash\n/bin/zsh -lc 'cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>&1 || echo \"No pending reviews\"'\n```\n\n完成后汇报结果。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1860,11 +1723,7 @@
         "kind": "agentTurn",
         "message": "这是确定性 cron 执行任务。只调用 exec 工具一次，timeout 必须设置为 7200 秒，不要使用 300/600 秒短超时。运行命令：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-all-tiers'\n```\n\n脚本执行完毕后运行 review gate：`bash scripts/review_gate.sh`；PASS 后自动 commit（git add -A && git commit -m \"feat(wiki): <domain> incremental compile xxx篇 compiled\"）；如有 blocking finding 汇报主公。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -1899,12 +1758,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'cd /Users/loyuruan/.hermes && skills/rainevo/cron/wiki_daily_info_essay_retention_cleanup_saturday.sh'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 1800 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'cd /Users/loyuruan/.hermes && skills/rainevo/cron/wiki_daily_info_essay_retention_cleanup_saturday.sh'\n```\n\n验收：检查命令 exit code 和输出。汇报执行结果（清理的文件数）。将通知发到飞书。",
         "timeoutSeconds": 1800,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "thinking": "off"
       },
       "delivery": {
         "mode": "announce",
@@ -1920,137 +1776,104 @@
     {
       "id": "a8fc70e87d0d",
       "name": "评分效果验证-闭环",
-      "prompt": "你是 SupremeFormless 评分效果验证闭环 agent。每晚评分再平衡（20:30）跑完后，自动分析新旧评分与实际涨跌的相关性，输出结构化验证报告。\n\n## 步骤\n\n1. 连接数据库获取最新评分和行情数据：\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 找最近 2 个交易日的 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # 最新\nd_prev = dates[1]   # 前一个\n\n# 最新评分\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1日、2日、4日涨跌\nfor label, d1, d2 in [('1日', d_prev, d_today), ('2日', dates[2] if len(dates)>2 else d_prev, d_today), ('4日', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # 相关性\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: 样本不足 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # 分桶胜率\n    print(f'\\n{label} 分桶胜率:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# 评分分布\nprint('\\n评分分布:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# 回望表状态\nprint('\\n回望表行数:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. 输出格式：\n```\n📊 评分效果验证报告（{日期}）\n\n## 相关性（对比基准：旧评分 1日=0.029, 4日=0.355）\n| 窗口 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1日  | ... | ... | ... | ... |\n| 2日  | ... | ... | ... | ... |\n| 4日  | ... | ... | ... | ... |\n\n## 分桶胜率（{最新窗口}）\n| 桶 | n | 胜率 | 均涨 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## 评分分布\n| 维度 | 均值 | 标准差 | 范围 |\n|------|------|--------|------|\n...\n\n## 回望状态\n- hindsight_claim: N行\n- hindsight_task: N行\n\n## 结论\n{一句话总结：改善/持平/退步，关键指标变化}\n```\n\n3. 对比基准（2026-06-12 改动前的旧数据）：\n- 1日 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4日 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- 高分桶(60+) 4日胜率=88.9%, 均涨=+7.41%\n\n如果 total_corr 持续低于 0.10 超过 3 个交易日，在结论中标注 ⚠️ 需要调优。\n如果回望表仍为 0 行，标注 ⚠️ 回望闭环未启动。",
       "skills": [],
       "skill": null,
-      "model": null,
-      "provider": null,
-      "base_url": null,
-      "script": null,
-      "no_agent": false,
-      "context_from": null,
       "schedule": {
         "kind": "cron",
         "expr": "30 21 * * 1-5",
         "display": "30 21 * * 1-5",
         "tz": "Asia/Shanghai"
       },
-      "schedule_display": "30 21 * * 1-5",
-      "repeat": {
-        "times": null,
-        "completed": 1
-      },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
-      "created_at": "2026-06-12T10:56:22.026573+08:00",
       "next_run_at": "2026-06-15T21:30:00+08:00",
       "last_run_at": "2026-06-12T21:31:33.583865+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
-      "origin": null,
-      "enabled_toolsets": [
-        "terminal"
-      ],
-      "workdir": null,
       "delivery": {
         "mode": "announce",
         "channel": "feishu",
         "bestEffort": true
-      }
+      },
+      "payload": {
+        "kind": "agentTurn",
+        "message": "你是 SupremeFormless 评分效果验证闭环 agent。每晚评分再平衡（20:30）跑完后，自动分析新旧评分与实际涨跌的相关性，输出结构化验证报告。\n\n## 步骤\n\n1. 连接数据库获取最新评分和行情数据：\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 找最近 2 个交易日的 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # 最新\nd_prev = dates[1]   # 前一个\n\n# 最新评分\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1日、2日、4日涨跌\nfor label, d1, d2 in [('1日', d_prev, d_today), ('2日', dates[2] if len(dates)>2 else d_prev, d_today), ('4日', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # 相关性\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: 样本不足 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # 分桶胜率\n    print(f'\\n{label} 分桶胜率:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# 评分分布\nprint('\\n评分分布:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# 回望表状态\nprint('\\n回望表行数:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. 输出格式：\n```\n📊 评分效果验证报告（{日期}）\n\n## 相关性（对比基准：旧评分 1日=0.029, 4日=0.355）\n| 窗口 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1日  | ... | ... | ... | ... |\n| 2日  | ... | ... | ... | ... |\n| 4日  | ... | ... | ... | ... |\n\n## 分桶胜率（{最新窗口}）\n| 桶 | n | 胜率 | 均涨 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## 评分分布\n| 维度 | 均值 | 标准差 | 范围 |\n|------|------|--------|------|\n...\n\n## 回望状态\n- hindsight_claim: N行\n- hindsight_task: N行\n\n## 结论\n{一句话总结：改善/持平/退步，关键指标变化}\n```\n\n3. 对比基准（2026-06-12 改动前的旧数据）：\n- 1日 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4日 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- 高分桶(60+) 4日胜率=88.9%, 均涨=+7.41%\n\n如果 total_corr 持续低于 0.10 超过 3 个交易日，在结论中标注 ⚠️ 需要调优。\n如果回望表仍为 0 行，标注 ⚠️ 回望闭环未启动。",
+        "thinking": "off",
+        "timeoutSeconds": 1200
+      },
+      "agentId": "qingshe"
     },
     {
       "id": "0b1d13eceee1",
       "name": "回望闭环健康检查",
-      "prompt": "你是 SupremeFormless 回望体系健康检查 agent。每天检查回望闭环的运行状态，发现问题标注告警。\n\n## 检查步骤\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. 回望表行数\ntables = ['hindsight_claim','hindsight_evidence','hindsight_artifact','hindsight_score','hindsight_decision','hindsight_validation','hindsight_task','hindsight_trade_link']\nprint('=== 回望表状态 ===')\nfor t in tables:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        cnt = cur.fetchone()[0]\n        status = '✅' if cnt > 0 else '⚠️ 空'\n        print(f'  {t}: {cnt} {status}')\n    except Exception as e:\n        print(f'  {t}: ❌ {e}')\n\n# 2. 今日新增 claim\ncur.execute('''\nSELECT count(*), count(CASE WHEN created_at::date = CURRENT_DATE THEN 1 END)\nFROM hindsight.hindsight_claim\n''')\nr = cur.fetchone()\nprint(f'\\n总 claim: {r[0]}, 今日新增: {r[1]}')\n\n# 3. S7→S3 转化率\ncur.execute('''\nSELECT stage, status, count(*)\nFROM hindsight.hindsight_claim\nGROUP BY stage, status\nORDER BY stage, status\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== Claim 阶段分布 ===')\n    for r in rows:\n        print(f'  {r[0]} / {r[1]}: {r[2]}')\nelse:\n    print('\\n⚠️ 无 claim 数据，回望闭环未启动')\n\n# 4. 评分再平衡最新状态\ncur.execute('''\nSELECT created_at, count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE\nGROUP BY created_at\nORDER BY created_at DESC LIMIT 3\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== 今日评分记录 ===')\n    for r in rows:\n        print(f'  {r[0]}: {r[1]} 条')\nelse:\n    print('\\n⚠️ 今日无评分记录')\n\nconn.close()\n\"\n```\n\n## 输出格式\n```\n🔄 回望闭环健康检查（{日期}）\n\n| 表 | 行数 | 状态 |\n|---|---|---|\n| hindsight_claim | N | ✅/⚠️ |\n...\n\n今日新增 claim: N\nClaim 阶段分布: ...\n今日评分: N条\n\n{如果所有表仍 0 行: ⚠️ 回望闭环未启动，评分再平衡可能尚未跑新版本代码}\n{如果 claim 有数据但 task/validation 为 0: ⚠️ S7→S3 转化卡住}\n{如果一切正常: ✅ 回望闭环正常运转}\n```",
       "skills": [],
       "skill": null,
-      "model": null,
-      "provider": null,
-      "base_url": null,
-      "script": null,
-      "no_agent": false,
-      "context_from": null,
       "schedule": {
         "kind": "cron",
         "expr": "0 18 * * 1-5",
         "display": "0 18 * * 1-5",
         "tz": "Asia/Shanghai"
       },
-      "schedule_display": "0 18 * * 1-5",
-      "repeat": {
-        "times": null,
-        "completed": 1
-      },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
-      "created_at": "2026-06-12T10:56:47.069394+08:00",
       "next_run_at": "2026-06-15T18:00:00+08:00",
       "last_run_at": "2026-06-12T18:03:56.559824+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
-      "origin": null,
-      "enabled_toolsets": [
-        "terminal"
-      ],
-      "workdir": null,
       "delivery": {
         "mode": "announce",
         "channel": "feishu",
         "bestEffort": true
-      }
+      },
+      "payload": {
+        "kind": "agentTurn",
+        "message": "你是 SupremeFormless 回望体系健康检查 agent。每天检查回望闭环的运行状态，发现问题标注告警。\n\n## 检查步骤\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. 回望表行数\ntables = ['hindsight_claim','hindsight_evidence','hindsight_artifact','hindsight_score','hindsight_decision','hindsight_validation','hindsight_task','hindsight_trade_link']\nprint('=== 回望表状态 ===')\nfor t in tables:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        cnt = cur.fetchone()[0]\n        status = '✅' if cnt > 0 else '⚠️ 空'\n        print(f'  {t}: {cnt} {status}')\n    except Exception as e:\n        print(f'  {t}: ❌ {e}')\n\n# 2. 今日新增 claim\ncur.execute('''\nSELECT count(*), count(CASE WHEN created_at::date = CURRENT_DATE THEN 1 END)\nFROM hindsight.hindsight_claim\n''')\nr = cur.fetchone()\nprint(f'\\n总 claim: {r[0]}, 今日新增: {r[1]}')\n\n# 3. S7→S3 转化率\ncur.execute('''\nSELECT stage, status, count(*)\nFROM hindsight.hindsight_claim\nGROUP BY stage, status\nORDER BY stage, status\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== Claim 阶段分布 ===')\n    for r in rows:\n        print(f'  {r[0]} / {r[1]}: {r[2]}')\nelse:\n    print('\\n⚠️ 无 claim 数据，回望闭环未启动')\n\n# 4. 评分再平衡最新状态\ncur.execute('''\nSELECT created_at, count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE\nGROUP BY created_at\nORDER BY created_at DESC LIMIT 3\n''')\nrows = cur.fetchall()\nif rows:\n    print('\\n=== 今日评分记录 ===')\n    for r in rows:\n        print(f'  {r[0]}: {r[1]} 条')\nelse:\n    print('\\n⚠️ 今日无评分记录')\n\nconn.close()\n\"\n```\n\n## 输出格式\n```\n🔄 回望闭环健康检查（{日期}）\n\n| 表 | 行数 | 状态 |\n|---|---|---|\n| hindsight_claim | N | ✅/⚠️ |\n...\n\n今日新增 claim: N\nClaim 阶段分布: ...\n今日评分: N条\n\n{如果所有表仍 0 行: ⚠️ 回望闭环未启动，评分再平衡可能尚未跑新版本代码}\n{如果 claim 有数据但 task/validation 为 0: ⚠️ S7→S3 转化卡住}\n{如果一切正常: ✅ 回望闭环正常运转}\n```",
+        "thinking": "off",
+        "timeoutSeconds": 900
+      },
+      "agentId": "qingshe"
     },
     {
       "id": "d24893ab9e12",
       "name": "评分质量周报-闭环",
-      "prompt": "你是 SupremeFormless 评分质量周报 agent。每周日汇总本周评分效果趋势，判断优化是否持续有效。\n\n## 步骤\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. 本周每日评分数量\ncur.execute('''\nSELECT created_at::date, count(DISTINCT ts_code), count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('=== 本周评分记录 ===')\nfor r in cur.fetchall():\n    print(f'  {r[0]}: {r[1]} 只股票, {r[2]} 条记录')\n\n# 2. 回望闭环累计数据\nprint('\\n=== 回望累计 ===')\nfor t in ['hindsight_claim','hindsight_validation','hindsight_task']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: pass\n\n# 3. 高分股产出趋势\ncur.execute('''\nSELECT created_at::date,\n       count(CASE WHEN total_score >= 70 THEN 1 END) as high_score,\n       count(CASE WHEN total_score >= 60 THEN 1 END) as mid_score,\n       count(*) as total\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('\\n=== 高分股产出趋势 ===')\nfor r in cur.fetchall():\n    pct70 = r[1]/r[3]*100 if r[3] else 0\n    pct60 = r[2]/r[3]*100 if r[3] else 0\n    print(f'  {r[0]}: 70+={r[1]}({pct70:.0f}%) 60+={r[2]}({pct60:.0f}%) 总={r[3]}')\n\n# 4. 评分分布变化\ncur.execute('''\nWITH latest AS (\n    SELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score\n    FROM public.stock_score ORDER BY ts_code, created_at DESC\n)\nSELECT \n    ROUND(AVG(total_score)::numeric,1),\n    ROUND(STDDEV(total_score)::numeric,1),\n    ROUND(AVG(tech_score)::numeric,1),\n    ROUND(STDDEV(tech_score)::numeric,1),\n    ROUND(AVG(fund_score)::numeric,1),\n    ROUND(STDDEV(fund_score)::numeric,1),\n    count(*)\nFROM latest\n''')\nr = cur.fetchone()\nif r:\n    print(f'\\n=== 最新评分分布 ===')\n    print(f'  total: mean={r[0]} std={r[1]}')\n    print(f'  tech:  mean={r[2]} std={r[3]}')\n    print(f'  fund:  mean={r[4]} std={r[5]}')\n    print(f'  样本数: {r[6]}')\n\nconn.close()\n\"\n```\n\n## 输出格式\n```\n📅 评分质量周报（{周一日期}~{周日日期}）\n\n## 评分覆盖\n{每日评分数量趋势}\n\n## 高分股产出\n{70+/60+占比趋势}\n\n## 最新评分分布\ntotal: mean=X std=Y\ntech: mean=X std=Y\nfund: mean=X std=Y\n\n## 回望闭环\n- 累计 claim: N\n- 累计 validation: N\n- 累计 task: N\n\n## 趋势判断\n{对比上周基准：\n- total 标准差是否增大（区分度提升）\n- 70+ 占比是否提升\n- 回望数据是否增长\n标注 ✅持续改善 / ⚠️停滞 / ❌退步\n}\n```\n\n## 对比基准（2026-06-12 优化前）\n- total 均值 ~55, 标准差 ~5（区分度极低）\n- 70+ 占比约 0%\n- 回望表全部 0 行",
       "skills": [],
       "skill": null,
-      "model": null,
-      "provider": null,
-      "base_url": null,
-      "script": null,
-      "no_agent": false,
-      "context_from": null,
       "schedule": {
         "kind": "cron",
         "expr": "30 10 * * 0",
         "display": "30 10 * * 0",
         "tz": "Asia/Shanghai"
       },
-      "schedule_display": "30 10 * * 0",
-      "repeat": {
-        "times": null,
-        "completed": 0
-      },
       "enabled": true,
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
-      "created_at": "2026-06-12T10:57:14.242381+08:00",
       "next_run_at": "2026-06-14T10:30:00+08:00",
       "last_run_at": null,
       "last_status": null,
       "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
-      "origin": null,
-      "enabled_toolsets": [
-        "terminal"
-      ],
-      "workdir": null,
       "delivery": {
         "mode": "announce",
         "channel": "feishu",
         "bestEffort": true
-      }
+      },
+      "payload": {
+        "kind": "agentTurn",
+        "message": "你是 SupremeFormless 评分质量周报 agent。每周日汇总本周评分效果趋势，判断优化是否持续有效。\n\n## 步骤\n\n```bash\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 1. 本周每日评分数量\ncur.execute('''\nSELECT created_at::date, count(DISTINCT ts_code), count(*)\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('=== 本周评分记录 ===')\nfor r in cur.fetchall():\n    print(f'  {r[0]}: {r[1]} 只股票, {r[2]} 条记录')\n\n# 2. 回望闭环累计数据\nprint('\\n=== 回望累计 ===')\nfor t in ['hindsight_claim','hindsight_validation','hindsight_task']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: pass\n\n# 3. 高分股产出趋势\ncur.execute('''\nSELECT created_at::date,\n       count(CASE WHEN total_score >= 70 THEN 1 END) as high_score,\n       count(CASE WHEN total_score >= 60 THEN 1 END) as mid_score,\n       count(*) as total\nFROM public.stock_score\nWHERE created_at >= CURRENT_DATE - INTERVAL '7 days'\nGROUP BY created_at::date\nORDER BY created_at::date\n''')\nprint('\\n=== 高分股产出趋势 ===')\nfor r in cur.fetchall():\n    pct70 = r[1]/r[3]*100 if r[3] else 0\n    pct60 = r[2]/r[3]*100 if r[3] else 0\n    print(f'  {r[0]}: 70+={r[1]}({pct70:.0f}%) 60+={r[2]}({pct60:.0f}%) 总={r[3]}')\n\n# 4. 评分分布变化\ncur.execute('''\nWITH latest AS (\n    SELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score\n    FROM public.stock_score ORDER BY ts_code, created_at DESC\n)\nSELECT \n    ROUND(AVG(total_score)::numeric,1),\n    ROUND(STDDEV(total_score)::numeric,1),\n    ROUND(AVG(tech_score)::numeric,1),\n    ROUND(STDDEV(tech_score)::numeric,1),\n    ROUND(AVG(fund_score)::numeric,1),\n    ROUND(STDDEV(fund_score)::numeric,1),\n    count(*)\nFROM latest\n''')\nr = cur.fetchone()\nif r:\n    print(f'\\n=== 最新评分分布 ===')\n    print(f'  total: mean={r[0]} std={r[1]}')\n    print(f'  tech:  mean={r[2]} std={r[3]}')\n    print(f'  fund:  mean={r[4]} std={r[5]}')\n    print(f'  样本数: {r[6]}')\n\nconn.close()\n\"\n```\n\n## 输出格式\n```\n📅 评分质量周报（{周一日期}~{周日日期}）\n\n## 评分覆盖\n{每日评分数量趋势}\n\n## 高分股产出\n{70+/60+占比趋势}\n\n## 最新评分分布\ntotal: mean=X std=Y\ntech: mean=X std=Y\nfund: mean=X std=Y\n\n## 回望闭环\n- 累计 claim: N\n- 累计 validation: N\n- 累计 task: N\n\n## 趋势判断\n{对比上周基准：\n- total 标准差是否增大（区分度提升）\n- 70+ 占比是否提升\n- 回望数据是否增长\n标注 ✅持续改善 / ⚠️停滞 / ❌退步\n}\n```\n\n## 对比基准（2026-06-12 优化前）\n- total 均值 ~55, 标准差 ~5（区分度极低）\n- 70+ 占比约 0%\n- 回望表全部 0 行",
+        "thinking": "off",
+        "timeoutSeconds": 1200
+      },
+      "agentId": "qingshe"
     },
     {
       "id": "zsxq-notebooklm-md-ingest-2200",
@@ -2069,13 +1892,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "exec:/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=${NOTEBOOKLM_RESPONSE_WAIT_MS:-120000} /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode finalize --limit 12 --compile --pretty >> \"${LOG_BASE}/zsxq_notebooklm_finalize_$(date +%Y%m%d_%H%M%S).log\" 2>&1'",
+        "message": "这是确定性 cron 执行任务。只调用 exec 工具运行 shell 命令，timeout 必须设置为 7200 秒，不要把工具调用 JSON 当文本输出：\n\n```bash\n/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_CDP_URL=${NOTEBOOKLM_CDP_URL:-http://127.0.0.1:9223} NOTEBOOKLM_RESPONSE_WAIT_MS=${NOTEBOOKLM_RESPONSE_WAIT_MS:-120000} /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode finalize --limit 12 --compile --pretty >> \"${LOG_BASE}/zsxq_notebooklm_finalize_$(date +%Y%m%d_%H%M%S).log\" 2>&1'\n```\n\n验收：检查日志输出中的处理数量统计（编译成功/失败/跳过），tail -30 日志文件确认最终状态。汇报处理文件数和入库状态。将通知发到飞书。",
         "thinking": "off",
-        "timeoutSeconds": 7200,
-        "lightContext": true,
-        "toolsAllow": [
-          "exec"
-        ]
+        "timeoutSeconds": 7200
       },
       "delivery": {
         "mode": "announce",
@@ -2087,11 +1906,13 @@
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": null,
-      "last_status": null,
+      "last_run_at": "2026-06-13T00:19:59.475610+08:00",
+      "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null
+      "last_delivery_error": null,
+      "paused_at": null,
+      "paused_reason": null
     }
   ],
-  "updated_at": "2026-06-12T23:24:02.137190+08:00"
+  "updated_at": "2026-06-13T00:22:20.978409+08:00"
 }
