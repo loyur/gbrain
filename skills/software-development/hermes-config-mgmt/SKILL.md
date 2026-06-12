@@ -264,6 +264,10 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 #### 快速诊断流程（payload 为空时定位触发源）
 
+### Cron 健康报告脚本盲点
+
+`cron_health_report.py` 的 `scan_runs()` 函数从 `cron/runs/*.jsonl` 读取运行数据，但该目录**不存在**——实际输出存放在 `cron/output/<job-id>/*.md`。这意味着该脚本在所有环境下都显示 0 次运行，完全无用。不影响 cron 系统本身的运行，仅监控层不可用。详见 `references/cron-health-report-runs-directory-blindspot-2026-06-12.md`。
+
 ### 叠加唤醒：上一轮健康巡检已做完，本轮无新意
 
 **场景：** 大象被 cron tick 唤醒，但上一轮检测（5-15 分钟内）已由其他 cron 会话完成全面健康巡检。本轮无新增 jobs 完成、无新失败，全部信息已在上一轮报告中覆盖。

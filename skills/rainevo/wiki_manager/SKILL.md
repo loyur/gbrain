@@ -48,10 +48,44 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - 看到"段子""小作文"字眼直接编译入库，不问主公归类
 - **旧规则（2026-W{n}.md 按周）已废弃**
 
+## ⚠️ Pitfall — 模板系统架构：`templates/` vs `prompts/`
+
+编译系统有两套模板文件，**更新错了地方等于没更新。**
+
+- **`templates/stock_analysis.md`** → 人工参考文档，**零 Python 代码引用**
+- **`prompts/finance/个股分析.md`** → 编译流水线实际加载的 LLM 指令（通过 `_load_prompt()`）
+
+**历史问题（2026-06-12 前）**：两者结构不同，V3 模板改了什么，流水线不知道。
+
+**已修复（commit 58b1460，2026-06-12）**：
+- `prompts/finance/个股分析.md` 已更新为 V3 输出结构
+- `prompts/finance.md` 改为「以类别覆盖层指定格式为准」
+
+现在 `prompts/finance/个股分析.md` 的输出格式与 `templates/stock_analysis.md` (V3) **完全一致**（五章节+附录+风险分级+确定性+关键验证点）。
+
+**教训**：不要只改 `templates/`，改了无效。改 `prompts/` 下的对应文件才起作用。
+
+详见 `references/template-architecture.md`。
+
+## ⚠️ Pitfall — 模板/代码更新不自动触发存量重编译
+
+所有已存在的 compiled 页面（如 `002600.SZ-领益智造.md`、`300724.SZ-捷佳伟创.md`）**不会因模板升级或流水线优化而自动重编译**。P0-P7 全部 ✅ 只影响新 raw 入库后的增量编译。
+
+**后果示例（2026-06-12 排查发现）：**
+- 领益智造 55KB（上限 20KB），旧格式 raw 照搬，含交易记录、跨股票污染
+- 捷佳伟创 39KB，同上，same_sector 塞入 22 支无关股票
+- 两只股票作为模板 `templates/stock_analysis.md` 的实践参考标的，实际编译产物却是旧版
+
+**诊断**：见 `references/template-compliance-audit.md`。
+**修复流程**：见 `references/stock-recompile-procedure.md`。
+
 ## Pipeline Path Reference
 
-- **每日信息汇总编译管线路径审计点**：见 `references/daily-info-pipeline-paths.md`。当需要迁移 compiled 输出目录、修改知识库根路径、或排查编译路径问题时必须参考。覆盖 6+ 硬编码路径文件、3 个 cron job prompt、周六清理脚本。
+- **模板架构（`templates/` vs `prompts/`）**：见 `references/template-architecture.md`。**必读**——`templates/stock_analysis.md` 不被任何代码引用，实际编译指令在 `prompts/finance/个股分析.md` 里。已修复（commit 58b1460）：两者输出结构现在完全一致。
+- **每日信息汇总编译管线路径审计点**：见 `references/daily-info-pipeline-paths.md`。当需要迁移 compiled 输出目录、修改知识库根路径、或排查编译路径问题时必须参考。覆盖 6+ 硬编码路径文件、3 个 cron job prompt、周六清理脚本。  
 - **编译流水线架构（LLM vs 脚本分布）**：见 `references/pipeline-architecture.md`。包含 raw → compiled 24 步数据流中每一步的 LLM/脚本标注、4 条 LLM 路径详细证据、以及 LLM-first 优化方案概要。修改编译逻辑前必读。
+- **2026-06-12 目录重组**：见 `references/wiki-directory-2026-06-12-reorg.md`。记录了系统运维转AI、QMT实盘与行业基本面研究删除重归类的明细分类映射。
+- **2026-06-12 提示词覆盖快照**：见 `references/prompt-coverage-audit.md`。全量审计 Finance 13/13、AI 36/36、Reading 6/6 已覆盖。含可复用审计命令。
 
 ## Quick Status Check — 编译流水线健康速查
 
@@ -98,6 +132,42 @@ ls ~/.hermes/logs/gateway.log 2>/dev/null | xargs wc -l 2>/dev/null
 
 向主公汇报时用表格（如上），不要列原始命令输出。只报告结论和下一步建议。
 
+### ⚠️ Pitfall — macOS provenance blocks shell file operations (mv/cp/rm)
+
+**现象**：在 MacClaw vault 目录执行 `mv`、`cp`、`rm` 时报 `Operation not permitted`，即使有读权限。
+
+**根因**：macOS 的 `com.apple.provenance` 扩展属性标记了文件来源，系统阻止 shell 级别的文件移动/删除操作。这影响所有 MacClaw vault 文件的 shell 操作——不仅仅是 Python `write_text()`（已在下方 Crash Troubleshooting 中记录）。
+
+**修复**：操作前先清除 provenance 属性：
+
+```bash
+xattr -d com.apple.provenance "path/to/file.md"
+```
+
+**批量操作模板**：
+
+```bash
+# 批量清理后删除
+for f in finance/compiled/目标目录/*; do
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+done
+rm -f finance/compiled/目标目录/*
+rmdir finance/compiled/目标目录/
+
+# 批量清理后复制
+for f in source/*; do
+  bn=$(basename "$f")
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+  cp "$f" "dest/$bn"
+done
+```
+
+**验证**：
+```bash
+# 确认 provenance 已移除
+xattr -l "path/to/file.md" | grep provenance && echo "STILL BLOCKED" || echo "CLEAR"
+```
+
 ### ⚠️ Pitfall — Profile 隔离
 
 Hermes 多 profile 下，cron、logs、skills 目录随 profile 不同而不同。检查前先确认当前 profile：
@@ -105,6 +175,119 @@ Hermes 多 profile 下，cron、logs、skills 目录随 profile 不同而不同�
 - Default profile：`~/.hermes/skills/`
 - 如果当前 profile 下无 wiki_manager，去 default profile 查：`~/.hermes/skills/rainevo/wiki_manager/`
 - 跨 profile 写操作默认禁用，需主公明确授权
+
+## Wiki 目录重组工作流
+
+当需要将 compiled 内容从一个目录移动到另一个目录（跨域迁移、目录删除、内容重归类）时，按以下步骤操作：
+
+### 1. 审计现状
+```bash
+# 列出目录所有文件
+find <源目录> -type f | sort
+
+# 检查目标是否存在同名文件（避免冲突）
+for f in <源目录>/*; do
+  bn=$(basename "$f")
+  [ -f "<目标目录>/$bn" ] && echo "DUPLICATE: $bn" || echo "NEW: $bn"
+done
+```
+
+### 2. 分类内容（只有内容重归类时需要）
+- 读取每个文件的 frontmatter `title:` 和首段内容判断性质
+- 按分类维度映射到目标目录
+- 区分 "目录合并" 与 "内容重分类" 两种情况
+
+### 3. 执行移动
+
+```bash
+# 复制（保留源用于验证）
+for f in <源目录>/*; do
+  bn=$(basename "$f")
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+  cp "$f" "<目标目录>/$bn"
+done
+
+# 验证目标文件计数 = 源文件计数
+echo "Target: $(find <目标目录> -type f | wc -l) files"
+
+# 确认无误后删除源
+for f in <源目录>/*; do
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+done
+rm -f <源目录>/*
+rmdir <源目录>/
+```
+
+### 4. 删除对应的 prompt 文件
+```bash
+rm -f prompts/<域>/源目录名.md
+```
+
+### 5. 处理 raw 数据源
+- 如果 raw 是该目录专用的 raw，可删除（`find <raw源> -type f -delete; rmdir <raw源>/`）
+- 如果 raw 内容有跨目录价值，先复制到对应 raw 目录再删除
+
+### 6. 清理 prompt 索引（如果需要）
+- 如果 `prompts/<域>.md` 中有对该目录的引用，同步移除
+
+## 编译提示词审计与补齐工作流
+
+定期审计 compiled 目录是否存在对应的类别级 prompt 文件。
+
+### 审计命令
+
+```bash
+echo "=== 审计结果 ==="
+for d in <vault/域/compiled/*/>; do
+  bn=$(basename "$d")
+  count=$(find "$d" -type f | wc -l | tr -d ' ')
+  prompt="$([ -f <prompts/域/$bn.md> ] && echo YES || echo NO)"
+  echo "$bn | ${count} files | prompt: $prompt"
+done
+```
+
+### 补齐规则
+
+每个 prompt 文件是 4-5 行的 Markdown，范式：
+
+```markdown
+## 目录模板：{目录名}
+- {第1条：聚焦范围与边界}
+- {第2条：输出结构要求}
+- {第3条：风险边界与禁区}
+- {第4条：来源锚点要求}
+```
+
+**编写原则：**
+1. 标题格式固定为 `## 目录模板：{目录名}`
+2. 每条指令以 `-` 开头，是操作性的编译指引，不是描述
+3. 明确范围边界：什么该做、什么不该做
+4. 涉及敏感信息（密钥、账户、实盘参数）必须标注"只保留占位说明"
+5. 涉及个股分析的内容要加"个股细节回链到个股页"
+6. 不做泛泛概念介绍，聚焦实际编译决策
+
+### 验证
+```bash
+# 确认所有 compiled 目录都有 prompt
+any_missing=false
+for d in <vault/域/compiled/*/>; do
+  bn=$(basename "$d")
+  [ ! -f <prompts/域/$bn.md> ] && echo "MISSING: $bn" && any_missing=true
+done
+$any_missing || echo "ALL COVERED"
+```
+
+### 2026-06-12 快照
+
+全量审计结果（Finance 13/13、AI 36/36、Reading 6/6）已写入 `references/prompt-coverage-audit.md`。包含可复用的审计命令和补齐历史。
+
+### ⚠️ 注意：cron 与玄武的关联
+
+所有 Wiki 编译 cron 使用 `agentId: xuanwu`（`sessionTarget: isolated`, `wakeMode: now`）。
+玄武 session 启动后调用 `batch.py` 主编译流程 → `_load_prompt(domain, category)` → 自动选择正确模板。
+
+**诊断 cron 是否正常**：`hermes cron list` → 检查 `agentId` 是否为 `xuanwu`、状态是否为 `ok`。
+**确认模板被正确使用**：查看编译日志中的 `[compile]` 行，`resolved_category` 字段会指示使用的类别（从而决定 prompt）。
 
 ## 已修复 P0（2026-06-12 朱雀方案 → 青蛇落地）
 
