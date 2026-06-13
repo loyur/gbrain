@@ -16,6 +16,7 @@ CONCLUSIONS=""
 CARRIER=""
 ROLE=""
 EVIDENCE=""
+MAX_CONCLUSIONS=5
 
 usage() {
   cat <<'EOF'
@@ -146,7 +147,83 @@ parse_args() {
     return 1
   fi
 
+  CONCLUSIONS="$(compact_conclusions "$CONCLUSIONS")"
+
   return 0
+}
+
+compact_conclusions() {
+  local raw="$1"
+  if [[ -z "$raw" ]]; then
+    echo ""
+    return
+  fi
+
+  local count
+  count="$(count_conclusions "$raw")"
+  if (( count <= MAX_CONCLUSIONS )); then
+    echo "$raw"
+    return
+  fi
+
+  local -a parts
+  local -a kept_parts
+  local overflow=""
+  local kept_count=0
+
+  IFS=';' read -r -a parts <<< "$raw"
+  for part in "${parts[@]}"; do
+    if [[ -z "${part//[[:space:]]/}" ]]; then
+      continue
+    fi
+
+    if (( kept_count < MAX_CONCLUSIONS - 1 )); then
+      kept_parts+=("$part")
+      kept_count=$((kept_count + 1))
+      continue
+    fi
+
+    if [[ -z "$overflow" ]]; then
+      overflow="$part"
+    else
+      overflow="${overflow} / ${part}"
+    fi
+  done
+
+  if [[ -n "$overflow" ]]; then
+    kept_parts+=("extra=${overflow}")
+  fi
+
+  if (( ${#kept_parts[@]} > MAX_CONCLUSIONS )); then
+    kept_parts=("${kept_parts[@]:0:MAX_CONCLUSIONS}")
+  fi
+
+  local joined
+  local old_ifs="$IFS"
+  IFS=';'
+  joined="${kept_parts[*]}"
+  IFS="$old_ifs"
+  echo "$joined"
+}
+
+count_conclusions() {
+  local text="$1"
+  local -a parts
+  local count=0
+  local item
+
+  if [[ -z "$text" ]]; then
+    echo 0
+    return
+  fi
+
+  IFS=';' read -r -a parts <<< "$text"
+  for item in "${parts[@]}"; do
+    if [[ -n "${item//[[:space:]]/}" ]]; then
+      count=$((count + 1))
+    fi
+  done
+  echo "$count"
 }
 
 append_if_missing() {
@@ -154,10 +231,19 @@ append_if_missing() {
   local value="$2"
   local text="$3"
   local needle="${key}="
+
   if [[ "$text" == *"$needle"* ]]; then
     echo "$text"
     return 0
   fi
+
+  local current_count
+  current_count="$(count_conclusions "$text")"
+  if (( current_count >= MAX_CONCLUSIONS )); then
+    echo "$text"
+    return 0
+  fi
+
   if [[ -n "$text" ]]; then
     text="${text};${key}=${value}"
   else
