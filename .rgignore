@@ -1,0 +1,14 @@
+profiles/*/skills/**
+skills/**/venv/**
+skills/**/.venv/**
+skills/**/node_modules/**
+skills/**/__pycache__/**
+skills/**/.pytest_cache/**
+skills/**/dist/**
+skills/**/build/**
+logs/**
+state/**
+run/**
+tmp/**
+cron/output/**
+sessions/request_dump_*.json

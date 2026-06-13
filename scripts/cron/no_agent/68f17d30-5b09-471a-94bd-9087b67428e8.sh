@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+JOB_ID='68f17d30-5b09-471a-94bd-9087b67428e8'
+JOB_NAME='每日信息汇总-08:45（玄武增量-早间）'
+COMMAND_SHA256='4d57ff93ab3f7838c52f0ca8214bec818afcf261c51ee61df6d528c2fdad25b0'
+HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
+mkdir -p "$LOG_DIR"
+
+stamp="$(date +%Y%m%d_%H%M%S)"
+run_log="$LOG_DIR/68f17d30-5b09-471a-94bd-9087b67428e8_${stamp}.log"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-68f17d30-5b09-471a-94bd-9087b67428e8.XXXXXX.sh")"
+cleanup() { rm -f "$cmd_file"; }
+trap cleanup EXIT
+
+cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
+cd /Users/loyuruan/.hermes && /usr/bin/env python3 scripts/daily_info_daily_cron.py --window morning 2>&1
+HERMES_CRON_COMMAND
+chmod +x "$cmd_file"
+
+echo "job_id=$JOB_ID"
+echo "job_name=$JOB_NAME"
+echo "mode=no_agent"
+echo "log=$run_log"
+echo "started_at=$(date -Iseconds)"
+
+start=$SECONDS
+/bin/bash "$cmd_file" >"$run_log" 2>&1
+rc=$?
+elapsed=$((SECONDS - start))
+
+echo "finished_at=$(date -Iseconds)"
+echo "duration_seconds=$elapsed"
+if [ "$rc" -eq 0 ]; then
+  echo "status=ok"
+  echo "HERMES_CRON_OK $JOB_ID"
+else
+  echo "status=failed"
+  echo "exit_code=$rc"
+fi
+if [ -s "$run_log" ]; then
+  echo "--- output_tail ---"
+  tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+else
+  echo "output=(empty)"
+fi
+exit "$rc"
