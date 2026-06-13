@@ -1146,6 +1146,58 @@ done
 
 修改 fallback 后 **不需要** 同步 AGENTS.md（因为已不再记录模型矩阵）。
 
+### Provider 迁移：本地代理 → 原生 Provider
+
+**场景：** 角色早期配置用本地代理（`openai-api` + `base_url: 127.0.0.1:port` 或 `custom`）接入模型，现在要改用 Hermes 内置的 OAuth/native provider（如 `openai-codex`）。
+
+**涉及字段变更（去掉代理层）：**
+
+| 旧配置 | 新配置 | 说明 |
+|--------|--------|------|
+| `provider: openai-api` | `provider: openai-codex` | 切换到原生 Provider |
+| `base_url: http://127.0.0.1:8787/v1` | 删除 | 原生 Provider 不依赖本地代理 |
+| `api_mode: codex_responses` | 删除 | 原生 Provider 自带协议 |
+| `api_key_env: OPENAI_API_KEY` | 删除 | OAuth 凭证替代 API Key |
+| `model.default: gpt-5.3-codex-spark` | 保持不变 | 模型名按用户要求保留 |
+| `model.max_tokens: 32768` | 保持不变 | 视需要调整 |
+
+**操作步骤：**
+
+```bash
+# 1. 前置步骤：确保 OAuth 凭证已就绪
+hermes auth add <provider-name>  # 交互式浏览器授权
+hermes auth list | grep <provider-name>
+
+# 2. 修改 profile config.yaml（profiles/ 在 .gitignore 中，不走 git）
+# 用 sed 或 Python 只替换改的字段
+sed -i '' 's/provider: openai-api/provider: openai-codex/' ~/.hermes/profiles/<name>/config.yaml
+sed -i '' '/^  base_url:/d' ~/.hermes/profiles/<name>/config.yaml
+sed -i '' '/^  api_mode:/d' ~/.hermes/profiles/<name>/config.yaml
+sed -i '' '/^  api_key_env:/d' ~/.hermes/profiles/<name>/config.yaml
+
+# 3. OAuth 凭证隔离修复
+# agent/google_oauth.py 用 get_hermes_home() 定位凭证，
+# 当 --profile <name> 时 get_hermes_home() 返回 profile 目录
+mkdir -p ~/.hermes/profiles/<name>/auth
+cp ~/.hermes/auth/google_oauth.json ~/.hermes/profiles/<name>/auth/
+chmod 600 ~/.hermes/profiles/<name>/auth/google_oauth.json
+
+# 4. 验证连通性
+hermes --profile <name> chat -q "回复OK两字"
+
+# 5. 确认 review gate 不会因 allowlist 或配置文件变更误报
+```
+
+**⚠️ Pitfalls：**
+
+- **profiles/ 在 `.gitignore` 中** — profile config.yaml 的变更无法通过 git 保留历史。改前最好手动备份。
+- **OAuth 凭证不跨 profile 共享** — 主目录 `~/.hermes/auth/` 的凭证文件需要手动复制到每个使用该 provider 的 profile 目录下。
+- **模型名不变** — 迁移时用户通常要求保持原模型名。只换 provider，不改 `model.default`。
+- **本地代理端口不再安全** — 去掉 `base_url` 后，原本地代理端口不再被 Hermes 使用。应关闭对应服务。
+- **迁移后 review gate 会对比新旧 provider** — 可能误报「配置文件变化」，人工确认即可。
+
+**案例（2026-06-13）：** 白虎从 `openai-api` + 本地 codex 代理 8787 迁移到 `openai-codex` OAuth。模型保持 `gpt-5.3-codex-spark`。详见 `references/provider-migration-baihu-codex-2026-06-13.md`。
+
 ### 安全修改 YAML
 
 **不要用行级 sed 改 YAML**（容易残留孤儿行）。优先方式：
