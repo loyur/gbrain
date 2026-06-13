@@ -22,6 +22,10 @@ import subprocess
 import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .run_report import RunReport
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -126,7 +130,11 @@ def _load_recent_reports(domain: str, limit: int = 10) -> list[dict]:
     return reports
 
 
-def _format_compile_record(report_data: dict) -> str:
+def _format_compile_record(
+    report_data: dict,
+    trigger: str = "unknown",
+    compiled_items: list[dict] | None = None,
+) -> str:
     """将单条 RunReport 格式化为 Markdown 摘要段落。
 
     格式参见方案文档 wiki-index-auto-update.md 示例。
@@ -140,6 +148,7 @@ def _format_compile_record(report_data: dict) -> str:
     compiled_files = report_data.get("compiled_files", []) or []
     failed_files = report_data.get("failed_files", []) or []
     fallback_summary = report_data.get("fallback_summary", {}) or {}
+    trigger_field = report_data.get("trigger", trigger) or trigger
 
     # 解析时间戳 -> CST
     ts_str = started_at
@@ -161,7 +170,8 @@ def _format_compile_record(report_data: dict) -> str:
     llm_str = ", ".join(llm_parts) if llm_parts else "N/A"
 
     md = ""
-    md += f"### {ts_str} · `{run_id}`\n\n"
+    trigger_badge = f" `[{trigger_field}]`" if trigger_field != "unknown" else ""
+    md += f"### {ts_str} · `{run_id}`{trigger_badge}\n\n"
     md += "| 指标 | 值 |\n"
     md += "|------|------|\n"
     md += f"| 耗时 | {duration:.1f}s |\n"
@@ -180,6 +190,29 @@ def _format_compile_record(report_data: dict) -> str:
         if len(compiled_files) > 20:
             md += f"- ...（共 {len(compiled_files)} 页）\n"
         md += "\n"
+
+    if compiled_items:
+        classified = _classify_items(compiled_items)
+        parts = []
+        if classified["new"]:
+            parts.append(f"🆕 新增 {len(classified['new'])} 页")
+        if classified["modified"]:
+            parts.append(f"📝 更新 {len(classified['modified'])} 页")
+        if classified["skipped"]:
+            parts.append(f"⏭ 跳过 {len(classified['skipped'])} 页")
+        if classified["failed"]:
+            parts.append(f"❌ 失败 {len(classified['failed'])} 页")
+        if parts:
+            md += "**分类**：" + "，".join(parts) + "\n\n"
+            for group_name, group_label in [("new", "🆕 新增"), ("modified", "📝 更新")]:
+                items = classified[group_name]
+                if items:
+                    md += f"**{group_label}**：\n"
+                    for fp in items[:10]:
+                        md += f"- `{fp}`\n"
+                    if len(items) > 10:
+                        md += f"- ...（共 {len(items)} 项）\n"
+                    md += "\n"
 
     if failed_files:
         md += "**失败/跳过项**：\n"
@@ -238,7 +271,11 @@ generated_by: wiki_compile
     return md
 
 
-def generate_index_md(domain: str, compiled_stats: dict[str, int]) -> str:
+def generate_index_md(
+    domain: str,
+    compiled_stats: dict[str, int],
+    recent_reports: list[dict] | None = None,
+) -> str:
     """生成 index.md 内容"""
     now = datetime.now(timezone(timedelta(hours=8)))
     domain_label = {"ai": "AI", "finance": "金融", "reading": "阅读"}.get(domain, domain.upper())
@@ -263,18 +300,45 @@ generated_by: "wiki_compile"
 
     md += f"\n## 原始素材\n\n- [[{domain}/raw/|{domain_label} raw 目录]]\n"
 
-    # 追加最近编译记录
-    recent_reports = _load_recent_reports(domain, limit=10)
+    # 追加最近编译记录：优先使用传入的 recent_reports（当次编译实时数据）
+    if recent_reports is None:
+        recent_reports = _load_recent_reports(domain, limit=10)
     if recent_reports:
         md += "\n## 📋 最近编译记录\n\n"
         for report_data in recent_reports:
-            md += _format_compile_record(report_data)
+            trigger_val = report_data.get("trigger", "unknown")
+            items_val = report_data.get("compiled_items", None)
+            md += _format_compile_record(report_data, trigger=trigger_val, compiled_items=items_val)
             md += "---\n\n"
 
     return md
 
 
-def update_domain(domain: str, dry_run: bool = False) -> int:
+def _classify_items(items: list[dict]) -> dict[str, list[str]]:
+    """将 compiled_items 分为 new/modified/skipped/failed 四组。"""
+    new: list[str] = []
+    modified: list[str] = []
+    skipped: list[str] = []
+    failed: list[str] = []
+    for item in items or []:
+        if item.get("error"):
+            failed.append(str(item.get("compiled") or item.get("raw") or "?"))
+        elif item.get("skipped"):
+            skipped.append(str(item.get("compiled") or item.get("raw") or "?"))
+        elif item.get("is_new"):
+            new.append(str(item.get("compiled") or "?"))
+        else:
+            modified.append(str(item.get("compiled") or "?"))
+    return {"new": new, "modified": modified, "skipped": skipped, "failed": failed}
+
+
+def update_domain(
+    domain: str,
+    dry_run: bool = False,
+    run_report: RunReport | None = None,
+    compile_trigger: str = "unknown",
+    compiled_items: list[dict] | None = None,
+) -> int:
     domain_root = _domain_root(domain)
     if not domain_root.exists():
         print(f"[SKIP] {domain} 域不存在: {domain_root}")
@@ -307,7 +371,22 @@ def update_domain(domain: str, dry_run: bool = False) -> int:
         print(f"[WRITE] {hot_path} ({len(hot_content)} 字符)")
 
     # 更新 index.md
-    index_content = generate_index_md(domain, compiled_stats)
+    # 构建当次编译的 recent_report 数据（如果提供了 run_report 和 compiled_items）
+    recent_entry: dict | None = None
+    if run_report is not None:
+        report_dict = run_report.to_dict()
+        report_dict["trigger"] = compile_trigger
+        report_dict["compiled_items"] = compiled_items or []
+        recent_entry = report_dict
+    # 将当次报告放在最前面，后接历史报告
+    all_reports: list[dict] | None = []
+    if recent_entry:
+        all_reports.append(recent_entry)
+        all_reports.extend(_load_recent_reports(domain, limit=9))  # 9 条历史 + 1 条实时 = 10
+    else:
+        all_reports = None  # 让 generate_index_md 自行加载
+
+    index_content = generate_index_md(domain, compiled_stats, recent_reports=all_reports)
     index_path = domain_root / "index.md"
     if dry_run:
         print(f"[DRY-RUN] 将写入 {index_path} ({len(index_content)} 字符)")

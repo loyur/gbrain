@@ -890,6 +890,7 @@ def _process_raw_file(
             "compiled": _wiki_relative(target_path),
             "category": resolved_category,
             "subcategory": subcategory,
+            "is_new": not target_path.exists(),
             "used_fallback": used_generation_fallback,
             "llm_provider": provider_used,
             "quality": quality_report,

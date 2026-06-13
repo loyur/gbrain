@@ -773,6 +773,8 @@ def maybe_update_hot_index_after_compile(
     canonical_compiled_dir: Path,
     dry_run: bool,
     compiled_items: list[dict[str, Any]],
+    run_report: RunReport | None = None,
+    compile_trigger: str = "unknown",
 ) -> dict[str, Any] | None:
     """Update hot.md and index.md after a compile run with real file changes.
 
@@ -786,7 +788,12 @@ def maybe_update_hot_index_after_compile(
     if target_root.resolve() != canonical_compiled_dir.resolve():
         return {"skipped": True, "reason": "non_canonical_compiled_dir"}
     from .update_hot_index import update_domain
-    updated = update_domain(domain, dry_run=False)
+    updated = update_domain(
+        domain, dry_run=False,
+        run_report=run_report,
+        compile_trigger=compile_trigger,
+        compiled_items=compiled_items,
+    )
     return {"updated": bool(updated), "domain": domain}
 
 
@@ -1181,23 +1188,13 @@ def _compile_domain_with_plan(
     result["size_gate"] = size_gate
     if not size_gate.get("ok", True):
         result["failed_count"] = int(result.get("failed_count") or 0) + int(size_gate.get("oversize_count") or 0)
-    # Update hot/index if canonical compiled dir had real changes
-    hot_result = maybe_update_hot_index_after_compile(
-        domain=config.domain,
-        target_root=target_root,
-        canonical_compiled_dir=config.compiled_dir,
-        dry_run=dry_run,
-        compiled_items=compiled_items,
-    )
-    if hot_result:
-        result["hot_index"] = hot_result
 
     skipped_count = (
         int(final_summary.get("skipped") or 0)
         + int(final_summary.get("pending") or 0)
         + max(0, total_raw_count - int(final_summary.get("total") or 0))
     )
-    return _attach_run_report(
+    result = _attach_run_report(
         result,
         run_id=active_run_id,
         domain=config.domain,
@@ -1209,6 +1206,37 @@ def _compile_domain_with_plan(
         skipped_count=skipped_count,
         fallback_summary=fallback_summary,
     )
+
+    # Update hot/index *after* RunReport is saved (allows real-time summary)
+    # Reconstruct RunReport from result dict for live summary
+    _report = RunReport(
+        run_id=active_run_id,
+        domain=config.domain,
+        started_at=started_at,
+        finished_at=now_iso(),
+        duration_seconds=round(time.monotonic() - started_monotonic, 3),
+        total_sources=total_raw_count,
+        compiled_count=result.get("compiled_count", 0),
+        failed_count=result.get("failed_count", 0),
+        skipped_count=skipped_count,
+        fallback_summary=fallback_summary,
+        quality_summary=result.get("quality_summary", {}),
+        compiled_files=_compiled_files(compiled_items),
+        failed_files=_failed_files(failed_items),
+    )
+    hot_result = maybe_update_hot_index_after_compile(
+        domain=config.domain,
+        target_root=target_root,
+        canonical_compiled_dir=config.compiled_dir,
+        dry_run=dry_run,
+        compiled_items=compiled_items,
+        run_report=_report,
+        compile_trigger="batch",
+    )
+    if hot_result:
+        result["hot_index"] = hot_result
+
+    return result
 
 
 def _enrich_compiled_body(
@@ -1680,16 +1708,6 @@ def compile_domain(
     }
     if shadow_report_path is not None:
         result["shadow_report"] = str(shadow_report_path)
-    # Update hot/index if canonical compiled dir had real changes
-    hot_result = maybe_update_hot_index_after_compile(
-        domain=config.domain,
-        target_root=target_root,
-        canonical_compiled_dir=config.compiled_dir,
-        dry_run=dry_run,
-        compiled_items=compiled_items,
-    )
-    if hot_result:
-        result["hot_index"] = hot_result
 
     if cleanup_result is not None:
         result["cleanup"] = cleanup_result
@@ -1699,7 +1717,8 @@ def compile_domain(
     result["size_gate"] = size_gate
     if not size_gate.get("ok", True):
         result["failed_count"] = int(result.get("failed_count") or 0) + int(size_gate.get("oversize_count") or 0)
-    return _attach_run_report(
+    skipped_count = total_raw_count - len(compiled_items) - len(failed_items)
+    result = _attach_run_report(
         result,
         run_id=active_run_id,
         domain=config.domain,
@@ -1708,6 +1727,36 @@ def compile_domain(
         total_sources=total_raw_count,
         compiled_items=compiled_items,
         failed_items=failed_items,
-        skipped_count=total_raw_count - len(compiled_items) - len(failed_items),
+        skipped_count=skipped_count,
         fallback_summary=fallback_summary,
     )
+
+    # Update hot/index *after* RunReport is saved (allows real-time summary)
+    _report = RunReport(
+        run_id=active_run_id,
+        domain=config.domain,
+        started_at=started_at,
+        finished_at=now_iso(),
+        duration_seconds=round(time.monotonic() - started_monotonic, 3),
+        total_sources=total_raw_count,
+        compiled_count=result.get("compiled_count", 0),
+        failed_count=result.get("failed_count", 0),
+        skipped_count=skipped_count,
+        fallback_summary=fallback_summary,
+        quality_summary=result.get("quality_summary", {}),
+        compiled_files=_compiled_files(compiled_items),
+        failed_files=_failed_files(failed_items),
+    )
+    hot_result = maybe_update_hot_index_after_compile(
+        domain=config.domain,
+        target_root=target_root,
+        canonical_compiled_dir=config.compiled_dir,
+        dry_run=dry_run,
+        compiled_items=compiled_items,
+        run_report=_report,
+        compile_trigger="batch",
+    )
+    if hot_result:
+        result["hot_index"] = hot_result
+
+    return result
