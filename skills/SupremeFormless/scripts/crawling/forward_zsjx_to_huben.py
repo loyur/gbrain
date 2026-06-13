@@ -55,8 +55,13 @@ def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[s
             f"zsxq-cli 发帖失败: rc={result.returncode} stderr={result.stderr[:500]}"
         )
     lines = result.stdout.strip().split("\n")
-    json_line = next((l for l in lines if l.strip().startswith("{")), "{}")
-    data = json.loads(json_line)
+    brace_idx = next(
+        (i for i, l in enumerate(lines) if l.strip().startswith("{")), -1
+    )
+    if brace_idx < 0:
+        raise RuntimeError(f"zsxq-cli 输出缺少 JSON 块: output={result.stdout[:300]}")
+    json_str = "\n".join(lines[brace_idx:])
+    data = json.loads(json_str)
     topic = data.get("result", {}).get("topic", {})
     return {
         "topic_id": topic.get("topic_id", ""),
