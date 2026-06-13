@@ -1012,8 +1012,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-13T11:00:00+08:00",
-      "last_run_at": "2026-06-13T09:02:40.500265+08:00",
+      "next_run_at": "2026-06-13T13:00:00+08:00",
+      "last_run_at": "2026-06-13T11:03:55.570856+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1933,5 +1933,5 @@
       "paused_reason": null
     }
   ],
-  "updated_at": "2026-06-13T10:27:43.826924+08:00"
+  "updated_at": "2026-06-13T11:03:55.571615+08:00"
 }

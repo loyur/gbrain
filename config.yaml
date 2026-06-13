@@ -667,7 +667,7 @@ cron:
   max_parallel_jobs: null
 kanban:
   dispatch_in_gateway: true
-  dispatch_interval_seconds: 60
+  dispatch_interval_seconds: 15
   failure_limit: 2
   worker_log_rotate_bytes: 2097152
   worker_log_backup_count: 1
