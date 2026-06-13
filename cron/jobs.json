@@ -695,7 +695,7 @@
         "bestEffort": true
       },
       "state": {},
-      "next_run_at": "2026-06-13T10:00:00+08:00",
+      "next_run_at": "2026-06-20T10:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null
@@ -1925,5 +1925,5 @@
       "paused_reason": null
     }
   ],
-  "updated_at": "2026-06-13T09:22:22.168813+08:00"
+  "updated_at": "2026-06-13T10:00:40.250056+08:00"
 }
