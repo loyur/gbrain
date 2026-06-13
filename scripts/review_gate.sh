@@ -55,6 +55,12 @@ GIT_ROOT="$(git -C "$WORKSPACE" rev-parse --show-toplevel 2>/dev/null || printf 
 CODEX_REVIEW_AUTO_COMMIT="${CODEX_REVIEW_AUTO_COMMIT:-1}"
 OPENCODE_REVIEW_ENABLED="${OPENCODE_REVIEW_ENABLED:-1}"
 CODEX_REVIEW_ENABLED="${CODEX_REVIEW_ENABLED:-1}"
+RAINEVO_CRYSTALLIZE="${RAINEVO_CRYSTALLIZE:-required}"
+RAINEVO_TASK="${RAINEVO_TASK:-}"
+RAINEVO_DOMAIN="${RAINEVO_DOMAIN:-infra}"
+RAINEVO_CONCLUSIONS="${RAINEVO_CONCLUSIONS:-}"
+RAINEVO_VERDICT="${RAINEVO_VERDICT:-pass}"
+RAINEVO_FALLBACK_RAW="${RAINEVO_FALLBACK_RAW:-1}"
 
 # === Detect tier ===
 
@@ -226,6 +232,106 @@ do_codex_review() {
   return 0
 }
 
+# === Rainevo crystallize (pre-auto commit) ===
+
+_rainevo_changed_files() {
+  git status --porcelain=v1 2>/dev/null | sed -n 's/^.. //p' | sort -u
+}
+
+_rainevo_changed_file_count() {
+  _rainevo_changed_files | grep -c . || true
+}
+
+_rainevo_sanitize_task_for_id() {
+  local raw="$1"
+  local sanitized
+  sanitized="$(printf '%s' "$raw" | tr ' ' '_' | tr '/\\' '__' | tr -cd 'A-Za-z0-9._-')"
+  if [[ -z "$sanitized" ]]; then
+    sanitized="review_gate"
+  fi
+  echo "$sanitized"
+}
+
+_write_review_gate_receipt() {
+  local status="$1"
+  local timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  if [[ -z "${REVIEW_GATE_RECEIPT_PATH:-}" ]]; then
+    return 0
+  fi
+
+  printf '%s status=%s task=%s verdict=%s domain=%s conclusions=%s\n' \
+    "$timestamp" "$status" "$RAINEVO_TASK" "$RAINEVO_VERDICT" "$RAINEVO_DOMAIN" "$RAINEVO_CONCLUSIONS" >> "$REVIEW_GATE_RECEIPT_PATH"
+}
+
+do_rainevo_crystallize_before_commit() {
+  if [[ "$RAINEVO_CRYSTALLIZE" == "off" ]]; then
+    echo "Crystallize: skipped (RAINEVO_CRYSTALLIZE=off)"
+    return 0
+  fi
+
+  if [[ -z "$RAINEVO_TASK" ]]; then
+    local auto_task
+    auto_task="$CODEX_REVIEW_AUTO_COMMIT_MESSAGE"
+    if [[ -z "$auto_task" ]]; then
+      local changed_files
+      changed_files=$(_rainevo_changed_files)
+      if [[ -n "$changed_files" ]]; then
+        local first_file file_count
+        first_file="$(printf '%s' "$changed_files" | head -n 1)"
+        file_count=$(_rainevo_changed_file_count)
+        if [[ "$file_count" -le 1 ]]; then
+          auto_task="$first_file"
+        else
+          auto_task="${first_file}, +$((file_count - 1))"
+        fi
+      else
+        auto_task="review_gate"
+      fi
+    fi
+    RAINEVO_TASK="auto:${auto_task}"
+    echo "Warning: RAINEVO_TASK empty, auto-generated task: ${RAINEVO_TASK}" >&2
+  fi
+
+  if [[ -z "$RAINEVO_CONCLUSIONS" ]]; then
+    local file_count
+    file_count=$(_rainevo_changed_file_count)
+    RAINEVO_CONCLUSIONS="review_gate pass;tier=${TIER};files=${file_count};commit=pending"
+    echo "Warning: RAINEVO_CONCLUSIONS empty, auto-generated conclusions: ${RAINEVO_CONCLUSIONS}" >&2
+  fi
+
+  local verdict_for_cli="${RAINEVO_VERDICT}"
+  if [[ "$RAINEVO_VERDICT" == "fail" ]]; then
+    verdict_for_cli="pass-with-note"
+    if [[ "$RAINEVO_CONCLUSIONS" != *"verdict="* ]]; then
+      RAINEVO_CONCLUSIONS="verdict=fail;${RAINEVO_CONCLUSIONS}"
+    fi
+  fi
+
+  if python3 -m skills.rainevo.cli crystallize \
+    --task "$RAINEVO_TASK" \
+    --verdict "$verdict_for_cli" \
+    --conclusions "$RAINEVO_CONCLUSIONS" \
+    --domain "$RAINEVO_DOMAIN"; then
+    echo "Crystallize: done"
+    _write_review_gate_receipt "done"
+    return 0
+  fi
+
+  if [[ "$RAINEVO_FALLBACK_RAW" == "1" ]]; then
+    local ts source_memory_id
+    ts="$(date -u +"%Y%m%dT%H%M%SZ")"
+    source_memory_id="$(_rainevo_sanitize_task_for_id "$RAINEVO_TASK")-fallback-${ts}"
+    if python3 -m skills.rainevo.cli write "$RAINEVO_CONCLUSIONS" --source-memory-id "$source_memory_id"; then
+      echo "Crystallize: fallback_raw_done"
+      _write_review_gate_receipt "fallback_raw_done"
+      return 0
+    fi
+    echo "Crystallize fallback failed for $source_memory_id" >&2
+  fi
+
+  return 1
+}
+
 # === Auto commit ===
 
 do_auto_commit() {
@@ -342,6 +448,13 @@ main() {
   if [[ "$review_pass" == "true" ]]; then
     echo "Verdict: PASS"
     echo ""
+
+    # Crystallize before auto commit
+    if ! do_rainevo_crystallize_before_commit; then
+      echo "=== Crystallize failed ==="
+      echo "Blocker: crystallize or fallback raw failed; commit blocked."
+      exit 1
+    fi
 
     # Auto commit after pass
     if ! do_auto_commit "$@"; then
