@@ -74,6 +74,23 @@ metadata:
 | 定时/可重试 | `cronjob` / `hermes cron` |
 | 当前工具面无对应载体 | 输出 Brief + 无法派工原因 |
 
+## 派工 Brief 模板（含自动收口）
+
+派工 Brief 必须包含以下结构，并把 review gate 作为执行角色的**最后一步而非单独转派**：
+
+```markdown
+## 派工
+- **执行角色**：[青蛇/青龙/玄武]
+- **任务边界**：[允许做什么/禁止做什么]
+- **验收方式**：[命令 + 期望结果]
+- **完成后自动收口**：
+  1. Fresh verification（最后一次改动后 `py_compile`/`pytest`/smoke）
+  2. `scripts/review_gate.sh`（无需汇报，通过后自动 commit）
+  3. 回传：diff 摘要 + commit hash
+```
+
+> ⚠️ review gate 是任务执行的**最后一步**，不是单独派工。派工 Brief 中必须包含收口指令，执行角色做完任务后直接走完 review gate + commit，无需等大象再派「现在去跑 review」。
+
 ## 复合任务拆分规则
 
 1. 大象收到复合任务 → 先拆成独立子任务（按文件/资源/职责维度拆分）

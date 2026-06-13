@@ -95,4 +95,6 @@ Hermes 微信通道收到 docx/pdf/xlsx/txt 文档附件时，大象直接派玄
 
 执行角色最后一次文件改动后必须 fresh verification，再跑 `scripts/review_gate.sh`；无阻断 findings 直接 commit。
 
+**review gate 是执行角色的最后一步，不是单独派工。** 派工 Brief 中必须包含收口指令，执行角色完成后自动走完 review gate + commit，无需等大象再派。
+
 并行执行时：各子任务独立做 fresh verification；执行角色按 `rules/gates.md` 跑 `scripts/review_gate.sh` 并在满足条件时 commit；大象只汇总结论和证据，不做二道 review/commit。

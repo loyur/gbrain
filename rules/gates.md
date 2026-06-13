@@ -9,6 +9,8 @@
 
 任务完成后执行自动审查，统一入口为 Codex review gate（由 `scripts/review_gate.sh` 编排），按风险等级自动选择审查方式，通过后自动 commit。
 
+**关键规则：review gate 是执行的最后一步，不是单独派工。** 谁执行任务，谁在任务完成后自动跑 review gate → auto commit。执行角色的派工 Brief 必须包含此收口指令。不需要等大象再派「现在去跑 review」。
+
 ```bash
 scripts/review_gate.sh [--tier low|medium|high] [--uncommitted] [--single-review]
 ```
