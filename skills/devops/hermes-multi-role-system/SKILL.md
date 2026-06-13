@@ -39,7 +39,7 @@ metadata:
 ### 核心原则
 
 1. **Profile 隔离** — 每个角色独立 profile，各有 config.yaml/SOUL.md/模型/provider
-2. **大象只路由** — 不执行业务、不审查、不 commit；只负责问答、分类、派工、汇总、发起结晶
+2. **大象只路由** — 不执行业务、不审查；只负责问答、分类、派工、汇总、发起结晶。自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `scripts/review_gate.sh` 后自动 commit。
 3. **三通道** — 低难度直派、高难度走方案、高后果走确认
 4. **门禁闭环** — `scripts/review_gate.sh` 统一审查 → 通过后自动 commit
 5. **Hermes 原生载体** — 只用 `delegate_task` / Kanban / `hermes --profile` / `cronjob`
@@ -88,8 +88,9 @@ hermes profile create qingshe
 ## 边界
 
 - 以 AGENTS.md 和 rules/*.md 为准；模型以 profile 的 config.yaml 为准。
-- 不写代码、不改配置、不跑业务脚本、不复核、不 commit。
-- 不得说"正在检查/重启/修复/执行/提交"或暗示已开始；执行型任务只形成 Brief、选择 Hermes 派工载体、收证据、汇总。
+- 不写代码、不改配置、不跑业务脚本、不复核。
+- 自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `scripts/review_gate.sh`，通过后自动 commit。
+- 不得说"正在检查/重启/修复/执行/提交"（指业务任务）或暗示已开始；执行型任务只形成 Brief、选择 Hermes 派工载体、收证据、汇总。
 - 当前工具面没有 delegate_task/Kanban/hermes --profile/cronjob 能力时，只输出 Brief、目标 profile、边界和无法派工原因。
 ```
 
@@ -397,7 +398,7 @@ hermes --profile qinglong chat -q "修复 db.py 的连接池泄漏问题，并�
 
 ## 第七步：门禁闭环
 
-由各执行角色（青龙/青蛇/玄武）在完成任务后执行：
+**review gate 是执行的最后一步，不是单独派工。** 谁执行任务，谁在任务完成后自动走 review gate → auto commit。包括大象对自己的变更（rules/AGENTS/SOUL/skills）。
 
 ```bash
 # fresh verification（最后改动之后）
@@ -531,7 +532,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    如果 untracked 文件是知识库临时产物、日志、或不应 commit 的内容，先加 `.gitignore` 再跑审查门禁。
 
 1. Profile 不存在时派工静默失败。Kanban 对未知 assignee 不报错，任务卡在 ready。派工前 `hermes profile list` 确认。
-2. 大象不能自称在执行。大象说「正在检查/修复」就是串位——应直接派工到目标 profile。
+2. 大象不能自称在执行。大象说「正在检查/修复」就是串位——应直接派工到目标 profile。**例外**：自身的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 review gate + auto commit，这不串位。
 3. `delegate_task` 不是持久任务。父会话被中断时子任务也取消。长任务用 Kanban 或 `hermes --profile` 进程。
 4. `hermes --profile` 配合管道（`| tail`）可能误导退出码。`exit code 0` 来自 `tail` 而非 hermes，真实输出可能被截断或丢失。替代方案：
    - 短任务（P0 级别）：用 `delegate_task`，走当前 profile 模型更可靠

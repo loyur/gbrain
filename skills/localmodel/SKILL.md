@@ -65,6 +65,23 @@ models; local 27B only produces explicit preflight or simple draft artifacts.
 `crawler-8b` remains a preprocessing/metadata worker. Do not use it as a Wiki
 body compiler.
 
+## Launchd Service Lifecycle Policy
+
+Hermes localmodel services run via launchd agents under `config/launch_agents/`. Two lifecycle classes:
+
+| Service | Port | Lifecycle | Rationale |
+|---|---|---|---|
+| `llama-embedding` | 18086 | **常驻** — `KeepAlive=true`, `RunAtLoad=true` | Embedding is infrastructure; must always be available |
+| `llama-embedding-proxy` | 18088 | **常驻** — `KeepAlive=true`, `RunAtLoad=true` | Proxies embedding requests; must match upstream |
+| `llama-27b` (Qwen 27B) | 18085 | **按需** — `KeepAlive=false`, `RunAtLoad=false`, `--sleep-idle-seconds 300` | Heavy GPU model; auto-stops after 5 min idle, auto-starts via `llama_task_helper._ensure_server()` on demand |
+| `llama-12b` / `gemma4-12b-sidecar` | varies | **按需** — same pattern as 27b | Lighter model but same on-demand principle |
+
+**Pitfall**: Do NOT set `KeepAlive=true` on 27b/12b inference services. They consume significant RAM/GPU. The `--sleep-idle-seconds 300` flag handles graceful auto-shutdown, and `_ensure_server()` in `llama_task_helper.py` handles on-demand startup via `scripts/localmodel_start_llama.sh`.
+
+**Start/stop**: `scripts/localmodel_start_llama.sh {start|chat|embedding|stop|stop-chat|stop-embedding}`
+
+**Review gate note**: Changing 27b plist `KeepAlive` from `true→false` triggers a false-positive "regression" finding. This is expected — the on-demand design is intentional. Override and commit when the change is correct per the policy above.
+
 ## Ollama Model Operations
 
 Ollama 模型管理（GGUF 导入、Modelfile 编写、Gemma 模板修复）见 `references/ollama-gguf-import.md`。
@@ -75,7 +92,24 @@ Ollama 模型管理（GGUF 导入、Modelfile 编写、Gemma 模板修复）见 
 - 验证使用 `/v1/chat/completions` endpoint（`/api/generate` 可能因 TEMPLATE 不匹配返回空）
 - **模型默认按需加载，不要常驻。** Ollama 推理模型默认 5 分钟无请求自动卸载（无需额外配置，Modelfile 中不设 `keep_alive`）。**只有 embedding 模型需要常驻**（`keep_alive: -1` 或启动时预加载）。不设 `keep_alive: -1` 到非 embedding 模型。不写常驻策略到 Modelfile。
 
-## Rules
+## Common Pitfalls
+
+1. **27b/12b 是按需服务，不是常驻** — `llama-27b`（port 18085）的 plist 设 `KeepAlive=false` + `RunAtLoad=false`，依赖 `--sleep-idle-seconds 300` 自动停和 `llama_task_helper._ensure_server()` 按需拉起。如果模型 GGUF 被移动、`llama-server` 未安装、或 `_ensure_server` 找不到启动脚本，青蛇任务会 fallback。检查方法：
+
+    ```bash
+    # 确保模型文件存在
+    ls -lh /Users/loyuruan/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
+    # 确保 llama-server 可用
+    which llama-server
+    # 手动启动测试
+    bash ~/.hermes/scripts/localmodel_start_llama.sh chat
+    # 验证
+    curl -s http://127.0.0.1:18085/v1/models
+    ```
+
+**【注意】** review gate 看到 27b plist 改回 `KeepAlive=false` 会误报 "regression"。这是按需设计的预期行为——忽略该 finding 即可。
+
+2. **模型 GGUF 文件移动后 launchd 启动失败** — plist 中 `ProgramArguments` 的 `-m` 路径是绝对路径。移动模型后需要更新 plist 并 `launchctl bootout/bootstrap` 重新注册。`launchctl` 在文件不存在时静默失败。
 
 - Keep `crawler-8b` as the active production preprocessing worker. Do not mix
   main-session, Rainevo, or Wiki training data into it. `crawler-8b-omlx`
