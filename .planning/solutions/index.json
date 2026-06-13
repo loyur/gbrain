@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updated_at": "2026-06-13",
+  "solutions": [
+    {
+      "task_hash": "cron-prompt-fix-plan",
+      "slug": "cron-prompt-fix-plan",
+      "path": ".planning/solutions/cron-prompt-fix-plan.md",
+      "created_at": "2026-06-13",
+      "freshness_days": 7,
+      "reuse_count": 0,
+      "summary": "Plan for converting legacy exec/wrapper cron jobs to explicit agent prompts with lighter context."
+    }
+  ]
+}
