@@ -1,5 +1,5 @@
 #!/bin/bash
-# 重度系统自愈 — 收集过去24h未修复的错误，opencode 诊断修复并 review
+# 重度系统自愈 — 收集过去24h未修复的错误，调用 Codex 修复、跑 review gate 并 commit
 # 每天 4:00 运行一次。轻量版已修的问题不再重复处理。
 set -euo pipefail
 
@@ -157,62 +157,39 @@ if [ "$report_lines" -gt 200 ]; then
     mv "${ERROR_REPORT}.trim" "$ERROR_REPORT"
 fi
 
-# Opencode fix + review
-echo ""
-echo "=== 2. OPENCODE 诊断修复 ==="
-
-FIX_PROMPT="你是系统自愈工程师。以下是过去24h未被轻量自愈修复的错误。
-
-修复优先级:
-1. Cron job 持续 failed（consecutive_failures > 0）> 检查代码/配置/数据源
-2. 重复出现的 Traceback > 定位根因修 bug
-3. 爬虫持续报错 > 检查目标站点可达性
-4. 挂起的 job > 评估是否可以解除挂起
-
-规则:
-- 轻量版已重试过的不要再重试（避免死循环）
-- 如果是外部依赖问题（网络/API key），标注 SKIP_EXTERNAL
-- 修改代码后验证一次
-- 不要提交 commit；修复后由脚本调用 opencode review gate
-- 无需修复回复 NO_FIXES_NEEDED
-
-诊断报告:
-
-"
-
-if command -v opencode &>/dev/null; then
-    OPENCODE_CMD=(opencode run --dangerously-skip-permissions)
-    if [ -n "${OPENCODE_HEAL_MODEL:-}" ]; then
-        OPENCODE_CMD+=(--model "$OPENCODE_HEAL_MODEL")
-    fi
-    set +e
-    "${OPENCODE_CMD[@]}" "$FIX_PROMPT$(cat "$ERROR_REPORT")" 2>&1
-    opencode_exit=$?
-    set -e
-    echo "opencode exit: $opencode_exit"
-
-    echo ""
-    echo "=== 3. OPENCODE REVIEW ==="
-    review_exit=0
-    if [ -x "$WORKSPACE/scripts/opencode_review_gate.sh" ]; then
-        set +e
-        "$WORKSPACE/scripts/opencode_review_gate.sh" 2>&1
-        review_exit=$?
-        set -e
-        echo "opencode review exit: $review_exit"
-    else
-        echo "⚠️ opencode review gate 不存在或不可执行: $WORKSPACE/scripts/opencode_review_gate.sh"
-        review_exit=1
-    fi
-
-    if [ "$opencode_exit" -ne 0 ] || [ "$review_exit" -ne 0 ]; then
-        echo "❌ 重度自愈失败: opencode_exit=$opencode_exit review_exit=$review_exit"
-        exit 1
-    fi
-else
-    echo "⚠️ opencode CLI 不可用"
-    exit 1
+# Codex fix + review gate + commit
+CODEX_BIN="${CODEX_BIN:-/opt/homebrew/bin/codex}"
+if [ ! -x "$CODEX_BIN" ]; then
+  CODEX_BIN="$(command -v codex || true)"
 fi
 
-echo ""
+if [ -n "$CODEX_BIN" ]; then
+  FIX_PROMPT="你是 Codex CLI，正在由 Hermes 重度自愈调用。请修复 24h 未修复错误、跑 review gate 并 commit。
+
+未修复错误报告如下：
+$(cat "$ERROR_REPORT")
+
+要求：
+1. 只处理报告中的根因，保护无关未提交改动。
+2. 轻量版已重试过的不要重复盲目重试；优先修根因。
+3. 外部依赖、网络、API key/provider、权限、SQL/迁移、删除/清理、重启、实盘、对外发送等高后果项先 BLOCKED 并说明所需确认。
+4. 做最小修复后执行 fresh verification。
+5. 必须执行 scripts/review_gate.sh --uncommitted；必要时设置 CODEX_REVIEW_PATHS/CODEX_REVIEW_AUTO_COMMIT_PATHS 限定本次改动文件。
+6. gate 失败则修复后重跑；gate 通过后 commit，commit message 使用 fix(self-heal): repair system failure 风格。
+7. 终态以 DONE / DONE_WITH_CONCERNS / BLOCKED 开头，包含验证、gate 结果、commit hash 或未提交原因。"
+  set +e
+  "$CODEX_BIN" exec -C "$WORKSPACE" --sandbox danger-full-access --ask-for-approval never "$FIX_PROMPT" 2>&1
+  codex_exit=$?
+  set -e
+  echo "codex repair exit: $codex_exit"
+  if [ "$codex_exit" -ne 0 ]; then
+    echo "❌ 重度自愈失败: codex_exit=$codex_exit"
+    exit 1
+  fi
+else
+  echo "⚠️ codex CLI 不可用，无法修复"
+  exit 1
+fi
+
+echo
 echo "✅ 重度自愈完成 @ $(date)"

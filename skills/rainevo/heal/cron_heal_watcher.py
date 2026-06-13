@@ -31,6 +31,7 @@ USER_HOME = WORKSPACE.parents[1]
 from scripts.cron_failure_modes import classify_failure_text, retry_write_operation
 
 CRON_JOBS_PATH = Path.home() / ".hermes" / "cron" / "jobs.json"
+CRON_OUTPUT_PATH = Path.home() / ".hermes" / "cron" / "output"
 TASK_REGISTRY_PATH = WORKSPACE / "任务管理.md"
 STATE_PATH = WORKSPACE / "state" / "cron_heal_state.json"
 CRON_HEALTH_PATH = WORKSPACE / "state" / "cron_health.json"
@@ -39,7 +40,8 @@ LOG_TAIL_LINES = 300
 EXEC_LOG_STALE_GRACE_SECONDS = 5
 HERMES_TIMEOUT_SECONDS = 30
 HERMES_BIN = os.environ.get("HERMES_BIN", "/Users/loyuruan/.local/bin/hermes")
-OPENCODE_REPAIR_TIMEOUT_SECONDS = 600
+CODEX_BIN = os.environ.get("CODEX_BIN", "/opt/homebrew/bin/codex")
+CODEX_REPAIR_TIMEOUT_SECONDS = 600
 NATIVE_RETRY_GRACE_SECONDS = 120
 HEAL_DEDUP_SECONDS = 300
 ALERT_DEDUP_SECONDS = 300
@@ -136,7 +138,7 @@ NON_HEALABLE_ERROR_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 @dataclass
 class RunRecord:
-    """Normalized cron run record from `hermes cron runs`."""
+    """Normalized cron run record from cron output files or jobs.json metadata."""
 
     status: str
     summary: str
@@ -602,57 +604,16 @@ def fetch_job_diagnostic(job_id: str) -> str:
 
 
 def fetch_recent_runs(job_id: str) -> list[RunRecord]:
+    """Compatibility wrapper for callers that only have a job id."""
+
     try:
-        completed = run_hermes_command(
-            ["hermes", "cron", "runs", "--id", job_id, "--limit", str(RUN_HISTORY_LIMIT)]
-        )
-    except subprocess.TimeoutExpired:
-        log(f"WARN job={job_id} hermes cron runs timed out after {HERMES_TIMEOUT_SECONDS}s")
+        job = next(job for job in load_cron_jobs() if str(job.get("id")) == job_id)
+    except (OSError, json.JSONDecodeError, ValueError, StopIteration) as exc:
+        log(f"WARN job={job_id} failed to load local cron run evidence: {exc}")
         return []
-    except OSError as exc:
-        log(f"WARN job={job_id} failed to execute hermes cron runs: {exc}")
-        return []
+    return fetch_recent_runs_from_store(job)
 
-    combined_output = f"{completed.stdout}\n{completed.stderr}"
-    if completed.returncode != 0:
-        log(
-            "WARN job=%s hermes cron runs exit=%s output=%s"
-            % (job_id, completed.returncode, combined_output.strip()[:500])
-        )
-        return []
 
-    payload = extract_json_object(combined_output)
-    if not payload:
-        log(f"WARN job={job_id} could not parse cron runs JSON")
-        return []
-
-    entries = payload.get("entries", [])
-    if not isinstance(entries, list):
-        log(f"WARN job={job_id} cron runs JSON missing entries list")
-        return []
-
-    records: list[RunRecord] = []
-    entries.sort(key=lambda item: item.get("ts", 0) if isinstance(item, dict) else 0, reverse=True)
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        status = str(entry.get("status") or "").lower()
-        summary_parts = [str(entry.get("summary") or "")]
-        if entry.get("error"):
-            summary_parts.append(str(entry["error"]))
-        summary = "\n".join(part for part in summary_parts if part)
-        duration_ms = entry.get("durationMs")
-        completed_at_ms = entry.get("ts") or entry.get("finishedAtMs") or entry.get("completedAtMs")
-        records.append(
-            RunRecord(
-                status=status,
-                summary=summary,
-                duration_ms=duration_ms if isinstance(duration_ms, int) else None,
-                completed_at_ms=completed_at_ms if isinstance(completed_at_ms, int) else None,
-                raw=entry,
-            )
-        )
-    return records
 
 
 def is_recently_completed(run: RunRecord) -> bool:
@@ -727,124 +688,211 @@ def verify_job_run(job_id: str) -> bool:
     return True
 
 
-def build_repair_prompt(job_name: str, job_id: str, error_summary: str, diagnostic: str) -> str:
-    """Build a focused repair prompt for opencode CLI."""
-    error_text = f"{error_summary}\n{diagnostic}".strip()
-    if not error_text:
-        error_text = f"Job '{job_name}' (id: {job_id}) is in error status but no detailed diagnostic is available. Check the job's source scripts and recent runs for issues."
+def _job_completed_at_ms(job: dict[str, Any]) -> int | None:
+    completed_at = parse_iso_datetime(str(job.get("last_run_at") or ""))
+    if completed_at is None:
+        return None
+    return int(completed_at.timestamp() * 1000)
 
+
+def _summary_from_job_metadata(job: dict[str, Any]) -> str:
+    parts = [
+        str(job.get("last_error") or "").strip(),
+        str(job.get("last_delivery_error") or "").strip(),
+        str(job.get("diagnostic") or "").strip(),
+    ]
+    return "\n".join(part for part in parts if part) or "jobs.json metadata"
+
+
+def _summarize_output(content: str) -> str:
+    stripped = content.strip()
+    if not stripped:
+        return "[empty output]"
+    lines = [line.rstrip() for line in stripped.splitlines()[:80]]
+    summary = "\n".join(lines).strip()
+    if len(summary) > 4000:
+        return summary[:4000] + "\n[truncated]"
+    return summary
+
+
+def _infer_status_from_output(content: str, fallback_status: str | None) -> str:
+    normalized_fallback = (fallback_status or "").strip().lower()
+    stripped = content.strip()
+    if not stripped or stripped == "[SILENT]":
+        return "error"
+    lowered = stripped.lower()
+    if stripped and re.search(r"\b(traceback|exception|error|failed|exit=[1-9]\d*)\b", lowered):
+        return "error"
+    if ">>" in stripped and not re.search(r"\d{4}-\d{2}-\d{2}|\d{2}:\d{2}:\d{2}", stripped):
+        return "error"
+    if normalized_fallback:
+        return normalized_fallback
+    return "ok"
+
+
+def fetch_recent_runs_from_store(job: dict[str, Any]) -> list[RunRecord]:
+    """Read recent run evidence from Hermes cron output files and jobs.json.
+
+    `hermes cron runs` is not a supported CLI command in this Hermes install;
+    output artifacts plus job metadata are the canonical local evidence.
+    """
+
+    job_id = str(job["id"])
+    output_dir = CRON_OUTPUT_PATH / job_id
+    records: list[RunRecord] = []
+    output_files = sorted(
+        output_dir.glob("*.md"),
+        key=lambda candidate: candidate.stat().st_mtime,
+        reverse=True,
+    )[:RUN_HISTORY_LIMIT]
+
+    for index, output_file in enumerate(output_files):
+        try:
+            content = output_file.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            log(f"WARN job={job_id} failed to read cron output {output_file}: {exc}")
+            continue
+        fallback_status = str(job.get("last_status") or "") if index == 0 else None
+        records.append(
+            RunRecord(
+                status=_infer_status_from_output(content, fallback_status),
+                summary=_summarize_output(content),
+                duration_ms=None,
+                completed_at_ms=int(output_file.stat().st_mtime * 1000),
+                raw={"source": "cron_output", "path": str(output_file)},
+            )
+        )
+
+    if records:
+        return records
+
+    completed_at_ms = _job_completed_at_ms(job)
+    if completed_at_ms is None:
+        return []
+    return [
+        RunRecord(
+            status=str(job.get("last_status") or "unknown").lower(),
+            summary=_summary_from_job_metadata(job),
+            duration_ms=None,
+            completed_at_ms=completed_at_ms,
+            raw={"source": "jobs_json", "id": job_id},
+        )
+    ]
+
+
+
+
+
+
+def build_codex_repair_prompt(job_name: str, job_id: str, error_summary: str, diagnostic: str) -> str:
+    diagnostic_section = diagnostic.strip() or "(none)"
     return (
-        f"A cron job failed. Diagnose and fix the root cause.\n"
-        f"\n"
-        f"Job: {job_name}\n"
-        f"Job ID: {job_id}\n"
-        f"Working directory: {WORKSPACE}\n"
-        f"\n"
-        f"Error output:\n"
-        f"{error_text}\n"
-        f"\n"
-        f"Instructions:\n"
-        f"1. Read the relevant source files and logs to understand the failure\n"
-        f"2. Fix the root cause — edit code, configuration, or run commands as needed\n"
-        f"3. Classify failures precisely: distinguish core task failure from auxiliary edit/write failure\n"
-        f"4. Retry edit/write operations at most 3 times with a 5 second interval before treating them as failed\n"
-        f"5. Do not let non-critical edits, notes, logs, or cleanup writes change the overall task verdict\n"
-        f"6. Do NOT make unrelated changes or refactors\n"
-        f"7. Do NOT commit; this watcher runs opencode review after your repair\n"
-        f"8. Report a one-line summary of what you fixed"
+        "你是 Codex CLI，正在由 Hermes 自愈机制调用。发现 cron job 失败后，请修复问题并提交 commit。\n\n"
+        "## 目标\n"
+        f"修复 Hermes cron job 失败：{job_name} ({job_id})。\n\n"
+        "## 证据\n"
+        f"错误摘要：\n{error_summary[:4000]}\n\n"
+        f"诊断信息：\n{diagnostic_section[:4000]}\n\n"
+        "## 必须遵守\n"
+        "1. 只处理该 cron job 的直接根因，保护无关未提交改动。\n"
+        "2. 高后果项（权限、密钥/provider、SQL/迁移、删除/清理、重启、实盘、对外发送）先 BLOCKED，不得直接执行。\n"
+        "3. 做最小修复；最后一次改动后执行 fresh verification。\n"
+        "4. 必须执行 `scripts/review_gate.sh --uncommitted`；必要时设置 CODEX_REVIEW_PATHS/CODEX_REVIEW_AUTO_COMMIT_PATHS 限定本次改动文件。\n"
+        "5. review gate 失败则修复后重跑，不得跳过。\n"
+        "6. gate 通过后 commit，commit message 使用 `fix(self-heal): repair <job-name>` 风格。\n"
+        "7. 终态以 DONE / DONE_WITH_CONCERNS / BLOCKED 开头，包含验证命令、review gate 结果和 commit hash；如未提交说明原因。\n"
     )
 
 
-def run_opencode_review(job_id: str) -> bool:
-    review_script = WORKSPACE / "scripts" / "opencode_review_gate.sh"
+def run_review_gate_after_codex(job_id: str) -> tuple[bool, str]:
+    review_script = WORKSPACE / "scripts" / "review_gate.sh"
     if not review_script.exists():
-        log(f"[HEAL] job={job_id} review=opencode result=fail reason=missing {review_script}")
-        return False
-
+        return False, f"missing review gate: {review_script}"
     try:
         completed = subprocess.run(
-            [str(review_script)],
+            [str(review_script), "--uncommitted"],
             cwd=str(WORKSPACE),
             text=True,
             capture_output=True,
-            timeout=120,
+            timeout=CODEX_REPAIR_TIMEOUT_SECONDS,
             check=False,
         )
     except subprocess.TimeoutExpired:
-        log(f"[HEAL] job={job_id} review=opencode result=fail reason=timeout")
-        return False
+        return False, f"review gate timed out after {CODEX_REPAIR_TIMEOUT_SECONDS}s"
     except OSError as exc:
-        log(f"[HEAL] job={job_id} review=opencode result=fail reason={exc}")
-        return False
+        return False, f"failed to run review gate: {exc}"
 
     output = f"{completed.stdout}\n{completed.stderr}".strip()
     if completed.returncode != 0:
-        log(f"[HEAL] job={job_id} review=opencode result=fail exit={completed.returncode} output={output[:500]}")
-        return False
-
-    log(f"[HEAL] job={job_id} review=opencode result=pass")
-    return True
+        return False, f"review gate exit={completed.returncode} output={output[:500]}"
+    return True, output[:500] or "review gate passed"
 
 
-def attempt_opencode_repair(
+def attempt_codex_repair(
     job_name: str,
     job_id: str,
     error_summary: str,
     diagnostic: str,
     dry_run: bool,
+    verify_cron_job: bool = True,
 ) -> HealResult:
-    """Use opencode CLI to diagnose, repair, and review a failing cron job."""
-    action = "opencode repair"
-
+    action = "codex repair + review gate + commit"
+    prompt = build_codex_repair_prompt(job_name, job_id, error_summary, diagnostic)
+    command = [
+        CODEX_BIN,
+        "exec",
+        "-C",
+        str(WORKSPACE),
+        "--sandbox",
+        "danger-full-access",
+        "--ask-for-approval",
+        "never",
+        prompt,
+    ]
     if dry_run:
-        log(f"DRY-RUN [HEAL] job={job_id} action={action} result=skip")
+        log(f"DRY-RUN job={job_id} would run Codex repair, review gate, and commit")
         return HealResult(False, False, action, "dry-run")
 
-    prompt = build_repair_prompt(job_name, job_id, error_summary, diagnostic)
-    command = ["opencode", "run", "--dangerously-skip-permissions"]
-    heal_model = os.environ.get("OPENCODE_HEAL_MODEL")
-    if heal_model:
-        command.extend(["--model", heal_model])
-    command.append(prompt)
-    log(f"[HEAL] job={job_id} action={action} launching opencode run ...")
-
+    log(f"[HEAL] job={job_id} action={action} dispatch=codex exec")
     try:
         completed = subprocess.run(
             command,
             cwd=str(WORKSPACE),
             text=True,
             capture_output=True,
-            timeout=OPENCODE_REPAIR_TIMEOUT_SECONDS,
+            timeout=CODEX_REPAIR_TIMEOUT_SECONDS,
             check=False,
         )
     except subprocess.TimeoutExpired:
-        log(f"[HEAL] job={job_id} action={action} result=fail reason=timeout after {OPENCODE_REPAIR_TIMEOUT_SECONDS}s")
-        return HealResult(True, False, action, f"timeout after {OPENCODE_REPAIR_TIMEOUT_SECONDS}s")
+        reason = f"codex dispatch timed out after {CODEX_REPAIR_TIMEOUT_SECONDS}s"
+        log(f"[HEAL] job={job_id} action={action} result=fail reason={reason}")
+        return HealResult(True, False, action, reason)
     except OSError as exc:
-        log(f"[HEAL] job={job_id} action={action} result=fail reason={exc}")
-        return HealResult(True, False, action, str(exc))
+        reason = f"failed to start codex dispatch: {exc}"
+        log(f"[HEAL] job={job_id} action={action} result=fail reason={reason}")
+        return HealResult(True, False, action, reason)
 
     output = f"{completed.stdout}\n{completed.stderr}".strip()
     if completed.returncode != 0:
-        log(f"[HEAL] job={job_id} action={action} result=fail exit={completed.returncode} output={output[:500]}")
-        return HealResult(True, False, action, f"opencode exit {completed.returncode}")
+        reason = f"codex dispatch exit={completed.returncode} output={output[:500]}"
+        log(f"[HEAL] job={job_id} action={action} result=fail reason={reason}")
+        return HealResult(True, False, action, reason)
 
-    log(f"[HEAL] job={job_id} action={action} opencode completed, reviewing ...")
-    if not run_opencode_review(job_id):
-        return HealResult(True, False, action, "opencode review failed")
+    if verify_cron_job and not verify_job_run(job_id):
+        reason = f"codex completed, but local cron verification failed; output={output[:500]}"
+        log(f"[HEAL] job={job_id} action={action} result=fail reason={reason}")
+        return HealResult(True, False, action, reason)
 
-    log(f"[HEAL] job={job_id} action={action} review passed, verifying ...")
-    success = verify_job_run(job_id)
-    result_text = "success" if success else "fail"
-    log(f"[HEAL] job={job_id} action={action} result={result_text}")
+    review_ok, review_reason = run_review_gate_after_codex(job_id)
+    if not review_ok:
+        reason = f"codex completed and local cron verification passed, but {review_reason}"
+        log(f"[HEAL] job={job_id} action={action} result=fail reason={reason}")
+        return HealResult(True, False, action, reason)
 
-    summary_line = ""
-    for line in output.splitlines():
-        if line.strip():
-            summary_line = line.strip()[:300]
-            break
-
-    return HealResult(True, success, action, summary_line if success else f"repair applied but verification failed: {summary_line[:200]}")
+    verification = "local cron verification passed" if verify_cron_job else "cron run verification skipped for system crontab task"
+    reason = (output[:300] or "codex completed") + f"; {verification}; review_gate={review_reason[:200]}"
+    log(f"[HEAL] job={job_id} action={action} result=ok output={reason}")
+    return HealResult(True, True, action, reason)
 
 
 def has_exhausted_heal_attempts(job_state: dict[str, Any]) -> bool:
@@ -1350,7 +1398,7 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
     result = {"failures": 0, "heals": 0, "suspensions": 0}
     is_self = _is_heal_watcher_self(job)
 
-    runs = fetch_recent_runs(job_id)
+    runs = fetch_recent_runs_from_store(job)
     if not runs:
         log(f"job={job_id} name={job_name!r} has no recent runs")
         return result
@@ -1473,7 +1521,7 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
         )
 
     if classification.trigger == "alert":
-        log(f"ALERT job={job_id} non-repairable failure; skipping auto heal")
+        log(f"ALERT job={job_id} non-repairable failure; dispatching Codex with BLOCKED guardrails")
         error_type = classification.failure_type or "UnknownError"
         notify_non_repairable_alert(
             job_state,
@@ -1484,10 +1532,7 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
             reason=classification.reason,
             dry_run=dry_run,
         )
-        if not dry_run and not has_recorded_heal_marker(job_state, error_type):
-            heal_result = HealResult(False, False, "skip non-healable", classification.reason)
-            record_heal_attempt(job_state, job_id, error_type, heal_result)
-        return result
+
 
     if is_self:
         log(f"job={job_id} is cron-heal-watcher itself; skipping retry/auto-repair to avoid recursive self-heal")
@@ -1529,7 +1574,7 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
         job_state["last_heal_time"] = iso_now()
 
         if not has_exhausted_heal_attempts(job_state):
-            heal_result = attempt_opencode_repair(
+            heal_result = attempt_codex_repair(
                 job_name=job_id,
                 job_id=job_id,
                 error_summary=latest.summary,
@@ -1683,6 +1728,22 @@ def process_crontab_task(
                 "error": error_summary[:300],
             },
         )
+
+    if classification.trigger in {"retry", "alert"}:
+        if not has_exhausted_heal_attempts(job_state):
+            heal_result = attempt_codex_repair(
+                job_name=task.name,
+                job_id=job_id,
+                error_summary=error_summary,
+                diagnostic=str(job_state.get("resolved_log_path") or ""),
+                dry_run=dry_run,
+                verify_cron_job=False,
+            )
+            record_heal_attempt(job_state, job_id, job_state["last_failure_type"] or "UnknownError", heal_result)
+            if heal_result.success:
+                result["heals"] = 1
+        else:
+            log(f"[HEAL] crontab_job={job_id} skipped: auto heal attempt limit reached")
     else:
         log(f"ALERT crontab_job={job_id} failure detected in log tail")
 
@@ -1727,11 +1788,11 @@ def update_crontab_scan_stats(state: dict[str, Any], scanned: int) -> None:
 # -------------------------------------------------------------------
 
 CRAWL_SLOTS: list[CrawlerSlot] = [
-    CrawlerSlot("crawl-01-midnight", "00:00"),
-    CrawlerSlot("crawl-02-morning", "08:00"),
-    CrawlerSlot("crawl-03-noon", "11:40"),
+    CrawlerSlot("crawl-01-midnight", "00:00", weekdays_only=True),
+    CrawlerSlot("crawl-02-morning", "08:00", weekdays_only=True),
+    CrawlerSlot("crawl-03-noon", "11:40", weekdays_only=True),
     CrawlerSlot("crawl-04-post-market", "16:02", weekdays_only=True),
-    CrawlerSlot("crawl-05-evening", "20:04"),
+    CrawlerSlot("crawl-05-evening", "20:04", weekdays_only=True),
 ]
 CRAWL_STALE_THRESHOLD_HOURS = 24
 CRAWL_EXPECTED_GRACE_MINUTES = 180
@@ -1847,6 +1908,14 @@ def check_crawl_staleness(
         expected_next = next_expected_run(slot, now_local)
         expected_next_runs[name] = expected_next.isoformat()
         grace_deadline = expected_prev + timedelta(minutes=CRAWL_EXPECTED_GRACE_MINUTES)
+        slot_hour, slot_minute = _parse_slot_time(slot)
+        today_expected = now_local.replace(
+            hour=slot_hour, minute=slot_minute, second=0, microsecond=0
+        )
+        if not _slot_applies_to_date(slot, now_local) or now_local < today_expected + timedelta(
+            minutes=CRAWL_EXPECTED_GRACE_MINUTES
+        ):
+            continue
         log_path = log_dir / f"{name}.log"
         if not log_path.exists():
             log(f"CRAWL_MISSING: {name} 日志文件不存在 ({log_path})")

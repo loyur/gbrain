@@ -1,6 +1,6 @@
 #!/bin/bash
-# 轻量 Cron 自愈 — 扫描 Hermes cron 与系统 crontab 爬虫错误，CLI opencode 诊断修复
-# 每 3 小时运行
+# 轻量 Cron 自愈 — 扫描 Hermes cron 与系统 crontab 爬虫错误，调用 Codex 修复、跑 review gate 并 commit
+# 每 6 小时运行
 set -euo pipefail
 
 WORKSPACE="/Users/loyuruan/.hermes"
@@ -124,9 +124,9 @@ if ! grep -q "连续失败" "$REPORT" 2>/dev/null || grep -q "全部正常" "$RE
     exit 0
 fi
 
-# 调用 opencode CLI
+# 调用 Codex 修复、跑 review gate 并 commit
 echo ""
-echo "=== OPENCODE 诊断修复 ==="
+echo "=== Codex 诊断修复 + review gate + commit ==="
 
 PROMPT="你是 Cron 自愈助手。按以下规则处理：
 
@@ -137,7 +137,7 @@ PROMPT="你是 Cron 自愈助手。按以下规则处理：
 
 2. 修复后:
    - 验证一次 (hermes cron run <id>)
-   - 不要提交 commit；修复后由脚本调用 opencode review gate
+   - 由 Codex 执行 fresh verification 与 scripts/review_gate.sh --uncommitted；gate 失败则修复后重跑，gate 通过后 commit
    - 如果仍失败，记录原因
 
 3. 不要做的事情:
@@ -148,39 +148,37 @@ PROMPT="你是 Cron 自愈助手。按以下规则处理：
 
 $(cat "$REPORT")"
 
-if command -v opencode &>/dev/null; then
-    OPENCODE_CMD=(opencode run --dangerously-skip-permissions)
-    if [ -n "${OPENCODE_HEAL_MODEL:-}" ]; then
-        OPENCODE_CMD+=(--model "$OPENCODE_HEAL_MODEL")
-    fi
-    set +e
-    "${OPENCODE_CMD[@]}" "$PROMPT" 2>&1
-    opencode_exit=$?
-    set -e
-    echo "opencode exit: $opencode_exit"
-
-    echo ""
-    echo "=== OPENCODE REVIEW ==="
-    review_exit=0
-    if [ -x "$WORKSPACE/scripts/opencode_review_gate.sh" ]; then
-        set +e
-        "$WORKSPACE/scripts/opencode_review_gate.sh" 2>&1
-        review_exit=$?
-        set -e
-        echo "opencode review exit: $review_exit"
-    else
-        echo "⚠️ opencode review gate 不存在或不可执行: $WORKSPACE/scripts/opencode_review_gate.sh"
-        review_exit=1
-    fi
-
-    if [ "$opencode_exit" -ne 0 ] || [ "$review_exit" -ne 0 ]; then
-        echo "❌ 轻量自愈失败: opencode_exit=$opencode_exit review_exit=$review_exit"
-        exit 1
-    fi
-else
-    echo "⚠️ opencode CLI 不可用"
-    exit 1
+CODEX_BIN="${CODEX_BIN:-/opt/homebrew/bin/codex}"
+if [ ! -x "$CODEX_BIN" ]; then
+  CODEX_BIN="$(command -v codex || true)"
 fi
 
-echo ""
+if [ -n "$CODEX_BIN" ]; then
+  PROMPT="你是 Codex CLI，正在由 Hermes 轻量自愈调用。请修复报告中的 cron 失败、跑 review gate 并 commit。
+
+报告如下：
+$(cat "$REPORT")
+
+要求：
+1. 只处理报告中的 cron 失败根因，保护无关未提交改动。
+2. 高后果项（权限、密钥/provider、SQL/迁移、删除/清理、重启、实盘、对外发送）先 BLOCKED，不得直接执行。
+3. 做最小修复后执行 fresh verification。
+4. 必须执行 scripts/review_gate.sh --uncommitted；必要时设置 CODEX_REVIEW_PATHS/CODEX_REVIEW_AUTO_COMMIT_PATHS 限定本次改动文件。
+5. gate 失败则修复后重跑；gate 通过后 commit，commit message 使用 fix(self-heal): repair cron failure 风格。
+6. 终态以 DONE / DONE_WITH_CONCERNS / BLOCKED 开头，包含验证、gate 结果、commit hash 或未提交原因。"
+  set +e
+  "$CODEX_BIN" exec -C "$WORKSPACE" --sandbox danger-full-access --ask-for-approval never "$PROMPT" 2>&1
+  codex_exit=$?
+  set -e
+  echo "codex repair exit: $codex_exit"
+  if [ "$codex_exit" -ne 0 ]; then
+    echo "❌ 轻量自愈失败: codex_exit=$codex_exit"
+    exit 1
+  fi
+else
+  echo "⚠️ codex CLI 不可用，无法修复"
+  exit 1
+fi
+
+echo
 echo "✅ 轻量自愈完成 @ $(date)"
