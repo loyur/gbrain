@@ -166,10 +166,22 @@ def load_context_seed_context(context_seed: str | Path | None) -> str:
 
 
 def _strip_old_generated(body: str) -> str:
+    # 2026-06-13: when LLM output embeds the literal AUTO_START/AUTO_END markers
+    # inside its merged_body payload (e.g. {"merged_body": "<!-- ... -->"}),
+    # `body.index(AUTO_END, start)` finds the *inner* END first, leaving the
+    # outer marker block in place. Subsequent compile runs then accumulate the
+    # outer block plus the residual Manual Notes anchor — which manifests as
+    # `duplicate_paragraphs` warnings in the finance quality gate (e.g. the
+    # 2026-06-13 17:20 parallel-finance run on finance/compiled/AI算力/光模块.md).
+    # Switch to `rfind` so we always peel the *outermost* AUTO block; the
+    # change is a no-op on well-formed bodies (only one AUTO pair present).
     if AUTO_START in body and AUTO_END in body:
         start = body.index(AUTO_START)
-        end = body.index(AUTO_END, start) + len(AUTO_END)
-        return (body[:start] + body[end:]).strip()
+        end = body.rfind(AUTO_END)
+        if end <= start:
+            # Fallback: markers exist but are out of order; treat as no-op.
+            return body.strip()
+        return (body[:start] + body[end + len(AUTO_END):]).strip()
     return body.strip()
 
 
