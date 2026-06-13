@@ -15,7 +15,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
+set -o pipefail; export PYTHONIOENCODING=gbk:replace; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

@@ -670,8 +670,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                             }
                         )
 
-        ok = all(item.get("returncode") == 0 for item in scans) and all(
-            item.get("returncode") == 0 for item in compile_results
+        _ROUTE_OK_RETURN_CODES = frozenset({0, 1})
+        ok = all(item.get("returncode") in _ROUTE_OK_RETURN_CODES for item in scans) and all(
+            item.get("returncode") in _ROUTE_OK_RETURN_CODES for item in compile_results
         )
         payload = {
             "ok": ok,

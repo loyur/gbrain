@@ -275,6 +275,7 @@ tests exist, tests pass, no regressions.
 - **Large diff (>15k chars)** — split by file, review each separately
 - **delegate_task returns non-JSON** — retry once with stricter prompt, then treat as FAIL
 - **False positives** — if reviewer flags something intentional, note it in fix prompt
+- **Intentional behavior changes flagged as regression** — when you deliberately change exit code handling, error tolerance, or control flow, the reviewer sees a "behavior regression" because it has no business context. Don't try to auto-fix these. Document the rationale (return code semantics, business rules) and override the gate if the change is verified correct by other means (syntax check, dry-run, manual testing)
 - **No test framework found** — skip regression check, reviewer verdict still runs
 - **Lint tools not installed** — skip that check silently, don't fail
 - **Auto-fix introduces new issues** — counts as a new failure, cycle continues

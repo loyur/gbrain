@@ -363,6 +363,33 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **案例：** 2026-06-12 六个 crawl 系列任务全部因 `state: {}` 从未调度，详见 `references/cron-state-init-failure-crawl-2026-06-12.md`。
 
+### Wiki 编译 no_agent 脚本重定向陷阱
+
+**症状：** Wiki 增量路由编译窗口（bed995a5/f0533c96/821e3498 等 no_agent job）报 `exit_code=1`，但 per-job `.log` 文件**完全为空**（0 字节）。
+
+**根因：** no_agent wrapper 脚本（如 `scripts/cron/no_agent/bed995a5-*.sh`）内部用 `>> logs/wiki_compile_router_cron.log 2>&1` 将 `wiki_compile_router.py` 的实际输出重定向到**共享日志**。wrapper 自己的 stdout 仅输出 status 摘要（`job_id=`, `status=failed` 等），不含编译细节。per-job run_log 只捕获 wrapper 自身的 stdout/stderr，不含被重定向的编译器输出。
+
+**诊断步骤：**
+1. 读 per-job output `.md` — 确认 `exit_code=1` 和 `output=(empty)`
+2. **跳过空的 per-job `.log`** — 直接读 `~/.hermes/logs/wiki_compile_router_cron.log`
+3. 在共享日志中找最近时间戳的 JSON 段 — 搜索 `"returncode": 1` 定位失败的 domain/tier 扫描
+4. 读对应扫描段的 `stderr_tail` — 质量检查失败会显示 `[compile] WARN: quality check failed for <path> score=<n>`
+
+**常见根因：**
+- wiki_manager 合并产出含重复段落 → 质量评分 < 阈值（通常 60）→ exit 1
+- 编译器读 raw 文件失败 → returncode 1 + stderr 错误
+- 非 wiki 编译窗口（如 01:20/05:20/09:20/21:20）可能正常 — 只有处理到问题文件的窗口失败
+
+**案例（2026-06-13）：** 13:20 和 17:20 编译窗口失败，根因为 `finance/compiled/AI算力/光模块.md` 内容大量重复（"小作文/市场传闻"段落 5+ 次复制），质量分=33。同日 4 个其他编译窗口正常。
+
+### cron_heal_state.json 过期 OpenClaw 条目
+
+`~/.hermes/state/cron_heal_state.json` 中 `crontab_jobs` 段包含旧 OpenClaw cron 系统的条目（如 `crawl-02-morning` 显示 `consecutive_failures: 3, suspended: true`），这些**不反映当前 Hermes cron 状态**。Hermes cron 迁移到 `jobs.json` 后，这些条目是历史残留。
+
+**处理原则：** Hermes cron 健康巡检时**忽略** `cron_heal_state.json` 的 `crontab_jobs` 段。以 `jobs.json` 的 `last_status` / `last_error` / `last_delivery_error` 和 `cron/output/` 产出文件为准。
+
+`cron_health.json` 中 `expected_overdue` 列表也可能含过期判定（如 `reason: log_missing` 对已在 Hermes cron 正常运行的 job），需与 `jobs.json` 交叉验证。
+
 ### Cron 全量审计方法论
 
 **核心原则：`cron/output/{job_id}/` 产出文件是唯一真相源。**
@@ -549,7 +576,7 @@ with open(JOBS_PATH, 'w') as f:
 | trading-day-summary (16:00) | `exec:python3 .../trading_day_summary.py` | 数据采集+SQL查询+格式化报告 | main |
 | daily-a-share-review (19:30) | `exec:.../daily_a_share_review.py` (含邮件) | 执行脚本+读取输出+摘要报告 | main |
 | supremeformless-four-dimension-evening (21:00) | `exec:/bin/zsh -lc '...evening_report_fused.py --email'` | 执行脚本+提取关键点+结构化报告 | main |
-| 每日信息汇总-早间/中午/晚间 | `exec:.../wiki_manager daily-info-incremental` | 管道触发+汇报增量结果 | xuanwu |
+| 每日信息汇总-早间/中午/晚间 | `exec:.../wiki_manager daily-info-incremental` | ✅ 已转为 `no_agent=True` + `daily_info_daily_cron.py --window {morning,midday,evening}` 脚本（2026-06-12） | — |
 
 **验证方法：**
 1. 修改后执行 `python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(f'{j[\\\"id\\\"][:12]} agent={j[\\\"agentId\\\"]} prompt={len(j[\\\"payload\\\"][\\\"message\\\"])} tools={j[\\\"payload\\\"].get(\\\"toolsAllow\\\")} light={j[\\\"payload\\\"].get(\\\"lightContext\\\")}') for j in d['jobs'] if j['id'] in PATCHES]\"`
@@ -994,6 +1021,133 @@ Python 127.0.0.1:9119      # launchd 自动重启，仅 localhost
 - **password-login 请求体必须含 `provider` 字段**。`_PasswordLoginBody` 模型需要 `provider`、`username`、`password` 三个字段。provider 值固定为 `"basic"`。缺少 `provider` 会默默返回 404（不泄露 provider 存在性）。
 - **bash 后台启动 dashboard**：`hermes dashboard --host 0.0.0.0` 会 fork 子进程，父进程退出后子进程继续运行（PID 可复用）。检查 `ps` 确认存活，不要依赖 exit code。
 
+### No-Agent Python 依赖缺失修复
+
+**场景：** no_agent cron job 的脚本命令已修正（如从 `wiki_manager daily-info-incremental` 改为 `daily_info_daily_cron.py`），但重跑后日志仍报 `ModuleNotFoundError`。
+
+**根因：** Hermes venv（`hermes-agent/venv/`）缺少脚本需要的 Python 依赖。系统 `pip3` 可能有该包，但 Hermes venv 的环境独立，不共享。
+
+**快速修复流程：**
+
+```bash
+# 1. 装 pip（Hermes venv 可能没 pip）
+hermes-agent/venv/bin/python3 -m ensurepip --default-pip
+
+# 2. 装缺失包
+hermes-agent/venv/bin/pip install <package_name>
+
+# 3. 验证
+hermes-agent/venv/bin/python3 -c "import <package_name>; print('OK')"
+
+# 4. 触发现有的 no_agent cron 重跑
+cronjob(action='run', job_id='<job-id>')
+
+# 5. 检查最新日志
+ls -lt ~/.hermes/logs/cron/no_agent/<job-id>_*.log | head -1
+cat ~/.hermes/logs/cron/no_agent/<job-id>_<newest>.log
+```
+
+成功标志：日志 JSON 中 `"ok": true`，所有 steps 正常。
+
+详情见 `references/cron-no-agent-python-dependency-fix.md`。
+
+### No-Agent 脚本日期窗口缓冲（防周末/爬虫暂停积压）
+
+**场景：** no_agent cron job 正常触发（`last_status: "ok"`），脚本执行成功(`status: "success"`），但输出 `forwarded: 0`、`new: 0`、`queued: 0` 等。数据查询驱动任务没有任何产出。
+
+**根因：** 脚本的 SQL 或 API 查询用了 `created_at >= CURRENT_DATE`（今天）作为唯一日期下限。当日爬虫/上游数据源因周末/节假日/gateway 重启未更新，数据库中没有今天的记录，0 条匹配。
+
+**不要用 `CURRENT_DATE` 做 no_agent 脚本的唯一日期下限。** 它在爬虫异常日一定出 0 条，需要一个**带缓冲的 lookback 窗口**。
+
+| 场景 | 推荐缓冲 | 说明 |
+|------|---------|------|
+| 爬虫每天稳定跑 | `--created-since-date $(date -v-1d +%Y-%m-%d)` | 覆盖当天+昨天 |
+| 爬虫周末可能暂停 | `--created-since-date $(date -v-2d +%Y-%m-%d)` | 覆盖周五~周一 |
+| 爬虫不稳定/长假 | `--created-since-date $(date -v-3d +%Y-%m-%d)` 或更多 | 视爬虫最大静默期 |
+| 允许全量扫描（已处理标记去重） | 不设 `--created-since-date` + 移除日期 WHERE 条件 | 效率最低但最安全 |
+
+**参数说明：**
+- `--no-use-pub-date-window`：用 `created_at`（入库时间）过滤
+- `--use-pub-date-window`（默认）：用 `COALESCE(pub_date, created_at)` 过滤
+- `--created-since-date`：回退窗口起点。默认 `None` → 退化为 `CURRENT_DATE`
+
+**补跑方法（已积压后）：**
+手动传递回退日期给脚本，一次性消费积压：
+```bash
+脚本命令 --created-since-date "$(date -v-2d +%Y-%m-%d)" --max-forward-per-run 30
+```
+
+已转发记录有去重标记（如 `forwarded_to_huben`），重复进窗口会自动跳过，无副作用。
+
+**案例（2026-06-13）：** `huben-forward-regular` 爬虫周末未运行、Gateway 重启错过 3 个发帖窗口，13:00 跑出 0 条。补充发现：即使脚本能找到待发内容，若浏览器 ZSXQ Cookie 过期（表现为 `browser page shows join/paywall instead of writable group`），补跑也会阻塞。（ZSXQ Cookie 过期诊断详见 `supremeformless-data` 技能中的 Huben-Forward 章节。）
+
+详见 `references/cron-no-agent-date-window-buffer-huben-2026-06-13.md`。
+
+### No-Agent 脚本 COMMAND_SHA256 漂移
+
+**场景：** no_agent cron job 的 `.sh` wrapper 脚本被更新（如从旧命令 `wiki_manager daily-info-incremental` 改为 `daily_info_daily_cron.py`），但脚本内嵌的 `COMMAND_SHA256` 行仍保留旧值。
+
+**症状：** 首次运行使用旧脚本内容（失败），后续重试用新内容（成功）。日志中可看到同一 job_id 在几分钟内产生多个日志文件，早期日志报旧命令不存在。
+
+**诊断：** 比较脚本文件的 SHA256 与内嵌值：
+```bash
+cd ~/.hermes
+shasum -a 256 scripts/cron/no_agent/<job-id>.sh
+grep COMMAND_SHA256 scripts/cron/no_agent/<job-id>.sh
+```
+
+**影响：** 低。Hermes no_agent 路径直接执行 `.sh` 文件当前内容，`COMMAND_SHA256` 仅供参考/审计，不阻断执行。但持续不匹配会降低变更检测可信度。
+
+**修复：** 更新脚本中的 `COMMAND_SHA256` 为当前文件的实际哈希值。
+
+**案例（2026-06-13）：** `每日信息汇总-12:25` job 的脚本从 `wiki_manager daily-info-incremental` 更新为 `daily_info_daily_cron.py --window midday`，但 SHA256 仍为旧值。12:25 首次运行失败（旧命令），12:30 重试失败（venv 缺 psycopg），12:34 第三次成功。三次运行均在 10 分钟内完成，前两次失败为过渡期残留。
+
+### No-agent cron: 成功静默 / 失败才报错
+
+**场景：** 用户明确要求某些 cron 任务（如发帖）在成功时不推送通知，仅在失败时报错。
+
+**实现方式（no_agent 脚本）：**
+
+Hermes 的 no_agent 模式（`no_agent=True`）中，脚本的 stdout **直接作为投递内容**。根据 cron API 文档：
+
+> EMPTY stdout means SILENT — nothing is sent.
+
+因此成功静默只需：`rc=0` 时输出空 stdout，`rc≠0` 时输出错误报告。
+
+```bash
+# 脚本模板
+started_at="$(date -Iseconds)"
+start=$SECONDS
+/bin/bash "$cmd_file" >"$run_log" 2>&1
+rc=$?
+elapsed=$((SECONDS - start))
+
+# 成功静默（无输出=不推送），失败才报错
+if [ "$rc" -ne 0 ]; then
+  echo "job_id=$JOB_ID"
+  echo "job_name=$JOB_NAME"
+  echo "mode=no_agent"
+  echo "log=$run_log"
+  echo "started_at=$started_at"
+  echo "finished_at=$(date -Iseconds)"
+  echo "duration_seconds=$elapsed"
+  echo "status=failed"
+  echo "exit_code=$rc"
+  if [ -s "$run_log" ]; then
+    echo "--- output_tail ---"
+    tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+  fi
+fi
+exit "$rc"
+```
+
+**注意事项：**
+- 即使 `no_agent=True`，脚本的输出头（`job_id`、`job_name`、`mode`、`log`、`started_at`）也必须放在失败分支内，否则成功时仍会推送这些信息
+- 日志文件（`> "$run_log" 2>&1`）仍正常写入，即使 stdout 为空也不影响审计排查
+- 适用于：发帖、爬虫、定时数据采集等不希望每次成功都打扰用户的任务
+- 不适用于：每日报告、健康巡检等需要定期让用户看到产出的任务
+- 案例（2026-06-13）：`huben-forward-regular` 和 `huben-forward-final` 改为成功静默，commit `~/.hermes 2934a36`
+
 ### `cronjob(action='run')` 手动触发陷阱
 
 **`cronjob(action='run', job_id='...')` 不保证立即执行。** 它只把 `next_run_at` 设为当前时间。调度器 `tick()`（每 ~60s）下次运行时，可能：
@@ -1042,14 +1196,19 @@ hermes --profile <name> config set model.provider google-gemini-cli
 hermes --profile <name> config set model.default <model-name>
 ```
 
-**可用模型名（Cloud Code Assist 后端）：**
+**可用模型名（Cloud Code Assist 后端，通过 gemini CLI 验证）：**
 
-| 模型名 | 说明 |
-|--------|------|
-| `gemini-3-flash-preview` | Flash 预览版，普通 OAuth 账号可用 |
-| `gemini-3.5-flash` | Flash GA 版，**需要 GA 渠道权限**，普通账号返回 404 |
-| `gemini-3-pro-preview` | Pro 预览版 |
-| `gemini-3.1-pro-preview` | Pro 3.1 预览版 |
+| 模型名 | 说明 | 状态 |
+|--------|------|------|
+| `gemini-2.5-pro` | Pro 稳定版 | ✅ |
+| `gemini-2.5-flash` | Flash 稳定版 | ✅ |
+| `gemini-2.5-flash-lite` | Flash Lite 版 | ✅ |
+| `gemini-3-flash-preview` | Flash 预览版，偶发超时 | ✅（偶不稳定） |
+| `gemini-3-pro-preview` | Pro 预览版 | ✅ |
+| `gemini-3.1-pro-preview` | Pro 3.1 预览版（青龙主模型） | ✅ |
+| `gemini-3.1-flash-lite-preview` | Flash Lite 预览版（青龙 fallback） | ✅ |
+| `gemini-3.1-flash-preview` | ⛔ 不存在（CLI 返回 ModelNotFoundError） | ❌ |
+| `gemini-3.5-flash` | Flash GA 版，**需要 GA 渠道权限** | ❌ 404 |
 
 模型名见 `hermes_cli/models.py` 中 `PROVIDER_MODELS["google-gemini-cli"]` 列表。
 
@@ -1067,7 +1226,15 @@ cp ~/.hermes/auth/google_oauth.json ~/.hermes/profiles/<name>/auth/google_oauth.
 chmod 600 ~/.hermes/profiles/<name>/auth/google_oauth.json
 ```
 
-**⚠️ Pitfall: GA 模型名 404**
+### ⚠️ Pitfall: GA 模型名 404：`gemini-3.1-flash-preview` 不存在
+
+`gemini-3.1-flash-preview` 在 Cloud Code Assist 后端**不存在**（返回 `ModelNotFoundError`）。`gemini-3.1-flash-lite-preview` 是可用的替代模型。
+
+如果 profile 的 `fallback_model` 配了 `gemini-3.1-flash-preview`，在降级时会直接报错。应改用 `gemini-3.1-flash-lite-preview`。
+
+案例（2026-06-13）：青龙 profile fallback 从 `gemini-3.1-flash-preview` 修正为 `gemini-3.1-flash-lite-preview`。
+
+### ⚠️ Pitfall: GA 模型名 404
 
 `gemini-3.5-flash` 在 Cloud Code Assist 后端需要 GA 渠道权限。普通 Google 账号 OAuth 登录后请求该模型会返回 HTTP 404（`Requested entity was not found`）。使用 `gemini-3-flash-preview` 作为替代。
 
@@ -1079,6 +1246,84 @@ hermes --profile <name> chat -q "回复OK两个字，不要说别的"
 ```
 
 实际可用性验证：模型注册列表不等于实际可用列表。OAuth 账号的 Google 权限层级决定了哪些模型能访问。实测记录见 `references/google-gemini-oauth-model-test-2026-06-12.md`。
+
+**⚠️ Code Assist Tier 与配额（重要发现）**
+
+Cloud Code Assist 后端有三层 tier。**paidTier 显示 g1-pro-tier 即算 AI Pro 已关联**，gemini CLI 源码中有 `userTier = loadRes.paidTier?.id ?? loadRes.currentTier.id` 逻辑，对已 onboard 用户直接取 paidTier。效果是 standard-tier 1,000次/天基础 + AI Pro Credits 用于溢出，这不是"未激活"而是 Google 的设计。
+
+**⚠️ AI Studio API Key ≠ Code Assist OAuth（独立计费）**
+
+Google AI Studio 的 API Key（`generativelanguage.googleapis.com`）走**预付费模式**，与 AI Pro 订阅完全无关。即使有 AI Pro 订阅，API Key 调用仍报 `429: Your prepayment credits are depleted`。**不要试图用 API Key 替代 OAuth 路径**——AI Pro 的额度只在 Gemini 网页端和 Code Assist 上生效。
+
+| 路径 | 认证 | 计费/配额 |
+|------|------|-----------|
+| Code Assist（OAuth） | OAuth PKCE token | standard-tier 1000 RPD + ~10 RPM 限流 |
+| AI Studio（API Key） | `?key=AIza...` | 预付费 credits，独立充值 |
+| gemini CLI（brew install） | OAuth（共享 Hermes 凭证） | 同 Code Assist standard-tier |
+
+**⚠️ OAuth Token 过期修复：用 `gemini` CLI 重新登录**
+
+当 Hermes 报 `401: token expired or incorrect` 时，最简单的修复是在终端跑一次 `gemini` CLI：
+
+```bash
+# 方法1：headless 模式（快速验证）
+gemini -p "Reply with OK" --model gemini-2.5-flash
+
+# 方法2：交互式（如果 headless 不触发 OAuth 刷新）
+gemini chat
+```
+
+`gemini` CLI 使用与 Hermes 相同的 OAuth client_id（Google 公开的 gemini-cli desktop OAuth client），登录后刷新 `~/.hermes/auth/google_oauth.json` 中的 token。Hermes 在下次 API 调用时自动使用刷新后的 token，**无需重启 gateway**。
+
+**⚠️ g1-pro-tier 升级不能通过 API 完成**
+
+`onboardUser` 端点对 `tierId: "g1-pro-tier"` 始终返回 `400 INVALID_ARGUMENT`，无论请求体格式如何变化（带/不带 project、带/不带 metadata）。`allowedTiers` 列表中也始终只有 `standard-tier`。Tier 升级必须通过 gemini CLI 交互式激活或 Google One 网页端操作。
+
+| Tier | 名称 | 限制 |
+|------|------|------|
+| `free-tier` | 免费版 | 有日请求数上限（~200 RPD） |
+| `standard-tier` | Gemini Code Assist | 标称 "Unlimited" 但有 **~10 RPM 分钟级限流** |
+| `g1-pro-tier` | Google One AI Pro tier | 需显式从 standard-tier 升级 |
+
+**Code Assist ≠ Google AI Studio**：走 `cloudcode-pa.googleapis.com`，有独立的配额桶（buckets），不走 AI Pro 的无限额度。429 报错 "quota exhausted ... resets after 49s" 是**分钟级限流**，不是日额度耗尽，等待 ~50 秒自动恢复。
+
+**查询当前 tier 和配额的方法：**
+
+```python
+# 需要用 Hermes venv 的 Python（有 google_oauth 依赖）
+# /Users/loyuruan/hermes-agent/venv/bin/python3
+from agent.google_oauth import get_valid_access_token
+from agent.google_code_assist import load_code_assist, retrieve_user_quota
+import json
+
+token = get_valid_access_token()
+# 1. 查 tier
+info = load_code_assist(token)
+print(f"currentTier: {info.current_tier_id}")
+print(f"paidTier: {info.allowed_tiers}")  # 看是否有 g1-pro-tier
+print(f"project: {info.cloudaicompanion_project}")
+
+# 2. 查配额 buckets（每个模型的剩余请求分数）
+buckets = retrieve_user_quota(token)
+for b in buckets:
+    print(f"  {b.model_id}: {b.remaining_fraction:.0%} (reset: {b.reset_time_iso})")
+```
+
+实测（2026-06-13）：standard-tier，quota buckets 显示 gemini-2.5-pro/flash/flash-lite + gemini-3.1-flash-lite，但 **gemini-3.1-pro-preview 不在列表中**（仍可调用，可能被隐式路由到 gemini-2.5-pro 桶）。
+
+**青龙任务模式不受限流影响**：每轮任务约 1-3 次请求，间隔 2 小时。连续测试（如 debug 时快速发多条消息）才触发 429。
+
+详见 `references/google-code-assist-tier-quota-discovery-2026-06-13.md`（tier 系统发现）和 `references/google-gemini-apikey-vs-oauth-billing-2026-06-13.md`（API Key vs OAuth 计费分离、token 刷新路径、CLI 测试方法）。
+
+**⚠️ Pitfall: Profile 配置漂移**
+
+Profile config.yaml（在 .gitignore 中，不走 git 版本控制）可能被某次操作静默修改。典型案例（2026-06-13）：青龙 config 从 `provider: google-gemini-cli, model: gemini-3.1-pro-preview` 被改为 `provider: zai, model: glm-5.1`，导致青龙实际跑智谱而非 Gemini。
+
+**检测方法：** 定期验证 profile 的实际 model/provider：
+```bash
+grep -E 'provider:|default:' ~/.hermes/profiles/qinglong/config.yaml | head -3
+hermes --profile qinglong chat -q "回复OK两字"  # 验证 provider 连通性
+```
 
 **⚠️ Pitfall: `auth/` 目录安全**
 

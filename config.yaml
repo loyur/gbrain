@@ -1,7 +1,7 @@
 model:
-  default: glm-5.1
+  default: minimax-m3
   max_tokens: 16384
-  provider: zai
+  provider: minimax
 providers:
   zai:
     name: zai
@@ -193,6 +193,8 @@ providers:
         context_length: 8192
         max_output_tokens: 8192
 fallback_providers:
+- provider: zai
+  model: glm-5.1
 - provider: deepseek
   model: deepseek-v4-flash
 credential_pool_strategies: {}
@@ -628,23 +630,24 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
-- delete in root path
 - overwrite project env/config via redirection
-- execute_code
-- git operations (add, commit, push, pull)
-- file read/write operations (cron scripts, compiled pages)
-- overwrite system file via redirection
 - macOS system operations (xattr, launchctl)
+- overwrite system file via redirection
+- shell command via -c/-lc flag
 - network fetch/download (crawlers, API calls)
-- python script execution (skills/rainevo/scripts/*)
-- shell command execution via subprocess
-- in-place edit of Hermes config/env
-- process management (bg processes, subprocess launch)
 - stop/restart hermes gateway (kills running agents)
-- script execution via -e/-c flag
 - stop/restart system service
 - kill hermes/gateway process (self-termination)
-- shell command via -c/-lc flag
+- script execution via heredoc
+- process management (bg processes, subprocess launch)
+- python script execution (skills/rainevo/scripts/*)
+- script execution via -e/-c flag
+- delete in root path
+- shell command execution via subprocess
+- file read/write operations (cron scripts, compiled pages)
+- git operations (add, commit, push, pull)
+- in-place edit of Hermes config/env
+- execute_code
 quick_commands: {}
 hooks: {}
 hooks_auto_accept: false
@@ -664,8 +667,8 @@ security:
   allow_lazy_installs: true
 cron:
   wrap_response: true
-  script_timeout_seconds: 14400
   max_parallel_jobs: null
+  script_timeout_seconds: 14400
 kanban:
   dispatch_in_gateway: true
   dispatch_interval_seconds: 15
@@ -707,7 +710,7 @@ streaming:
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: ' ▉'
+  cursor: " \u2589"
   fresh_final_after_seconds: 60.0
 sessions:
   auto_prune: false
@@ -898,3 +901,25 @@ agents:
   defaults:
     subagents:
       subagent_auto_approve: true
+
+# ── Fallback Model ────────────────────────────────────────────────────
+# Automatic provider failover when primary is unavailable.
+# Uncomment and configure to enable. Triggers on rate limits (429),
+# overload (529), service errors (503), or connection failures.
+#
+# Supported providers:
+#   openrouter   (OPENROUTER_API_KEY)  — routes to any model
+#   openai-codex (OAuth — hermes auth) — OpenAI Codex
+#   nous         (OAuth — hermes auth) — Nous Portal
+#   zai          (ZAI_API_KEY)         — Z.AI / GLM
+#   kimi-coding  (KIMI_API_KEY)        — Kimi / Moonshot
+#   kimi-coding-cn (KIMI_CN_API_KEY)   — Kimi / Moonshot (China)
+#   minimax      (MINIMAX_API_KEY)     — MiniMax
+#   minimax-cn   (MINIMAX_CN_API_KEY)  — MiniMax (China)
+#   bedrock      (AWS IAM / boto3)     — AWS Bedrock (Converse API)
+#
+# For custom OpenAI-compatible endpoints, add base_url and key_env.
+#
+# fallback_model:
+#   provider: openrouter
+#   model: anthropic/claude-sonnet-4
