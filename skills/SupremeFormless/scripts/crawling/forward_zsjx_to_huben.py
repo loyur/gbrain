@@ -11,9 +11,11 @@ import os
 import random
 import re
 import hashlib
+import secrets
 import shutil
 import sys
 import time
+import uuid as uuid_mod
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -1418,6 +1420,27 @@ def _lookup_latest_huben_topic_id(
     return ""
 
 
+def _load_zsxq_cookie_value(name: str) -> str:
+    """从 zsxq_cookies.json 读取指定 cookie 的值。"""
+    try:
+        if not ZSXQ_COOKIE_PATH.exists():
+            return ""
+        data = json.loads(ZSXQ_COOKIE_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("读取 ZSXQ cookie 文件失败 path=%s error=%s", ZSXQ_COOKIE_PATH, _redact_sensitive(exc))
+        return ""
+    val = data.get(name) if isinstance(data, dict) else ""
+    return str(val or "").strip()
+
+
+def _set_localstorage(page: Any, key: str, value: str) -> None:
+    """在 Playwright 页面上设置 localStorage 项。"""
+    page.evaluate(
+        "(args) => { localStorage.setItem(args[0], args[1]); }",
+        [key, value],
+    )
+
+
 def _load_zsxq_access_token() -> str:
     try:
         if not ZSXQ_COOKIE_PATH.exists():
@@ -1446,12 +1469,40 @@ def _apply_zsxq_browser_cookie(context: Any) -> bool:
         }
         for domain in (".zsxq.com", "wx.zsxq.com", "api.zsxq.com")
     ]
+    # 也注入 _c_WBKFRo，wx.zsxq.com 的会话维持所需
+    wbkfro_value = _load_zsxq_cookie_value("_c_WBKFRo")
+    if wbkfro_value:
+        cookies.append({
+            "name": "_c_WBKFRo",
+            "value": wbkfro_value,
+            "domain": ".zsxq.com",
+            "path": "/",
+            "httpOnly": False,
+            "secure": False,
+            "sameSite": "Lax",
+        })
     context.add_cookies(cookies)
     logger.info(
         "已注入 ZSXQ access_token 到浏览器上下文 path=%s token=%s",
         ZSXQ_COOKIE_PATH,
         _token_hint(token),
     )
+    # wx.zsxq.com 的 SPA 从 localStorage 读取 access_token 判断登录态
+    # 使用 add_init_script 确保每张新页加载前都已设好 localStorage
+    try:
+        escaped_token = token.replace("\\", "\\\\").replace("'", "\\'")
+        escaped_wbkfro = (wbkfro_value or "").replace("\\", "\\\\").replace("'", "\\'")
+        init_js = (
+            "(() => {"
+            f"  try {{ localStorage.setItem('zsxq_access_token', '{escaped_token}'); }} catch(e) {{}}"
+        )
+        if wbkfro_value:
+            init_js += f"  try {{ localStorage.setItem('_c_WBKFRo', '{escaped_wbkfro}'); }} catch(e) {{}}"
+        init_js += "})();"
+        context.add_init_script(init_js)
+        logger.info("已通过 add_init_script 注入 ZSXQ 登录态到每页 token=%s", _token_hint(token))
+    except Exception as exc:
+        logger.warning("add_init_script 注入失败，仅靠 Cookie 兜底 error=%s", _redact_sensitive(exc))
     return True
 
 
@@ -1571,6 +1622,229 @@ def build_zsxq_db_forward_text(
 
 
 
+# ============================================================
+# ZSXQ HTTP API posting (primary) with browser fallback
+# ============================================================
+
+ZSXQ_API_VERSION = "2.89.0"
+ZSXQ_API_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+
+
+def _zsxq_token_file_valid(token: str) -> bool:
+    """Minimal sanity check on token format."""
+    if not token or len(token) < 16:
+        return False
+    return True
+
+
+def _zsxq_api_headers(token: str, body_json: str, timestamp: str | None = None) -> dict[str, str]:
+    """Build the full set of headers for a ZSXQ API POST request.
+
+    Signature algorithm (from open-source reference ``xfg-zsxq-skills``)::
+
+        sign = SHA1( timestamp + MD5(body_json_string) )
+    """
+    ts = timestamp or str(int(time.time()))
+    body_md5 = hashlib.md5(body_json.encode("utf-8")).hexdigest()
+    sig = hashlib.sha1(f"{ts}{body_md5}".encode("utf-8")).hexdigest()
+    return {
+        "Content-Type": "application/json; charset=UTF-8",
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://wx.zsxq.com",
+        "Referer": "https://wx.zsxq.com/",
+        "User-Agent": ZSXQ_API_UA,
+        "x-request-id": str(uuid_mod.uuid4()),
+        "x-timestamp": ts,
+        "x-signature": sig,
+        "x-version": ZSXQ_API_VERSION,
+        "Cookie": f"zsxq_access_token={token}",
+    }
+
+
+def _zsxq_api_post(
+    token: str,
+    url: str,
+    body: dict[str, Any],
+    *,
+    timeout: int = 30,
+) -> tuple[int, dict[str, Any] | None, str | None]:
+    """Low-level ZSXQ HTTP API POST.
+
+    Returns ``(http_status_code, parsed_json_or_None, error_message_or_None)``.
+    Token is NOT logged.
+    """
+    body_json = json.dumps(body, ensure_ascii=False)
+    headers = _zsxq_api_headers(token, body_json)
+    req = Request(
+        url,
+        data=body_json.encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=timeout) as resp:
+            status = resp.status
+            raw = resp.read().decode("utf-8")
+    except urllib.request.HTTPError as exc:
+        status = exc.code
+        try:
+            raw = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            raw = ""
+    except urllib.request.URLError as exc:
+        return 0, None, f"network_error: {exc.reason}"
+    except (OSError, EOFError, ConnectionError) as exc:
+        return 0, None, f"connection_error: {exc}"
+    except TimeoutError:
+        return 0, None, "timeout"
+
+    try:
+        parsed: dict[str, Any] = json.loads(raw) if raw else {}
+    except (json.JSONDecodeError, TypeError):
+        return status, None, f"invalid_json: {_redact_sensitive(raw[:500])}" if raw else "empty_response"
+
+    return status, parsed, None
+
+
+def publish_zsxq_record_api(
+    conn: Any,
+    rec: ZsxqForwardRecord,
+    text: str,
+    *,
+    target_group_id: str,
+    rl: HubenRateLimiter,
+) -> str:
+    """Publish a ZSXQ post via HTTP API.
+
+    Returns the ``topic_id`` on success.
+
+    Raises:
+        BrowserFallbackUnavailable: token expired/unauthorized — caller should
+            NOT fallback to browser (user must refresh token).
+        BrowserFallbackError: transient API failure — caller MAY fallback to
+            browser.
+    """
+    token = _load_zsxq_access_token()
+    if not _zsxq_token_file_valid(token):
+        logger.error(
+            "ZSXQ API token missing or too short — user must refresh token at %s",
+            ZSXQ_COOKIE_PATH,
+        )
+        raise BrowserFallbackUnavailable("zsxq_access_token missing or invalid in token file")
+
+    url = f"https://api.zsxq.com/v2/groups/{target_group_id}/topics"
+    body: dict[str, Any] = {
+        "req_data": {
+            "type": "topic",
+            "text": text,
+            "image_ids": [],
+            "file_ids": [],
+        }
+    }
+
+    status, parsed, err = _zsxq_api_post(token, url, body, timeout=30)
+
+    if err:
+        logger.error(
+            "ZSXQ HTTP API 发帖网络错误 db_id=%s msg_id=%s error=%s",
+            rec.db_id, rec.msg_id, err,
+        )
+        raise BrowserFallbackError(f"api_network_error: {err}")
+
+    # --- Handle non-200 status codes ---
+    if status == 401:
+        logger.error(
+            "ZSXQ HTTP API 返回 401 — token 过期，需手动刷新 %s "
+            "db_id=%s msg_id=%s",
+            ZSXQ_COOKIE_PATH, rec.db_id, rec.msg_id,
+        )
+        raise BrowserFallbackUnavailable(
+            "zsxq API 401 — token expired; refresh token file and retry"
+        )
+    if status == 403:
+        logger.error(
+            "ZSXQ HTTP API 返回 403 — token 无权限或账号受限 "
+            "db_id=%s msg_id=%s",
+            rec.db_id, rec.msg_id,
+        )
+        raise BrowserFallbackUnavailable(
+            "zsxq API 403 — token unauthorized; refresh token file and retry"
+        )
+    if status == 429:
+        logger.warning(
+            "ZSXQ HTTP API 限流 429 db_id=%s msg_id=%s",
+            rec.db_id, rec.msg_id,
+        )
+        raise BrowserFallbackError("api_rate_limited_429")
+
+    if status not in (200, 201):
+        response_preview = _redact_sensitive(json.dumps(parsed, ensure_ascii=False)[:500]) if parsed else ""
+        logger.warning(
+            "ZSXQ HTTP API 返回非预期 status=%s db_id=%s msg_id=%s response=%s",
+            status, rec.db_id, rec.msg_id, response_preview,
+        )
+        raise BrowserFallbackError(f"api_unexpected_status_{status}")
+
+    # --- Parse response ---
+    parsed_data: dict[str, Any] = parsed if isinstance(parsed, dict) else {}
+    succeeded = bool(parsed_data.get("succeeded"))
+    if not succeeded:
+        api_error = ""
+        err_obj = parsed_data.get("error") or parsed_data.get("msg") or {}
+        if isinstance(err_obj, dict):
+            api_error = str(err_obj.get("message", err_obj))
+        elif isinstance(err_obj, str):
+            api_error = err_obj
+        else:
+            api_error = str(err_obj)
+        api_code = 0
+        err_dict = parsed_data.get("error")
+        if isinstance(err_dict, dict):
+            api_code = err_dict.get("code", 0) or 0
+
+        # code 1004 = token expired, code 1059 = permission/restriction
+        if api_code in (1004,):
+            raise BrowserFallbackUnavailable(
+                f"zsxq API returned code={api_code} — token expired; refresh token file"
+            )
+        if api_code in (1059,):
+            raise BrowserFallbackUnavailable(
+                f"zsxq API returned code={api_code} — account restricted; refresh token file"
+            )
+
+        logger.warning(
+            "ZSXQ HTTP API 返回 succeeded=false db_id=%s msg_id=%s code=%s error=%s",
+            rec.db_id, rec.msg_id, api_code, _redact_sensitive(api_error),
+        )
+        raise BrowserFallbackError(
+            f"api_succeeded_false code={api_code} error={_redact_sensitive(api_error)}"
+        )
+
+    # --- Extract topic_id ---
+    topic_id = _extract_topic_id(parsed_data)
+    if not topic_id:
+        resp_data = parsed_data.get("resp_data") or parsed_data.get("data") or {}
+        topic_obj = resp_data.get("topic") if isinstance(resp_data, dict) else {}
+        if isinstance(topic_obj, dict):
+            topic_id = topic_obj.get("topic_id") or topic_obj.get("id")
+        if not topic_id:
+            logger.warning(
+                "ZSXQ HTTP API 响应中未提取到 topic_id db_id=%s msg_id=%s payload=%s",
+                rec.db_id, rec.msg_id, _diagnostic_json(parsed),
+            )
+            raise BrowserFallbackError("api_response_missing_topic_id")
+
+    # --- Mark forwarded ---
+    mark_zsxq_forwarded(conn, rec.db_id, topic_id, target_group_id=target_group_id)
+    conn.commit()
+    rl.record_post(source="zsxq")
+    logger.info(
+        "ZSXQ API 转发成功 db_id=%s msg_id=%s topic_id=%s group=%s",
+        rec.db_id, rec.msg_id, topic_id, rec.group_name,
+    )
+    return topic_id
+
+
 def publish_zsxq_record_browser(
     conn: Any,
     rec: ZsxqForwardRecord,
@@ -1616,11 +1890,17 @@ def publish_jiuyan_post_browser(
 
 
 def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
-    """发帖任务：纯浏览器模式，从news_data读取，复用一个BrowserSession批量发帖到虎贲。"""
+    """发帖任务：优先 HTTP API 直发，API 失败后 fallback 到浏览器模式。
+
+    API 发帖不依赖 Playwright/browser profile，不需要 CDP 连接。
+    仅当 API 返回 transient 错误（网络/限流/解析）时才 fallback 到浏览器。
+    当 API 返回 401/403 或明确的 token 过期码时，记录日志并停止，不 fallback。
+    """
     import psycopg
 
     max_forward = args.max_forward_per_run
     post_delay = args.post_delay_seconds
+    api_only = _env_flag("ZSXQ_API_ONLY", default=False)
 
     # Derive group name filter from --source-group-id if provided
     if args.source_group_id:
@@ -1643,7 +1923,10 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
         "forwarded": 0,
         "skipped_audio": 0,
         "skipped_file": 0,
+        "api_posted": 0,
+        "browser_fallback": 0,
         "browser_session_reused": True,
+        "api_only": api_only,
         "dry_run": bool(args.dry_run),
         "errors": [],
     }
@@ -1662,11 +1945,37 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
         return summary
 
     with psycopg.connect(get_db_url()) as conn:
-        with BrowserSession(
-            target_group_id=args.target_group_id,
-            timeout=args.browser_timeout,
-        ) as session:
-            consecutive_browser_errors = 0
+        # --- Try API first ---
+        api_available = True
+        api_fatal = False  # True means token needs refresh, stop entirely
+        consecutive_api_errors = 0
+        # Browser session is only created lazily when we first need fallback
+        browser_session: BrowserSession | None = None
+        browser_session_created = False
+        consecutive_browser_errors = 0
+
+        def _ensure_browser_session() -> BrowserSession:
+            nonlocal browser_session, browser_session_created
+            if browser_session is None:
+                browser_session = BrowserSession(
+                    target_group_id=args.target_group_id,
+                    timeout=args.browser_timeout,
+                )
+                browser_session.__enter__()
+                browser_session_created = True
+            return browser_session
+
+        def _close_browser_session() -> None:
+            nonlocal browser_session, browser_session_created
+            if browser_session is not None and browser_session_created:
+                try:
+                    browser_session.__exit__(None, None, None)
+                except Exception:
+                    pass
+            browser_session = None
+            browser_session_created = False
+
+        try:
             for idx, rec in enumerate(records, start=1):
                 # Determine skip reasons from DB content
                 ext = json.loads(rec.extended_fields) if rec.extended_fields else {}
@@ -1706,7 +2015,7 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                     conn.commit()
                     continue
 
-                # Browser posting: 5s interval
+                # Global rate limiter check
                 rl = get_rate_limiter()
                 allowed, reason = rl.can_post(source="zsxq")
                 if not allowed:
@@ -1719,9 +2028,85 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                         )
                         break
 
+                # ---- Priority 1: HTTP API posting ----
+                if api_available and not api_fatal:
+                    try:
+                        publish_zsxq_record_api(
+                            conn, rec, text,
+                            target_group_id=args.target_group_id,
+                            rl=rl,
+                        )
+                        summary["forwarded"] += 1
+                        summary["api_posted"] += 1
+                        consecutive_api_errors = 0
+                        consecutive_browser_errors = 0
+                        if post_delay > 0 and idx < len(records):
+                            sleep_between_posts(post_delay, args.post_delay_jitter_seconds, label="转发间隔")
+                        continue
+                    except BrowserFallbackUnavailable as exc:
+                        # Token expired / unauthorized / restricted
+                        api_fatal = True  # Don't retry API for rest of run
+                        error_str = _redact_sensitive(exc)
+                        logger.error(
+                            "ZSXQ API 不可恢复错误，停止尝试API发帖 db_id=%s msg_id=%s error=%s",
+                            rec.db_id, rec.msg_id, error_str,
+                        )
+                        if api_only:
+                            # For api_only mode, record failure and stop entirely
+                            mark_zsxq_forward_failed(conn, rec.db_id, f"api fatal: {exc}")
+                            conn.commit()
+                            summary["errors"].append({
+                                "db_id": rec.db_id, "msg_id": rec.msg_id,
+                                "backend": "api", "error": error_str,
+                            })
+                            break
+                        # Fall through to browser fallback below
+                    except BrowserFallbackError as exc:
+                        error_str = _redact_sensitive(exc)
+                        logger.warning(
+                            "ZSXQ API 临时错误 db_id=%s msg_id=%s error=%s — 尝试浏览器兜底",
+                            rec.db_id, rec.msg_id, error_str,
+                        )
+                        consecutive_api_errors += 1
+                        if consecutive_api_errors >= 3:
+                            logger.error(
+                                "ZSXQ API 连续 %d 次临时错误，暂停API尝试",
+                                consecutive_api_errors,
+                            )
+                            api_available = False
+                        # Fall through to browser fallback
+
+                # ---- Priority 2: browser fallback ----
+                if api_only:
+                    # api_only mode: don't use browser at all
+                    mark_zsxq_forward_failed(
+                        conn, rec.db_id,
+                        "api_only mode — skipped, no browser fallback",
+                    )
+                    conn.commit()
+                    summary["errors"].append({
+                        "db_id": rec.db_id, "msg_id": rec.msg_id,
+                        "backend": "api", "error": "api_only mode — skipped",
+                    })
+                    continue
+
                 try:
-                    publish_zsxq_record_browser(conn, rec, text, session=session, rl=rl)
+                    browser_sesh = _ensure_browser_session()
+                except BrowserFallbackUnavailable as exc:
+                    logger.error(
+                        "ZSXQ 浏览器 fallback 会话不可用，停止本轮 db_id=%s error=%s",
+                        rec.db_id, _redact_sensitive(exc),
+                    )
+                    summary["errors"].append({
+                        "db_id": rec.db_id, "msg_id": rec.msg_id,
+                        "backend": "browser", "error": _redact_sensitive(exc),
+                    })
+                    break
+
+                try:
+                    publish_zsxq_record_browser(conn, rec, text, session=browser_sesh, rl=rl)
                     summary["forwarded"] += 1
+                    summary["browser_fallback"] += 1
                     consecutive_browser_errors = 0
 
                 except BrowserFallbackUnavailable as exc:
@@ -1733,12 +2118,12 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                     logger.error("ZSXQ 浏览器会话不可用，停止本轮 db_id=%s error=%s", rec.db_id, _redact_sensitive(exc))
                     break
                 except BrowserFallbackError as exc:
-                    # 通用幂等确认：先查近窗口内是否已有相同内容（避免帖子已发出但确认超时导致重复发帖）
-                    lookup_window = max(60, int(getattr(session, "_timeout", args.browser_timeout)))
+                    # 通用幂等确认：先查近窗口内是否已有相同内容
+                    lookup_window = max(60, int(args.browser_timeout))
                     diag: dict[str, Any] = {}
                     idempotent_topic_id = _lookup_latest_huben_topic_id(
                         text,
-                        target_group_id=session._target_group_id,
+                        target_group_id=args.target_group_id,
                         timeout=10,
                         created_after_ts=time.time() - lookup_window,
                         diagnostics=diag,
@@ -1750,7 +2135,7 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                         )
                         mark_zsxq_forwarded(
                             conn, rec.db_id, idempotent_topic_id,
-                            target_group_id=session._target_group_id,
+                            target_group_id=args.target_group_id,
                         )
                         conn.commit()
                         rl.record_post(source="zsxq")
@@ -1768,7 +2153,7 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                             rec.db_id, rec.msg_id, _redact_sensitive(exc),
                         )
                         try:
-                            publish_zsxq_record_browser(conn, rec, stripped_text, session=session, rl=rl)
+                            publish_zsxq_record_browser(conn, rec, stripped_text, session=browser_sesh, rl=rl)
                             summary["forwarded"] += 1
                             consecutive_browser_errors = 0
                             logger.info(
@@ -1810,7 +2195,11 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                 if post_delay > 0 and idx < len(records):
                     sleep_between_posts(post_delay, args.post_delay_jitter_seconds, label="转发间隔")
 
-            summary["browser_posts_in_session"] = session.post_count
+            if browser_session is not None:
+                summary["browser_posts_in_session"] = browser_session.post_count
+
+        finally:
+            _close_browser_session()
 
     if summary["errors"]:
         summary["status"] = "partial_failure" if summary["forwarded"] else "failure"
