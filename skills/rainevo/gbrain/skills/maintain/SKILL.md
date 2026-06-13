@@ -39,6 +39,36 @@ mutating: true
 
 Periodic brain health checks and cleanup.
 
+## Prerequisites: gbrain executable
+
+This skill calls `gbrain` CLI commands. Before running any command, find the executable:
+
+```bash
+# Check PATH first
+if command -v gbrain >/dev/null 2>&1; then
+  GBRAIN="gbrain"
+else
+  # Check wrapper script (Hermes/rainevo environments)
+  for candidate in \
+    "skills/rainevo/scripts/gbrain_exec.sh" \
+    ".hermes/skills/rainevo/scripts/gbrain_exec.sh" \
+    "$HOME/.hermes/skills/rainevo/scripts/gbrain_exec.sh"; do
+    if [[ -x "$candidate" ]]; then
+      GBRAIN="$candidate"
+      break
+    fi
+  done
+  if [[ -z "$GBRAIN" ]]; then
+    echo "ERROR: gbrain not found. Build it: cd skills/rainevo/gbrain && bun build --compile --outfile bin/gbrain src/cli.ts"
+    exit 1
+  fi
+fi
+
+# Then run commands like: $GBRAIN doctor --json
+```
+
+If `gbrain` is available but slow on first invocation, that's expected — Bun-compiled binary loads fast on subsequent calls.
+
 ## Contract
 
 This skill guarantees:
@@ -395,6 +425,9 @@ This creates an audit trail for brain health over time.
 - Marking a dimension "clean" without actually querying it
 - Rewriting compiled truth without reading the full timeline first
 - Removing tags without checking if other pages use the same tag consistently
+- **Running `gbrain extract all` or `gbrain embed --stale` in a foreground terminal on a large brain (>50K pages).** Use `terminal(background=true, notify_on_complete=true)` — extraction on 100K+ pages takes 10-30 minutes. On small brains (<5K pages), foreground is fine.
+- **Trying `gbrain doctor --remediate --yes` on a brain you haven't first previewed with `--remediation-plan --json`.** The remediation auto-path submits Minion jobs with dependencies; preview first to check `max_reachable_score` and `est_total_usd_cost`. If `max_reachable_score < target-score`, the command bails — but you waste time. If `target_unreachable: true`, just run the manual steps for the specific dimensions that matter (e.g. `extract all` for link_coverage=0).
+- **Calling `gbrain` from a subdirectory where the executable can't be resolved.** Always use the resolved `$GBRAIN` variable from the Prerequisites section, or change to the brain root directory first.
 
 ## Output Format
 

@@ -556,13 +556,15 @@
       },
       "state": "scheduled",
       "next_run_at": "2026-06-13T12:07:00+08:00",
-      "last_run_at": "2026-06-13T10:11:21.742725+08:00",
+      "last_run_at": "2026-06-13T10:17:52.336061+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "5f5f3fcd-adfb-4595-81b3-b64c2eec4f68",
@@ -702,7 +704,9 @@
       "last_run_at": "2026-06-13T10:06:10.449574+08:00",
       "last_status": "ok",
       "last_error": null,
-      "last_delivery_error": null
+      "last_delivery_error": null,
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "tushare-ths-member-weekly",
@@ -1929,5 +1933,5 @@
       "paused_reason": null
     }
   ],
-  "updated_at": "2026-06-13T10:11:21.742962+08:00"
+  "updated_at": "2026-06-13T10:27:43.826924+08:00"
 }
