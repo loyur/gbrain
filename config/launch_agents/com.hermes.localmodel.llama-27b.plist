@@ -58,10 +58,10 @@
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/loyuruan/.hermes</string>
-  <key>KeepAlive</key>
-  <true/>
   <key>RunAtLoad</key>
-  <true/>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
   <key>StandardOutPath</key>
   <string>/Users/loyuruan/.hermes/logs/llama/llama-27b.log</string>
   <key>StandardErrorPath</key>

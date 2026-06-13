@@ -1,0 +1,32 @@
+model:
+  default: gpt-5.3-codex-spark
+  max_tokens: 32768
+  provider: openai-codex
+agent:
+  reasoning_effort: high
+  coding_context: focus
+  disabled_toolsets:
+  - web
+  - browser
+  - code_execution
+  - vision
+  - image_gen
+  - tts
+  - memory
+  - session_search
+  - clarify
+  - delegation
+  - cronjob
+  - messaging
+  - computer_use
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+delegation:
+  child_timeout_seconds: 900
+  inherit_mcp_toolsets: false
+skills:
+  external_dirs: []
+onboarding:
+  seen:
+    tool_progress_prompt: true
