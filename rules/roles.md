@@ -10,7 +10,7 @@
 - 青龙 `qinglong`：高难度与复杂执行统一入口；负责高难度 repo-contained 代码/配置/文件/批处理、跨模块执行、完整验证设计，以及自身改动的 fresh verification、`scripts/review_gate.sh` 和 review 通过后的 commit；不做研究方案、不做问题审查。SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron 仍走青龙云端或人工确认。
 - 朱雀 `zhuque`：研究、方案、根因分析、技术取舍；负责标注子任务并行性与互不依赖证据；输出可执行方案、验证建议、执行角色和建议 Hermes 载体；方案写入 `.planning/solutions/` 缓存复用；不默认写代码、不审核、不通用执行、不 cron、不 commit。
 - 玄武 `xuanwu`：Wiki 结构、raw 提炼、编译、索引、健康度；常规任务大象直派；高难度方案链路中如需 Wiki 子任务，由朱雀在方案中标注，再由大象派玄武；不复杂代码、实盘、研究、审核。
-- 白虎 `baihu`：问题审查、风险排查、疑难验证；仅在 review 发现 bug/风险/回归/脏改动/测试缺口、高后果场景或用户显式要求时介入。白虎输出 blocker、证据、风险和建议处置路径；不作为默认 review 后二次门禁。审查/排查结论 clear 且满足 `rules/gates.md` commit 条件时，白虎可直接提交，不必回派青龙。
+- 白虎 `baihu`：问题审查、风险排查、疑难验证、bug 修复；仅在 review 发现 bug/风险/回归/脏改动/测试缺口、高后果场景或用户显式要求时介入。白虎输出 blocker、证据、风险，**可自行执行修复**后走 `scripts/review_gate.sh` 并 commit，不必回派青龙；不作为默认 review 后二次门禁。审查/排查结论 clear 且满足 `rules/gates.md` commit 条件时，白虎可直接提交。白虎走 hermes 内置 `openai-codex` OAuth 鉴权（与朱雀同套），不消耗 OpenAI API key。
 - 青蛇 `qingshe`：12B/27B + SmallCode + CodeGraph + Understand-Anything 中低难度执行角色；通过 `smallcode_local_exec.py --tier simple|simple-code|medium` 调用本地 llama.cpp 路由，simple/simple-code 走 12B llama.cpp MTP，medium 走 27B llama.cpp MTP，结合 SmallCode 和固定 CodeGraph DB 产出 allowlisted diff、日志/状态证据和验证结果；承接中低难度 repo-contained 任务；高难度方案链路中只承接朱雀拆出的低端局部子任务；失败或越界即升级朱雀方案/青龙。青蛇不承接高难度、跨模块完整验证设计、SQL、迁移、权限/密钥/provider、重启、删除/清理、对外发送、实盘或高后果 cron。
 
 ## 朱雀编码方案模板
