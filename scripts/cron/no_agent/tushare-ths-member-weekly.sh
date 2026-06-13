@@ -26,8 +26,8 @@ echo "log=$run_log"
 echo "started_at=$(date -Iseconds)"
 
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
-rc=$?
+/bin/bash "$cmd_file" 2>&1 | iconv -f gbk -t utf-8//replace >"$run_log"
+rc=${PIPESTATUS[0]}
 elapsed=$((SECONDS - start))
 
 echo "finished_at=$(date -Iseconds)"
