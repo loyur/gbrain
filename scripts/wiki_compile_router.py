@@ -50,8 +50,8 @@ class TierConfig:
 
 TIERS: dict[str, TierConfig] = {
     "parallel": TierConfig(
-        label="xunfei-parallel",
-        model_chain="xunfei/astron-code-latest",
+        label="xunfei-fallback",
+        model_chain="xunfei/astron-code-latest,unicom-cloud/deepseek-v4-flash,deepseek/deepseek-v4-flash",
         max_jobs=6,
         timeout_seconds=2400,
         # Xunfei thinking OFF (~2.6s/job), handles 90% of workload
