@@ -92,6 +92,20 @@ metadata:
 
 > 📌 **汇报偏好（主公 2026-06-13 明确）**：执行角色完成 commit 后，**默认静默**，只在出错/阻塞/需决策时回报。**brief 中不要写"完成后请详细汇报 diff/log/commit hash 等"**——执行角色在 final response 里只需要给：commit SHA + 一句话完成状态。**不**展开 diff 摘要、log 尾巴、命令输出等。详细回传由大象按需 ask。
 
+> 📌 **派工 brief 收口的 crystallize 触发**（主公 2026-06-13 关注，已收紧为强制规则）：
+> - **默认强制**——每个派工/执行任务无论成功、失败、阻塞、取消，都必须 crystallize。
+> - **commit 任务**：review pass 后、auto commit 前必须 crystallize；review_gate 集成后由脚本兜底。
+> - **无 commit 任务**：final/blocked 前由执行角色执行 crystallize。
+> - **聚合豁免**：高频 no-op cron 成功心跳可按日/周聚合；异常/失败/修复必须逐次 crystallize。
+> - brief 收口段**追加第 4 步**：
+>   ```
+>   4. crystallize（如适用）：
+>      - 命令：`python3 -m skills.rainevo.cli crystallize --task <task> --verdict <pass|fail> --conclusions "<a;b>" --domain <infra|finance|ai>`
+>      - 或：`mcp_rainevo_put_page`（MCP 工具更顺手时）
+>      - 触发：所有派工/执行任务收口；失败使用 verdict=fail
+>      - 默认静默完成，不展开结晶内容（除非主公 ask）
+>   ```
+
 ## 复合任务拆分规则
 
 1. 大象收到复合任务 → 先拆成独立子任务（按文件/资源/职责维度拆分）
@@ -159,6 +173,22 @@ metadata:
    - **不汇报 ≠ 不留痕**：commit hash / diff / log 全部落地，**主公 ask 时立即可调**，不靠大象记忆。
    - **大象自己的变更**（改 config.yaml / rules/roles.md / jobs.json）也按此规则：默认静默完成。
 
+15. **派工 Brief 用 base64 编码传递防 shell 转义**（2026-06-13 实测踩坑）— Brief 通常含反引号、`$`、heredoc 边界符、`"`、中文标点、Python 字符串边界，bash 解析经常炸（`syntax error near unexpected token` / unterminated string literal）。即便用 `<<'BRIEF_EOF' ... BRIEF_EOF` heredoc，仍可能因 brief 内的特殊字符（`!</cmd>`、JSON 大括号、嵌套引号）炸。**最稳的写法**：
+   ```bash
+   # 1. 写 brief 到 /tmp（用 write_file 工具，不走 bash）
+   #    /tmp/brief_<profile>_<task>.md
+
+   # 2. base64 编码后通过 Python 解码传给 hermes -z
+   BRIEF_B64=$(base64 -i /tmp/brief_baihu.md)
+   terminal(command="cd /Users/loyuruan && hermes --profile baihu --cli --yolo -z \"$(python3 -c \"import base64,sys; print(base64.b64decode('$BRIEF_B64').decode())\")\"",
+            background=true, notify_on_complete=true, timeout=900)
+   ```
+   **三要点**：
+   - Brief 用 `write_file` 写 `/tmp/*.md`，**不要**用 `cat <<'EOF'` 在 bash 里拼
+   - 用 `base64 -i` 编码后通过 Python `base64.b64decode().decode()` 还原
+   - 长任务（>30s）配 `background=true, notify_on_complete=true`，**不**用 `delegate_task`（600s 父超时 + 不回流）
+   **和 hermes-config-mgmt 的 "Bash heredoc / inline Python patch 改 JSON/YAML 时的反引号陷阱" 同源**——核心是让 Python 解释器（不是 bash）解析敏感字符串。两种场景共用此模式：(a) 改 jobs.json / config.yaml → `/tmp/patch_xxx.py` + `python3 /tmp/patch_xxx.py`；(b) 派工 Brief → `/tmp/brief_xxx.md` + base64 解码。
+
 ## 验证清单
 
 - [ ] 任务已按语义分类正确归类
@@ -176,4 +206,5 @@ metadata:
 
 - `references/google-gemini-provider.md` — 诊断 google-gemini-cli 429/配额问题、Code Assist vs AI Studio 端点差异、tier 升级方法
 - `references/dispatch-carrier-decision.md` — 派工载体决策树 + 时长预估 + cron 调查手册
+- `references/hermes-agent-test-env-cleanup.md` — hermes-agent 测试 env 污染的 pytest fixture 模式（home 平台 env 必须先 delenv 后 setenv）
 - `templates/fix_brief.md` — 修复任务 Brief 标准模板（错误原文 + 路径 + 根因 + 验证 + 单独 commit 约束）

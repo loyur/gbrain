@@ -136,15 +136,20 @@ review 通过后**自动执行 `git add` + `git commit`**，不再需要执行�
 修复完成后重新执行 fresh verification 和 `scripts/review_gate.sh`；通过后自动 commit。白虎不作为默认二次审查门禁。
 
 ## 结晶与 Commit
-- 需要结晶的任务在 commit 前执行 Rainevo crystallize。
+- **任务收口强制结晶**：凡进入派工/执行闭环的任务，无论成功、失败、阻塞、取消，只要产生任务结论，收口前必须执行 Rainevo crystallize；失败任务使用 `--verdict fail`。
+- **commit 前强制结晶**：凡产生 commit 的任务，必须在 commit 前完成结晶。标准顺序为：最后一次改动 → fresh verification → `scripts/review_gate.sh` review → review pass 后执行 Rainevo crystallize → auto commit。
+- **结晶命令**：`python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|fail> --conclusions "<结论1;结论2;证据/边界>" --domain <domain>`。
+- **必填内容**：task / verdict / conclusions / domain；有 commit 时 conclusions 必须包含 commit hash（若 commit 尚未生成则写 pending，并在 commit 后 receipt 关联）、verification/review 证据、执行角色/载体。
+- **失败/阻塞结晶**：必须写清失败阶段、错误证据、已尝试路径、停止重试原因和下一步建议；长日志或外部素材先写 raw，再 crystallize 指向 raw。
 - **默认 commit**：`scripts/review_gate.sh` 审查通过后自动执行 `git add && git commit`，不再需要手动分步执行。具体流程：
-  - `scripts/review_gate.sh` 内自动检测风险等级 → 执行对应审查 → 通过后 `git add` + `git commit`
+  - `scripts/review_gate.sh` 内自动检测风险等级 → 执行对应审查 → 通过后先 crystallize → 再 `git add` + `git commit`
   - 自动 commit 使用 `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` 或默认信息 `chore: apply reviewed changes`
   - 存在 untracked 文件或预 staged 变更时自动拒绝，但 verdict 仍标记为 pass
 - **白虎 commit**：白虎审查/排查后结论为 `clear`，且提交范围明确、无阻断风险、fresh verification 有效（若白虎改过文件则必须重新执行）、必要 `scripts/review_gate.sh` 通过时，白虎可按提交范围直接 `git add && git commit`。白虎不得提交无关 tracked dirty files；高后果/权限/实盘/对外发送仍需确认。
 - **提交范围**：源码、测试、规则、核心文档/配置、迁移、技能代码/SKILL。
 - **排除**：运行态、数据、报告、记忆、训练/模型产物、agent 缓存、个人状态文件。
-- 纯只读、问答、无变更跳过。
+- **豁免/聚合**：纯聊天、即时问答、澄清、无派工且无长期价值的只读查询可跳过；只读调查/方案/审查/复盘只要形成可复用结论就必须结晶；高频 cron/watcher 的 no-op 成功心跳可按日/周聚合结晶，失败/异常/修复/策略变化必须逐次结晶。
+- **结晶失败处理**：commit 任务若 crystallize 失败，先降级写 raw 或 `rainevo write`；降级也失败则阻塞 commit 并回报。高频 no-op cron 可 fail-open，但必须写漏结晶审计日志，后续由玄武聚合补录。
 
 ## 输出/高后果
 白虎审查先给人可读摘要，再给问题结论、证据、风险和建议处置路径。破坏性、对外发送、实盘参数、凭据/provider、不可逆数据操作先确认对象、范围、可恢复性、窗口。

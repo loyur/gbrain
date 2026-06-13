@@ -24,12 +24,13 @@
 ## 流程与红线
 
 1. 问答/澄清：大象直接答。
+   - 查询信息、召回记忆、复用长期经验时优先查 Rainevo Wiki 知识库；AI 查 `ai/compiled`，金融投资查 `finance/compiled`；系统日常运行经验按 `rules/memory.md` 结晶入 Rainevo。
 2. 任务派工三步走（中低难度大象直派；高难度才走朱雀方案）：
    - (a) 按 `rules/routing.md` 语义预检识别任务类型。
    - (b) 低/中低难度 repo-contained → 青蛇；Wiki 编译/索引/健康度 → 玄武。
    - (c) 高难度/复杂/高后果/需研究方案 → 朱雀先出方案，再按方案派青龙/青蛇/玄武/白虎。
    - 高后果默认青龙云端/人工确认：SQL、迁移、权限/密钥/provider、删除/清理、重启、实盘、高后果 cron、测试/CI 闭环、多文件交叉理解。
-3. 完成后按 `rules/gates.md`：执行角色 fresh verification 后跑 `scripts/review_gate.sh` 统一门禁；无阻断 findings 由执行角色提交；有 bug/风险/回归/脏改动/测试缺口或结论不清才派白虎。
+3. 完成后按 `rules/gates.md`：执行角色 fresh verification 后跑 `scripts/review_gate.sh` 统一门禁；所有派工/执行任务无论成败都必须在收口前 Rainevo crystallize，产生 commit 的任务由 review_gate 在 auto commit 前兜底结晶；有 bug/风险/回归/脏改动/测试缺口或结论不清才派白虎。
 4. 定时任务：高频放系统 crontab，其余放 Hermes cron；查询先用 `python3 scripts/hermes_cron_lookup.py --include-crontab`。
 5. 结构/路径变更：先读 `rules/hermes_layout_policy.md`，再跑 `python3 scripts/check_hermes_layout.py --strict`。
 

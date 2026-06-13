@@ -44,6 +44,21 @@ Rainevo Wiki 管道是记忆的骨架：
 
 **任何需要被长期保留的信息，最终都应进入 Wiki compiled 目录。** Hermes memory 中不应积累超出 2200 chars 的长期知识。
 
+## 查询与召回优先级
+
+- Hermes 查询信息、召回记忆、回答长期事实或复用经验时，必须优先查 Rainevo Wiki 知识库：`compiled/` → gbrain/Rainevo recall → 必要时回溯 `raw/`。
+- AI / agent / 模型 / 工具链 / 架构 / 自动化问题优先查 `skills/rainevo/memory/MacClaw/ai/compiled`。
+- 金融 / 投资 / 个股 / 行业 / 宏观 / 交易问题优先查 `skills/rainevo/memory/MacClaw/finance/compiled`。
+- 阅读笔记、书籍/文章综合、非金融小作文优先查 `skills/rainevo/memory/MacClaw/reading/compiled`。
+- Hermes 原生 memory、聊天上下文、日志、临时报告只能作为线索；不能替代 Wiki compiled 作为长期知识来源。
+
+## 日常运行经验结晶
+
+- 系统日常运行中的稳定经验、踩坑、修复模式、调度规则、模型/cron/权限/路径决策，凡是可复用且已验证，都必须结晶到 Rainevo：优先 `crystallize` / `write`，再进入 Wiki raw→compiled→index 路径。
+- 任务闭环摘要也属于 L4：凡进入派工/执行闭环的任务，无论成功、失败、阻塞、取消，都必须在收口前至少写入一条 Rainevo crystallize；成功写结果和证据，失败写原因和下一步。
+- 经验结晶要包含触发场景、判断依据、验证命令/证据、适用边界和禁止事项；避免只写结论口号。
+- 只对临时现象、未验证猜测、一次性日志片段保留会话级记录；不得把长期运行经验滞留在 Hermes 原生 memory。高频 no-op cron 心跳不逐次进入长期结晶，按周期聚合；异常、失败、修复和规则变化不享受聚合豁免。
+
 ## 历史决策
 
 - `memory-core` 已禁用（2026-06 主公明确）

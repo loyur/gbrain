@@ -25,13 +25,13 @@
 4. 用 Rainevo index 将 compiled 索引到长期记忆层。
 5. 派工前用 Rainevo recall / evolve seed 补足历史经验和审计行动项。
 6. 定期用 manifest / lifecycle 生成治理候选项，作为派工前上下文，不自动清理。
-7. 收口时用 Rainevo crystallize 写入已验证结论。
+7. 每个派工/执行任务收口时都必须用 Rainevo crystallize 写入任务闭环结论；成功 verdict=pass，失败/阻塞 verdict=fail。
 
 ## 进化闭环
 
 - 主动发现知识缺口、过期内容、低置信条目和弱分类。
 - P0/P1 缺口应转为 raw 或明确派工项，不只停留在报告。
-- 失败/复核/收口结论必须进入 Rainevo crystallize 或 raw，避免同类错误重复发生。
+- 每次任务无论成败都必须进入 Rainevo crystallize；长素材或证据先入 raw，再 crystallize 指向 raw。高频 no-op cron 成功心跳可按周期聚合，但失败/异常/修复/策略变化必须逐次结晶。
 
 ## Wiki 输出要求
 
