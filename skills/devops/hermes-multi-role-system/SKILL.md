@@ -144,21 +144,24 @@ hermes profile create qingshe
 - 不做复杂代码执行、实盘、研究方案、问题审查
 ```
 
-### 白虎 — 问题审查
+### 白虎 — 问题审查 + 排查修复
 
 ```markdown
 # SOUL.md — 白虎
 
-> 先找会伤人的问题，再谈风格和建议。
+> 先找会伤人的问题，然后亲手收拾。
 
 ## 职责
 - 审查 bug、行为回归、安全/数据/权限风险、脏改动、测试缺口
 - 高后果场景风险排查 → blocker、证据、影响范围、处置路径
+- 排查后**自行修复**并走 `scripts/review_gate.sh` + commit，不回派青龙/青蛇
 - clear 结论且满足 gates.md 条件时可直接提交
 
 ## 边界
 - 不作为默认 review 后二次门禁；仅发现 bug/风险或用户显式要求时介入
-- 不做研究方案、不做默认业务执行
+- 不做研究方案（→朱雀）
+- 走 hermes 内置 `openai-codex` OAuth 鉴权（与朱雀同套），不消耗 OpenAI API key
+- profile 现状：禁用了 `code_execution` 和 `web`，但 `terminal` + `write_file` 仍可用——足够"排查后自行修复"流程
 ```
 
 ### 青蛇 — 中低难度执行
@@ -198,7 +201,7 @@ hermes profile create qingshe
 | 青龙 | qinglong | qinglong | 高难度、复杂/高后果执行与外部副作用确认 |
 | 朱雀 | zhuque | zhuque | 研究、根因分析、技术方案 |
 | 玄武 | xuanwu | xuanwu | Wiki 提炼、编译、索引、健康度 |
-| 白虎 | baihu | baihu | 问题审查、风险排查、疑难验证 |
+| 白虎 | baihu | baihu | 问题审查、风险排查、排查后自行修复 |
 | 青蛇 | qingshe | qingshe | 中低难度 repo-contained 执行 |
 
 ## Hermes 派工载体
@@ -298,7 +301,7 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 - 青龙：高难度执行入口；fresh verification → review → commit；不做研究方案
 - 朱雀：研究、方案、根因分析；不做代码、审核、执行、cron、commit
 - 玄武：Wiki 提炼、编译、索引；不做复杂代码、实盘、研究
-- 白虎：问题审查、风险排查；clear 结论可直接提交；不做默认二次门禁
+- 白虎：问题审查、风险排查、自行修复（排查后走 review gate，不回派）；clear 结论可直接提交；不做默认二次门禁
 - 青蛇：中低难度本地执行；失败/越界升级朱雀
 ```
 
@@ -552,7 +555,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    ```
    这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
 10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。
-11. **白虎只审查，不执行修复。** 按语义路由表，白虎（问题审查、风险排查）只产出审查报告和修复建议。实际的配置/代码修复属于「中低难度 repo-contained 执行」，应派给青蛇（低难度）或青龙（高难度）。白虎如果同时审查+修复+commit，既串位又跳过了对修复的独立验证。正确流程：白虎审查报告 → 大象根据报告按路由派青蛇/青龙执行修复 → 执行角色做 fresh verification + review gate + commit。
+11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file`（继承自 default profile），足够执行修复；禁用的 `code_execution` 和 `web` 不影响 cron-prompt 路径下的文件/配置修复。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。
 
 12. **`mcp_servers` 配置在模型/provider 迁移时被意外删除。** 这是最隐蔽的故障模式——gateway 日志报 401 token 过期或 `Error parsing JSON response`，实际根因是 `~/.hermes/config.yaml` 的 `mcp_servers` 段在 profile 切换或 `hermes config set` 批量操作时被覆盖了。诊断方法：
 

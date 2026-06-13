@@ -813,6 +813,52 @@ log(f"INFO master alert notification skipped in-script: delivery moved to job-le
 - ✅ 首次发现时：报告给用户（job 执行成功但无人收到通知）
 - ❌ 已记录在文档中且未修复：在健康巡检的「需关注」项中标注"仍待修复"，但**无需每轮重复详细报告**
 
+#### Codex CLI 认证失败 — cron-heal-watcher 修复工具链阻塞
+
+**场景：** cron-heal-watcher（玄武，每 6h）发现异常 job（如 `tushare-ths-member-weekly` GBK decode error），Fix Brief 已起草，但调用 `codex exec` 时报 401 Unauthorized，无法执行修复。
+
+**诊断三步：**
+
+```bash
+# 1. 检查 Codex CLI 能否通过本地 headroom proxy（8787）认证
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8787/v1/models
+# 返回 401 → proxy 端的 API key 不匹配
+
+# 2. 检查两把 key
+echo "OPENAI_API_KEY length: ${#OPENAI_API_KEY}"
+echo "CODEX_API_KEY prefix: ${CODEX_API_KEY:0:10}..."
+
+# 3. 检查 Codex CLI 实际连接的目标
+head -3 ~/.codex/config.toml | grep openai_base_url
+```
+
+| 信号 | 诊断 | 处理 |
+|------|------|------|
+| `CODEX_API_KEY` 前缀 `codex-ap` + 直连 401 | OpenAI key 过期 | 人工刷新 key |
+| `OPENAI_API_KEY` 为空 | headroom 无认证凭据 | 设置正确的 OPENAI_API_KEY |
+| Codex 连 8787 但 401 | proxy 拒绝 Codex key | 对齐两把 key 或 bypass proxy |
+| Codex 直连也 401 | key 本身无效 | 重新生成 key |
+
+**Codex CLI v0.139.0 flag 差异（重要）：** `--sandbox` 和 `--ask-for-approval` 是早期版本/文档中的 flag，**不存在于 v0.139.0**。传入会直接报 `unexpected argument` 错误，不会退回到默认行为。正确的配置方式：
+
+```bash
+# ✅ 正确：通过 -c 覆写 config
+codex exec -c 'sandbox_permissions=["disk-full-read-access"]' -c model="gpt-5.5" < fix_brief.md
+
+# ❌ 不存在：--sandbox danger-full-access
+# ❌ 不存在：--ask-for-approval never
+```
+
+**降级路径：** 当 Codex CLI 不可用（auth 失败/版本不兼容），cron-heal-watcher 输出 BLOCKED 报告 + 修复 Brief 供用户手动执行。不在 BLOCKED 报告中承诺"已修复"或伪造修复结果。
+
+**2026-06-13 案例：** `tushare-ths-member-weekly` GBK decode 修复被 Codex auth 阻塞，Fix Brief 存在但未执行。详见 `references/cron-heal-codex-auth-blocked-2026-06-13.md`。
+
+- **`codex` provider vs `openai-codex` provider：** 本节讲的是 **Codex CLI**（用 `CODEX_API_KEY`）。朱雀/白虎 profile 用的是另一个名字相似的 `openai-codex`（OAuth 设备码，跟 CLI 完全是两套机制）。两者失败时不要混用修复路径。完整对比、诊断流程、错误场景分诊见 §4 "Pitfall: `codex` ≠ `openai-codex`"。
+
+### Bash heredoc / inline Python patch 改 JSON/YAML 时的反引号陷阱
+
+改 `cron/jobs.json` 这类含反引号 / 中文标点 / heredoc 边界符的 prompt 模板时，**用 `python3 -c "..."` 内联脚本会被 bash 解析炸**（`syntax error near unexpected token`）。**正确做法：写到 `/tmp/patch_xxx.py` 再执行**，跳过 bash 解析层，Python 直接解释。详见 `references/bash-heredoc-patch-escape.md`（含完整复现案例、字符串匹配陷阱、保护文件清单）。
+
 #### Cron "RuntimeError: Connection error" 却脚本成功
 
 **症状：** cron job 的 `last_status: "error"`，`last_error: "RuntimeError: Connection error."`，但目标脚本的日志显示 `rc=0` 执行完成。
@@ -1346,6 +1392,40 @@ grep -q '^auth/$' ~/.hermes/.gitignore || echo 'auth/' >> ~/.hermes/.gitignore
 | `copilot` | GitHub OAuth | `hermes auth add copilot` |
 
 OAuth 凭证统一存储在 `~/.hermes/auth.json`（auth 状态）+ `~/.hermes/auth/` 目录（provider 专用文件）。对非 default profile 都存在同样的凭证隔离问题，需手动复制。
+
+### ⚠️ Pitfall: `codex` ≠ `openai-codex`（Provider 命名歧义陷阱）
+
+Hermes `config.yaml` 里有两个名字相似但**完全不同**的 provider。Cron 任务排查时极易混淆：
+
+| Provider 名称 | 鉴权方式 | 默认 endpoint | 谁在用 |
+|---|---|---|---|
+| `codex` | API Key 模式（`OPENAI_API_KEY` 或 `CODEX_API_KEY`） | `http://127.0.0.1:8787/v1` 或 OpenAI 直连 | Codex CLI（`codex exec`） |
+| `openai-codex` | OAuth device code（hermes auth） | hermes 内置 token 刷新 | 朱雀/白虎等 profile 的主/备模型 |
+
+**为什么容易混？** 典型场景：cron-heal-watcher 发现 job 异常 → Fix Brief 写"调用 Codex CLI 修复" → CLI 走的是 `codex`（API key 路径），**不是** `openai-codex`（OAuth 路径）。CLI 的 `CODEX_API_KEY` 过期 → 401 → 修复链被阻塞。**整个过程与朱雀/白虎的 `openai-codex` OAuth 完全无关，是两套机制。**
+
+**诊断两套 key 状态：**
+```bash
+# 1. Codex CLI 这条路
+echo "CODEX_API_KEY prefix: ${CODEX_API_KEY:0:10}..."
+# codex-ap...  →  OpenAI 直接 key（需人工刷新）
+# sk-...       →  第三方转发 key
+
+# 2. Hermes openai-codex provider 这条路
+hermes auth list | grep openai-codex
+# 有凭证 → 朱雀/白虎的 openai-codex OAuth 健康，跟 CLI 失败无关
+# 无凭证 → 朱雀/白虎跑任务也会 401
+```
+
+**修哪条要分清：**
+
+| 症状 | 根因 | 修复 |
+|---|---|---|
+| `codex exec` 报 401 | CLI 用的 `CODEX_API_KEY` 过期 | 刷/换 `CODEX_API_KEY`（跟朱雀/白虎无关） |
+| 朱雀/白虎 profile 跑任务报 401 | `openai-codex` OAuth 凭证缺失/过期 | `hermes auth add openai-codex` 重跑 device code 登录 |
+| Codex CLI 跑得通但 Hermes `codex` provider 失败 | headroom proxy `127.0.0.1:8787` 的 `OPENAI_API_KEY` 为空或与 CLI key 不匹配 | 在 `.env` 配 `OPENAI_API_KEY` 或对齐两把 key |
+
+**经验教训（2026-06-13 cron-heal-watcher 案例）：** Fix Brief 不该笼统写"调用 Codex CLI 修复"，要先判断目标走的是 CLI 类（`codex` API key）还是 hermes 派工类（`openai-codex` OAuth），按路径给不同修复 Brief。详见 `references/cron-heal-codex-auth-blocked-2026-06-13.md` 和 `references/provider-migration-baihu-codex-2026-06-13.md`。逆向参见 §2 "Codex CLI 认证失败" 小节。
 
 ## 4b. Profile 配置管理
 
