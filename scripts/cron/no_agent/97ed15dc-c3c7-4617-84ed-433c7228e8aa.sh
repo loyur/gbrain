@@ -3,7 +3,7 @@ set -uo pipefail
 
 JOB_ID='97ed15dc-c3c7-4617-84ed-433c7228e8aa'
 JOB_NAME='每日信息汇总-20:30（玄武增量-晚间）'
-COMMAND_SHA256='ea160d77dfcdeb29c71058f3710c64efc7e8312a7c76d4348507c132d9f876b4'
+COMMAND_SHA256='3c95dfda8515cf05cc3d7233cbaef50089a2a65e8562b68a31674a97a5033541'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"
