@@ -271,7 +271,7 @@ do_rainevo_crystallize_before_commit() {
 
   if [[ -z "$RAINEVO_TASK" ]]; then
     local auto_task
-    auto_task="$CODEX_REVIEW_AUTO_COMMIT_MESSAGE"
+    auto_task="${CODEX_REVIEW_AUTO_COMMIT_MESSAGE:-}"
     if [[ -z "$auto_task" ]]; then
       local changed_files
       changed_files=$(_rainevo_changed_files)
