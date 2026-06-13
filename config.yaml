@@ -745,6 +745,21 @@ paste_collapse_threshold: 5
 paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 _config_version: 29
+mcp_servers:
+  zhipu-web-search:
+    url: https://open.bigmodel.cn/api/mcp/web_search_prime/mcp
+    headers:
+      Authorization: Bearer ${ZHIPU_API_KEY}
+  zhipu-web-reader:
+    url: https://open.bigmodel.cn/api/mcp/web_reader/mcp
+    headers:
+      Authorization: Bearer ${ZHIPU_API_KEY}
+  rainevo:
+    url: http://localhost:3133/mcp
+    headers:
+      Authorization: Bearer ${RAINEVO_MCP_TOKEN}
+    connect_timeout: 30
+    timeout: 180
 messaging:
   allow_priority_override: true
 custom_providers:

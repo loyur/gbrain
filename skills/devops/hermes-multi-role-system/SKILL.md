@@ -9,6 +9,8 @@ metadata:
     tags: [hermes, multi-agent, routing, profiles, dispatch, orchestration]
     related_skills: [kanban-orchestrator, kanban-worker]
 ---
+> 🔁 路由决策 skill：`skills/devops/hermes-routing-brain/SKILL.md`（轻量派工推理）
+> 本 skill 作为完整体系参考，不适合路由时快速加载。
 
 # Hermes 多角色派工体系
 
@@ -549,3 +551,4 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    ```
    这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
 10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。
+11. **白虎只审查，不执行修复。** 按语义路由表，白虎（问题审查、风险排查）只产出审查报告和修复建议。实际的配置/代码修复属于「中低难度 repo-contained 执行」，应派给青蛇（低难度）或青龙（高难度）。白虎如果同时审查+修复+commit，既串位又跳过了对修复的独立验证。正确流程：白虎审查报告 → 大象根据报告按路由派青蛇/青龙执行修复 → 执行角色做 fresh verification + review gate + commit。

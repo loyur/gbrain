@@ -41,11 +41,12 @@ Before starting a daily loop:
 1. Confirm the run date in Asia/Shanghai time and choose exactly one target.
 2. If the schedule or last cron result matters, read it with `python3 scripts/hermes_cron_lookup.py --include-crontab` before consulting logs.
 3. Check that the chosen target is not in the excluded high-consequence set from the contract.
-4. Name the allowed source files, baseline command, metric or repro, risk tier, model tier, and review tier before any source write.
-5. Prefer `init-run` scaffolds first. Only run sweeps after the brief sets bounds, stop criteria, and rollback files.
-6. For a new daily baseline, create a fresh run or pass `--new-run`; do not append metrics to an older task run by accident.
-7. For multi-round optimization, reserve one AI wiki experience entry for the completed run, with per-round summaries inside it. The record files are not source commit paths and are not included in the source review gate.
-8. Classify every touched path before writing: `source/core md` paths need the outer review gate and source commit; `wiki/knowledge/memory/runtime record` paths are no-git records and must stay out of commit path env vars.
+4. **Check tool availability.** Before any source write or dispatch plan, enumerate available tools. If `delegate_task`, `terminal`/bash, `cronjob`, or Kanban dispatcher are absent, the session cannot dispatch to qingshe/qinglong — the run must operate in "write-only" mode: produce the Brief, write the wiki record, and record outcome as `blocked` with the missing toolset explicitly listed. Do not fabricate a dispatch or claim execution.
+5. Name the allowed source files, baseline command, metric or repro, risk tier, model tier, and review tier before any source write.
+6. Prefer `init-run` scaffolds first. Only run sweeps after the brief sets bounds, stop criteria, and rollback files.
+7. For a new daily baseline, create a fresh run or pass `--new-run`; do not append metrics to an older task run by accident.
+8. For multi-round optimization, reserve one AI wiki experience entry for the completed run, with per-round summaries inside it. The record files are not source commit paths and are not included in the source review gate.
+9. Classify every touched path before writing: `source/core md` paths need the outer review gate and source commit; `wiki/knowledge/memory/runtime record` paths are no-git records and must stay out of commit path env vars.
 
 ## Run Modes
 
@@ -110,16 +111,17 @@ Preflight help checks:
 1. Pick one target only.
 2. On even Asia/Shanghai dates, choose an optimization target from frequent or high-cost daily workflows.
 3. On odd Asia/Shanghai dates, choose a bugfix target from failures, review findings, cron errors, or repeated manual corrections.
-4. Build a measurable baseline or reproduction before patching.
-5. Run one small candidate loop at a time:
+4. **Confirm execution tools are available.** At minimum one of: `delegate_task`, `terminal`/bash, `cronjob`, or Kanban dispatcher. If none of these tools exist in the current session, switch to **write-only mode**: produce the Brief, write the wiki record as `blocked`, and skip all execution steps (5–7). Do not guess at a fix or fabricate a dispatch.
+5. Build a measurable baseline or reproduction before patching.
+6. Run one small candidate loop at a time:
    - snapshot allowed files
    - baseline or repro
    - candidate patch
    - bounded eval or regression check
    - keep only if metrics improve or the repro is fixed
    - otherwise restore and record discard
-6. After the run completes, write the daily experience record under `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` (relative path from hermes-agent root — never use `~/` or `$HOME`) and update that directory's `index.md`. These files are runtime records, not a second optimization target, not source commit paths, and not MacClaw git evidence.
-7. The daily wiki record is **mandatory** for every run regardless of outcome. If the run finds no suitable target, the outcome is `no_change` and the record must explain why no target was chosen. Do **not** return `[SILENT]` in place of a wiki write.
+7. After the run completes, write the daily experience record under `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` (relative path from hermes-agent root — never use `~/` or `$HOME`) and update that directory's `index.md`. These files are runtime records, not a second optimization target, not source commit paths, and not MacClaw git evidence.
+8. The daily wiki record is **mandatory** for every run regardless of outcome. If the run finds no suitable target, the outcome is `no_change` and the record must explain why no target was chosen. Do **not** return `[SILENT]` in place of a wiki write.
 
 ## Round Isolation
 
@@ -274,4 +276,5 @@ Discard the candidate and update the AI wiki entry as `failure` when verificatio
 - Treating MacClaw AI wiki records as a git evidence repository or trying to commit/rollback them with nested git.
 - **Leaving stale script/command references in this skill after a refactor or rename.** After renaming or removing a script referenced anywhere in this SKILL.md (autoresearch commands, preflight checks, verification ledger), grep the full file for the old name and fix every match before the run is considered complete. Falling back on "the cleanup caught the prose but missed the code blocks" is the pattern — one grep passes both.
 - **Returning [SILENT] instead of writing a wiki record.** The cron agent must NEVER return `[SILENT]` when a wiki record is expected. If no suitable optimization/fix target is found on a given day, the outcome is `no_change` and a wiki record explaining why must still be written. `[SILENT]` is only valid when there is genuinely nothing to report (no task was due); it must never suppress an obligated wiki write. The cron prompt should contain an explicit enforcement block stating this.
+- **Trying to dispatch when execution tools are absent.** If `delegate_task`, `terminal`/bash, `cronjob`, and Kanban dispatcher are all unavailable, do not fabricate a dispatch, pretend to execute, or claim "qingshe has been dispatched." Write the Brief, set outcome to `blocked` with the missing toolset explicitly listed, and proceed to the wiki record. See `references/2026-06-13-tool-gap-fallback.md` for a worked example.
 - **Using `~/` or `$HOME`-relative paths for wiki writes from cron-spawned subagents.** When the cron agent delegates to a subagent (e.g. via `delegate_task`), the subagent's working directory may differ from the parent's. Wiki record paths must use relative paths from the hermes-agent root (e.g. `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md`), not `~/skills/...` or other `$HOME`-dependent forms. The cron prompt should specify the relative path explicitly.

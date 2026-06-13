@@ -2,6 +2,7 @@
 
 > 常驻只放路由入口和红线；细则读 `rules/*.md`；模型/fallback 只以对应 Hermes profile 的 `config.yaml` 为准。
 > 常驻：AGENTS.md / SOUL.md / rules/memory.md / rules/routing.md。rules/gates.md 按需读；DREAMS/README/HEARTBEAT/BOOTSTRAP 排除。
+> 派工决策 skill：`skills/devops/hermes-routing-brain/SKILL.md`。收到需要派工的任务时，自动加载做路由决策；规则冲突时以 rules/routing.md > rules/roles.md > AGENTS.md > 本 skill 的优先级裁决。
 
 ## 角色
 

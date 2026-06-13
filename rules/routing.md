@@ -1,6 +1,7 @@
 # 路由规则
 
 > 常驻 L1 只放派工判定、红线和 Hermes 工具硬约束；角色细则读 `rules/roles.md`，门禁读 `rules/gates.md`。
+> 派工决策四步框架见 `skills/devops/hermes-routing-brain/SKILL.md`。本文件是路由规则的权威引用；skill 是执行框架。冲突时以本文件为准。
 
 ## Recall Gate
 
