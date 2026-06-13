@@ -21,6 +21,7 @@ ARGS=(
   --jiuyan-delay-seconds "${FORWARD_JIUYAN_DELAY_SECONDS:-5}"
   --jiuyan-delay-jitter-seconds "0"
   --no-use-pub-date-window
+  --created-since-date "$(date -v-2d +%Y-%m-%d)"
   --enable-27b-cleanup
   --pretty
 )
