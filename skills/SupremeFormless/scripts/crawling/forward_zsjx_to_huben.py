@@ -44,6 +44,26 @@ ZSXQ_COOKIE_PATH = Path.home() / ".config" / "zsxq_cookies.json"
 logger = logging.getLogger("zsjx_forward")
 
 
+def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[str, Any]:
+    """通过 zsxq-cli 命令行发帖到指定星球，替代浏览器发帖."""
+    import subprocess
+
+    cmd = ["zsxq-cli", "topic", "+create", "--group-id", group_id, "--text", text, "--json"]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"zsxq-cli 发帖失败: rc={result.returncode} stderr={result.stderr[:500]}"
+        )
+    lines = result.stdout.strip().split("\n")
+    json_line = next((l for l in lines if l.strip().startswith("{")), "{}")
+    data = json.loads(json_line)
+    topic = data.get("result", {}).get("topic", {})
+    return {
+        "topic_id": topic.get("topic_id", ""),
+        "success": data.get("result", {}).get("success", False),
+    }
+
+
 class BrowserFallbackUnavailable(RuntimeError):
     """浏览器发帖前置条件不满足（未登录/无权限/环境不可用），不应重试."""
     pass
@@ -173,167 +193,25 @@ class BrowserSession:
     # -- posting -----------------------------------------------------------
 
     def post(self, text: str) -> dict[str, Any]:
-        """发布一条帖子到虎贲中郎将，复用当前浏览器会话.
+        """发布一条帖子到虎贲中郎将，通过 zsxq-cli 命令行发帖.
 
-        Returns ``{"topic_id": "<id>", "backend": "browser"}``.
+        Returns ``{"topic_id": "<id>", "backend": "cli"}``.
         """
         if not text.strip():
-            raise BrowserFallbackError("browser post received empty text")
+            raise BrowserFallbackError("cli post received empty text")
 
-        timeout_ms = max(1, self._timeout) * 1000
-        group_url = f"https://wx.zsxq.com/group/{self._target_group_id}"
-
-        page = None
-        owns_page = True
-        last_lookup_at: float = 0.0
-
-        try:
-            page = self._context.new_page()
-            page.goto(group_url, wait_until="domcontentloaded", timeout=timeout_ms)
-            try:
-                page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 15_000))
-            except Exception:
-                logger.warning(
-                    "浏览器页面 networkidle 等待超时，继续检查页面状态 url=%s",
-                    _redact_sensitive(page.url),
-                )
-            _wait_for_browser_group_ready(page, timeout_ms=timeout_ms)
-
-            body_text = page.inner_text("body", timeout=min(timeout_ms, 10_000)) or ""
-            selector_counts = _browser_selector_counts(page)
-
-            if "登录知识星球" in body_text and "加入星球" not in body_text:
-                raise BrowserFallbackUnavailable("browser profile is not logged in to ZSXQ")
-
-            token = _load_zsxq_access_token()
-            membership_ok, _ = _browser_token_group_access(
-                token=token, target_group_id=self._target_group_id,
+        result = _post_via_zsxq_cli(
+            self._target_group_id, text,
+            timeout=max(10, self._timeout),
+        )
+        topic_id = result.get("topic_id", "")
+        if not topic_id:
+            raise BrowserFallbackError(
+                f"zsxq-cli returned no topic_id: success={result.get('success')}"
             )
-            if _is_browser_join_paywall(body_text, selector_counts, membership_ok=membership_ok):
-                debug_artifacts = _save_browser_debug_artifacts(
-                    page,
-                    reason="join_paywall_instead_of_writable_group",
-                    target_group_id=self._target_group_id,
-                )
-                raise BrowserFallbackUnavailable(
-                    "browser page shows join/paywall instead of writable group "
-                    f"({_browser_debug_summary(debug_artifacts)})"
-                )
-
-            if not _open_browser_post_editor(page, timeout_ms=timeout_ms):
-                debug_artifacts = _save_browser_debug_artifacts(
-                    page, reason="post_editor_not_found",
-                    target_group_id=self._target_group_id,
-                )
-                raise BrowserFallbackError(
-                    "browser post editor was not found "
-                    f"({_browser_debug_summary(debug_artifacts)})"
-                )
-
-            if not _fill_browser_post_editor(page, text, timeout_ms=timeout_ms):
-                raise BrowserFallbackError("browser post editor could not be filled")
-
-            publish_started_at = time.time()
-            clicked_publish = False
-            publish_payload: dict[str, Any] | None = None
-
-            try:
-                with page.expect_response(
-                    lambda r: r.request.method.upper() == "POST" and "/topics" in r.url,
-                    timeout=min(timeout_ms, 15_000),
-                ) as response_info:
-                    clicked_publish = _click_browser_publish(page, timeout_ms=timeout_ms)
-                    if not clicked_publish:
-                        raise BrowserFallbackError("browser publish button was not found")
-                try:
-                    payload = response_info.value.json()
-                    if isinstance(payload, dict):
-                        publish_payload = payload
-                except Exception as exc:
-                    logger.warning("浏览器发帖响应 JSON 解析失败: %s", _redact_sensitive(exc))
-            except Exception:
-                if not clicked_publish:
-                    raise BrowserFallbackError("browser publish button was not found")
-
-            if clicked_publish:
-                try:
-                    post_click_body = page.inner_text("body", timeout=1000) or ""
-                    post_click_rate_limited = any(
-                        marker in post_click_body
-                        for marker in ("操作太频繁", "请求太频繁", "Too Many", "429")
-                    )
-                    logger.info(
-                        "浏览器发帖点击后诊断 url=%s body_prefix=%s rate_limited=%s",
-                        _redact_sensitive(page.url),
-                        _redact_sensitive(post_click_body[:300]),
-                        post_click_rate_limited,
-                    )
-                except Exception as exc:
-                    logger.warning("浏览器发帖点击后诊断读取页面失败: %s", _redact_sensitive(exc))
-
-            if publish_payload:
-                topic_id = _extract_topic_id(publish_payload)
-                logger.info(
-                    "浏览器发帖 POST 响应诊断 payload=%s extracted_topic_id=%s",
-                    _diagnostic_json(publish_payload),
-                    topic_id or "",
-                )
-                if topic_id:
-                    self._post_count += 1
-                    return {"topic_id": topic_id, "backend": "browser"}
-                if publish_payload.get("success") is False:
-                    raise BrowserFallbackError(
-                        _redact_sensitive(publish_payload.get("error") or publish_payload)
-                    )
-
-            # Fallback: poll page URL and re-check latest topics
-            deadline = time.monotonic() + max(5, self._timeout)
-            last_error = ""
-            while time.monotonic() < deadline:
-                try:
-                    if re.search(r"/topic/[A-Za-z0-9_-]+", page.url):
-                        topic_id = page.url.rstrip("/").rsplit("/", 1)[-1]
-                        self._post_count += 1
-                        return {"topic_id": topic_id, "backend": "browser"}
-                    now = time.monotonic()
-                    if now - last_lookup_at >= 3:
-                        last_lookup_at = now
-                        lookup_diagnostics: dict[str, Any] = {}
-                        topic_id = _lookup_latest_huben_topic_id(
-                            text,
-                            target_group_id=self._target_group_id,
-                            timeout=10,
-                            created_after_ts=publish_started_at - 20,
-                            diagnostics=lookup_diagnostics,
-                        )
-                        logger.info(
-                            "浏览器发帖回查诊断 topic_count=%s topics=%s",
-                            lookup_diagnostics.get("topic_count", 0),
-                            json.dumps(
-                                lookup_diagnostics.get("topics", []),
-                                ensure_ascii=False, sort_keys=True,
-                            ),
-                        )
-                        if topic_id:
-                            self._post_count += 1
-                            return {"topic_id": topic_id, "backend": "browser"}
-                    visible_text = page.inner_text("body", timeout=1000) or ""
-                    if any(marker in visible_text for marker in ("操作太频繁", "请求太频繁", "Too Many", "429")):
-                        raise BrowserFallbackError("browser page reported rate limit")
-                except BrowserFallbackError:
-                    raise
-                except Exception:
-                    pass
-                time.sleep(0.5)
-
-            raise BrowserFallbackError(last_error or "browser publish did not confirm a topic_id")
-
-        finally:
-            try:
-                if page is not None and owns_page:
-                    page.close()
-            except Exception:
-                pass
+        self._post_count += 1
+        logger.info("zsxq-cli 发帖成功 topic_id=%s", topic_id)
+        return {"topic_id": topic_id, "backend": "cli"}
 
     @property
     def post_count(self) -> int:
@@ -1022,198 +900,18 @@ def post_topic_browser_huben(
     target_group_id: str,
     timeout: int,
 ) -> dict[str, Any]:
-    """Publish to Huben through a logged-in browser, failing closed on uncertainty."""
-    try:
-        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-        from playwright.sync_api import sync_playwright
-    except Exception as exc:
-        raise BrowserFallbackUnavailable("Playwright is not available for browser fallback") from exc
-
+    """Publish to Huben through zsxq-cli, replacing the old browser-based posting."""
     if not text.strip():
-        raise BrowserFallbackError("browser fallback received empty post text")
+        raise BrowserFallbackError("cli post received empty post text")
 
-    timeout_ms = max(1, timeout) * 1000
-    cdp_url = os.environ.get("FORWARD_BROWSER_CDP_URL", "http://127.0.0.1:9223")
-    profile_dir = _resolve_browser_profile_dir()
-    group_url = f"https://wx.zsxq.com/group/{target_group_id}"
-    token = _load_zsxq_access_token()
-    membership_ok, membership_reason = _browser_token_group_access(
-        token=token,
-        target_group_id=target_group_id,
-    )
-    if not membership_ok:
-        raise BrowserFallbackUnavailable(f"browser token not authorized for target group: {membership_reason}")
-
-    browser = None
-    context = None
-    page = None
-    owns_context = False
-    owns_page = False
-    connected_cdp = False
-    with sync_playwright() as playwright:
-        try:
-            try:
-                browser = playwright.chromium.connect_over_cdp(cdp_url)
-                connected_cdp = True
-                if browser.contexts:
-                    context = browser.contexts[0]
-                else:
-                    context = browser.new_context()
-            except Exception:
-                if not _ensure_browser_profile_dir(profile_dir):
-                    raise BrowserFallbackUnavailable(f"browser profile unavailable: {profile_dir}")
-                context = playwright.chromium.launch_persistent_context(
-                    user_data_dir=str(profile_dir),
-                    headless=True,
-                    channel="chrome",
-                    args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
-                )
-                owns_context = True
-            if not _apply_zsxq_browser_cookie(context):
-                raise BrowserFallbackUnavailable("browser token injection failed")
-            if connected_cdp:
-                for candidate_page in context.pages:
-                    try:
-                        if "wx.zsxq.com/group/" in candidate_page.url:
-                            page = candidate_page
-                            break
-                    except Exception:
-                        continue
-            if page is None:
-                page = context.new_page()
-                owns_page = True
-            logger.info("使用浏览器兜底 profile=%s token=%s", profile_dir, _token_hint(token))
-            last_lookup_at = 0.0
-            page.goto(group_url, wait_until="domcontentloaded", timeout=timeout_ms)
-            try:
-                page.wait_for_load_state("networkidle", timeout=min(timeout_ms, 15_000))
-            except PlaywrightTimeoutError:
-                logger.warning("浏览器页面 networkidle 等待超时，继续检查页面状态 url=%s", _redact_sensitive(page.url))
-            _wait_for_browser_group_ready(page, timeout_ms=timeout_ms)
-
-            body_text = page.inner_text("body", timeout=min(timeout_ms, 10_000)) or ""
-            selector_counts = _browser_selector_counts(page)
-            if "登录知识星球" in body_text and "加入星球" not in body_text:
-                raise BrowserFallbackUnavailable("browser profile is not logged in to ZSXQ")
-            if _is_browser_join_paywall(body_text, selector_counts, membership_ok=membership_ok):
-                debug_artifacts = _save_browser_debug_artifacts(
-                    page,
-                    reason="join_paywall_instead_of_writable_group",
-                    target_group_id=target_group_id,
-                )
-                raise BrowserFallbackUnavailable(
-                    "browser page shows join/paywall instead of writable group "
-                    f"({_browser_debug_summary(debug_artifacts)})"
-                )
-
-            if not _open_browser_post_editor(page, timeout_ms=timeout_ms):
-                debug_artifacts = _save_browser_debug_artifacts(
-                    page,
-                    reason="post_editor_not_found",
-                    target_group_id=target_group_id,
-                )
-                raise BrowserFallbackError(
-                    "browser post editor was not found "
-                    f"({_browser_debug_summary(debug_artifacts)})"
-                )
-            if not _fill_browser_post_editor(page, text, timeout_ms=timeout_ms):
-                raise BrowserFallbackError("browser post editor could not be filled")
-            publish_started_at = time.time()
-            clicked_publish = False
-            publish_payload: dict[str, Any] | None = None
-            try:
-                with page.expect_response(
-                    lambda response: response.request.method.upper() == "POST" and "/topics" in response.url,
-                    timeout=min(timeout_ms, 15_000),
-                ) as response_info:
-                    clicked_publish = _click_browser_publish(page, timeout_ms=timeout_ms)
-                    if not clicked_publish:
-                        raise BrowserFallbackError("browser publish button was not found")
-                try:
-                    payload = response_info.value.json()
-                    if isinstance(payload, dict):
-                        publish_payload = payload
-                except Exception as exc:
-                    logger.warning("浏览器发帖响应 JSON 解析失败: %s", _redact_sensitive(exc))
-            except PlaywrightTimeoutError:
-                if not clicked_publish:
-                    raise BrowserFallbackError("browser publish button was not found")
-
-            if clicked_publish:
-                try:
-                    post_click_body = page.inner_text("body", timeout=1000) or ""
-                    post_click_rate_limited = any(
-                        marker in post_click_body for marker in ("操作太频繁", "请求太频繁", "Too Many", "429")
-                    )
-                    logger.info(
-                        "浏览器发帖点击后诊断 url=%s body_prefix=%s rate_limited=%s",
-                        _redact_sensitive(page.url),
-                        _redact_sensitive(post_click_body[:300]),
-                        post_click_rate_limited,
-                    )
-                except Exception as exc:
-                    logger.warning("浏览器发帖点击后诊断读取页面失败: %s", _redact_sensitive(exc))
-
-            if publish_payload:
-                topic_id = _extract_topic_id(publish_payload)
-                logger.info(
-                    "浏览器发帖 POST 响应诊断 payload=%s extracted_topic_id=%s",
-                    _diagnostic_json(publish_payload),
-                    topic_id or "",
-                )
-                if topic_id:
-                    return {"topic_id": topic_id, "backend": "browser"}
-                if publish_payload.get("success") is False:
-                    raise BrowserFallbackError(_redact_sensitive(publish_payload.get("error") or publish_payload))
-
-            deadline = time.monotonic() + max(5, timeout)
-            last_error = ""
-            while time.monotonic() < deadline:
-                try:
-                    if re.search(r"/topic/[A-Za-z0-9_-]+", page.url):
-                        topic_id = page.url.rstrip("/").rsplit("/", 1)[-1]
-                        return {"topic_id": topic_id, "backend": "browser"}
-                    now = time.monotonic()
-                    if now - last_lookup_at >= 3:
-                        last_lookup_at = now
-                        lookup_diagnostics: dict[str, Any] = {}
-                        topic_id = _lookup_latest_huben_topic_id(
-                            text,
-                            target_group_id=target_group_id,
-                            timeout=10,
-                            created_after_ts=publish_started_at - 20,
-                            diagnostics=lookup_diagnostics,
-                        )
-                        logger.info(
-                            "浏览器发帖回查诊断 topic_count=%s topics=%s",
-                            lookup_diagnostics.get("topic_count", 0),
-                            json.dumps(lookup_diagnostics.get("topics", []), ensure_ascii=False, sort_keys=True),
-                        )
-                        if topic_id:
-                            return {"topic_id": topic_id, "backend": "browser"}
-                    visible_text = page.inner_text("body", timeout=1000) or ""
-                    if any(marker in visible_text for marker in ("操作太频繁", "请求太频繁", "Too Many", "429")):
-                        raise BrowserFallbackError("browser page reported rate limit")
-                except PlaywrightTimeoutError:
-                    pass
-                time.sleep(0.5)
-            raise BrowserFallbackError(last_error or "browser publish did not confirm a topic_id")
-        except BrowserFallbackUnavailable:
-            raise
-        except BrowserFallbackError:
-            raise
-        except Exception as exc:
-            raise BrowserFallbackError(_redact_sensitive(exc)) from exc
-        finally:
-            try:
-                if page and owns_page:
-                    page.close()
-                if context and owns_context:
-                    context.close()
-                if browser and not connected_cdp:
-                    browser.close()
-            except Exception:
-                pass
+    result = _post_via_zsxq_cli(target_group_id, text, timeout=max(10, timeout))
+    topic_id = result.get("topic_id", "")
+    if not topic_id:
+        raise BrowserFallbackError(
+            f"zsxq-cli returned no topic_id: success={result.get('success')}"
+        )
+    logger.info("zsxq-cli 兜底发帖成功 topic_id=%s", topic_id)
+    return {"topic_id": topic_id, "backend": "cli"}
 
 
 def _open_browser_post_editor(page: Any, *, timeout_ms: int) -> bool:
@@ -1420,27 +1118,6 @@ def _lookup_latest_huben_topic_id(
     return ""
 
 
-def _load_zsxq_cookie_value(name: str) -> str:
-    """从 zsxq_cookies.json 读取指定 cookie 的值。"""
-    try:
-        if not ZSXQ_COOKIE_PATH.exists():
-            return ""
-        data = json.loads(ZSXQ_COOKIE_PATH.read_text(encoding="utf-8"))
-    except Exception as exc:
-        logger.warning("读取 ZSXQ cookie 文件失败 path=%s error=%s", ZSXQ_COOKIE_PATH, _redact_sensitive(exc))
-        return ""
-    val = data.get(name) if isinstance(data, dict) else ""
-    return str(val or "").strip()
-
-
-def _set_localstorage(page: Any, key: str, value: str) -> None:
-    """在 Playwright 页面上设置 localStorage 项。"""
-    page.evaluate(
-        "(args) => { localStorage.setItem(args[0], args[1]); }",
-        [key, value],
-    )
-
-
 def _load_zsxq_access_token() -> str:
     try:
         if not ZSXQ_COOKIE_PATH.exists():
@@ -1469,42 +1146,13 @@ def _apply_zsxq_browser_cookie(context: Any) -> bool:
         }
         for domain in (".zsxq.com", "wx.zsxq.com", "api.zsxq.com")
     ]
-    # 也注入 _c_WBKFRo，wx.zsxq.com 的会话维持所需
-    wbkfro_value = _load_zsxq_cookie_value("_c_WBKFRo")
-    if wbkfro_value:
-        cookies.append({
-            "name": "_c_WBKFRo",
-            "value": wbkfro_value,
-            "domain": ".zsxq.com",
-            "path": "/",
-            "httpOnly": False,
-            "secure": False,
-            "sameSite": "Lax",
-        })
     context.add_cookies(cookies)
     logger.info(
         "已注入 ZSXQ access_token 到浏览器上下文 path=%s token=%s",
         ZSXQ_COOKIE_PATH,
         _token_hint(token),
     )
-    # wx.zsxq.com 的 SPA 从 localStorage 读取 access_token 判断登录态
-    # 使用 add_init_script 确保每张新页加载前都已设好 localStorage
-    try:
-        escaped_token = token.replace("\\", "\\\\").replace("'", "\\'")
-        escaped_wbkfro = (wbkfro_value or "").replace("\\", "\\\\").replace("'", "\\'")
-        init_js = (
-            "(() => {"
-            f"  try {{ localStorage.setItem('zsxq_access_token', '{escaped_token}'); }} catch(e) {{}}"
-        )
-        if wbkfro_value:
-            init_js += f"  try {{ localStorage.setItem('_c_WBKFRo', '{escaped_wbkfro}'); }} catch(e) {{}}"
-        init_js += "})();"
-        context.add_init_script(init_js)
-        logger.info("已通过 add_init_script 注入 ZSXQ 登录态到每页 token=%s", _token_hint(token))
-    except Exception as exc:
-        logger.warning("add_init_script 注入失败，仅靠 Cookie 兜底 error=%s", _redact_sensitive(exc))
     return True
-
 
 
 
