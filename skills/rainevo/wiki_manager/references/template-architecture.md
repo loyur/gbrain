@@ -86,7 +86,7 @@ def _load_prompt(domain: str, category: str | None = None) -> str:
 | category | 文件 | 行数 | 关键指令 |
 |----------|------|------|---------|
 | 个股分析 | `prompts/finance/个股分析.md` | 43 | 5 铁律、输出格式、写作风格、体积门禁、禁止污染/交易 |
-| 小作文 | `prompts/finance/小作文.md` | 6 | 按日建文件、60 天清理、未验证标记 |
+| 小作文 | `prompts/finance/小作文.md` | 6 | 追加到每日信息汇总当日页、30 天清理、未验证标记 |
 | 宏观分析 | `prompts/finance/宏观分析.md` | 4 | 事件/政策/数据/流动性拆分 |
 | 市场热点 | `prompts/finance/市场热点.md` | 4 | 短期 vs 长期、时间窗口 |
 | 行业基本面研究 | `prompts/finance/行业基本面研究.md` | 4 | 产业链/竞争格局/供需/景气度 |

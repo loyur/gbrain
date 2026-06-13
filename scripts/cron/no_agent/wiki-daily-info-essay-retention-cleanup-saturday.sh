@@ -2,8 +2,8 @@
 set -uo pipefail
 
 JOB_ID='wiki-daily-info-essay-retention-cleanup-saturday'
-JOB_NAME='每日信息汇总+小作文 compiled 60天清理（周六）'
-COMMAND_SHA256='e49affe462dc7eee4a7ac10d4dc110d690c2341822a249f0068ecaee810ae46a'
+JOB_NAME='每日信息汇总 compiled 30天清理（周六）'
+COMMAND_SHA256='13ba45bc5e397ced79e815c78e71441b15715342b6fb73762fb2235c8892046d'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"

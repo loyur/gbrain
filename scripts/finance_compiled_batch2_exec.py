@@ -19,12 +19,12 @@ OUTPUT_DIR = Path("reports/agent_artifacts/finance-compiled-naming-audit")
 ALLOWED_TOP = {
     "个股分析", "AI算力", "新能源", "消费医药", "高端制造", "周期行业",
     "金融地产", "行业基本面研究", "宏观研究", "宏观分析", "市场热点",
-    "每日信息汇总", "小作文", "投资复盘", "方法论", "QMT实盘",
+    "每日信息汇总", "投资复盘", "方法论", "QMT实盘",
     "交易规则", "系统运维"
 }
 
 # Categories where date/event-based sequence pages are allowed
-SEQUENCE_CATS = {"每日信息汇总", "小作文", "宏观分析", "市场热点", "投资复盘"}
+SEQUENCE_CATS = {"每日信息汇总", "宏观分析", "市场热点", "投资复盘"}
 
 
 def extract_stock_code_from_path(src_path):

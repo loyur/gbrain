@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cron wrapper for daily-info windows.
+"""Cron wrapper for finance compiled daily-info windows.
 
-Each run updates the current day's daily-info Wiki page and runs AI compile.
-The state parts remain the durable raw backup; the compiled Wiki page is always
-`finance/compiled/每日信息汇总/YYYY-MM-DD.md`.
+Each run updates the current day's finance compiled overview page and runs AI
+compile. The state parts remain the durable raw backup; the compiled Wiki page
+is always `finance/compiled/每日信息汇总/YYYY-MM-DD.md`.
 """
 
 from __future__ import annotations

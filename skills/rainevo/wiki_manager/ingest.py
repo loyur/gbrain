@@ -270,13 +270,13 @@ def _classify_file(
 
     微信入口要求入库的文件、图片、文档统一作为小作文原始素材处理：
     先完整写入 finance/raw/小作文/，再触发 wiki compile 编译到
-    finance/compiled/小作文/。stock_info 只作为 frontmatter 辅助信息，
+    finance/compiled/每日信息汇总/。stock_info 只作为 frontmatter 辅助信息，
     不再改变 raw 落点。
 
     Returns:
         (domain, category)
     """
-    return "finance", "小作文"
+    return "finance", "每日信息汇总"
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +296,7 @@ def _build_target_path(
     date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
     stem = filepath.stem
 
-    if domain == "finance" and category == "小作文":
+    if domain == "finance" and category == "每日信息汇总":
         date_str = datetime.now().date().isoformat()
         clean = re.sub(
             r"---[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",

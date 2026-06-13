@@ -105,8 +105,8 @@ or compiled Wiki pages before crystallizing knowledge.
   - **概念 wiki 保留大类目录**：Finance 非个股内容写入 `compiled/<大类>/<概念>.md`；禁止去掉大类目录，也禁止继续写入 `compiled/<大类>/<概念>/...` 子目录。
   - **命名规范**：`{ts_code}-{name}.md`（不带 `-2026` 等年份后缀），杜绝冗余副本。
   - **位置统一**：`finance/compiled/个股分析/` 下直接存放，不按机器人/新能源等子目录分流。
-  - **独立序列页例外**：`每日信息汇总`、`小作文`、`宏观分析`、`市场热点`、`投资复盘` 可按日期/事件序列命名，不强行并入普通概念页；但仍应直接放在对应大类目录下，避免 `ima-*`、`news_data-*`、深层子目录或临时 slug 成为长期 compiled 文件名。
-  - **严格大类目录**：Finance compiled 只允许稳定大类目录：`个股分析`、`AI算力`、`新能源`、`消费医药`、`高端制造`、`周期行业`、`金融地产`、`行业基本面研究`、`宏观研究`、`宏观分析`、`市场热点`、`每日信息汇总`、`小作文`、`投资复盘`、`方法论`、`QMT实盘`、`交易规则`、`系统运维`。`archive`、`概念`、`政策`、`复盘` 等不得作为长期 compiled 顶层目录，内容需二次编译归入上述稳定大类。
+  - **独立序列页例外**：`每日信息汇总`、`宏观分析`、`市场热点`、`投资复盘` 可按日期/事件序列命名，不强行并入普通概念页；但仍应直接放在对应大类目录下，避免 `ima-*`、`news_data-*`、深层子目录或临时 slug 成为长期 compiled 文件名。`每日信息汇总/YYYY-MM-DD.md` 是 finance compiled 当日总览页，用于集中查看当天全部编译信息；`小作文`/段子群总结统一 append 到 `每日信息汇总` 当日页，不再独立建顶层目录。
+  - **严格大类目录**：Finance compiled 只允许稳定大类目录：`个股分析`、`AI算力`、`新能源`、`消费医药`、`高端制造`、`周期行业`、`金融地产`、`行业基本面研究`、`宏观研究`、`宏观分析`、`市场热点`、`每日信息汇总`、`投资复盘`、`方法论`、`QMT实盘`、`交易规则`、`系统运维`。`archive`、`概念`、`政策`、`复盘`、`小作文` 等不得作为长期 compiled 顶层目录，内容需二次编译归入上述稳定大类。
   - **命名审计入口**：先跑 `python3 skills/rainevo/scripts/finance_compiled_naming_audit.py --json` 生成只读问题清单和清理候选；不合规 compiled 页应重新提取内容并二次编译/归类到对应 canonical wiki，确认合并成功后再移除源页，不使用 quarantine 作为长期处理方式。
   - **超大 compiled 拆分页规则**：单篇 compiled 超过 `2500` 行或 `100k` chars 时，标记为 `split_required`，不得继续作为单篇长期 canonical 页硬编译。拆分页目标控制在 `35k-60k` chars，单页硬上限 `80k` chars；按语义主题拆分，不按固定行号机械切块。
   - **拆分页命名**：同一概念拆分后使用原中文标题加罗马数字且不加空格，通用格式为 `compiled/<大类>/<概念>I.md`、`compiled/<大类>/<概念>II.md`、`compiled/<大类>/<概念>III.md`、`compiled/<大类>/<概念>IV.md`。原概念页可改为索引页，链接到拆分页并说明拆分边界。
@@ -118,7 +118,7 @@ or compiled Wiki pages before crystallizing knowledge.
 - For exact commands, read [commands](references/commands.md).
 - For legacy path migration, read [migration](references/migration.md).
 - For cross-Agent ops contracts, read [agent_ops interface](agent_ops/references/interface.md) and [agent_ops checklist](agent_ops/references/checklist.md).
-- For 小作文/段子群文档自动入库流程，read [小作文入库](references/小作文入库.md)（收到文件不询问直接入库）。
+- For 小作文/段子群文档自动入库流程，read [小作文入库](references/小作文入库.md)（收到文件不询问直接合并到每日信息汇总）。
 - After changes, run the narrow relevant checks plus `python3 -m skills.rainevo.cli doctor` when practical.
 
 ## Ops Hygiene

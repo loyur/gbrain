@@ -1304,8 +1304,8 @@ def _compiled_target_path(
     subcategory: str | None = None,
 ) -> Path:
     target_dir = _compiled_target_dir(target_root, domain, category)
-    if domain == "finance" and category == "小作文":
-        target = target_dir / f"{datetime.now().date().isoformat()}-小作文.md"
+    if domain == "finance" and category == "每日信息汇总":
+        target = target_dir / f"{datetime.now().date().isoformat()}.md"
     else:
         target = target_dir / (raw_path.stem + ".md")
     concept_stem = _finance_concept_wiki_stem(category, subcategory) if domain == "finance" else None

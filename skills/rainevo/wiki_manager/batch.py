@@ -41,6 +41,71 @@ def _stock_size_strategy(config: object, target_path: Path) -> str:
     return str(getattr(config, "compiled_size_strategy", None) or "passthrough").strip().lower()
 
 
+DAILY_INFO_CATEGORY = "每日信息汇总"
+DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
+
+
+def _append_finance_daily_compile_record(
+    *,
+    config: DomainConfig,
+    target_path: Path,
+    raw_path: Path,
+    category: str,
+    subcategory: str | None,
+    title: str,
+) -> None:
+    if config.domain != "finance" or category == DAILY_INFO_CATEGORY:
+        return
+
+    day = today_str()
+    daily_path = config.compiled_dir / DAILY_INFO_CATEGORY / f"{day}.md"
+    if daily_path.resolve() == target_path.resolve():
+        return
+
+    target_rel = _wiki_relative(target_path)
+    raw_rel = _wiki_relative(raw_path)
+    marker = f"<!-- finance-compiled-daily: {target_rel} <- {raw_rel} -->"
+    if daily_path.exists():
+        text = daily_path.read_text(encoding="utf-8")
+    else:
+        now = now_iso()
+        text = "\n".join(
+            [
+                "---",
+                f"title: 每日信息汇总 {day}",
+                "type: compiled",
+                "domain: finance",
+                f"category: {DAILY_INFO_CATEGORY}",
+                "status: published",
+                "confidence: medium",
+                f"created: '{day}'",
+                f"updated: '{now}'",
+                "---",
+                "",
+                f"# 每日信息汇总 {day}",
+                "",
+            ]
+        )
+
+    if marker in text:
+        return
+
+    if f"\n{DAILY_COMPILE_RECORD_HEADING}\n" not in text:
+        text = text.rstrip() + f"\n\n{DAILY_COMPILE_RECORD_HEADING}\n\n"
+    else:
+        text = text.rstrip() + "\n"
+
+    category_label = category if not subcategory else f"{category}/{subcategory}"
+    alias = (title or target_path.stem).replace("|", "/")
+    raw_alias = raw_path.name.replace("|", "/")
+    line = (
+        f"- `{now_iso()}` | `{category_label}` | [[{target_rel}|{alias}]] "
+        f"| raw: [[{raw_rel}|{raw_alias}]]\n{marker}\n"
+    )
+    ensure_dir(daily_path.parent)
+    daily_path.write_text(text + line, encoding="utf-8")
+
+
 def _apply_llm_cleaner_if_enabled(
     rendered_body: str,
     *,
@@ -884,6 +949,17 @@ def _process_raw_file(
                 )
             except Exception:
                 pass  # manifest is best-effort
+            try:
+                _append_finance_daily_compile_record(
+                    config=config,
+                    target_path=target_path,
+                    raw_path=raw_path,
+                    category=resolved_category,
+                    subcategory=subcategory,
+                    title=title,
+                )
+            except Exception:
+                pass  # daily overview is best-effort
 
         item = {
             "raw": _wiki_relative(raw_path),

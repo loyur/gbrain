@@ -1,5 +1,5 @@
 """
-daily_info_compile.py — AI-compile a raw daily-info dump into a curated summary.
+daily_info_compile.py — compile raw inputs into the finance compiled daily overview.
 
 Reads the raw page produced by `daily_info_append_raw.py`, sends the full text
 to an LLM for thematic synthesis, and writes back an AI-compiled version that
@@ -91,7 +91,7 @@ class SourceBatch:
 # ── arg parsing ────────────────────────────────────────────────────────────
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="AI-compile daily info raw dump into curated summary.")
+    p = argparse.ArgumentParser(description="Compile raw inputs into the finance compiled daily overview.")
     p.add_argument("--date", dest="target_date", help="YYYY-MM-DD (default: today)")
     p.add_argument("--page-root", default=str(DEFAULT_PAGE_ROOT))
     p.add_argument("--state-root", default=str(STATE_ROOT))
@@ -169,6 +169,42 @@ def atomic_write_text(path: Path, content: str) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(content, encoding="utf-8")
     os.replace(tmp, path)
+
+
+PRESERVED_APPEND_HEADINGS = ("小作文/段子群总结", "当日编译记录")
+
+
+def _extract_h2_section(markdown: str, heading: str) -> str:
+    lines = markdown.splitlines()
+    start = None
+    marker = f"## {heading}"
+    for idx, line in enumerate(lines):
+        if line.strip() == marker:
+            start = idx
+            break
+    if start is None:
+        return ""
+
+    end = len(lines)
+    for idx in range(start + 1, len(lines)):
+        if lines[idx].startswith("## "):
+            end = idx
+            break
+    return "\n".join(lines[start:end]).strip()
+
+
+def preserve_append_sections(page_path: Path, final_page: str) -> str:
+    if not page_path.exists():
+        return final_page
+    existing = page_path.read_text(encoding="utf-8")
+    preserved: list[str] = []
+    for heading in PRESERVED_APPEND_HEADINGS:
+        section = _extract_h2_section(existing, heading)
+        if section and section not in final_page:
+            preserved.append(section)
+    if not preserved:
+        return final_page
+    return final_page.rstrip() + "\n\n" + "\n\n".join(preserved) + "\n"
 
 
 def write_dry_run_page(state_root: Path, target_date: str, content: str) -> Path:
@@ -843,6 +879,7 @@ def main_batched(args: argparse.Namespace) -> int:
         frontmatter = page_frontmatter(target_date, src_line, tags=_deduped_tags)
         final_page = frontmatter + "\n" + final_body + "\n"
         page_path = page_root / f"{target_date}.md"
+        final_page = preserve_append_sections(page_path, final_page)
 
         if args.dry_run:
             out_path = write_dry_run_page(output_state_root, target_date, final_page)
@@ -1005,6 +1042,7 @@ def main(argv: list[str] | None = None) -> int:
     state_root = Path(args.state_root)
     page_root = Path(args.page_root)
     page_path = page_root / f"{target_date}.md"
+    final_page = preserve_append_sections(page_path, final_page)
     raw_page_path = raw_page_path_for(args, target_date)
 
     if not raw_page_path.exists():

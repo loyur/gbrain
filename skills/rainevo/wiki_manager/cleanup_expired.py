@@ -20,7 +20,7 @@ from typing import Any
 from skills.rainevo.wiki_manager._shared import WORKSPACE_ROOT
 DEFAULT_COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
 DEFAULT_REPORT_ROOT = WORKSPACE_ROOT / "reports/agent_artifacts"
-TRANSIENT_DIRS = ("每日信息汇总", "小作文", "市场热点")
+TRANSIENT_DIRS = ("每日信息汇总", "市场热点")
 STRUCTURAL_NAMES = {
     "README.md",
     "index.md",
@@ -556,7 +556,7 @@ def stage_candidate(
     excerpt = extract_relevant_excerpt(
         source_text,
         target.keywords,
-        xiaozuowen=source.category == "小作文",
+        xiaozuowen=False,
     )
     if not excerpt:
         return None
@@ -683,7 +683,6 @@ def write_reports(
         "## 需要定期清理的类型",
         "",
         *(["- `每日信息汇总/*.md`：每日资讯、跨主题快照，超过阈值后只保留已沉淀信息。"] if "每日信息汇总" in categories else []),
-        *(["- `小作文/*.md`：市场传闻/小道消息，只提取投资相关内容沉淀。"] if "小作文" in categories else []),
         *(["- `市场热点/*.md`：题材轮动、热点追踪、炒股群围观记录，超过阈值后沉淀再删除。"] if "市场热点" in categories else []),
         "- 不清理：raw 文件、`README.md`、`index.md`、`log.md`、索引页、无日期聚合页、个股/行业/概念 canonical Wiki。",
         "",

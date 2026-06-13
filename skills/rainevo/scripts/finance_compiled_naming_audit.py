@@ -31,7 +31,6 @@ STOCK_SUBDIR_BY_MARKET = {
 }
 SPECIAL_SERIES_CATEGORIES = {
     "每日信息汇总",
-    "小作文",
     "宏观分析",
     "市场热点",
     "投资复盘",
@@ -47,7 +46,6 @@ VALID_TOP_CATEGORIES = {
     "宏观分析",
     "宏观研究",
     "港股",
-    "小作文",
     "市场热点",
     "投资复盘",
     "美股",
@@ -95,7 +93,6 @@ DAILY_INFO_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}(?:-(?:am|pm|morning|evening|盘前|午盘|盘后|part\d+|分片\d+))?$",
     re.IGNORECASE,
 )
-ESSAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-小作文$")
 MACRO_ANALYSIS_RE = re.compile(
     r"^(?:"
     r"(?:knowledge-)?\d{4}-\d{2}-\d{2}-daily-news"
@@ -297,7 +294,6 @@ def audit_special_series(path: Path, root: Path, category: str) -> list[Issue]:
         )
     patterns = {
         "每日信息汇总": DAILY_INFO_RE,
-        "小作文": ESSAY_RE,
         "宏观分析": MACRO_ANALYSIS_RE,
         "市场热点": MARKET_SERIES_RE,
         "投资复盘": REVIEW_SERIES_RE,
@@ -368,7 +364,7 @@ def audit_concept(path: Path, root: Path, category: str) -> list[Issue]:
                 "concept_date_series",
                 rel,
                 "普通概念目录里存在日期/周度序列页。",
-                "若是每日汇总、复盘、市场热点或小作文，应迁到对应独立序列目录；否则合并进概念页时间线。",
+                "若是小作文/段子群总结，应合并进每日信息汇总；若是复盘或市场热点，应迁到对应独立序列目录；否则合并进概念页时间线。",
             )
         )
     if CONCEPT_NOISE_RE.search(stem):

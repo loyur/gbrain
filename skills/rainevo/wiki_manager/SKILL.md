@@ -34,16 +34,17 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 **所有收到的文件默认自动入库，不再询问主公。**
 
 判断规则：
-- **小作文/段子群总结** → `MacClaw/finance/compiled/小作文/YYYY-MM-DD-小作文.md`（同日多来源 append）
+- **每日信息汇总** → `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`，作为 finance compiled 当日总览页，集中承载当天全部编译信息
+- **小作文/段子群总结** → `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`（同日多来源 append 到 `## 小作文/段子群总结`）
 - **新闻/研报/资讯分析** → 按内容主题编译到对应分类下
 - 其他类型按需判断，无需中途征询分类，直接入库
 
-## 小作文/段子入库命名规则（2026-06-11 主公纠正）
+## 小作文/段子入库命名规则（2026-06-13 主公纠正）
 
 **按日建文件，不按周聚合。**
 
-- 文件名：`YYYY-MM-DD-小作文.md`（如 `2026-06-11-小作文.md`）
-- 路径：`MacClaw/finance/compiled/小作文/YYYY-MM-DD-小作文.md`
+- 文件名：`YYYY-MM-DD.md`（如 `2026-06-13.md`）
+- 路径：`MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`
 - 同日多来源（段子群、公众号、微信文章等）**append 追加**到同一文件，用 `---` 分隔
 - 看到"段子""小作文"字眼直接编译入库，不问主公归类
 - **旧规则（2026-W{n}.md 按周）已废弃**

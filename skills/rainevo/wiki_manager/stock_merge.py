@@ -34,6 +34,67 @@ from .size_gate import enforce_compiled_size
 from .state_index import StateIndex
 
 
+DAILY_INFO_CATEGORY = "每日信息汇总"
+DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
+
+
+def _append_finance_daily_compile_record(
+    *,
+    config: DomainConfig,
+    target_path: Path,
+    raw_sources: list[str],
+    category: str,
+    title: str,
+) -> None:
+    if config.domain != "finance" or category == DAILY_INFO_CATEGORY:
+        return
+
+    day = today_str()
+    daily_path = config.compiled_dir / DAILY_INFO_CATEGORY / f"{day}.md"
+    if daily_path.resolve() == target_path.resolve():
+        return
+
+    target_rel = _wiki_relative(target_path)
+    marker = f"<!-- finance-compiled-daily: {target_rel} <- {';'.join(raw_sources)} -->"
+    if daily_path.exists():
+        text = daily_path.read_text(encoding="utf-8")
+    else:
+        now = now_iso()
+        text = "\n".join(
+            [
+                "---",
+                f"title: 每日信息汇总 {day}",
+                "type: compiled",
+                "domain: finance",
+                f"category: {DAILY_INFO_CATEGORY}",
+                "status: published",
+                "confidence: medium",
+                f"created: '{day}'",
+                f"updated: '{now}'",
+                "---",
+                "",
+                f"# 每日信息汇总 {day}",
+                "",
+            ]
+        )
+
+    if marker in text:
+        return
+
+    if f"\n{DAILY_COMPILE_RECORD_HEADING}\n" not in text:
+        text = text.rstrip() + f"\n\n{DAILY_COMPILE_RECORD_HEADING}\n\n"
+    else:
+        text = text.rstrip() + "\n"
+
+    alias = (title or target_path.stem).replace("|", "/")
+    line = (
+        f"- `{now_iso()}` | `{category}` | [[{target_rel}|{alias}]] "
+        f"| raw: {len(raw_sources)} raw file(s)\n{marker}\n"
+    )
+    ensure_dir(daily_path.parent)
+    daily_path.write_text(text + line, encoding="utf-8")
+
+
 STOCK_MERGE_CATEGORY = "个股分析"
 STOCK_MARKET_SUBDIR_BY_SUFFIX = {
     "HK": "港股",
@@ -1665,15 +1726,25 @@ def _process_stock_raw_group(
                         compile_state, raw_path=item["raw_path"], target_path=target_path,
                         domain=config.domain, category=resolved_category,
                     )
-        updated_concept_targets = _append_stock_concept_targets(
-            concept_targets,
-            loaded_files,
-            target_root=target_root,
-            config=config,
-            code=code,
-            name=name,
-            dry_run=dry_run,
-        )
+            updated_concept_targets = _append_stock_concept_targets(
+                concept_targets,
+                loaded_files,
+                target_root=target_root,
+                config=config,
+                code=code,
+                name=name,
+                dry_run=dry_run,
+            )
+            try:
+                _append_finance_daily_compile_record(
+                    config=config,
+                    target_path=target_path,
+                    raw_sources=raw_sources,
+                    category=resolved_category,
+                    title=f"{code}-{name}" if name else code,
+                )
+            except Exception:
+                pass  # daily overview is best-effort
 
         result = {
             "raw": raw_sources[0],
