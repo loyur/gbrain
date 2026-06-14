@@ -653,6 +653,100 @@ wiki-review-notify 执行成功但微信未收到通知时：
 4. cron output 文件在 `~/.hermes/cron/output/<job_id>/` 下，可手动读取未投递的内容
 5. wiki-review-notify 报告内容尤其重要（包含编译产出和阻塞问题汇总），投递失败时需手动转发
 
+## ⚠️ Pitfall — `prompts/` 在 .gitignore 之外（主公 2026-06-14 规则）
+
+Wiki 编译产物的 git 归属容易混淆：
+
+- **走 git**（tracked）：`wiki_manager/*.py`（normalizers / compiler / batch / recompile / llm_stages 等）
+- **不走 git**（gitignore）：
+  - `skills/rainevo/memory/MacClaw/`（MacClaw vault 内容，2026-06-12 commit 9512b44 加 gitignore）
+  - `skills/rainevo/wiki_manager/prompts/`（编译 prompt 模板，2026-06-14 commit c905a45 加 gitignore）
+
+**主公 2026-06-14 明确规则**：**"wiki 范畴全不走 git"**——MacClaw 数据 + wiki_manager/prompts 都属 wiki 范畴，不进 commit。
+
+**派工 brief 收口区分**（主公硬约束）：
+- **(i) 源码/cron 脚本修复** → 必须 `scripts/review_gate.sh` + auto commit
+- **(ii) wiki 产物修复**（compiled/raw/prompts/compiled/manifest.json）→ 只跑编译/质量验证，**不**强求 commit，回报"未 commit，nothing to commit 为预期"是正常 DONE
+- 子 agent 报告"DONE 但 nothing to commit" → **不**算 BLOCKED，**不**自动重跑门禁
+
+**踩坑案例**：玄武删除 prompts/ai/记忆系统.md 和 memory-system.md 时，git status 显示 `D`（staged deletion 但未 commit）。处理流程：
+1. 加 `skills/rainevo/wiki_manager/prompts/` 进 .gitignore
+2. `git reset HEAD -- <deleted prompts files>` 取消 D 暂存（避免进 commit）
+3. `git add .gitignore && git commit -m "chore(gitignore): exclude wiki_manager prompts" .gitignore`（只 commit gitignore，不 commit prompts 删除）
+4. D 状态保留为 `D `（unstaged），等价满足"wiki 不走 git"
+
+## ⚠️ Pitfall — 玄武重编译任务 600s 子代理 timeout 风险（kimi-k2.6 端点慢）
+
+**现象**：`delegate_task` 派玄武跑 `recompile.py` 经常命中 600s 父超时（实际是 `child_timeout_seconds: 1200` for xuanwu profile，但 delegate_task 默认 600s 兜底），45+ API calls 后未完成。
+
+**根因**（2026-06-14 实战）：
+- 玄武/xuanwu 当前 `model.default = kimi-k2.6 / unicom-cloud`（端点 `https://aigw-gzgy2.cucloud.cn:8443/v1`）
+- 联通云端点不稳/慢，单次 LLM 调用 30-60s
+- 多次连续 LLM 调用 + file/terminal 操作累计 → 45 API calls 平均 13.3s/call，命中 600s
+
+**修法（派工 brief 模板）**：
+```markdown
+### ⚠️ Timeout 风险预案
+- 玄武 xuanwu 默认 kimi-k2.6/unicom-cloud 端点慢，600s timeout 风险高
+- **备份先于**任何 destructive action（重编译前 `cp <file> <file>.bak-<时间戳>`）
+- LLM 调用：单页 30-60s，2 页 ≈ 60-120s，加上 file/terminal 开销 ~ 200s
+- 超时后：保留 .bak 不删，让主公决定（不覆盖、不擅自合并）
+- **不**自动 commit 重编译产物（prompts/ 在 gitignore，产物仅验证合规即可）
+```
+
+**重编译产物合规审计清单**（重编译后必须做）：
+```bash
+# size 接近原 size（重编译产物不应突变 2x+）
+echo "size: $(wc -c < "$f") bytes"
+
+# fm 字段数应 ≥ 13（14 个标准字段 - 可选）
+echo "fm: $(head -50 "$f" | grep -cE '^[a-z_]+:')"
+
+# h1 章节数符合模板（10 大主题骨架 + 当日特定子节）
+echo "h1: $(grep -c '^## ' "$f")"
+
+# 必填字段检查
+echo "tags: $(grep -A 0 '^tags:' "$f" | head -1)"  # 必须有
+echo "date: $(grep -E '^date:' "$f")"               # 必须有
+echo "owner: $(grep -E '^owner:' "$f")"              # 应为空（应删除）
+echo "顶部引用块: $(head -10 "$f" | grep -E '数据来源|生成时间')"  # 必须有
+```
+
+**典型不合规**：重编译产物 tags 写成 `**消费/玩具**`/`**化工/化纤**` 等分类标签而不是 A 股代码（如 `002361.SZ`）—— LLM 自由发挥，没严格按 prompt overlay 的"tags 包含 A 股代码"约定。
+
+## ⚠️ Pitfall — daily_info_compile prompt overlay 范式（2026-06-14 落地）
+
+建立/更新 wiki 类别 overlay（`prompts/<domain>/<category>.md`）的标准模式：
+
+**Overlay 结构**（玄武 24 条规范落地版）：
+1. 4-5 条核心规范（保留原简版）+ 扩展 15-20 条具体规范
+2. 每条规范以 `-` 开头，是操作性指令（**不**是描述）
+3. 明确边界：什么该做、什么不该做
+4. frontmatter 必填字段 + 字段值约定（`type/domain/category/status/workflow/...`）
+5. provenance 子结构必填项
+6. 一级章节骨架（按主题分类，二级 `### X.Y` 主题内重置，不全局连续）
+7. 顶部引用块格式（`> 数据来源：<src1>（<n>条） | <src2>（<n>条）`）
+8. 个股标注约定（首次 `公司名（代码）`、重复省略代码、推荐 `**公司名（代码）**`）
+9. tags 包含 A 股代码（`XXXXXX.SH`/`XXXXXX.SZ`/`XXXX.HK`）
+10. 内容长度上限豁免（wiki 30-60KB 可破例）
+11. 增量编译 append 模式（同日多 raw append 到同文件）
+12. 与 base prompt 边界（base = 通用结构，overlay = 具体字段集）
+13. **模板事实标准段**："以 <具体文件路径> 为事实标准，后续 <workflow> 须严格符合本规范"
+
+**加载机制**：`_load_prompt(domain, category)` → base + overlay 拼接（base 在前，overlay 在后）。修改 overlay 时**保留** base 已定义的通用结构，**不**与 base 冲突。
+
+**验证**（改完 overlay 必跑）：
+```bash
+python3 -c "
+from skills.rainevo.wiki_manager.normalizers import _load_prompt
+result = _load_prompt('finance', '每日信息汇总')
+print('LENGTH:', len(result))
+print('HEAD:', result[:200])
+print('TAIL:', result[-200:])
+print('CONTAINS overlay key:', '<key>' in result)
+"
+```
+
 ## Module Entry Points
 
 ```bash

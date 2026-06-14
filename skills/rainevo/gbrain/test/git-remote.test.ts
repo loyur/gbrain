@@ -36,11 +36,6 @@ function writeFakeGit(): void {
 mode=$(cat "${FAKE_GIT_MODE}" 2>/dev/null || echo ok)
 case "$mode" in
   fail) exit 1 ;;
-  fail-fast-forward)
-    echo "hint: Diverging branches can't be fast-forwarded, you need to either:" >&2
-    echo "fatal: Not possible to fast-forward, aborting." >&2
-    exit 1
-    ;;
   url-drift) echo "https://github.com/different/url" ;;
   url-match) echo "https://github.com/expected/url" ;;
   *) ;;
@@ -67,7 +62,7 @@ function clearArgvLog(): void {
   writeFileSync(FAKE_GIT_LOG, '');
 }
 
-function setMode(mode: 'ok' | 'fail' | 'fail-fast-forward' | 'url-drift' | 'url-match'): void {
+function setMode(mode: 'ok' | 'fail' | 'url-drift' | 'url-match'): void {
   writeFileSync(FAKE_GIT_MODE, mode);
 }
 
@@ -352,22 +347,6 @@ describe('pullRepo', () => {
     setMode('fail');
     await withEnv({ PATH: fakePath() }, async () => {
       expect(() => pullRepo(repo)).toThrow(GitOperationError);
-    });
-    rmSync(repo, { recursive: true, force: true });
-  });
-
-  test('includes git stderr when pull fails', async () => {
-    const repo = join(FAKE_GIT_DIR, 'pull-diverged');
-    mkdirSync(repo, { recursive: true });
-    setMode('fail-fast-forward');
-    await withEnv({ PATH: fakePath() }, async () => {
-      try {
-        pullRepo(repo);
-        throw new Error('expected throw');
-      } catch (e) {
-        expect(e).toBeInstanceOf(GitOperationError);
-        expect(String((e as Error).message)).toContain('Not possible to fast-forward');
-      }
     });
     rmSync(repo, { recursive: true, force: true });
   });

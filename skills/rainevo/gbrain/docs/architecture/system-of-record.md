@@ -51,7 +51,7 @@ from the markdown contract.
 | Category | How it's stored in markdown | Derived DB table | Reconciler |
 |---|---|---|---|
 | **Takes** (incl. hunches, bets) | `## Takes` fenced table between `<!--- gbrain:takes:begin -->` / `:end -->` markers | `takes` | `extract takes` |
-| **Facts** | `## Facts` fenced table between the facts begin/end markers (spelled as `<!--- gbrain:facts:begin` + `-->` / `<!--- gbrain:facts:end` + `-->`) | `facts` | `extract_facts` cycle phase |
+| **Facts** | `## Facts` fenced table between `<!--- gbrain:facts:begin -->` / `:end -->` markers | `facts` | `extract_facts` cycle phase |
 | **Links** | Inline `[text](slug)` / `[[slug]]` in markdown body + frontmatter `direction: incoming` | `links` | `extract links` |
 | **Timeline** | `## Timeline` section after `<!-- timeline -->` sentinel | `timeline_entries` | `extract timeline` |
 | **Tags** | Frontmatter `tags:` YAML array | `tags` | `importFromFile` (reconciles per-page on import) |

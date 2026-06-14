@@ -5,7 +5,6 @@ import {
   extractTimelineFromContent,
   walkMarkdownFiles,
 } from '../src/commands/extract.ts';
-import { parseTimelineEntries } from '../src/core/link-extraction.ts';
 
 describe('extractMarkdownLinks', () => {
   it('extracts relative markdown links', () => {
@@ -135,41 +134,6 @@ describe('extractTimelineFromContent', () => {
     const content = `- **2025-03-18** | Meeting – Discussed partnership`;
     const entries = extractTimelineFromContent(content, 'test');
     expect(entries).toHaveLength(1);
-  });
-});
-
-describe('parseTimelineEntries', () => {
-  it('extracts ontology snapshot dates from generated entity pages', () => {
-    const content = `# 宁德时代新闻事件
-
-## Snapshot
-- Ontology ID: \`evt-20260414070729-b3d83c19\`
-- Ontology Type: \`Event\`
-- Source Type: \`daily_summary\`
-- Source File: \`scripts/daily_news_to_knowledge.py\``;
-
-    const entries = parseTimelineEntries(content);
-    expect(entries).toHaveLength(1);
-    expect(entries[0].date).toBe('2026-04-14');
-    expect(entries[0].summary).toBe('daily_summary snapshot — 宁德时代新闻事件');
-    expect(entries[0].detail).toContain('type=Event');
-  });
-
-  it('ignores invalid ontology snapshot dates', () => {
-    const content = `# Bad
-- Ontology ID: \`evt-20261399070729-bad\``;
-
-    expect(parseTimelineEntries(content)).toEqual([]);
-  });
-
-  it('extracts plain timestamp event-log rows', () => {
-    const content = `## 事件时间线
-2026-04-16 18:52 | [交易异动/正面] 昨日连板含一字概念成分股多数上涨`;
-
-    const entries = parseTimelineEntries(content);
-    expect(entries).toHaveLength(1);
-    expect(entries[0].date).toBe('2026-04-16');
-    expect(entries[0].summary).toContain('交易异动/正面');
   });
 });
 

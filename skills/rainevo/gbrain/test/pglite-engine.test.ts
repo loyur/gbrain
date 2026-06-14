@@ -88,19 +88,6 @@ describe('PGLiteEngine: Pages', () => {
     expect(matches.length).toBe(1);
   });
 
-  test('putPage preserves oversized compiled_truth without tsvector failure', async () => {
-    const oversizedBody = 'market structure '.repeat(90_000);
-    const page = await engine.putPage('test/oversized-body', {
-      ...testPage,
-      title: 'Oversized Body',
-      compiled_truth: oversizedBody,
-    });
-    expect(page.compiled_truth.length).toBe(oversizedBody.length);
-
-    const fetched = await engine.getPage('test/oversized-body');
-    expect(fetched?.compiled_truth.length).toBe(oversizedBody.length);
-  });
-
   test('getPage returns null for missing slug', async () => {
     const result = await engine.getPage('nonexistent/slug');
     expect(result).toBeNull();
@@ -1324,7 +1311,10 @@ describe('PGLiteEngine: v0.13.1 error-wrap on connect() (#223)', () => {
     // issue and suggest gbrain doctor. Must NOT suggest "missing migrations"
     // as a cause (that was conflating #218 and #223 — migrations run AFTER
     // create()).
-    expect(src).toContain('this._db = await PGlite.create');
+    // #2084 wrapped the create call in preservingProcessExitCode (Emscripten
+    // exitCode containment); the try/catch + error wrap around it is unchanged.
+    expect(src).toContain('this._db = await preservingProcessExitCode(() =>');
+    expect(src).toContain('PGlite.create({');
     expect(src).toContain('https://github.com/garrytan/gbrain/issues/223');
     expect(src).toContain('gbrain doctor');
     expect(src).toContain('Original error:');

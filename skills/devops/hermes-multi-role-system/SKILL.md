@@ -46,7 +46,59 @@ metadata:
 
 ---
 
-## 第一步：Profile 初始化
+## 白虎边界（主公 2026-06-14 明确）
+
+- **白虎 = 仅排查/审查**；不承接执行/修复。
+- 修复发现的问题 → 转青龙/青蛇，**不**再"白虎排查 + 白虎顺手修"。
+- 大象的"自修 + review gate + auto commit"特权（rules/AGENTS/SOUL 变更）**不**适用于白虎——白虎 review 仓库 dirty 改动后，修复动作由执行角色承担。
+
+## 朱雀错误兜底（主公 2026-06-14 明确）
+
+- 同一任务同一执行角色**连续失败 2 次** → 派朱雀 root cause + 出新方案。
+- 朱雀**不**直接执行代码修改；朱雀的 crystallize 用 `mcp_rainevo_put_page` 兜底（朱雀工具面无 terminal/code_execution）。
+- 朱雀权限**不限于**研究/方案：2 次错误兜底是常规任务，**不**需要主公拍板。
+
+## 跨 profile 写规则
+
+- `skills/rainevo/memory/MacClaw/...` 属于 default profile；玄武/朱雀/白虎写时触发 cross-profile soft guard。
+- 处置：派 default profile (m3) 写；**不**放宽其他 profile SOUL。
+
+## 角色路由细化（主公 2026-06-14 明确）
+
+| 角色 | 边界 | 工具链 | 典型任务 |
+|---|---|---|---|
+| **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
+| **白虎** | **仅排查/审查**；不承接执行/修复 | openai-codex OAuth | review dirty 改动 / 风险排查 / 验证 bug 修复 |
+| **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
+| **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
+| **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
+| **朱雀** | 研究/方案 + **2 次错误兜底** | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 |
+
+**关键澄清**（主公多次重申）：
+1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。
+2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案。
+3. **大象的"自修 + review gate + auto commit"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）；**不**是白虎的特权。
+
+## 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
+
+两段式 + 跑/完/阻计数 + 关键行：
+
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻
+
+关键：
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX、xx分钟）
+- ⏸ <标题>（原因 + 等主公/等结果）
+```
+
+**规则**：
+- 默认不汇报（按 SOUL.md）；被问起/出错/阻塞/被决策时再报
+- 计数仅列**当前 session** 内
+- 关键行 ≤ 5 条；每条一行
+- **不**展开 diff / **不**打印 key / **不**展开日志
+- 完成时用 ✅ + 标题（关键数据）；跑中用 🏃 + pid + 预估；阻塞用 ⏸ + 原因
+- 不通过大段文字解释，**让主公扫一眼**就懂
 
 为每个角色创建独立 Profile：
 

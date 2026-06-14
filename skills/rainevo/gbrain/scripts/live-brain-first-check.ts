@@ -13,9 +13,9 @@
  * to validate the wave against the real deployment.
  *
  * Usage:
- *   $OPENCLAW_WORKSPACE=~/.hermes/workspace bun run scripts/live-brain-first-check.ts
- *   $OPENCLAW_WORKSPACE=~/.hermes/workspace bun run scripts/live-brain-first-check.ts --json
- *   $OPENCLAW_WORKSPACE=~/.hermes/workspace bun run scripts/live-brain-first-check.ts --fix-preview
+ *   $OPENCLAW_WORKSPACE=~/.openclaw/workspace bun run scripts/live-brain-first-check.ts
+ *   $OPENCLAW_WORKSPACE=~/.openclaw/workspace bun run scripts/live-brain-first-check.ts --json
+ *   $OPENCLAW_WORKSPACE=~/.openclaw/workspace bun run scripts/live-brain-first-check.ts --fix-preview
  *
  * Exit codes:
  *   0 — workspace clean (no violators) OR workspace not configured
@@ -45,7 +45,7 @@ function main(): number {
   if (!process.env.OPENCLAW_WORKSPACE && !process.env.GBRAIN_SKILLS_DIR) {
     process.stderr.write(
       '[live-brain-first] No skills dir source set. Set OPENCLAW_WORKSPACE or GBRAIN_SKILLS_DIR.\n' +
-      '  $OPENCLAW_WORKSPACE=~/.hermes/workspace bun run scripts/live-brain-first-check.ts\n',
+      '  $OPENCLAW_WORKSPACE=~/.openclaw/workspace bun run scripts/live-brain-first-check.ts\n',
     );
     return 0; // not configured = not a failure
   }

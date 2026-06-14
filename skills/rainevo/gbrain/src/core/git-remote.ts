@@ -149,21 +149,6 @@ const GIT_ENV = {
   SSH_ASKPASS: '/bin/false',
 } as const;
 
-function childProcessErrorMessage(e: unknown): string {
-  const err = e as {
-    message?: string;
-    stderr?: Buffer | string;
-    stdout?: Buffer | string;
-  };
-  const parts = [err.message ?? String(e)];
-  for (const stream of [err.stderr, err.stdout]) {
-    const text = Buffer.isBuffer(stream) ? stream.toString('utf-8') : stream;
-    const trimmed = typeof text === 'string' ? text.trim() : '';
-    if (trimmed) parts.push(trimmed);
-  }
-  return parts.join('\n');
-}
-
 /**
  * Clone a remote git repo with SSRF-defensive flags.
  * - destDir must NOT exist or must be empty.
@@ -226,7 +211,7 @@ export function pullRepo(repoPath: string, opts: { timeoutMs?: number } = {}): v
   } catch (e) {
     throw new GitOperationError(
       'pull',
-      `git pull failed in ${repoPath}: ${childProcessErrorMessage(e)}`,
+      `git pull failed in ${repoPath}: ${(e as Error).message}`,
       e,
     );
   }

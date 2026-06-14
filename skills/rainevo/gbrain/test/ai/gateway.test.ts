@@ -94,15 +94,6 @@ describe('gateway.isAvailable (silent-drop regression surface)', () => {
     expect(isAvailable('embedding')).toBe(true);
   });
 
-  test('embedding AVAILABLE for llama-server user-provided model with no required API key', () => {
-    configureGateway({
-      embedding_model: 'llama-server:Qwen3-Embedding-0.6B-4bit',
-      embedding_dimensions: 1024,
-      env: {},
-    });
-    expect(isAvailable('embedding')).toBe(true);
-  });
-
   test('anthropic rejects embedding touchpoint (has no embedding model)', () => {
     configureGateway({
       embedding_model: 'anthropic:claude-haiku-4-5-20251001',

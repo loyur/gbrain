@@ -2,9 +2,9 @@
 name: skill-creator
 version: 1.0.0
 description: |
-  Legacy entry for creating skills. Delegate new OpenClaw skill creation to
-  autoskill for observation, proposal, duplicate, verification, registration,
-  and final review-gate workflow; use skillify for completeness standards.
+  Create new skills following the GBrain conformance standard. Generates SKILL.md
+  with frontmatter, Contract, Phases, Output Format, and Anti-Patterns. Checks
+  MECE against existing skills. Updates manifest and resolver.
 triggers:
   - "create a skill"
   - "new skill"
@@ -19,41 +19,64 @@ mutating: true
 
 ## Contract
 
-This skill is a compatibility alias. For OpenClaw workspace skills, it delegates
-creation to `skills/autoskill/SKILL.md` and uses `skillify` as the completeness
-standard. It no longer maintains a parallel manifest or resolver update flow.
+This skill guarantees:
+- New skill follows conformance standard (frontmatter + required sections)
+- MECE check: no overlap with existing skills' triggers
+- Manifest.json updated
+- RESOLVER.md updated with routing entry
+- Skill passes conformance tests (`bun test test/skills-conformance.test.ts`)
 
 ## Phases
 
 1. **Identify the gap.** What capability is missing? What user intent has no skill?
-2. **Check duplicates.** Run `python3 scripts/autoskill_cli.py check` with the proposed slug, description, and triggers. If it returns `extend_existing`, update that skill instead of creating a new one.
-3. **Create an inactive candidate.** Run `python3 scripts/autoskill_cli.py create`; candidates live under `tmp/autoskill/candidates/<slug>/` and are not scanned by `skill-trigger-index`.
-4. **Apply skillify standards.** Ensure the candidate has frontmatter, Contract, Phases, Output Format, Anti-Patterns, and tests where deterministic behavior exists.
-5. **Verify.** Run `python3 scripts/autoskill_cli.py verify --candidate <slug>` after the final candidate edit. The receipt must show `scripts/codex_review_gate.sh` with status `pass`.
-6. **Register.** Run `python3 scripts/autoskill_cli.py register --candidate <slug> --receipt <verify-receipt>` only when that verify receipt passes. Registration writes `skills/<slug>/SKILL.md` as a direct child so frontmatter triggers become active.
+2. **MECE check.** Review `skills/manifest.json` and `skills/RESOLVER.md`. Does any existing skill already cover this? If so, extend it instead of creating a new one.
+3. **Create SKILL.md.** Use this template:
 
-Automatic path:
+```yaml
+---
+name: {skill-name}
+version: 1.0.0
+description: |
+  {One paragraph describing what the skill does and when to use it.}
+triggers:
+  - "{trigger phrase 1}"
+  - "{trigger phrase 2}"
+tools:
+  - {tool1}
+  - {tool2}
+mutating: {true|false}
+---
 
-1. Record a task, failure review, or repeated workflow with `python3 scripts/autoskill_cli.py observe`.
-2. Generate the inactive candidate with `python3 scripts/autoskill_cli.py propose`.
-3. Use `python3 scripts/autoskill_cli.py run --observation <path-or-slug>` only when explicit automatic registration is intended. `run` verifies the candidate, registers it, and runs a final review gate over the registered `skills/<slug>/SKILL.md` diff.
+# {Skill Title}
 
-Minimum candidate shape:
+## Contract
+{What this skill guarantees — 3-5 bullet points}
 
-- Frontmatter: `name`, `version`, `description`, `triggers`, `tools`, `mutating`.
-- Body sections: `Contract`, `Phases`, `Output Format`, `Anti-Patterns`.
-- No `risk_level` frontmatter.
+## Phases
+{Numbered workflow steps}
+
+## Output Format
+{What good output looks like}
+
+## Anti-Patterns
+{What NOT to do — 3-5 items}
+
+## Tools Used
+{GBrain operations used, with descriptions}
+```
+
+4. **Add to manifest.** Update `skills/manifest.json` with name, path, description.
+5. **Add to resolver.** Update `skills/RESOLVER.md` with routing entry in the appropriate category.
+6. **Verify.** Run `bun test test/skills-conformance.test.ts` to confirm the new skill passes.
 
 ## Output Format
 
-Autoskill duplicate decision, inactive candidate path, verification receipt, and
-registered `skills/<slug>/SKILL.md` path.
+New `skills/{name}/SKILL.md` file + updated manifest + updated resolver.
 
 ## Anti-Patterns
 
 - Creating a skill that overlaps with an existing one (violates MECE)
-- Skipping autoskill duplicate checks against existing skills
+- Skipping the MECE check against existing skills
 - Creating a skill without triggers in frontmatter
-- Adding `risk_level` frontmatter
-- Registering a candidate without a passing `scripts/codex_review_gate.sh` receipt
+- Not updating manifest.json and RESOLVER.md
 - Creating a skill without an Anti-Patterns section

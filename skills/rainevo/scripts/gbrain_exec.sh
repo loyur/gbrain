@@ -6,18 +6,22 @@ WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 ENGINE_DIR="$WORKSPACE_ROOT/skills/rainevo/gbrain"
 BIN="$ENGINE_DIR/bin/gbrain"
 
-if [[ ! -x "$BIN" ]]; then
-  if ! command -v bun >/dev/null 2>&1; then
-    echo "gbrain binary is missing and bun is not available to build it: $BIN" >&2
-    exit 127
-  fi
+cd "$ENGINE_DIR"
 
-  mkdir -p "$ENGINE_DIR/bin"
-  cd "$ENGINE_DIR"
-  if [[ ! -d node_modules ]]; then
-    bun install --frozen-lockfile --ignore-scripts
-  fi
-  bun build --compile --outfile "$BIN" src/cli.ts
+# Bun's compiled single-file binary does not currently carry all bundled
+# schema-pack assets, so Hermes runs the source CLI by default. Operators can
+# opt into the compiled binary only after verifying schema-pack resolution.
+if [[ "${GBRAIN_USE_COMPILED:-0}" == "1" && -x "$BIN" ]]; then
+  exec "$BIN" "$@"
 fi
 
-exec "$BIN" "$@"
+if ! command -v bun >/dev/null 2>&1; then
+  echo "bun is required to run gbrain from source: $ENGINE_DIR" >&2
+  exit 127
+fi
+
+if [[ ! -d node_modules ]]; then
+  bun install --frozen-lockfile --ignore-scripts
+fi
+
+exec bun run src/cli.ts "$@"

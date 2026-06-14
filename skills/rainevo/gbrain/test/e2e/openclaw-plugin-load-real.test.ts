@@ -57,7 +57,7 @@ function which(bin: string): string | null {
 const PLUGIN_ID = 'gbrain-context-engine';
 const ENGINE_ID = 'gbrain-context';
 // Use a process-unique profile name so two concurrent test runs (e.g.,
-// Conductor sibling workspaces) don't collide on `~/.hermes-<profile>`.
+// Conductor sibling workspaces) don't collide on `~/.openclaw-<profile>`.
 const PROFILE = `gbrain-ctx-e2e-${process.pid}`;
 const PROFILE_DIR = join(homedir(), `.openclaw-${PROFILE}`);
 

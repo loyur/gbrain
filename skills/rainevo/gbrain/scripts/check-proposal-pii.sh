@@ -33,7 +33,7 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROPOSALS_DIR="$REPO_ROOT/docs/proposals"
 
 # Structural patterns. One per line. Matched case-insensitively, fixed-string

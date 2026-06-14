@@ -10,7 +10,7 @@
  * caller to `gbrainPath(...)`. This test is the regression gate.
  *
  * Scope: write-isolation only. Read-side host detection in
- * `src/commands/init.ts` (reading `~/.claude`, `~/.hermes`, etc. for module
+ * `src/commands/init.ts` (reading `~/.claude`, `~/.openclaw`, etc. for module
  * fingerprinting) is the documented v1 caveat and is NOT asserted here.
  */
 

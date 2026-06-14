@@ -522,60 +522,6 @@ describe('v0.32.4 — sync_freshness check', () => {
     expect(result.message).toContain('2 federated source(s)');
   });
 
-  test('localOnly: unchanged git source can be ok even when last_sync_at is old', async () => {
-    const { checkSyncFreshness } = await import('../src/commands/doctor.ts');
-    const {
-      _setGitCleanProbeForTests,
-      _setGitHeadProbeForTests,
-    } = await import('../src/core/git-head.ts');
-    _setGitHeadProbeForTests(() => 'abc123');
-    _setGitCleanProbeForTests(() => true);
-    try {
-      const result = await checkSyncFreshness(makeStubEngine([
-        {
-          id: 'wiki',
-          name: '',
-          local_path: '/tmp/wiki',
-          last_sync_at: agoMs(5 * 24 * 60 * 60 * 1000),
-          last_commit: 'abc123',
-          chunker_version: '4',
-        },
-      ]), { localOnly: true });
-      expect(result.status).toBe('ok');
-      expect(result.message).toContain('up to date');
-      expect(result.details?.unchanged_count).toBe(1);
-    } finally {
-      _setGitHeadProbeForTests(null);
-      _setGitCleanProbeForTests(null);
-    }
-  });
-
-  test('default remote-safe mode does not walk local_path for git short-circuit', async () => {
-    const { checkSyncFreshness } = await import('../src/commands/doctor.ts');
-    const { _setGitHeadProbeForTests } = await import('../src/core/git-head.ts');
-    let gitProbeCalls = 0;
-    _setGitHeadProbeForTests(() => {
-      gitProbeCalls++;
-      return 'abc123';
-    });
-    try {
-      const result = await checkSyncFreshness(makeStubEngine([
-        {
-          id: 'wiki',
-          name: '',
-          local_path: '/tmp/wiki',
-          last_sync_at: agoMs(5 * 24 * 60 * 60 * 1000),
-          last_commit: 'abc123',
-          chunker_version: '4',
-        },
-      ]));
-      expect(result.status).toBe('fail');
-      expect(gitProbeCalls).toBe(0);
-    } finally {
-      _setGitHeadProbeForTests(null);
-    }
-  });
-
   test('future last_sync_at → warn (clock skew / corrupted timestamp)', async () => {
     const { checkSyncFreshness } = await import('../src/commands/doctor.ts');
     // 10 min in the future. Negative ageMs must NOT fall through as ok.

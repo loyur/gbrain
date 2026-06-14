@@ -13,6 +13,7 @@
 
 import type { BrainEngine } from './engine.ts';
 import type { PageType } from './types.ts';
+import { ensureWellFormed } from './text-safe.ts';
 
 /**
  * v0.42.7 — link-extraction version stamp. Bump this ISO timestamp whenever the
@@ -575,12 +576,22 @@ export async function extractPageLinks(
   return { candidates: result, unresolved: fmUnresolved };
 }
 
-/** Excerpt a window of `width` chars around `idx`, collapsed to one line. */
+/**
+ * Excerpt a window of `width` chars around `idx`, collapsed to one line.
+ *
+ * The window is sliced by raw UTF-16 index, so a boundary can land inside a
+ * surrogate pair (any non-BMP char — emoji, math alphanumerics, non-BMP CJK)
+ * and leave a lone surrogate half. That lone half flows into the link `context`
+ * field and, when the batch is serialized for the `jsonb_to_recordset` insert,
+ * makes Postgres reject the WHOLE batch on the `::jsonb` cast — aborting the
+ * entire `extract --stale` run (#2011). `ensureWellFormed` replaces any orphaned
+ * half with U+FFFD before the slice escapes this function.
+ */
 function excerpt(s: string, idx: number, width: number): string {
   const half = Math.floor(width / 2);
   const start = Math.max(0, idx - half);
   const end = Math.min(s.length, idx + half);
-  return s.slice(start, end).replace(/\s+/g, ' ').trim();
+  return ensureWellFormed(s.slice(start, end)).replace(/\s+/g, ' ').trim();
 }
 
 // ─── Relationship type inference (deterministic, zero LLM) ──────
@@ -1092,8 +1103,6 @@ export interface TimelineCandidate {
 // Match: `- **YYYY-MM-DD** | summary` or `- **YYYY-MM-DD** -- summary`
 // or `- **YYYY-MM-DD** - summary` or just `**YYYY-MM-DD** | summary`.
 const TIMELINE_LINE_RE = /^\s*-?\s*\*\*(\d{4}-\d{2}-\d{2})\*\*\s*[|\-–—]+\s*(.+?)\s*$/;
-// Match plain event-log rows: `YYYY-MM-DD HH:MM | summary` or `YYYY-MM-DD | summary`.
-const PLAIN_TIMELINE_LINE_RE = /^\s*-?\s*(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\s*[|｜]\s*(.+?)\s*$/;
 
 /**
  * Parse timeline entries from content. Looks at:
@@ -1110,7 +1119,7 @@ export function parseTimelineEntries(content: string): TimelineCandidate[] {
 
   let i = 0;
   while (i < lines.length) {
-    const m = TIMELINE_LINE_RE.exec(lines[i]) ?? PLAIN_TIMELINE_LINE_RE.exec(lines[i]);
+    const m = TIMELINE_LINE_RE.exec(lines[i]);
     if (!m) {
       i++;
       continue;
@@ -1147,37 +1156,7 @@ export function parseTimelineEntries(content: string): TimelineCandidate[] {
     result.push({ date, summary, detail: detailLines.join(' ').trim() });
     i = j;
   }
-
-  const ontology = parseOntologySnapshotTimeline(content);
-  if (ontology) {
-    const duplicate = result.some(e => e.date === ontology.date && e.summary === ontology.summary);
-    if (!duplicate) result.push(ontology);
-  }
   return result;
-}
-
-function parseOntologySnapshotTimeline(content: string): TimelineCandidate | null {
-  if (!content.includes('Ontology ID:')) return null;
-  const idMatch = content.match(/Ontology ID:\s*`?([a-z]+)-(\d{4})(\d{2})(\d{2})[a-z0-9-]*`?/i);
-  if (!idMatch) return null;
-
-  const date = `${idMatch[2]}-${idMatch[3]}-${idMatch[4]}`;
-  if (!isValidDate(date)) return null;
-
-  const title = content.match(/^#\s+(.+?)\s*$/m)?.[1]?.trim();
-  const sourceType = content.match(/Source Type:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
-  const sourceFile = content.match(/Source File:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
-  const ontologyType = content.match(/Ontology Type:\s*`?([^`\n]+)`?/i)?.[1]?.trim();
-
-  const label = sourceType ? `${sourceType} snapshot` : 'Ontology snapshot';
-  const summary = title ? `${label} — ${title}` : label;
-  const detailParts = [
-    `Ontology ID: ${idMatch[1]}-${idMatch[2]}${idMatch[3]}${idMatch[4]}`,
-    ontologyType ? `type=${ontologyType}` : '',
-    sourceFile ? `source_file=${sourceFile}` : '',
-  ].filter(Boolean);
-
-  return { date, summary, detail: detailParts.join('; ') };
 }
 
 /** Validate date string represents a real calendar date in ISO YYYY-MM-DD form. */

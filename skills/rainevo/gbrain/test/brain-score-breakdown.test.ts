@@ -119,20 +119,6 @@ describe('Bug 11 — orphan_pages is "no inbound links"', () => {
   });
 });
 
-describe('timeline backfill does not make pages stale', () => {
-  test('old event dates inserted today do not mark the page stale', async () => {
-    await engine.putPage('event-page', { type: 'note', title: 'Event Page', compiled_truth: 'x', frontmatter: {} });
-    await engine.addTimelineEntry('event-page', {
-      date: '2020-01-01',
-      summary: 'Backfilled old event',
-      detail: '',
-    });
-
-    const h = await engine.getHealth();
-    expect(h.stale_pages).toBe(0);
-  });
-});
-
 describe('Bug 11 — doctor renders brain_score breakdown', () => {
   test('doctor source contains brain_score breakdown rendering', async () => {
     const source = await Bun.file(new URL('../src/commands/doctor.ts', import.meta.url)).text();

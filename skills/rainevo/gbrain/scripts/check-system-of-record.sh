@@ -31,7 +31,7 @@ set -euo pipefail
 if [ -n "${GBRAIN_SCAN_ROOT:-}" ]; then
   ROOT="$GBRAIN_SCAN_ROOT"
 else
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fi
 cd "$ROOT"
 

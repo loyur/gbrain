@@ -5,15 +5,19 @@
 	<key>Label</key>
 	<string>com.hermes.gbrain.reembed1536</string>
 	<key>ProgramArguments</key>
-	<array>
-		<string>/opt/homebrew/bin/python3</string>
-		<string>/Users/loyuruan/.hermes/scripts/gbrain_reembed_batch.py</string>
-		<string>--model</string>
-		<string>hermes-embedding-gte-qwen2-1.5b-1536</string>
-		<string>--dimensions</string>
-		<string>1536</string>
-		<string>--batch-size</string>
-		<string>32</string>
+		<array>
+			<string>/opt/homebrew/bin/python3</string>
+			<string>/Users/loyuruan/.hermes/scripts/gbrain_reembed_batch.py</string>
+			<string>--base-url</string>
+			<string>http://127.0.0.1:18086/v1</string>
+			<string>--model</string>
+			<string>gte-Qwen2-1.5B-instruct-Q4_K_M.gguf</string>
+			<string>--dimensions</string>
+			<string>1536</string>
+			<string>--batch-size</string>
+			<string>4</string>
+			<string>--order</string>
+			<string>token_count</string>
 		<string>--log-every</string>
 		<string>1</string>
 		<string>--timeout</string>

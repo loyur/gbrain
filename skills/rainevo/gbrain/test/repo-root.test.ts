@@ -73,7 +73,7 @@ describe('findRepoRoot', () => {
     expect(found.source).toBe('openclaw_workspace_env');
   });
 
-  it('auto-detect: falls back to ~/.hermes/workspace/skills when env var is not set', () => {
+  it('auto-detect: falls back to ~/.openclaw/workspace/skills when env var is not set', () => {
     const cwd = scratch();
     const home = scratch();
     seedSkillsDir(join(home, '.openclaw', 'workspace', 'skills'));

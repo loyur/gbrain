@@ -33,7 +33,7 @@
 # the allowlist.
 set -euo pipefail
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # Files allowed to import `operations` directly. Each entry must be

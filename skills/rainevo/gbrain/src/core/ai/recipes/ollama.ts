@@ -20,9 +20,6 @@ export const ollama: Recipe = {
       // Ollama's batch capacity depends on the locally loaded model + the
       // OLLAMA_NUM_PARALLEL config; no static cap to declare. v0.32 (#779).
       no_batch_cap: true,
-      max_input_tokens: 512,
-      chars_per_token: 1,
-      safety_factor: 0.8,
     },
   },
   setup_hint: 'Install Ollama from https://ollama.ai, then `ollama pull nomic-embed-text` and `ollama serve`.',

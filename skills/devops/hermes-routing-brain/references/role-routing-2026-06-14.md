@@ -1,63 +1,59 @@
-# 角色路由细化（主公 2026-06-14 明确，违反会被当场指出）
+# 角色路由细化纪要 — 2026-06-14
 
-## 角色矩阵
+主公 2026-06-14 多轮明确：
 
-| 角色 | agentId | profile | 接什么 | 不接什么 |
-|---|---|---|---|---|
-| 大象 | main | default | 问答/分类/派工/review 调度/汇总/crystallize 派工/AGENTS.md/rules/SOUL 改 | 执行业务代码；白虎式审查排查 |
-| 青蛇 | qingshe | qingshe | 中低难度执行（≤3 文件/80 行/5 命令/简单配置）；复杂任务**必须**同时调 smallcode + codegraph + understand-anything 三件套 | SQL/迁移/凭证/删除/对外发送/实盘/跨模块验证 |
-| 青龙 | qinglong | qinglong | 高难度执行（≥4 文件/80+ 行/跨模块/新模块首次）；高后果执行（凭证/迁移/provider/删除/重启/对外发送/实盘）；自修+review gate+commit 闭环 | 研究方案/审查排查 |
-| 朱雀 | zhuque | zhuque | 研究/方案/根因分析/技术取舍；**各角色反复错误 ≥2 次任务兜底**（错误归属朱雀） | 写代码/审核/执行/cron/commit |
-| 玄武 | xuanwu | xuanwu | Wiki 编译/索引/健康度（raw→compiled/索引/质量门/增量） | 复杂代码/实盘/研究/审查 |
-| 白虎 | baihu | baihu | **排查/审查**（review 任务 + 排查问题 + 风险分析 + 脏改动检查） | 显式执行任务（"改 X / 删 Y / 暂停 Z"等） |
+1. **白虎 = 仅排查/审查**，**不**承接"暂停 cron / 改 profile config / 改 gitignore"等纯执行任务。
+   - 修复只在"review 中发现 bug"时发生（自修 + review gate + commit）。
+   - 大象过去误派：暂停 zsxq cron、改 qinglong opencode-go fallback、改 config.yaml provider 注册——均属违规派工，应派青蛇/青龙。
 
-## 白虎角色精确定义（主公 2026-06-14 反复明确）
+2. **青蛇 = 中低难度执行**，复杂任务必须同时调三件套：
+   - `skills/smallcode/`（受限 diff）
+   - `skills/codegraph/`（代码依赖理解）
+   - `skills/understand-anything/`（仓库理解）
 
-**主公原话**（两次明确，2026-06-14）：
+3. **青龙 = 高难度执行**，自修 + review gate + commit 闭环。
 
-> 1. "白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"
-> 2. "只有排查、审查任务才是白虎。执行任务是青龙和青蛇，中低难度青蛇，高难度青龙"
+4. **朱雀 = 研究/方案 + 反复错误 2 次以上任务兜底**（权限提升）。
+   - 错误兜底归朱雀，不属各执行角色。
+   - 触发条件：同任务同角色连续失败 2 次。
 
-**白虎可做**：
-- 接"review 这次 X 改动 / 排查 Y 问题 / 审查 diff"等**排查/审查**类任务
-- **排查过程中**自然发现 low/mid 难度 bug → 顺手修 + review gate + commit（"review → 修"两步合一）
-- 显式被主公叫"派白虎"做某排查/审查任务
+5. **玄武 = WikiOps**：所有 wiki 编译/索引/健康度任务都应是玄武。
+   - 20:30 每日信息汇总（玄武增量-晚间）：agentId=xuanwu ✅
+   - 6 个 wiki 增量路由编译窗口（01/05/09/13/17/21 点）：agentId=xuanwu ✅
+   - zsxq-notebooklm-md-ingest-2200：noAgentScript 不走 LLM（agentId 字段无效）
 
-**白虎不可做**（违规）：
-- 派显式执行任务：task description 含"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json / 改 config.yaml / 改 .env / 改 SOUL.md"等**动作动词 + 具体目标**
-- 即使"白虎能跑通"也不代表对——主公不接受"派错了但跑通了"
+## 已记入 rules/roles.md
 
-## 显式修复 vs 排查顺手修 判定法
+```markdown
+## 角色路由细化（主公 2026-06-14 明确）
+- 白虎 = 仅排查/审查；不承接执行/修复。修复发现的问题转青龙/青蛇，不再"白虎排查 + 白虎顺手修"。
+- 青蛇 = 中低难度执行；复杂任务必须同时调用 skills/smallcode/ + skills/codegraph/ + skills/understand-anything/ 三件套。
+- 青龙 = 高难度执行；自修 + review gate + commit 闭环。
+- 朱雀 = 研究/方案 + 各角色反复错误 2 次以上任务兜底（主公 2026-06-14 明确提升朱雀权限）。
+```
 
-| 信号 | 判定 |
-|---|---|
-| brief 的"### 任务"段第一句是"排查 X / review Y 改动" | ✅ 排查任务，OK |
-| brief 的"### 任务"段第一句是"改 X / 加 Y / 暂停 Z" + 具体路径 | ❌ 显式修复任务，转青龙/青蛇 |
-| brief 是"排查"但 90% 内容是"具体怎么改 X" | ⚠️ 灰色，按主导意图判定（→ 转执行） |
+commit `bf07e27`（已入库）。
 
-## 大象本会话犯过的违规（避免重蹈）
+## 汇报格式偏好（主公 2026-06-14 选 C）
 
-| 派工 | 派错 | 应派 | 后果 |
-|---|---|---|---|
-| 改 qinglong config.yaml 切 GLM-5.1（pid ca3baaf71d5a） | 白虎 | 青龙 | 主公当场纠正"应该青龙或青蛇啊，白虎是排查审查才派的" |
-| 暂停 zsxq-jych-attachment cron（pid 15be7e582055） | 白虎 | 青蛇 | 同上 |
-| pause notebooklm | 白虎 | 青蛇 | 同上 |
-| GLM key 轮换（白虎 pid ca3baaf71d5a 后续） | 白虎 | 青龙 | 同上 |
-| review qinglong fallback 改动 | ✅ 白虎 | — | OK（review 任务） |
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻
 
-## 整改动作（2026-06-14 已落地）
+关键：
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX）
+- ⏸ <标题>（原因）
+```
 
-- `rules/roles.md` 末段新增"角色路由细化"段（含白虎/青蛇/青龙/朱雀精确边界）
-- `profiles/baihu/SOUL.md` 移除了"review 通过可 auto commit" 单独行（隐含越界）
-- `profiles/qingshe/SOUL.md` 加三件套硬约束段
-- `commit bf07e27`：chore(roles): 角色路由细化（已入库）
+- 成功静默；只有出错/阻塞/需决策/被问起时才报。
+- 关键列表 ≤ 5 行；超出拆分或聚合。
+- 详细数据/diff/log 仅在主公问起时调出。
 
-## 派工前自检 checklist
+## 大象自身踩坑（避免重犯）
 
-每次派工前大象问自己：
-1. 任务 description 是否有"改 X / 加 Y / 删 Z / 暂停 W"等**动作动词 + 具体目标**？
-2. 任务触发是"排查"还是"修复"？
-3. 是白虎：任务必须**首句是排查/审查动词**，否则转青龙/青蛇
-4. 是青蛇：复杂任务 brief 是否含"必须同时调 smallcode + codegraph + understand-anything 三件套"段？
-5. 是青龙：高后果（凭证/provider/迁移/重启/删除/对外发送/实盘）brief 是否有"主公在 DM 显式确认 / 朱雀已出方案"段？
-6. 是朱雀：是否有"原 N 次执行失败"上下文（≥2 次错误兜底）？
+1. **派白虎做执行任务**（暂停 zsxq cron / 改 opencode-go fallback / 改 config.yaml provider）—— 违规，应派青蛇/青龙。
+2. **派工时 brief 文件路径不存在**——多个 background terminal 因 `/tmp/brief_xxx.md` 不存在失败（`FileNotFoundError: '/tmp/brief_xxx.md'`）。写 brief 后必须先确认文件存在再派工。
+3. **shell heredoc 用 `$(cat ...)` 传含 `$(...)` 反引号的 brief**——bash 会展开命令替换。正确做法：写 `/tmp/brief.md` + `chmod 600` + 用 `python3 /tmp/hermes_dispatch.py` + `HERMES_BRIEF_FILE` 路径传参。
+4. **不轮换已泄露的 API key**——明文 key 出现在 registry.json / 朱雀 grep 输出 / 飞书 DM 历史 = 已泄露，应主动轮换（除非主公明令保留）。
+5. **汇报格式过长**——主公偏好"极简两段式"，不要展开详细分析/数据/diff。
+6. **`hermes -q` 不存在**——白虎测试连通性时用 `-q` 报错，正确是 `-z`。

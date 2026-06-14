@@ -29,8 +29,8 @@ export function findRepoRoot(startDir: string = process.cwd()): string | null {
  *   - `openclaw_workspace_env`       — $OPENCLAW_WORKSPACE/skills
  *   - `openclaw_workspace_env_root`  — $OPENCLAW_WORKSPACE/ (AGENTS.md at
  *                                      workspace root; skills in subdir)
- *   - `openclaw_workspace_home`      — ~/.hermes/workspace/skills
- *   - `openclaw_workspace_home_root` — ~/.hermes/workspace (root AGENTS.md)
+ *   - `openclaw_workspace_home`      — ~/.openclaw/workspace/skills
+ *   - `openclaw_workspace_home_root` — ~/.openclaw/workspace (root AGENTS.md)
  *   - `repo_root`                    — walked up from cwd, found gbrain repo
  *   - `cwd_skills`                   — ./skills fallback
  *   - `install_path`                 — walked up from this module's install
@@ -85,7 +85,7 @@ function resolveWorkspaceSkillsDir(
  * Auto-detect the skills directory. Priority (v0.31.7 read+write-safe order):
  *   0. $GBRAIN_SKILLS_DIR explicit operator override (any caller)
  *   1. $OPENCLAW_WORKSPACE when explicitly set (env > repo-root walk)
- *   2. ~/.hermes/workspace/ (user's default OpenClaw deployment)
+ *   2. ~/.openclaw/workspace/ (user's default OpenClaw deployment)
  *   3. findRepoRoot() walk from cwd (gbrain's own repo)
  *   4. ./skills fallback (dev scratch, fixtures)
  *
@@ -145,7 +145,7 @@ export function autoDetectSkillsDir(
   //     file is written). Stops at the first ancestor with a `skills/`
   //     subdirectory. Comes after $OPENCLAW_WORKSPACE so R5
   //     (precedence regression) holds: explicit env still wins. Comes
-  //     before ~/.hermes/workspace so that `cd ~/git/your-agent-repo
+  //     before ~/.openclaw/workspace so that `cd ~/git/your-agent-repo
   //     && gbrain skillpack scaffold X` finds the agent repo, not an
   //     implicit fallback to OpenClaw's default install.
   {
@@ -163,7 +163,7 @@ export function autoDetectSkillsDir(
     }
   }
 
-  // 2. ~/.hermes/workspace as the default user-level OpenClaw deployment.
+  // 2. ~/.openclaw/workspace as the default user-level OpenClaw deployment.
   if (env.HOME) {
     const workspace = join(env.HOME, '.openclaw', 'workspace');
     const resolved = resolveWorkspaceSkillsDir(
@@ -258,7 +258,7 @@ export const AUTO_DETECT_HINT = [
   `  2. $GBRAIN_SKILLS_DIR (explicit operator override)`,
   `  3. $OPENCLAW_WORKSPACE/{skills/,}{${RESOLVER_FILENAMES.join(',')}}`,
   `  4. cwd + walk-up for any skills/ directory (v0.33; for non-OpenClaw hosts)`,
-  `  5. ~/.hermes/workspace/{skills/,}{${RESOLVER_FILENAMES.join(',')}}`,
+  `  5. ~/.openclaw/workspace/{skills/,}{${RESOLVER_FILENAMES.join(',')}}`,
   `  6. repo root with skills/${RESOLVER_FILENAMES.join(' or skills/')}`,
   `  7. ./skills/${RESOLVER_FILENAMES.join(' or ./skills/')}`,
 ].join('\n');

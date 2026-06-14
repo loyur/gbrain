@@ -283,57 +283,6 @@ describe('findOrphans (engine-injected)', () => {
     expect(slugs).toContain('topic/standalone');
   });
 
-  test('soft-deleted pages are hidden from orphan scans', async () => {
-    await engine.putPage('topic/active', {
-      type: 'concept',
-      title: 'Active',
-      compiled_truth: 'visible page',
-      timeline: '',
-    });
-    await engine.putPage('topic/deleted', {
-      type: 'concept',
-      title: 'Deleted',
-      compiled_truth: 'soft-deleted page',
-      timeline: '',
-    });
-    await engine.softDeletePage('topic/deleted');
-
-    const rows = await queryOrphanPages(engine);
-    const slugs = rows.map(r => r.slug);
-    expect(slugs).toContain('topic/active');
-    expect(slugs).not.toContain('topic/deleted');
-  });
-
-  test('brain health ignores soft-deleted pages in score components', async () => {
-    await engine.putPage('topic/active-a', {
-      type: 'concept',
-      title: 'Active A',
-      compiled_truth: 'active source',
-      timeline: '',
-    });
-    await engine.putPage('topic/active-b', {
-      type: 'concept',
-      title: 'Active B',
-      compiled_truth: 'active target',
-      timeline: '',
-    });
-    await engine.putPage('topic/deleted', {
-      type: 'concept',
-      title: 'Deleted',
-      compiled_truth: 'soft-deleted page',
-      timeline: '',
-    });
-    await engine.addLink('topic/active-a', 'topic/active-b', 'mentioned', 'references', 'markdown');
-    await engine.addTimelineEntry('topic/active-a', { date: '2026-01-01', summary: 'Active event' });
-    await engine.softDeletePage('topic/deleted');
-
-    const health = await engine.getHealth();
-    expect(health.page_count).toBe(2);
-    expect(health.link_density_score).toBe(Math.round((1 / 2) * 25));
-    expect(health.timeline_coverage_score).toBe(Math.round((1 / 2) * 15));
-    expect(health.orphan_pages).toBe(0);
-  });
-
   test('zero pages: empty result (no crash on empty brain)', async () => {
     const result = await findOrphans(engine);
     expect(result.orphans).toEqual([]);

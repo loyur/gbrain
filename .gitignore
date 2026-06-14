@@ -127,3 +127,7 @@ skills/unified_upgrader/
 # Local binaries
 /bin/
 auth/
+
+# Cron scripts with secrets/references
+/scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh
+/scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh

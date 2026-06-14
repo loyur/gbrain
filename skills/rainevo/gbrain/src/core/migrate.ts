@@ -2918,96 +2918,13 @@ export const MIGRATIONS: Migration[] = [
     // produce distinct `id` values and live as separate rows).
     //
     // Engine-agnostic; idempotent.
-    //
-    // OpenClaw compatibility: one downstream branch briefly used schema
-    // version 55 for safe_page_search_vector_tsvector before upstream landed
-    // query_cache_search_lite at v55. Those DBs legitimately report
-    // config.version=55 but do not have query_cache. v56 must therefore be
-    // able to create the v55 query_cache baseline before adding knobs_hash.
     idempotent: true,
-    sql: '',
-    handler: async (engine: BrainEngine) => {
-      const exists = await engine.executeRaw<{ exists: boolean }>(
-        `SELECT EXISTS (
-           SELECT 1
-           FROM information_schema.tables
-           WHERE table_schema = 'public'
-             AND table_name = 'query_cache'
-         ) AS exists`,
-      ).catch(() => [{ exists: false }]);
+    sql: `
+      ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS knobs_hash TEXT;
 
-      if (!exists[0]?.exists) {
-        let embeddingDim = 1536;
-        try {
-          const dimRows = await engine.executeRaw<{ value: string }>(
-            `SELECT value FROM config WHERE key = 'embedding_dimensions'`,
-          );
-          if (dimRows.length > 0) {
-            const parsed = parseInt(dimRows[0].value, 10);
-            if (Number.isFinite(parsed) && parsed > 0 && parsed <= 4096) {
-              embeddingDim = parsed;
-            }
-          }
-        } catch {
-          // No config row yet — fall back to default.
-        }
-
-        let useHalfvec = false;
-        if (engine.kind === 'postgres') {
-          try {
-            const vrows = await engine.executeRaw<{ extversion: string }>(
-              `SELECT extversion FROM pg_extension WHERE extname = 'vector'`,
-            );
-            if (vrows.length > 0) {
-              const parts = vrows[0].extversion.split('.');
-              const major = parseInt(parts[0] ?? '0', 10);
-              const minor = parseInt(parts[1] ?? '0', 10);
-              if (major > 0 || (major === 0 && minor >= 7)) {
-                useHalfvec = true;
-              }
-            }
-          } catch {
-            // Probe failed — fall back to VECTOR.
-          }
-        } else {
-          useHalfvec = true;
-        }
-
-        const vecType = useHalfvec ? 'HALFVEC' : 'VECTOR';
-        const opclass = useHalfvec ? 'halfvec_cosine_ops' : 'vector_cosine_ops';
-        await engine.executeRaw(`
-          CREATE TABLE IF NOT EXISTS query_cache (
-            id            TEXT        PRIMARY KEY,
-            query_text    TEXT        NOT NULL,
-            source_id     TEXT        NOT NULL DEFAULT 'default',
-            embedding     ${vecType}(${embeddingDim}),
-            results       JSONB       NOT NULL DEFAULT '[]'::jsonb,
-            meta          JSONB       NOT NULL DEFAULT '{}'::jsonb,
-            ttl_seconds   INTEGER     NOT NULL DEFAULT 3600,
-            created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-            hit_count     INTEGER     NOT NULL DEFAULT 0,
-            last_hit_at   TIMESTAMPTZ
-          )
-        `);
-        await engine.executeRaw(`
-          CREATE INDEX IF NOT EXISTS idx_query_cache_source_created
-            ON query_cache(source_id, created_at DESC)
-        `);
-        await engine.executeRaw(`
-          CREATE INDEX IF NOT EXISTS idx_query_cache_embedding_hnsw
-            ON query_cache USING hnsw (embedding ${opclass})
-            WHERE embedding IS NOT NULL
-        `);
-      }
-
-      await engine.executeRaw(`
-        ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS knobs_hash TEXT
-      `);
-      await engine.executeRaw(`
-        CREATE INDEX IF NOT EXISTS idx_query_cache_source_knobs_created
-          ON query_cache(source_id, knobs_hash, created_at DESC)
-      `);
-    },
+      CREATE INDEX IF NOT EXISTS idx_query_cache_source_knobs_created
+        ON query_cache(source_id, knobs_hash, created_at DESC);
+    `,
   },
   {
     version: 57,
@@ -5203,6 +5120,118 @@ export const MIGRATIONS: Migration[] = [
       `,
     },
   },
+  {
+    version: 114,
+    name: 'links_link_source_check_kebab_regex',
+    // Issue #1941: open link_source from a closed allowlist to a kebab-case
+    // format gate so external derivers (e.g. 'citation-graph') stamp their own
+    // provenance without a per-deriver gbrain migration. Format: lowercase
+    // kebab `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` (rejects UPPER, leading digit/dash,
+    // trailing/double dash, underscore, space) + char_length <= 64 cap on the
+    // indexed free-text column. The five prior built-ins all satisfy the regex,
+    // so existing rows pass `VALIDATE` and the constraint swap never fails.
+    //
+    // DELIBERATELY diverges from the v95/v113 plain DROP+ADD pattern: on real
+    // Postgres a plain `ADD CONSTRAINT ... CHECK` takes ACCESS EXCLUSIVE + a
+    // full-table validation scan, which can stall writes on a large `links`
+    // table. The postgres branch instead does `ADD ... NOT VALID` (instant,
+    // no scan) then `VALIDATE CONSTRAINT` (scans under SHARE UPDATE EXCLUSIVE,
+    // does not block reads/writes). That two-phase form requires running
+    // OUTSIDE a transaction → `transaction: false`. PGLite (single-writer WASM,
+    // no lock concern) keeps the plain one-shot DROP+ADD, and is the branch the
+    // schema-version hash reads (pglite-engine.ts).
+    //
+    // Idempotent via DROP ... IF EXISTS; no-ops on installs that never created
+    // the constraint and safe to re-run.
+    idempotent: true,
+    transaction: false,
+    sql: '', // engine-specific via sqlFor (postgres two-phase vs pglite one-shot)
+    sqlFor: {
+      postgres: `
+        ALTER TABLE links DROP CONSTRAINT IF EXISTS links_link_source_check;
+        ALTER TABLE links ADD CONSTRAINT links_link_source_check
+          CHECK (link_source IS NULL OR (link_source ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' AND char_length(link_source) <= 64)) NOT VALID;
+        ALTER TABLE links VALIDATE CONSTRAINT links_link_source_check;
+      `,
+      pglite: `
+        ALTER TABLE links DROP CONSTRAINT IF EXISTS links_link_source_check;
+        ALTER TABLE links ADD CONSTRAINT links_link_source_check
+          CHECK (link_source IS NULL OR (link_source ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' AND char_length(link_source) <= 64));
+      `,
+    },
+  },
+  {
+    version: 115,
+    name: 'op_checkpoint_paths_append_table',
+    // #1794 cathedral: append-only delta storage for op checkpoints. The parent
+    // op_checkpoints.completed_keys JSONB was rewritten in full on every flush —
+    // O(N^2) write bytes over a 204K-file sync. This child table banks one row
+    // per completed path; sync's appendCompleted INSERTs only the delta. The FK
+    // ON DELETE CASCADE makes clearOpCheckpoint + the 7-day purge drop children
+    // automatically. Created empty so the composite-PK index build is instant;
+    // no CONCURRENTLY / transaction:false needed (mirrors v75 op_checkpoints).
+    // The PK (op,fingerprint,path) btree's (op,fingerprint) prefix serves every
+    // read/delete, so no separate index. Keep in sync with src/schema.sql,
+    // src/core/pglite-schema.ts, src/core/schema-embedded.ts.
+    idempotent: true,
+    sql: `
+      CREATE TABLE IF NOT EXISTS op_checkpoint_paths (
+        op          TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        path        TEXT NOT NULL,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (op, fingerprint, path),
+        CONSTRAINT op_checkpoint_paths_parent_fk
+          FOREIGN KEY (op, fingerprint) REFERENCES op_checkpoints (op, fingerprint) ON DELETE CASCADE
+      );
+    `,
+  },
+  {
+    version: 116,
+    name: 'code_edges_source_backfill_and_callee_index',
+    // Repair + index pass for the call graph:
+    //
+    // 1. BACKFILL: importCodeFile built CodeEdgeInput rows without source_id,
+    //    so every extracted edge landed NULL. getCallersOf/getCalleesOf add
+    //    `AND source_id = <scoped>` whenever a worktree pin / --source is in
+    //    play — NULL never matches, so scoped call-graph queries silently
+    //    returned 0 rows on multi-source brains even though the edges
+    //    existed. The write path now stamps `sourceId ?? 'default'`; this
+    //    backfill repairs rows written before the fix by deriving each
+    //    edge's source from its own from_chunk's page (pages.source_id is
+    //    NOT NULL DEFAULT 'default', so COALESCE is belt-and-braces only).
+    //
+    // 2. INDEXES: getCalleesOf filters BOTH edge tables on
+    //    from_symbol_qualified, which had no index anywhere — every callee
+    //    lookup was a sequential scan, amplified per-BFS-node by the
+    //    recursive code walk (one getCalleesOf per frontier node, up to
+    //    maxNodes). With NULL edges repaired, scoped walks actually expand,
+    //    so the latent seq-scan cost becomes real. Plain CREATE INDEX (not
+    //    CONCURRENTLY): edge tables are modest (mirrors the v58 resolver
+    //    index). Keep in sync with src/schema.sql.
+    idempotent: true,
+    sql: `
+      UPDATE code_edges_symbol e
+         SET source_id = COALESCE(p.source_id, 'default')
+        FROM content_chunks c
+        JOIN pages p ON p.id = c.page_id
+       WHERE c.id = e.from_chunk_id
+         AND e.source_id IS NULL;
+
+      UPDATE code_edges_chunk e
+         SET source_id = COALESCE(p.source_id, 'default')
+        FROM content_chunks c
+        JOIN pages p ON p.id = c.page_id
+       WHERE c.id = e.from_chunk_id
+         AND e.source_id IS NULL;
+
+      CREATE INDEX IF NOT EXISTS idx_code_edges_symbol_from_symbol
+        ON code_edges_symbol (from_symbol_qualified);
+
+      CREATE INDEX IF NOT EXISTS idx_code_edges_chunk_from_symbol
+        ON code_edges_chunk (from_symbol_qualified);
+    `,
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS.length > 0
@@ -5541,6 +5570,26 @@ export async function runMigrations(engine: BrainEngine): Promise<{ applied: num
   const sorted = [...MIGRATIONS].sort((a, b) => a.version - b.version);
 
   const pending = sorted.filter(m => m.version > current);
+
+  // #2038: schema-drift self-heal. A migration renumbered during a master
+  // merge (v102 timeline dedup, originally v99) can be recorded-as-applied
+  // without its DDL ever running — the version counter can't see it. Repair
+  // the known drift on EVERY pass, including when nothing is pending (the
+  // affected brains are stamped AHEAD of the missing migration, so they never
+  // reach the loop below). Best-effort + idempotent: a no-op on a healthy
+  // index; `doctor` surfaces it independently if this ever fails.
+  try {
+    const { repairTimelineDedupIndex } = await import('./timeline-dedup-repair.ts');
+    const r = await repairTimelineDedupIndex(engine);
+    if (r.repaired) {
+      console.error(
+        `[migrate] healed idx_timeline_dedup drift (#2038): ${r.before.join(',') || '(absent)'} ` +
+        `→ page_id,date,summary,source` +
+        (r.collapsedDuplicates > 0 ? ` (collapsed ${r.collapsedDuplicates} duplicate row(s))` : ''),
+      );
+    }
+  } catch { /* best-effort; doctor reports the drift if this couldn't run */ }
+
   if (pending.length === 0) {
     return { applied: 0, current };
   }

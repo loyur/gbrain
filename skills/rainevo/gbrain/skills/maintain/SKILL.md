@@ -39,36 +39,6 @@ mutating: true
 
 Periodic brain health checks and cleanup.
 
-## Prerequisites: gbrain executable
-
-This skill calls `gbrain` CLI commands. Before running any command, find the executable:
-
-```bash
-# Check PATH first
-if command -v gbrain >/dev/null 2>&1; then
-  GBRAIN="gbrain"
-else
-  # Check wrapper script (Hermes/rainevo environments)
-  for candidate in \
-    "skills/rainevo/scripts/gbrain_exec.sh" \
-    ".hermes/skills/rainevo/scripts/gbrain_exec.sh" \
-    "$HOME/.hermes/skills/rainevo/scripts/gbrain_exec.sh"; do
-    if [[ -x "$candidate" ]]; then
-      GBRAIN="$candidate"
-      break
-    fi
-  done
-  if [[ -z "$GBRAIN" ]]; then
-    echo "ERROR: gbrain not found. Build it: cd skills/rainevo/gbrain && bun build --compile --outfile bin/gbrain src/cli.ts"
-    exit 1
-  fi
-fi
-
-# Then run commands like: $GBRAIN doctor --json
-```
-
-If `gbrain` is available but slow on first invocation, that's expected — Bun-compiled binary loads fast on subsequent calls.
-
 ## Contract
 
 This skill guarantees:
@@ -292,12 +262,8 @@ Populate them periodically or after major imports:
   `advises`, `mentions`, `source`). Idempotent. Use `--source fs --dir <brain>`
   if you have a markdown checkout to walk instead.
 - `gbrain extract timeline --source db` — backfill structured timeline entries.
-  Parses `- **YYYY-MM-DD** | summary` lines and plain event-log rows such as
-  `YYYY-MM-DD HH:MM | summary`. Idempotent, source-aware, and safe to preview
-  with `--dry-run --json`. It also extracts dated snapshots from generated
-  ontology pages that include `Ontology ID: <prefix>-YYYYMMDD...`, which keeps
-  imported entity pages visible in the structured timeline without hand-editing
-  generated markdown.
+  Parses `- **YYYY-MM-DD** | summary` lines from page content. Idempotent (DB
+  UNIQUE constraint).
 - `gbrain extract all --source db` — both in one run.
 - `gbrain graph-query <slug> --depth 2` — verify connectivity (use any well-known
   entity slug as a probe).
@@ -315,17 +281,9 @@ after bulk imports or content edits that add new dated entries.
 
 ### Embedding freshness
 Chunks without embeddings, or chunks embedded with an old model.
-- First check `gbrain config show` and confirm `embedding_model` /
-  `embedding_dimensions` match the DB provider reported by `gbrain doctor`.
-- For Ollama embedding models, repeated `input length exceeds the context length`
-  errors mean the provider's per-input context cap is being hit, not that Ollama
-  is unconfigured. Current gbrain recipes cap single Ollama embedding inputs
-  before dispatch; rebuild or upgrade gbrain before retrying stale backfills.
 - For large embedding refreshes (>1000 chunks), use nohup:
-  `nohup gbrain embed --stale > /tmp/gbrain-embed.log 2>&1 &`
+  `nohup gbrain embed refresh > /tmp/gbrain-embed.log 2>&1 &`
 - Then check progress: `tail -1 /tmp/gbrain-embed.log`
-- After completion, verify `gbrain doctor` reports `embeddings: 100% coverage`
-  and `gbrain health` reports `Missing embeddings: 0`.
 
 ### Security (RLS verification)
 Run `gbrain doctor --json` and check the RLS status.
@@ -425,9 +383,6 @@ This creates an audit trail for brain health over time.
 - Marking a dimension "clean" without actually querying it
 - Rewriting compiled truth without reading the full timeline first
 - Removing tags without checking if other pages use the same tag consistently
-- **Running `gbrain extract all` or `gbrain embed --stale` in a foreground terminal on a large brain (>50K pages).** Use `terminal(background=true, notify_on_complete=true)` — extraction on 100K+ pages takes 10-30 minutes. On small brains (<5K pages), foreground is fine.
-- **Trying `gbrain doctor --remediate --yes` on a brain you haven't first previewed with `--remediation-plan --json`.** The remediation auto-path submits Minion jobs with dependencies; preview first to check `max_reachable_score` and `est_total_usd_cost`. If `max_reachable_score < target-score`, the command bails — but you waste time. If `target_unreachable: true`, just run the manual steps for the specific dimensions that matter (e.g. `extract all` for link_coverage=0).
-- **Calling `gbrain` from a subdirectory where the executable can't be resolved.** Always use the resolved `$GBRAIN` variable from the Prerequisites section, or change to the brain root directory first.
 
 ## Output Format
 

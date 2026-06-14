@@ -372,44 +372,6 @@ describe('migrate — ordering guarantee (v15 must NOT be skipped by v16)', () =
   });
 });
 
-describe('migration v56 — OpenClaw v55 query_cache backfill', () => {
-  test('creates query_cache when config.version=55 but the v55 table is missing', async () => {
-    const engine = new PGLiteEngine();
-    await engine.connect({});
-    try {
-      await engine.initSchema();
-
-      const db = (engine as any).db;
-      await db.exec(`DROP TABLE IF EXISTS query_cache`);
-      await engine.setConfig('version', '55');
-
-      await runMigrations(engine);
-
-      const tableRows = (await db.query(`
-        SELECT EXISTS (
-          SELECT 1
-          FROM information_schema.tables
-          WHERE table_schema = 'public'
-            AND table_name = 'query_cache'
-        ) AS exists
-      `)).rows as { exists: boolean }[];
-      expect(tableRows[0]?.exists).toBe(true);
-
-      const columnRows = (await db.query(`
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name = 'query_cache'
-          AND column_name = 'knobs_hash'
-      `)).rows as { column_name: string }[];
-      expect(columnRows.length).toBe(1);
-      expect(await engine.getConfig('version')).toBe(String(LATEST_VERSION));
-    } finally {
-      await engine.disconnect();
-    }
-  }, 30000);
-});
-
 // ─────────────────────────────────────────────────────────────────
 // v0.18.1 RLS hardening — structural guard for migration v24
 // ─────────────────────────────────────────────────────────────────

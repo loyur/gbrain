@@ -24,10 +24,17 @@ triggers:
 # rainevo
 
 Rainevo is the unified operating layer for memory, evolution, and the knowledge base.
+Operationally, Rainevo is GBrain plus the local LLM Wiki system: GBrain is the
+retrieval, graph, and MCP substrate; the Wiki raw -> compiled -> index workflow
+is the canonical source and curation layer.
 
 ## System Boundary
 
 - `rainevo` is the canonical user-facing skill, CLI, and routing name.
+- The canonical GBrain runtime entry is `skills/rainevo/scripts/gbrain_exec.sh`.
+  It runs the source CLI by default so bundled schema-pack assets resolve
+  correctly; use `GBRAIN_USE_COMPILED=1` only after verifying
+  `gbrain_exec.sh schema active`.
 - Every functional surface lives in an independent Rainevo module; do not create a new top-level skill for Rainevo subdomains.
 - Existing legacy data may remain in archived reports for provenance, but runtime docs, prompts, routes, and commands should use Rainevo naming.
 - Legacy memory-core remains retired; do not re-enable `memorySearch`, `memoryFlush`, or memory-core plugin discovery.

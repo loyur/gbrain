@@ -753,6 +753,30 @@ Schedule `7 */2 * * *`（每偶数小时 :07），在 main/default profile 上�
 
 诊断流程详见参考文件 `references/cron-wake-idle-diagnosis-2026-06-11.md`。
 
+### 每日信息汇总 pipeline（20:30 vs 22:20 区别，主公 2026-06-14 明确）
+
+**关键事实：** 20:30 的"每日信息汇总-20:30（玄武增量-晚间）" cron job（id `97ed15dc-...`）**不**是 玄武 LLM 编译——它是 **no-agent 脚本**（`no_agent: true`），跑 `python3 scripts/daily_info_daily_cron.py --window evening` 完成 raw 数据汇总 + 27b triage（180s 超时）+ 落盘到 `finance/compiled/每日信息汇总/<date>.md`。**完全不走 LLM，不调玄武 model**。
+
+**两个独立 cron job 实际分工：**
+
+| Cron | 模式 | 跑的脚本 | 用的模型/资源 | 输出 |
+|---|---|---|---|---|
+| `97ed15dc-...` (20:30 evening) | **no_agent** | `daily_info_daily_cron.py --window evening` | local 27b triage（180s 超时） | `finance/compiled/每日信息汇总/2026-06-14.md` (60 行 / 9 parts / 190KB) |
+| `wiki-route-22-20-final` (22:20) | **no_agent** | `wiki_compile_router.py --tiers all` | 玄武主模型（xuanwu）走 `zai`/`deepseek`/`xunfei` 路由 | 全域 wiki compile（含 每日信息汇总 8 类 overlay 真正生效） |
+
+**所以当主公问"20:30 是不是没按模板让玄武处理"**：
+- 答：20:30 **本来就不调** 玄武 LLM——它是 no_agent 路径
+- 真正用"玄武 + 每日信息汇总 overlay"的是 22:20 全等级路由编译
+- 如要 20:30 也用玄武 LLM → 把 cron 改 `agentTurn` 模式（**不**推荐：耗时/成本高 + 20:30 任务本质是数据汇总不是 LLM 编译）
+
+**local 27b triage 180s 超时（20:30 实测）**：
+- 输出 `{"ok": false, "valid": false, "timed_out": true, "timeout_seconds": 180}` 段
+- 但 60 行 / 9 parts 数据**仍**正常落盘——只 triage 阶段超时，raw → page pipeline 不阻塞
+- 如需解决：调小 batch / 跳过 triage（**不**是关键路径，triage 失败不影响产出）
+- `triage` 是 quality gate 的"预分诊"——不是必须的
+
+**完整 pipeline 文档**：`references/daily-info-pipeline-20-30-vs-22-20-2026-06-14.md`（含脚本流程图、产物路径、玄武实际介入点）
+
 ### Weixin 投递限速 — 持续监控模式
 
 **现象：** 多个 cron job 的 `last_delivery_error` 显示 `"Weixin send failed: iLink sendmessage rate limited; cooldown active for 30.0s"`，但 job 本身执行成功（`last_status: "ok"`）。
@@ -1575,6 +1599,85 @@ hermes --profile baihu --cli --yolo -z "$(cat /tmp/brief_xxx.md)"
 ```
 
 **2026-06-14 实测：** `GLM_API_KEY` 轮换任务原派 qinglong 走 Gemini 3.1 Pro 触发 429（reset 34s），换派 baihu 用 `gpt-5.3-codex-spark` 跑通，commit `89c41a0`。
+
+## Provider 切换模式（2026-06-14 实测）
+
+**Qinglong profile 经历过 3 次主模型切换**——可作为典型案例：
+
+| 时间 | 主模型 | provider | 切换原因 | 验证 |
+|---|---|---|---|---|
+| 初始 | `gemini-2.5-flash` | google-gemini-cli | 默认 | 429 频繁 |
+| 2026-06-14 11:30 | `glm-5.1` | zai | Gemini quota 耗尽 | `hermes --profile qinglong -z "OK"` 通 |
+| 2026-06-14 13:00 | `deepseek-v4-flash` | opencode-go | GLM 缺额度 | `hermes --profile qinglong fallback ls` 验证链 |
+
+**provider 配置统一格式**（`~/.hermes/config.yaml` providers 段）：
+
+```yaml
+zai:
+  name: zai
+  api: https://open.bigmodel.cn/api/coding/paas/v4
+  key_env: GLM_API_KEY
+  transport: chat_completions
+  default_model: glm-5.1
+opencode-go:
+  name: opencode-go
+  api: https://opencode.ai/zen/go/v1
+  key_env: OPENCODE_GO_API_KEY
+  transport: chat_completions
+  default_model: deepseek-v4-flash
+unicom-cloud:
+  name: unicom-cloud
+  api: https://aigw-gzgy2.cucloud.cn:8443/v1
+  key_env: UNICOM_CLOUD_API_KEY
+  transport: chat_completions
+  default_model: kimi-k2.6  # 1M context
+xunfei:
+  name: xunfei
+  api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
+  key_env: XUNFEI_API_KEY
+  transport: chat_completions
+  default_model: astron-code-latest
+```
+
+**profile config 写法**（`profiles/<x>/config.yaml`）：
+
+```yaml
+model:
+  default: glm-5.1
+  max_tokens: 32768
+  provider: zai
+fallback_model:
+  provider: opencode-go
+  model: deepseek-v4-flash
+```
+
+**注意**：
+- `model.fallback_provider` / `model.fallback_model` 是 **dead keys**（`get_fallback_chain()` 不读）
+- 正确是**顶层** `fallback_model: {provider, model}` 或 `fallback_providers: [...]` 数组
+- 验证命令：`hermes --profile X fallback ls` 看链
+
+**环境变量必填**（`profiles/<x>/.env`）：
+- `GLM_API_KEY`（zai）
+- `XUNFEI_API_KEY`（xunfei）
+- `OPENCODE_GO_API_KEY`（opencode-go）
+- `UNICOM_CLOUD_API_KEY`（unicom-cloud）
+- `OPENCODE_API_KEY`（models.dev 内置注册表识别名，与 OPENCODE_GO_API_KEY 是**两个不同**的 env 变量名）
+
+## Gitignore 规则
+
+`.hermes/.gitignore` 跳过（主公 2026-06-14 明确不需要 review 也不需要 commit）：
+
+```
+/profiles/                    # 全部 profile 配置 + .env
+/bin/                         # 本地二进制（lightpanda, tirith）
+/config/mcporter.json         # 机器级 MCP 配置
+~/.hermes/skills/rainevo/memory/MacClaw/   # Wiki 数据目录
+```
+
+**规则**：
+- 白虎 review 范围**不**含 .gitignore 内文件
+- 改 `profiles/<x>/config.yaml` 等 .gitignore 内文件 → **不** commit
+- 改 `~/.hermes/config.yaml` providers 段 → **走** review gate + commit（这是主仓库 tracked）
 
 ## 4b. Profile 配置管理
 

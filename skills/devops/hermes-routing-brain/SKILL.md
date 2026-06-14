@@ -161,21 +161,111 @@ metadata:
 
 | 角色 | 允许 | 禁止 |
 |------|------|------|
-| 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证 |
+| 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；**复杂任务必须 smallcode+codegraph+understand-anything 三件套** | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证 |
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍 | 写代码、审核、执行、cron、commit |
-| 玄武 | Wiki 编译/索引/健康度/入库 | 复杂代码、实盘、研究、审查 |
-| 白虎 | 审查 bug/风险/回归/脏改动/测试缺口；**排查遇低/中难度 bug 和小改动可直接修复+review gate+commit**；高后果/跨模块报朱雀方案 | 研究方案、默认二次门禁 |
+| 朱雀 | 方案设计、根因分析、技术取舍；**各角色反复错误 2 次以上任务兜底** | 写代码、审核、执行、cron、commit |
+| 玄武 | **Wiki 编译/索引/健康度/入库**；wiki 相关任务都应是玄武 | 复杂代码、实盘、研究、审查 |
+| 白虎 | **仅排查/审查**；审查中**发现 bug 可直接修复 + review gate 后 commit**；**不**承接独立执行任务（如暂停 cron / 改 profile config） | 研究方案、默认二次门禁 |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
+
+## 角色路由细化（主公 2026-06-14 明确）
+
+- **白虎 = 仅排查/审查**；不承接"暂停 cron"、"改 profile config"、"改 gitignore"等纯执行任务。修复只发生在"review 中发现 bug"时。
+- **青蛇 = 中低难度执行**；复杂任务（多文件 / 跨模块 / 模糊需求）必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套保证质量。
+- **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
+- **朱雀 = 研究/方案 + 反复错误 2 次以上任务兜底**（主公 2026-06-14 提升朱雀权限——错误兜底归朱雀，不属各执行角色）。
+- **玄武 = WikiOps**；所有 wiki 编译/索引/健康度任务都应是玄武（含 cron 触发的 20:30 每日信息汇总、wiki 增量路由编译窗口等）。
+
+## 汇报格式偏好（主公 2026-06-14 选 C "你定标准"）
+
+默认极简两段式：
+
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻
+
+关键：
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX）
+- ⏸ <标题>（原因）
+```
+
+- 成功静默；只有出错/阻塞/需决策/被问起时才报。
+- 关键列表 ≤ 5 行；超出拆分或聚合。
+- 详细数据/diff/log 仅在主公问起时调出。
+
+参见 `references/role-routing-2026-06-14.md` 详细纪要。
 
 ## 红线速查表
 
 - 【红】SQL/迁移/权限/删除/重启/对外发送/实盘 → **高后果通道**
 - 【红】跨模块重构 + 多文件交叉理解 → **方案通道**（朱雀先出方案）
 - 【红】大象自称"正在检查/执行/修复"（指向业务任务） → **串位违规**。例外：自身变更（rules/AGENTS/SOUL/skills）走 review gate + commit 不串位。
+- 【红】有任务就派**白虎**去"修复" → **串位违规**。白虎 = 仅排查/审查；发现 bug 转青龙/青蛇。
+- 【红】派**青蛇**跑研究/方案 → **串位违规**。研究 = 朱雀。
 - 【黄】中低难度直派失败/越界 → **升级方案通道**
 - 【黄】`delegate_task` 用于 >30s 任务 → **用 Kanban 替代**
 - 【黄】青蛇任务含 SQL/迁移/权限 → **禁止，升级青龙**
+- 【黄】同一执行角色同一任务**连续失败 2 次** → **朱雀错误兜底**（主公 2026-06-14 明确提升朱雀权限——错误兜底归属朱雀，不属各执行角色）
+
+### 角色路由细化（主公 2026-06-14 明确）
+
+| 角色 | 边界 | 工具链 | 典型任务 |
+|---|---|---|---|
+| **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
+| **白虎** | **仅排查/审查**；不承接执行/修复 | openai-codex OAuth | review dirty 改动 / 风险排查 / 验证 bug 修复 |
+| **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
+| **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
+| **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
+| **朱雀** | 研究/方案 + **2 次错误兜底** | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 |
+
+**关键澄清**（主公多次重申）：
+1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。例：白虎 review 仓库发现 bug → 派青蛇修。
+2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，不让执行者死磕。
+3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
+
+### 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
+
+两段式 + 跑/完/阻计数 + 关键行：
+
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻
+
+关键：
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX、xx分钟）
+- ⏸ <标题>（原因 + 等主公/等结果）
+```
+
+**规则**：
+- 默认不汇报（按 SOUL.md）；被问起/出错/阻塞/被决策时再报
+- 计数仅列**当前 session** 内
+- 关键行 ≤ 5 条；每条一行
+- **不**展开 diff / **不**打印 key / **不**展开日志
+- 完成时用 ✅ + 标题（关键数据）；跑中用 🏃 + pid + 预估；阻塞用 ⏸ + 原因
+- 不通过大段文字解释，**让主公扫一眼**就懂
+
+## Gitignore 跳过规则
+
+**主公 2026-06-14 明确：所有 .gitignore 内的文件不需要 review**。
+- `profiles/`（含 `.env` / `config.yaml`）— 默认跳过 review
+- `MacClaw` 数据目录 — 不在 git 范围
+- `bin/`（lightpanda, tirith 等本地二进制）— 跳过
+- `config/mcporter.json`（机器级配置）— 跳过
+- `rainevo/*.md`（运行时结晶产物）— 跳过
+
+**review 时**：
+- 白虎 review 范围 = `.hermes/` 主仓库 tracked dirty + 应入 git 的 untracked
+- 改 `config.yaml` providers 段等大改 → 大象自己走 review gate + commit（白虎**不**接管）
+- `profiles/<x>/config.yaml` 在 .gitignore → **不** commit，**不**列入 review diff
+
+## 跨 profile 写派工规则
+
+**`skills/rainevo/memory/MacClaw/...` 属于 Hermes profile 'default'**——玄武/朱雀/白虎 profile 写这个路径会触发 **cross-profile write soft guard**。
+
+**处置**：
+- 玄武 wiki 任务产生的 `prompts/ai/08-Agent运行经验.md` 等 overlay → 派 **default profile**（m3 / 大象主会话）写
+- 派工 Brief 显式写明 "**不**跨 profile 写，由 default profile 派"
+- 不要让玄武 SOUL 放宽跨 profile 写（**违反玄武本职边界**——玄武 = wiki 编译/索引/健康度，不越界）
 
 ### Dispatch 授权规则
 
@@ -445,7 +535,37 @@ metadata:
         **反模式**（主公已 push back 一次）：朱雀推 (a) 立即轮换 + 大象跟着推 (a) 立即轮换 + 不 scope 泄露范围 → 主公"项 1 不是已经有 key 了吗"反问。**修法**：朱雀方案里"强烈推荐 (a)"是大方向，**大象在派工 brief 里必须 scope**——列 3 个选项 + 每个的风险评估 + 主公拍板点（不再重复推 (a)）。
         **记忆点**：本 pitfall 的核心是"评估面"不是"安全度"——同样严格程度的安全立场，泄露范围 = 决策权重。
 
-    ### Pitfall 27 — 子代理阻 + 推荐覆盖/删除时，大象必须验证关键证据（避免推荐偏差传导到主公）
+    ### Pitfall 29 — 派 Wiki 删除/合并/重编译任务 → brief 必须要求 backup-first + 显式冲突处理（2026-06-14 实战）
+
+**场景**：派玄武（xuanwu）做 wiki 目录删除 / 合并 / 重编译任务时，brief 不能假设"目标目录是空的"。
+
+**陷阱**：
+- 历史 wiki 目录经常有 cross-version 残留（bug 重编译产物、同 raw 多次重命名等）—— 本会话 6/6 .md 全部冲突（md5/size 都不一样），同 raw 两次编译
+- 大象 brief 说"删除 X 目录" → 玄武执行时遇到冲突文件，必须**手动决策** A/B/C/D 选项 → 玄武阻 → 大象验证据 → 推主公 → 主公裁定
+- 多一轮 dispatch + 主公反问循环，吃 token + 推慢
+
+**修法（派工 brief 模板必含）**：
+```markdown
+## 步骤 1：审计目标 + 冲突检测
+- `find <src> -type f | wc -l` → 源文件计数
+- `find <target> -name <bn>` → 同名文件扫描
+- 若有冲突：`md5sum` + `stat -f "%Sm"` 比对 → 列冲突表 → **STOP 并回报主公**（不要自动覆盖/重命名/合并）
+
+## 步骤 2：备份（无论删除/合并/重编译都要）
+- `cp <file> <file>.bak-<时间戳>` 所有源文件
+- 备份**先于**任何 destructive action
+
+## 步骤 3：macOS provenance pitfall
+- 操作前 `xattr -d com.apple.provenance <file>` 否则 PermissionError
+```
+
+**玄武的边界**（SOUL.md 不做复杂代码）：遇到冲突时**STOP 阻**，列 A/B/C/D 选项让主公拍板，**不**自行覆盖/合并。玄武的判断往往基于单一维度（mtime、size）—— 大象要复核（参见 Pitfall 27）。
+
+**判断优先级**（子代理阻时大象复核）：
+- 路径正确性 > 时间新（同源重编译 + 错路径 = bug 残留，不能按 mtime 覆盖）
+- 保留双历史 > 单选覆盖（避免丢失历史）
+
+### Pitfall 27 — 子代理阻 + 推荐覆盖/删除时，大象必须验证关键证据（避免推荐偏差传导到主公）
 
 **场景**：派工后，子代理（青蛇/青龙/玄武/朱雀/白虎）返回「⏸ 已阻 + 推荐选项 A/B/C」时，大象在把决策推给主公前必须亲自验证子代理推荐背后的关键证据。
 
@@ -476,6 +596,85 @@ metadata:
 **决策优先级**：路径正确性 > 时间新（同源重编译 + 错路径 = 错路径残留，不覆盖）；保留双历史 > 单选覆盖。
 
 **记忆点**：子代理的「看起来明显」判断不能盲信。关键决策点（覆盖/删除/合并）大象应亲自验证关键证据再推主公。
+
+### Pitfall 30 — profiles/*.env 永远是高后果项，即使 diff "看起来安全"（2026-06-14 白虎 review 实战）
+
+**场景**：白虎 review 工作区改动 / 大象准备 commit 时，遇到 `profiles/<x>/.env` 改动。
+
+**陷阱**：diff "看起来安全" ≠ 真实安全。`profiles/*.env` 文件本身就是凭证来源，diff 大小不等于风险大小。
+
+**本会话踩坑（2026-06-14）**：白虎审查 264 文件时发现 `profiles/qinglong/.env` diff 只**删除** 2 行 `# OPENCODE_*_API_KEY — 清明文...` 注释。从"diff 内容"看是"缩小信息面，更安全"——但**整个文件**含省略凭证（`GLM_API_KEY=*** 等）。白虎按"高后果不擅自动"原则 STOP 不 commit，报主公拍板。**正解**：即使是看似安全的 diff，仍是凭证容器。
+
+**通用规则**（白虎 review / 大象派 commit 时一致）：
+1. **profiles/*.env 任何 diff 都是高后果**——文件本身含凭证
+2. **profiles/*.env 在 .gitignore**——理论上不需要 commit；如决定 commit（罕见），**必须**先 `grep -E "KEY|TOKEN|SECRET|PASSWORD" <diff>` 自查
+3. **任何 profiles/*.env 改动 → 报主公确认**（含 commit、review、删除、修改）
+4. **不要**"diff 看起来只删注释就 commit"——反模式（diff 是相对增减，文件本体可能仍有大量凭证）
+
+**判断优先级**：
+| diff 形态 | 风险 | 处理 |
+|---|---|---|
+| 只删注释 / 调整格式 | **仍高**（文件本身含凭证） | 报主公确认 |
+| 新增凭证行 | **极高** | 严禁自动 commit，先 strip 明文 → 改用 `key_env` 引用 → 再 commit |
+| 删除凭证行 | 中（缩减凭证面） | 报主公确认 |
+| 只改非凭证字段 | 中 | 报主公确认 |
+
+**白虎 review 检查清单**（profiles/*.env 出现时必跑）：
+```bash
+git diff --cached profiles/<x>/.env | grep -iE "key|token|secret|password" | head -20
+# 即使无输出，仍报主公确认（文件本体可能含凭证）
+```
+
+**记忆点**：profile/.env 是凭证的真相源之一（其他真相源：根 `.env` / `auth.json` / `auth/*.json`）。**白虎不擅自动 profiles/.env commit**——主公拍板才 commit。已与 `hermes-config-mgmt` §4d "Registry / Config 明文 API key 是高危" 互补（§4d 是写时红线，本 pitfall 是 review 时红线）。
+
+### Operational Rule — 玄武 wiki 任务超时 → 自动切 fallback 重跑（主公 2026-06-14 明确）
+
+**主公原话**："下次玄武再超时了，立刻切到 failback 模型再跑一次"
+
+**触发**：派玄武（xuanwu）跑 wiki 任务（compile / recompile / index / health check / prompt 模板生成）超时。玄武 wiki LLM 调用通常 30-60s/页；超时根因通常是**默认模型端点慢或不稳**（如 2026-06-14 kimi-k2.6 / unicom-cloud 端点慢导致 6-13/6-14 重编译超时）。
+
+**默认策略**（2026-06-14 后，需 read_file 复验，参见 Pitfall 28）：
+
+| 项 | 当前值 |
+|---|---|
+| 玄武默认 | `kimi-k2.6` / `provider: unicom-cloud`（联通云，端点 `https://aigw-gzgy2.cucloud.cn:8443/v1`） |
+| 玄武 fallback | `deepseek/deepseek-v4-flash`（主公 2026-06-14 修正后；之前是 `minimax/MiniMax-M3`，但 `max_output_tokens=2048` 对 wiki 编译产物可能截断） |
+
+**兜底执行模式**：
+1. **第一次跑超 600s（子代理硬限）** → 不调任务边界，**直接改派同一 profile 但强制走 fallback**
+2. **重跑命令**（dispatcher 加 `HERMES_MODEL_OVERRIDE`）：
+   ```bash
+   HERMES_PROFILE=xuanwu \
+   HERMES_MODEL_OVERRIDE=deepseek/deepseek-v4-flash \
+   HERMES_BRIEF_FILE=/tmp/brief_xuanwu_<task>.md \
+   python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/hermes_dispatch_brief.py
+   ```
+3. **不需要回到大象路由**——执行角色（白虎或青龙）代判是否触发超时→重跑
+4. **重跑前必清残留**：前次部分写入的 `.bak-<timestamp>` 文件、partial 编译产物；避免 fallback 跑通后 overwrite 时误判"成功"
+5. **重跑仍超时** → 升级朱雀方案（按 Pitfall 16 错误兜底）
+
+**派工 brief 必含的兜底段**（玄武 wiki 任务通用）：
+```markdown
+## 兜底：超时切 fallback 重跑
+- 默认模型超时（600s+）→ 自动改派 fallback 重跑，不回到大象路由
+- 重跑命令：`HERMES_PROFILE=xuanwu HERMES_MODEL_OVERRIDE=deepseek/deepseek-v4-flash HERMES_BRIEF_FILE=<同 brief> <dispatcher>`
+- 重跑前必清残留（前次 partial 写入 / .bak 文件）
+- 重跑仍超时 → 升级朱雀方案
+
+## 验收
+- 第一次跑通 → ✅ done（走 review_gate + commit 闭环）
+- 第一次超时 + fallback 重跑通 → ✅ done（注明"已切 fallback 重跑"）
+- fallback 重跑仍超时 → ⏸ 阻 + 报朱雀方案
+```
+
+**教训（2026-06-14）**：玄武跑 6-13/6-14 重编译第一次超时（unicom-cloud 慢），当时玄武没自动切 fallback 而是 STOP 阻 → 大象推主公 → 主公追加"下次自动切"。**后续玄武 wiki 任务必须把这条兜底写进 brief**，避免每超时一次都走一轮"玄武→大象→主公"循环。
+
+**dispatcher 限制（2026-06-14 现状）**：当前 dispatcher **未实现** `HERMES_MODEL_OVERRIDE` 环境变量。派工 brief 需先验证 dispatcher 是否支持；如不支持：
+- 选项 A：升级 dispatcher 支持（加 env var → 强制覆盖 model/provider flag）
+- 选项 B：改用 `hermes --profile <p> --model <m> --provider <pr>` 标志路径
+- 选项 C：临时改 profile config.yaml 的 `model.default` 字段（**不推荐**——临时改 profile 状态污染全局）
+
+**记忆点**：dispatcher 必须支持 `HERMES_MODEL_OVERRIDE` 环境变量（强制指定 provider/model 覆盖 profile 默认）；列为 dispatcher 下一阶段必加功能。
 
 ## 主公偏好的汇报格式（2026-06-14 起采用）
 
@@ -509,6 +708,44 @@ metadata:
 - [ ] dispatch brief 包含：目标 profile、任务边界、允许/禁止动作、验收方式、回包格式
 - [ ] 大象自身的变更（rules/AGENTS/SOUL/skills）：走 review gate → auto commit，不派工给执行角色
 - [ ] **汇报偏好**：brief 中无"完成后详细汇报 diff/log"指令；白虎默认静默成功结果
+- [ ] **profile config 引用**：必先 read_file 复验当前值（不靠 memory/早期 turn 输出）
+- [ ] **profiles/*.env 改动**：必标高后果项，即使 diff 看起来安全
+- [ ] **玄武 wiki 任务**：brief 必含"超时切 fallback 重跑"兜底段
+
+### Pitfall 28 — 任何时候引用 profile config 当前状态 → 必先 read_file 复验（2026-06-14 主公两次反问踩坑）
+
+**场景**：派工 brief / 回答主公问题 / 准备分析报告 / 根因调查 —— 任何时候需要引用 `profiles/<p>/config.yaml` 的 `model.default` / `model.provider` / `model.fallback_*` / `disabled_toolsets` / `mcp_servers` / `delegation.*` 等可调字段的**当前值**。
+
+**陷阱**：
+- profile config.yaml 是**高频变更状态**（主公随时改 provider/fallback 调优超时/质量/成本）
+- 大象在同会话早期 turn 读过的 config，**不**等于当前 turn 的真实值
+- memory 只缓存"复验"规则，**不**缓存具体 default/fallback 值（避免 stale）
+- "系统提示：subagent modified files the parent previously read" — subagent 改动过 parent 已读的文件 → cached read **必失效**
+
+**本会话踩坑（2026-06-14 主公两次反问）**：
+1. 反问 1："玄武 failback 不是 deepseek/deepseek-v4-flash 吗？怎么是 minimax？"——大象引早期 turn 读过的 xuanwu config.yaml 答 minimax/MiniMax-M3；**主公记忆是修改前的目标值（deepseek-v4-flash），实际当时值已变**（青蛇 sed 替换后）
+2. 反问 2："玄武超时是因为换了联通云模型的问题吗？"——大象答"default 是 deepseek-v4-flash"；**实际** xuanwu config.yaml L3-4 是 `default: kimi-k2.6` / `provider: unicom-cloud`（联通云端点），超时根因是 unicom-cloud 慢**不是** deepseek
+
+**修法（三处必读 + 复验，统一规则）**：
+1. **派工 brief 涉及** profile 模型/fallback → 先 `read_file ~/.hermes/profiles/<p>/config.yaml` 复验
+2. **回答主公关于 profile 当前状态的问题** → 先 read_file 复验（不靠 memory、**不**靠早期 turn 输出、**不**靠 session_search 里的旧 read_file）
+3. **准备分析报告 / 根因分析** 涉及 profile 模型/端点 → 同上
+
+**复验命令模板**：
+```bash
+for p in <要核实的 profile>; do
+  echo "=== $p ==="
+  grep -E "^  default:|^  provider:|^fallback_provider:|^fallback_model:" ~/.hermes/profiles/$p/config.yaml
+done
+```
+
+**brief 注入模板**（派 subagent 跑涉及 profile 配置的任务）：
+```markdown
+## 任务边界
+✅ 允许：先 `read_file ~/.hermes/profiles/<p>/config.yaml` 复验当前 default/fallback 后再决定调用参数
+```
+
+**记忆点**：profile config 是高频变更状态；memory 只缓存"复验"规则，不缓存具体值。**任何**引用 = 先 read_file。
 
 ## Pitfall 16 — 派工 Brief 用 dispatcher 模式（最稳，已实测 4-5 次成功）
 
@@ -603,3 +840,4 @@ metadata:
 - `scripts/hermes_dispatch_brief.py` — 后台派工 brief dispatcher（解决跨 terminal 进程 env 不传 + brief 含 `$(...)` 反引号炸 bash 两个坑；`HERMES_BRIEF_FILE=/path` 路径传参，绕开 base64 内联）
 - `references/cross-profile-write-2026-06-14.md` — 子 profile 写 default 归属路径时的 soft guard 拦截与修法（含踩坑案例、最佳做法、安全边界）
 - `references/role-routing-2026-06-14.md` — **白虎/青蛇/青龙/朱雀精确定义**（主公 2026-06-14 两次明确，含显式修复 vs 排查顺手修判定法 + 本会话违规案例 + 派工前自检清单）
+- `references/profile-config-schema-2026-06-14.md` — **profile `config.yaml` 真实 schema**（`model.fallback_provider` 是 DEAD key；真实 fallback 在顶层 `fallback_model: {provider, model}`）+ provider 名真相源（`zai` = GLM）+ profile .env 合并顺序 + 改 model/fallback 派工 brief 完整模板

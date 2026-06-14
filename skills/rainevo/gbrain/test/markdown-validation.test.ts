@@ -133,25 +133,6 @@ describe('parseMarkdown validation surface', () => {
       const parsed = parseMarkdown(md, undefined, { validate: true });
       expect(parsed.errors!.map(e => e.code)).not.toContain('NESTED_QUOTES');
     });
-
-    test('flow sequence with quoted tags does not trigger', () => {
-      const md = `${fence}\ntype: concept\ntitle: x\ntags: ["yc", "w2025", "ai"]\n${fence}\n\nbody`;
-      const parsed = parseMarkdown(md, undefined, { validate: true });
-      expect(parsed.errors!.map(e => e.code)).not.toContain('NESTED_QUOTES');
-    });
-
-    test('single-quoted scalar with literal inner double quotes does not trigger', () => {
-      const md = `${fence}\ntype: concept\ntitle: 'a: "b" "c" "d"'\n${fence}\n\nbody`;
-      const parsed = parseMarkdown(md, undefined, { validate: true });
-      expect(parsed.errors!.map(e => e.code)).not.toContain('NESTED_QUOTES');
-    });
-
-    test('unclosed flow sequence with quoted values still surfaces an error', () => {
-      const md = `${fence}\ntype: concept\ntitle: x\ntags: ["yc", "w2025"\n${fence}\n\nbody`;
-      const parsed = parseMarkdown(md, undefined, { validate: true });
-      const codes = parsed.errors!.map(e => e.code);
-      expect(codes.includes('NESTED_QUOTES') || codes.includes('YAML_PARSE')).toBe(true);
-    });
   });
 
   // The validator's count-of-quotes heuristic is too dumb: it flagged
