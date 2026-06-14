@@ -49,7 +49,7 @@ TIERS: dict[str, TierConfig] = {
     ),
     "medium": TierConfig(
         label="27b",
-        model_chain="localmodel-local/qwen27b",
+        model_chain="xunfei/astron-code-latest,localmodel-local/qwen27b",
         max_jobs_per_domain=2,
         workers=1,
         batch_size=1,
