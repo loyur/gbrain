@@ -1,30 +1,36 @@
 #!/usr/bin/env python3
-"""OpenRouter remote model module for wiki compilation and text tasks.
+"""Read-only llama.cpp helper for local preflight and prescan tasks.
 
-Uses OpenRouter's OpenAI-compatible API to call nvidia/nemotron-3.5-content-safety:free.
-This model is text-only — no image/VLM support.
+Migrated from skills/localmodel/runtime/llama_task_helper.py on 2026-06-14.
+The underlying llama-server (pid-managed, port 18085, alias qwen27b) is unchanged.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+import os
 from typing import Any
 
+
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
-DEFAULT_API_KEY = None  # loaded from OPENROUTER_API_KEY env var or model_info
+DEFAULT_BASE_URL = "http://127.0.0.1:18085/v1"
+DEFAULT_MODEL = "qwen27b"
 
 PROMPTS: dict[str, str] = {
+    "log-summary": (
+        "你是 Hermes 的日志压缩助手。只做摘要，不执行修复。"
+        "顶层必须是 JSON 对象。输出严格 JSON：summary, key_findings, risk_points, open_questions, "
+        "change_impact, suggested_next_actions, confidence。"
+    ),
     "wiki-news": (
-        "你是 Hermes 的 Wiki 预处理助手。只做候选提取，不写最终 wiki。"
+        "你是 Hermes 的本地 Wiki 预处理助手。只做候选提取，不写最终 wiki。"
         "只输出一个 JSON 对象，不要 markdown 围栏，不要注释，不要多余文本。"
         "必须恰好包含以下 8 个键，缺一不可，不得增减："
         "symbols, industries, themes, summary, evidence, routing_notes, risks, confidence。"
@@ -38,6 +44,7 @@ PROMPTS: dict[str, str] = {
         "- risks：风险提示，最多 3 条，每条不超过 30 字"
         "- confidence：置信度 0-1 的数值"
         "空信息用 [] 或空字符串，不得省略任何键。"
+        "symbols 和 industries 放在输出开头，不要在尾部展开消耗 token。"
         "不得编造输入中没有的股票、行业或主题。"
     ),
     "wiki-health": (
@@ -53,17 +60,27 @@ PROMPTS: dict[str, str] = {
         "draft_markdown 必须包含标题、来源锚点、当前有效结论、时间线、冲突与待核实四段；"
         "每条事实尽量带 [S1]/[S2] 之类来源标记。"
     ),
-    "log-summary": (
-        "你是 Hermes 的日志压缩助手。只做摘要，不执行修复。"
-        "顶层必须是 JSON 对象。输出严格 JSON：summary, key_findings, risk_points, open_questions, "
-        "change_impact, suggested_next_actions, confidence。"
+    "qinglong-plan": (
+        "你是 Hermes 的执行预案助手。只输出计划，不执行命令、不改文件。"
+        "顶层必须是 JSON 对象。输出严格 JSON：plan, risk_points, verification, forbidden_actions, "
+        "commit_scope, confidence。"
+    ),
+    "review-prescan": (
+        "你是 Hermes 的 review 预扫助手。只找 bug/风险/回归/测试缺口。"
+        "顶层必须是 JSON 对象。输出严格 JSON：findings, risk_level, evidence, suggested_checks, confidence。"
+    ),
+    "simple-exec": (
+        "你是 Hermes 的简单任务边界判断助手。只判断是否适合执行，不执行。"
+        "顶层必须是 JSON 对象。输出严格 JSON：eligible, tier, allowed_actions, forbidden_actions, "
+        "target_files, max_files, max_diff_lines, verification, baihu_review_required, "
+        "baihu_commit_allowed, qinglong_commit_required, rationale。"
     ),
     "commit-summary": (
         "你是 Hermes 的 commit 摘要助手。只总结变更和缺失验证。"
         "顶层必须是 JSON 对象。输出严格 JSON：file_changes, impacted_domains, risk_level, regression_risk, "
         "verification_plan, suggested_blockers, confidence。"
     ),
-    "generic": "你是 Hermes 的远程摘要助手。顶层必须是 JSON 对象。输出严格 JSON：summary, candidates, risks, evidence, confidence。",
+    "generic": "你是 Hermes 的本地摘要助手。顶层必须是 JSON 对象。输出严格 JSON：summary, candidates, risks, evidence, confidence。",
 }
 
 
@@ -78,15 +95,28 @@ def _read_input(args: argparse.Namespace) -> str:
     return "\n\n".join(parts).strip()
 
 
-def _call_chat(
-    base_url: str,
-    api_key: str,
-    model: str,
-    system_prompt: str,
-    user_input: str,
-    max_tokens: int,
-    timeout: int = 120,
-) -> dict[str, Any]:
+def _healthy(base_url: str) -> bool:
+    health_url = base_url.removesuffix("/v1") + "/health"
+    try:
+        with urllib.request.urlopen(health_url, timeout=3) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def _ensure_server(base_url: str, no_auto_start: bool) -> None:
+    if _healthy(base_url):
+        return
+    if no_auto_start:
+        raise RuntimeError(f"llama.cpp service is not healthy: {base_url}")
+    subprocess.run(
+        [str(WORKSPACE_ROOT / "scripts/localmodel_start_llama.sh"), "chat"],
+        cwd=WORKSPACE_ROOT,
+        check=True,
+    )
+
+
+def _call_chat(base_url: str, model: str, system_prompt: str, user_input: str, max_tokens: int) -> dict[str, Any]:
     payload = {
         "model": model,
         "messages": [
@@ -96,37 +126,17 @@ def _call_chat(
         "temperature": 0,
         "max_tokens": max_tokens,
         "stream": False,
-    }
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://hermes.local",
-        "X-Title": "Hermes Wiki Compiler",
+        "response_format": {"type": "json_object"},
     }
     req = urllib.request.Request(
         f"{base_url.rstrip('/')}/chat/completions",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer local"},
         method="POST",
     )
     started = time.perf_counter()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        error_body = ""
-        try:
-            error_body = e.read().decode("utf-8")[:500]
-        except Exception:
-            pass
-        return {
-            "ok": False,
-            "model": model,
-            "error": f"HTTP {e.code}: {error_body}",
-            "elapsed_sec": round(time.perf_counter() - started, 3),
-            "parsed": None,
-        }
-
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
     content = body.get("choices", [{}])[0].get("message", {}).get("content", "")
     try:
         parsed: Any = json.loads(content)
@@ -137,22 +147,23 @@ def _call_chat(
     return {
         "ok": True,
         "model": model,
-        "runtime": "openrouter",
+        "runtime": "llama.cpp",
         "elapsed_sec": round(time.perf_counter() - started, 3),
         "parsed": parsed,
     }
 
 
 def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
-    parser = argparse.ArgumentParser(description="Run OpenRouter remote model for wiki/text tasks")
+    parser = argparse.ArgumentParser(description="Run llama.cpp read-only preflight helper")
     parser.add_argument("--mode", choices=sorted(PROMPTS), default="generic")
     parser.add_argument("--title", default="")
     parser.add_argument("--text", default="")
     parser.add_argument("--file")
     parser.add_argument("--input-json")
     parser.add_argument("--output")
-    parser.add_argument("--max-tokens", type=int, default=int(model_info.get("max_tokens") or 2048))
-    parser.add_argument("--timeout", type=int, default=int(model_info.get("request_timeout_seconds") or 120))
+    parser.add_argument("--max-tokens", type=int, default=int(model_info.get("max_tokens") or 700))
+    parser.add_argument("--no-auto-start", action="store_true")
+    parser.add_argument("--keep-server", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -163,19 +174,14 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
 
     user_input = _read_input(args)
     if args.dry_run:
-        result = {
-            "ok": True,
-            "model": model_info.get("alias", DEFAULT_MODEL),
-            "mode": args.mode,
-            "input": user_input,
-        }
+        result = {"ok": True, "model": model_info.get("alias", DEFAULT_MODEL), "mode": args.mode, "input": user_input}
     else:
         base_url = str(model_info.get("endpoint") or DEFAULT_BASE_URL)
-        api_key = str(model_info.get("api_key") or os.environ.get("OPENROUTER_API_KEY", "") or "")
-        if not api_key:
-            raise RuntimeError("OPENROUTER_API_KEY not set in env or model_info")
         model = str(model_info.get("alias") or DEFAULT_MODEL)
-        result = _call_chat(base_url, api_key, model, PROMPTS[args.mode], user_input, args.max_tokens, args.timeout)
+        _ensure_server(base_url, args.no_auto_start)
+        result = _call_chat(base_url, model, PROMPTS[args.mode], user_input, args.max_tokens)
+        if model_info.get("runtime"):
+            result["runtime"] = str(model_info["runtime"])
         result["mode"] = args.mode
 
     text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)
@@ -186,10 +192,4 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:], {
-        "alias": DEFAULT_MODEL,
-        "endpoint": DEFAULT_BASE_URL,
-        "api_key": DEFAULT_API_KEY,
-        "max_tokens": 2048,
-        "request_timeout_seconds": 120,
-    }))
+    raise SystemExit(main(sys.argv[1:], {"alias": DEFAULT_MODEL, "endpoint": DEFAULT_BASE_URL}))

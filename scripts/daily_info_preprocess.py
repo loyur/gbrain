@@ -446,9 +446,7 @@ def run_localmodel_triage(
     command = [
         sys.executable,
         "-m",
-        "skills.localmodel.cli",
-        "run",
-        "xuanwu-qwen36-27b-mtp",
+        "skills.qwen27b.cli",
         "--mode",
         "wiki-news",
         "--title",

@@ -201,9 +201,7 @@ def run_localmodel_probe(endpoint: str, probe: dict[str, Any], output_path: Path
     command = [
         sys.executable,
         "-m",
-        "skills.localmodel.cli",
-        "run",
-        "gemma4-12b-sidecar",
+        "skills.gemma12b.cli",
         "--endpoint",
         endpoint,
         "--no-auto-start",

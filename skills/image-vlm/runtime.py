@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""llama.cpp image understanding helper for Gemma 4 VLM canaries."""
+"""llama.cpp image understanding helper for Gemma 4 VLM canaries.
+
+Migrated from skills/localmodel/runtime/image_vlm.py on 2026-06-14.
+"""
 
 from __future__ import annotations
 

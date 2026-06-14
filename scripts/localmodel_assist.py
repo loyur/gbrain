@@ -74,9 +74,7 @@ def build_command(args: argparse.Namespace) -> list[str]:
         command = [
             sys.executable,
             "-m",
-            "skills.localmodel.cli",
-            "run",
-            "gemma4-12b-sidecar",
+            "skills.gemma12b.cli",
             "--mode",
             SIDECAR_TASK_MODES[args.task],
         ]
@@ -103,35 +101,32 @@ def build_command(args: argparse.Namespace) -> list[str]:
         return command
 
     if args.task in CRAWLER_TASKS:
+        # crawler-8b archived (2026-06-14); production uses gemma4-12b-sidecar
         command = [
             sys.executable,
             "-m",
-            "skills.localmodel.cli",
-            "run",
-            "crawler-8b",
+            "skills.gemma12b.cli",
+            "--mode",
+            "generic",
         ]
         if args.input_json:
             command.extend(["--input-json", args.input_json])
         if args.title:
             command.extend(["--title", args.title])
         if args.text:
-            command.extend(["--content", args.text])
+            command.extend(["--text", args.text])
         if args.output:
             command.extend(["--output", args.output])
         return command
 
     if args.task in DAILY_TASK_MODES:
-        model = "xuanwu-qwen36-27b-mtp"
         mode = DAILY_TASK_MODES[args.task]
     else:
-        model = "xuanwu-qwen36-27b-mtp"
         mode = XUANWU_TASK_MODES[args.task]
     command = [
         sys.executable,
         "-m",
-        "skills.localmodel.cli",
-        "run",
-        model,
+        "skills.qwen27b.cli",
         "--mode",
         mode,
     ]

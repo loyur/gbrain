@@ -162,9 +162,7 @@ def ensure_endpoint(endpoint: str, timeout: int) -> None:
     command = [
         sys.executable,
         "-m",
-        "skills.localmodel.cli",
-        "run",
-        "gemma4-12b-sidecar",
+        "skills.gemma12b.cli",
         "--mode",
         "chat-smoke",
         "--text",

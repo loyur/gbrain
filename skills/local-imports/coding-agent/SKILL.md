@@ -82,7 +82,7 @@ coding-agent 是青龙（`agentId="qinglong"`）的代码执行技能。
 大 diff/日志、跨模块、迁移/配置风险或门禁不确定性，动手前先按需调用：
 
 ```bash
-python3 -m skills.localmodel.cli run xuanwu-35b --mode qinglong-plan --file <brief-or-task-file>
+python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 ```
 
 该输出只作为候选计划和风险清单；青龙仍需自行读取代码、验证事实，

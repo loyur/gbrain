@@ -33,17 +33,15 @@ def _args(**overrides):
     return Namespace(**defaults)
 
 
-def test_routes_log_task_to_llama_log_summary():
+def test_routes_log_task_to_qwen27b():
     assist = _load_module()
 
     command = assist.build_command(_args(task="log", file="/tmp/run.log", dry_run=True))
 
-    assert command[:5] == [
+    assert command[:3] == [
         sys.executable,
         "-m",
-        "skills.localmodel.cli",
-        "run",
-        "xuanwu-qwen36-27b-mtp",
+        "skills.qwen27b.cli",
     ]
     assert "--mode" in command
     assert "log-summary" in command
@@ -52,15 +50,16 @@ def test_routes_log_task_to_llama_log_summary():
     assert "--dry-run" in command
 
 
-def test_routes_crawler_news_to_crawler_8b():
+def test_routes_crawler_news_to_gemma12b():
     assist = _load_module()
 
     command = assist.build_command(_args(task="crawler-news", title="标题", text="正文"))
 
-    assert command[:5] == [sys.executable, "-m", "skills.localmodel.cli", "run", "crawler-8b"]
+    assert command[:3] == [sys.executable, "-m", "skills.gemma12b.cli"]
+    assert "generic" in command
     assert "--title" in command
     assert "标题" in command
-    assert "--content" in command
+    assert "--text" in command
     assert "正文" in command
 
 
@@ -82,7 +81,7 @@ def test_routes_wiki_draft_to_simple_draft_mode():
 
     command = assist.build_command(_args(task="wiki-draft", title="标题", file="/tmp/raw.md"))
 
-    assert "xuanwu-qwen36-27b-mtp" in command
+    assert "skills.qwen27b.cli" in command
     assert "--mode" in command
     assert "wiki-simple-draft" in command
     assert "--title" in command
