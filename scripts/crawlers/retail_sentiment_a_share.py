@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""A-share retail sentiment crawler for XiaoHongShu and Xueqiu."""
+"""A-share retail sentiment crawler for XiaoHongShu and Xueqiu.
+
+The crawler stores raw fetched content first, then compiles a dated Wiki section
+with an LLM. Search result URLs are only entry points; the compiled Wiki uses
+fetched note/post/comment content.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance"
 RAW_ROOT = WIKI_ROOT / "raw/散户情绪"
 COMPILED_ROOT = WIKI_ROOT / "compiled/散户情绪"
+LLM_ADAPTER_ROOT = WORKSPACE_ROOT / "skills/rainevo/wiki_manager"
 
 XHS_KEYWORDS = ["A股", "今日A股", "A股 复盘", "A股 散户", "A股 情绪", "A股 亏钱"]
 THEME_KEYWORDS = [
@@ -49,8 +55,15 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", dest="target_date", help="YYYY-MM-DD，默认当天")
     parser.add_argument("--window", required=True, choices=("midday", "evening"))
-    parser.add_argument("--xhs-limit", type=int, default=8)
-    parser.add_argument("--xueqiu-limit", type=int, default=20)
+    parser.add_argument("--xhs-limit", type=int, default=6, help="每个小红书关键词的搜索条数")
+    parser.add_argument("--xhs-detail-limit", type=int, default=18, help="最多抓取小红书正文条数")
+    parser.add_argument("--xhs-comment-notes", type=int, default=6, help="最多抓取评论的小红书笔记数")
+    parser.add_argument("--xhs-comments-limit", type=int, default=5, help="每篇小红书笔记最多抓取评论数")
+    parser.add_argument("--xueqiu-limit", type=int, default=20, help="雪球热帖/热股抓取条数")
+    parser.add_argument("--xueqiu-stock-comments", type=int, default=8, help="最多抓取讨论的雪球热股数")
+    parser.add_argument("--xueqiu-comments-limit", type=int, default=8, help="每只雪球热股最多抓取讨论数")
+    parser.add_argument("--llm-timeout", type=int, default=120, help="LLM 编译超时秒数")
+    parser.add_argument("--disable-llm", action="store_true", help="跳过 LLM 编译，仅输出规则摘要")
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args()
 
@@ -59,7 +72,7 @@ def resolve_date(raw: str | None) -> date:
     return datetime.strptime(raw, "%Y-%m-%d").date() if raw else date.today()
 
 
-def run_command(cmd: list[str], timeout: int = 90) -> tuple[int, str, str]:
+def run_command(cmd: list[str], timeout: int = 120) -> tuple[int, str, str]:
     env = os.environ.copy()
     env["NO_COLOR"] = "1"
     proc = subprocess.run(
@@ -112,7 +125,38 @@ def flatten_dict_items(items: list[Any]) -> list[dict[str, Any]]:
     return rows
 
 
-def crawl_xhs(limit: int) -> dict[str, Any]:
+def parse_field_value_output(text: str) -> dict[str, Any]:
+    """Parse OpenCLI xiaohongshu note yaml-ish field/value output."""
+    rows = parse_jsonish(text)
+    if rows and all(isinstance(x, str) for x in rows):
+        values = [str(x) for x in rows]
+        return {values[i]: values[i + 1] for i in range(0, len(values) - 1, 2)}
+
+    parsed: dict[str, Any] = {}
+    current: str | None = None
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("- "):
+            line = line[2:].strip()
+        if not line:
+            continue
+        if line.startswith("field:"):
+            current = line.split(":", 1)[1].strip()
+            continue
+        if line.startswith("value:") and current:
+            parsed[current] = line.split(":", 1)[1].strip().strip("'\"")
+            current = None
+            continue
+        if ":" in line:
+            key, value = line.split(":", 1)
+            key = key.strip()
+            value = value.strip().strip("'\"")
+            if key and value:
+                parsed[key] = value
+    return parsed
+
+
+def crawl_xhs_search(limit: int) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     seen_urls: set[str] = set()
@@ -122,7 +166,7 @@ def crawl_xhs(limit: int) -> dict[str, Any]:
             timeout=120,
         )
         if rc != 0:
-            errors.append({"keyword": keyword, "error": (stderr or stdout).strip()[-500:]})
+            errors.append({"stage": "search", "keyword": keyword, "error": (stderr or stdout).strip()[-500:]})
             continue
         for row in flatten_dict_items(parse_jsonish(stdout)):
             url = str(row.get("url") or "")
@@ -132,11 +176,45 @@ def crawl_xhs(limit: int) -> dict[str, Any]:
                 seen_urls.add(url)
             row["keyword"] = keyword
             results.append(row)
-    return {"ok": not errors or bool(results), "items": results, "errors": errors}
+    return results, errors
 
 
-def crawl_xueqiu(limit: int) -> dict[str, Any]:
-    payload: dict[str, Any] = {"hot_posts": [], "hot_stocks": [], "errors": []}
+def crawl_xhs_note(row: dict[str, Any]) -> dict[str, Any]:
+    url = str(row.get("url") or "")
+    if not url:
+        return {**row, "detail_ok": False, "detail_error": "missing url"}
+    rc, stdout, stderr = run_command(["opencli", "xiaohongshu", "note", url, "-f", "yaml"], timeout=150)
+    if rc != 0:
+        return {**row, "detail_ok": False, "detail_error": (stderr or stdout).strip()[-500:]}
+    detail = parse_field_value_output(stdout)
+    return {**row, "detail_ok": True, "detail": detail}
+
+
+def crawl_xhs_comments(url: str, limit: int) -> list[dict[str, Any]]:
+    if not url or limit <= 0:
+        return []
+    rc, stdout, _stderr = run_command(
+        ["opencli", "xiaohongshu", "comments", url, "--limit", str(limit), "-f", "json"],
+        timeout=150,
+    )
+    if rc != 0:
+        return []
+    return flatten_dict_items(parse_jsonish(stdout))
+
+
+def crawl_xhs(limit: int, detail_limit: int, comment_notes: int, comments_limit: int) -> dict[str, Any]:
+    search_rows, errors = crawl_xhs_search(limit)
+    items: list[dict[str, Any]] = []
+    for row in search_rows[:detail_limit]:
+        item = crawl_xhs_note(row)
+        if len(items) < comment_notes:
+            item["comments"] = crawl_xhs_comments(str(row.get("url") or ""), comments_limit)
+        items.append(item)
+    return {"ok": not errors or bool(items), "search_items": search_rows, "items": items, "errors": errors}
+
+
+def crawl_xueqiu(limit: int, stock_comments: int, comments_limit: int) -> dict[str, Any]:
+    payload: dict[str, Any] = {"hot_posts": [], "hot_stocks": [], "stock_discussions": [], "errors": []}
     commands = {
         "hot_posts": ["opencli", "xueqiu", "hot", "--limit", str(limit), "-f", "json"],
         "hot_stocks": ["opencli", "xueqiu", "hot-stock", "--limit", str(limit), "-f", "json"],
@@ -147,12 +225,39 @@ def crawl_xueqiu(limit: int) -> dict[str, Any]:
             payload["errors"].append({"target": key, "error": (stderr or stdout).strip()[-500:]})
             continue
         payload[key] = flatten_dict_items(parse_jsonish(stdout))
-    payload["ok"] = not payload["errors"] or bool(payload["hot_posts"] or payload["hot_stocks"])
+
+    a_share_symbols = [
+        str(row.get("symbol") or "")
+        for row in payload["hot_stocks"]
+        if re.match(r"^(SH|SZ|BJ)\d{6}$", str(row.get("symbol") or ""))
+    ]
+    for symbol in a_share_symbols[:stock_comments]:
+        rc, stdout, stderr = run_command(
+            ["opencli", "xueqiu", "comments", symbol, "--limit", str(comments_limit), "-f", "json"],
+            timeout=120,
+        )
+        if rc != 0:
+            payload["errors"].append({"target": f"comments:{symbol}", "error": (stderr or stdout).strip()[-500:]})
+            continue
+        payload["stock_discussions"].append(
+            {"symbol": symbol, "items": flatten_dict_items(parse_jsonish(stdout))}
+        )
+
+    payload["ok"] = not payload["errors"] or bool(payload["hot_posts"] or payload["hot_stocks"] or payload["stock_discussions"])
     return payload
 
 
 def text_of(row: dict[str, Any]) -> str:
-    parts = [row.get("title"), row.get("text"), row.get("name"), row.get("symbol")]
+    detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+    parts = [
+        row.get("title"),
+        row.get("text"),
+        row.get("name"),
+        row.get("symbol"),
+        detail.get("title"),
+        detail.get("content"),
+        detail.get("tags"),
+    ]
     return " ".join(str(part) for part in parts if part)
 
 
@@ -166,6 +271,118 @@ def keyword_counts(rows: list[dict[str, Any]], keywords: list[str]) -> list[tupl
     return counts.most_common()
 
 
+def truncate(text: str, limit: int = 500) -> str:
+    normalized = re.sub(r"\s+", " ", str(text or "")).strip()
+    return normalized[:limit] + ("..." if len(normalized) > limit else "")
+
+
+def build_llm_source(raw: dict[str, Any], max_chars: int = 18000) -> str:
+    blocks: list[str] = []
+    blocks.append(f"采集时间: {raw['generated_at']} window={raw['window']}")
+    blocks.append("## 小红书正文")
+    for item in raw["xiaohongshu"].get("items", [])[:20]:
+        detail = item.get("detail") if isinstance(item.get("detail"), dict) else {}
+        blocks.append(
+            "\n".join(
+                [
+                    f"- keyword: {item.get('keyword')}",
+                    f"  title: {detail.get('title') or item.get('title')}",
+                    f"  author: {detail.get('author') or item.get('author')}",
+                    f"  likes: {detail.get('likes') or item.get('likes')}",
+                    f"  content: {truncate(detail.get('content') or item.get('title'), 900)}",
+                    f"  comments: {truncate(json.dumps(item.get('comments', [])[:5], ensure_ascii=False), 900)}",
+                ]
+            )
+        )
+    blocks.append("## 雪球热门动态")
+    for item in raw["xueqiu"].get("hot_posts", [])[:20]:
+        blocks.append(f"- author: {item.get('author')} likes: {item.get('likes')} text: {truncate(item.get('text'), 900)}")
+    blocks.append("## 雪球热股讨论")
+    for group in raw["xueqiu"].get("stock_discussions", [])[:8]:
+        blocks.append(f"### {group.get('symbol')}")
+        for item in group.get("items", [])[:8]:
+            blocks.append(f"- author: {item.get('author')} likes: {item.get('likes')} text: {truncate(item.get('text'), 700)}")
+    text = "\n".join(blocks)
+    return text[:max_chars]
+
+
+def call_llm_with_timeout(prompt: str, timeout: int) -> str:
+    code = f"""
+import sys
+sys.path.insert(0, {str(LLM_ADAPTER_ROOT)!r})
+from llm_adapter import call_text
+prompt = sys.stdin.read()
+text = call_text(prompt, max_tokens=1800, temperature=0.25, route="sentiment")
+print(text or "")
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        input=prompt,
+        cwd=WORKSPACE_ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        timeout=timeout,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout).strip()[-800:])
+    return proc.stdout.strip()
+
+
+def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> dict[str, Any]:
+    xhs_items = raw["xiaohongshu"].get("items", [])
+    xq_posts = raw["xueqiu"].get("hot_posts", [])
+    xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
+    all_rows = [*xhs_items, *xq_posts, *xq_discussions, *raw["xueqiu"].get("hot_stocks", [])]
+    themes = keyword_counts(all_rows, THEME_KEYWORDS)
+    sentiment = keyword_counts(all_rows, SENTIMENT_WORDS)
+
+    fallback = "\n".join(
+        [
+            "## LLM 编译摘要",
+            "",
+            "- LLM 未启用或调用失败，以下为规则摘要。",
+            f"- 小红书正文样本：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球个股讨论：{len(xq_discussions)}。",
+            "- 高频主题：" + ("、".join(f"{k}({v})" for k, v in themes[:10]) if themes else "无"),
+            "- 情绪词：" + ("、".join(f"{k}({v})" for k, v in sentiment[:10]) if sentiment else "无"),
+        ]
+    )
+    if disable_llm:
+        return {"ok": False, "content": fallback, "error": "disabled"}
+
+    prompt = f"""你是金融 Wiki 编译员。请只基于下面抓取到的小红书笔记正文、评论、雪球热帖和热股讨论，编译 A 股散户情绪观察。
+
+要求：
+1. 不要给投资建议，不要预测涨跌。
+2. 不要逐条复述 URL；重点总结散户在聊什么、情绪是什么、关注哪些板块/个股/叙事。
+3. 区分“小红书观察”和“雪球观察”。
+4. 标注噪声、带货/课程/玄学/技术指标类内容的比例或迹象。
+5. 输出 Markdown，使用以下标题：
+   ## LLM 编译摘要
+   ## 散户主要情绪
+   ## 热议主题与板块
+   ## 小红书观察
+   ## 雪球观察
+   ## 噪声与风险
+   ## 后续可跟踪问题
+
+抓取内容：
+{build_llm_source(raw)}
+"""
+    try:
+        content = call_llm_with_timeout(prompt, timeout).strip()
+        if content:
+            if "##" not in content:
+                content = "## LLM 编译摘要\n\n" + content
+            return {"ok": True, "content": content, "error": ""}
+        return {"ok": False, "content": fallback, "error": "empty_llm_output"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "content": fallback, "error": f"llm_timeout_after_{timeout}s"}
+    except Exception as exc:
+        return {"ok": False, "content": fallback, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def brief_rows(rows: list[dict[str, Any]], fields: list[str], limit: int) -> list[str]:
     lines: list[str] = []
     for idx, row in enumerate(rows[:limit], start=1):
@@ -173,7 +390,7 @@ def brief_rows(rows: list[dict[str, Any]], fields: list[str], limit: int) -> lis
         for field in fields:
             value = row.get(field)
             if value not in (None, ""):
-                chunks.append(f"{field}={value}")
+                chunks.append(f"{field}={truncate(value, 180)}")
         url = row.get("url")
         if url:
             chunks.append(f"url={url}")
@@ -186,32 +403,49 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
     xhs_items = raw["xiaohongshu"].get("items", [])
     xq_posts = raw["xueqiu"].get("hot_posts", [])
     xq_stocks = raw["xueqiu"].get("hot_stocks", [])
-    all_text_rows = [*xhs_items, *xq_posts, *xq_stocks]
-    themes = keyword_counts(all_text_rows, THEME_KEYWORDS)
-    sentiment = keyword_counts(all_text_rows, SENTIMENT_WORDS)
+    xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
     marker = f"retail-sentiment:{window}"
+    llm = raw.get("llm_compile") or {}
 
     lines = [
         f"<!-- {marker}:start -->",
         f"## {window} 采集（{generated_at}）",
         "",
-        "### 摘要",
+        "### 数据范围",
         "",
-        f"- 小红书样本：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球热股：{len(xq_stocks)}。",
+        f"- 小红书正文：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球热股：{len(xq_stocks)}；雪球个股讨论：{len(xq_discussions)}。",
+        f"- LLM 编译：{'成功' if llm.get('ok') else '降级'}。",
     ]
-    if themes:
-        lines.append("- 高频主题：" + "、".join(f"{k}({v})" for k, v in themes[:10]) + "。")
-    if sentiment:
-        lines.append("- 情绪词：" + "、".join(f"{k}({v})" for k, v in sentiment[:10]) + "。")
+    if llm.get("error"):
+        lines.append(f"- LLM 备注：`{truncate(llm.get('error'), 220)}`。")
     if raw["xiaohongshu"].get("errors"):
         lines.append(f"- 小红书错误数：{len(raw['xiaohongshu']['errors'])}。")
     if raw["xueqiu"].get("errors"):
         lines.append(f"- 雪球错误数：{len(raw['xueqiu']['errors'])}。")
 
-    lines.extend(["", "### 小红书 A股讨论样本", ""])
-    lines.extend(brief_rows(xhs_items, ["keyword", "rank", "title", "author", "likes", "published_at"], 20))
-    lines.extend(["", "### 雪球热门动态样本", ""])
-    lines.extend(brief_rows(xq_posts, ["rank", "author", "text", "likes"], 20))
+    lines.extend(["", str(llm.get("content") or "").strip(), "", "### 证据样本：小红书正文", ""])
+    xhs_briefs: list[dict[str, Any]] = []
+    for item in xhs_items[:12]:
+        detail = item.get("detail") if isinstance(item.get("detail"), dict) else {}
+        xhs_briefs.append(
+            {
+                "keyword": item.get("keyword"),
+                "title": detail.get("title") or item.get("title"),
+                "author": detail.get("author") or item.get("author"),
+                "content": detail.get("content"),
+                "likes": detail.get("likes") or item.get("likes"),
+                "url": item.get("url"),
+            }
+        )
+    lines.extend(brief_rows(xhs_briefs, ["keyword", "title", "author", "likes", "content"], 12))
+    lines.extend(["", "### 证据样本：雪球热帖", ""])
+    lines.extend(brief_rows(xq_posts, ["rank", "author", "likes", "text"], 12))
+    lines.extend(["", "### 证据样本：雪球热股讨论", ""])
+    discussion_rows = []
+    for group in raw["xueqiu"].get("stock_discussions", [])[:6]:
+        for item in group.get("items", [])[:4]:
+            discussion_rows.append({**item, "symbol": group.get("symbol")})
+    lines.extend(brief_rows(discussion_rows, ["symbol", "author", "likes", "text"], 20))
     lines.extend(["", "### 雪球热门股票", ""])
     lines.extend(brief_rows(xq_stocks, ["rank", "symbol", "name", "price", "changePercent", "heat"], 20))
     lines.extend(["", f"<!-- {marker}:end -->", ""])
@@ -219,7 +453,7 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
 
 
 def upsert_section(page_path: Path, target_date: date, section: str, window: str) -> str:
-    header = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站搜索与雪球热门动态/热股；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
+    header = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站正文/评论与雪球热门动态/热股讨论；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
     marker_re = re.compile(
         rf"<!-- retail-sentiment:{re.escape(window)}:start -->.*?<!-- retail-sentiment:{re.escape(window)}:end -->\n?",
         flags=re.S,
@@ -239,12 +473,25 @@ def main() -> int:
         "date": target.isoformat(),
         "window": args.window,
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "xiaohongshu": crawl_xhs(args.xhs_limit),
-        "xueqiu": crawl_xueqiu(args.xueqiu_limit),
+        "xiaohongshu": crawl_xhs(args.xhs_limit, args.xhs_detail_limit, args.xhs_comment_notes, args.xhs_comments_limit),
+        "xueqiu": crawl_xueqiu(args.xueqiu_limit, args.xueqiu_stock_comments, args.xueqiu_comments_limit),
     }
+    raw["llm_compile"] = compile_with_llm(raw, args.disable_llm, args.llm_timeout)
 
     if args.dry_run:
-        print(json.dumps({"date": raw["date"], "window": args.window, "xhs": len(raw["xiaohongshu"]["items"]), "xueqiu_hot": len(raw["xueqiu"]["hot_posts"])}, ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    "date": raw["date"],
+                    "window": args.window,
+                    "xhs_details": len(raw["xiaohongshu"]["items"]),
+                    "xueqiu_hot": len(raw["xueqiu"]["hot_posts"]),
+                    "xueqiu_discussions": sum(len(g.get("items", [])) for g in raw["xueqiu"]["stock_discussions"]),
+                    "llm_ok": raw["llm_compile"]["ok"],
+                },
+                ensure_ascii=False,
+            )
+        )
         return 0
 
     RAW_ROOT.mkdir(parents=True, exist_ok=True)
@@ -254,7 +501,7 @@ def main() -> int:
     raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     section = render_section(target, args.window, raw)
     page_path.write_text(upsert_section(page_path, target, section, args.window), encoding="utf-8")
-    print(json.dumps({"ok": True, "raw_path": str(raw_path), "compiled_path": str(page_path)}, ensure_ascii=False))
+    print(json.dumps({"ok": True, "raw_path": str(raw_path), "compiled_path": str(page_path), "llm_ok": raw["llm_compile"]["ok"]}, ensure_ascii=False))
     return 0
 
 
