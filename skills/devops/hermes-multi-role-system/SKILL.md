@@ -491,7 +491,11 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
 - **需要 LLM 推理的 cron** → 在 prompt 中写明「本任务应由 <profile> 执行」由大象派工
 - cron 系统是**集中式**的（`~/.hermes/cron/jobs.json`），profile 间不共享 cron 命名空间
 
----
+#### Cron 输出编码陷阱
+
+当 `no_agent` wrapper 脚本设置了 `PYTHONIOENCODING=gbk:replace`（如 Tushare SDK），`$run_log` 中混入 GBK 字节。cron supervisor 以 UTF-8 读取 `tail` 输出时失败，误报 `last_status: "error"`。
+
+方案：管道输出通过 `iconv -f gbk -t utf-8//replace` 归一化，并用 `PIPESTATUS[0]` 替代 `$?` 捕获真实退出码。详见 [`references/cron-wrapper-encoding-fix.md`](skill://self/references/cron-wrapper-encoding-fix.md)（含 Tushare 同花顺会员修复案例）。
 
 ## 体系验收清单
 

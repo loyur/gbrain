@@ -76,7 +76,51 @@ metadata:
 
 ## 派工 Brief 模板（含自动收口）
 
-派工 Brief 必须包含以下结构，并把 review gate 作为执行角色的**最后一步而非单独转派**：
+派工 Brief 必须包含以下结构，并把 review gate 作为执行角色的**最后一步而非单独转派**。
+
+### 主公已写方案 brief 的派工模式（2026-06-14 实战）
+
+当主公已发完整方案 brief（典型路径：`~/.hermes/reports/agent_artifacts/2026-06-14/<task>-brief-<timestamp>.md`，如 `xuanwu-ai-wiki-reorg-brief-20260614-104304.md`），大象派工 brief **不复述** brief 内容，**只**：
+
+1. **引用** brief 绝对路径（"必读全文" + 字节数 / 行数）
+2. 加派工收口边界（fresh verification / review_gate / crystallize / 汇报偏好 / 停止 destructive apply 条件 / 跨 profile 路径归属）
+3. 让执行角色读 brief 全文后推进
+
+**优点**：
+- 派工 brief 短（500-1000 字 vs 完整 brief 8000+ 字）
+- 执行角色直接看到主公原文边界（避免大象复述时失真/截断/改意）
+- 主公原 brief 集中可追溯，cron / session_search 可回查
+
+**实施模板**：
+
+```markdown
+## 派工 — <profile>
+
+### 任务
+
+主公 <日期> 已发出 <任务名> 方案 brief：
+
+**Brief 路径（必读全文，<N> 行 / <字节> 字节）**：
+`<brief 绝对路径>`
+
+请**先读完 brief 全文**，按 brief 推进。
+
+### 关键边界（必须严格遵守）
+
+1. <从 brief 提取的硬约束 1>
+2. <硬约束 2>
+3. ...
+
+### 任务边界 / 验收 / 收口 / 提醒
+
+[标准段：允许/禁止、验收命令、fresh verification、crystallize、回传]
+```
+
+**Pitfall（2026-06-14 玄武 wiki 派工实战）**：
+- brief 文件**已** chmod 600（防止敏感内容被读到）
+- 派工 brief 引用路径时**不**展开 brief 内容
+- "## 关键边界"段**必须从 brief 提取**——主公原 brief 的硬约束（停止 destructive apply 条件、跨 profile 路径归属、commit msg 限制）一项不漏
+- 跨 profile 写：brief 含 `~/.hermes/skills/<...>` 路径时，**必须**显式声明"归属 profile = X"段，否则玄武 (xuanwu) 写 default 归属路径会被 soft guard 静默拦（详见 hermes-config-mgmt §4c）
 
 ```markdown
 ## 派工
@@ -173,7 +217,7 @@ metadata:
    - **不汇报 ≠ 不留痕**：commit hash / diff / log 全部落地，**主公 ask 时立即可调**，不靠大象记忆。
    - **大象自己的变更**（改 config.yaml / rules/roles.md / jobs.json）也按此规则：默认静默完成。
 
-15. **派工 Brief 用 base64 编码传递防 shell 转义**（2026-06-13 实测踩坑）— Brief 通常含反引号、`$`、heredoc 边界符、`"`、中文标点、Python 字符串边界，bash 解析经常炸（`syntax error near unexpected token` / unterminated string literal）。即便用 `<<'BRIEF_EOF' ... BRIEF_EOF` heredoc，仍可能因 brief 内的特殊字符（`!</cmd>`、JSON 大括号、嵌套引号）炸。**最稳的写法**：
+15. **派工 Brief 用 base64 编码传递防 shell 转义**（2026-06-13 实测踩坑）— Brief 通常含反引号、`$`、heredoc 边界符、`"`、中文标点、Python 字符串边界，bash 解析经常炸（`syntax error near unexpected token` / unterminated string literal）。即便用 `<<'BRIEF_EOF' ... BRIEF_EOF` heredoc，仍可能因 brief 内的特殊字符（`!<cmd>`、JSON 大括号、嵌套引号）炸。**最稳的写法**：
    ```bash
    # 1. 写 brief 到 /tmp（用 write_file 工具，不走 bash）
    #    /tmp/brief_<profile>_<task>.md
@@ -189,7 +233,133 @@ metadata:
    - 长任务（>30s）配 `background=true, notify_on_complete=true`，**不**用 `delegate_task`（600s 父超时 + 不回流）
    **和 hermes-config-mgmt 的 "Bash heredoc / inline Python patch 改 JSON/YAML 时的反引号陷阱" 同源**——核心是让 Python 解释器（不是 bash）解析敏感字符串。两种场景共用此模式：(a) 改 jobs.json / config.yaml → `/tmp/patch_xxx.py` + `python3 /tmp/patch_xxx.py`；(b) 派工 Brief → `/tmp/brief_xxx.md` + base64 解码。
 
-## 验证清单
+   **⚠️ 跨 terminal 边界：env 变量不会传**（2026-06-14 实测踩坑）— 上面"在 foreground `terminal()` 设 `BRIEF_B64=...` 然后在 background `terminal()` 引用"**不工作**。每个 `terminal(background=true)` 是独立 shell 进程，env 不会跨进程传播，dispatcher 报 `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set`。
+   - **修法（推荐）**：brief 走文件路径 + dispatcher wrapper，不要靠 env 跨进程。
+     ```bash
+     # 1. 写 brief（write_file + chmod 600）
+     # 2. background terminal 直接传 HERMES_BRIEF_FILE=/path/to/brief.md
+     cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief.md \
+       python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/hermes_dispatch_brief.py
+     ```
+     配套 dispatcher 见 `scripts/hermes_dispatch_brief.py`（支持 `HERMES_BRIEF_FILE` 路径 / `HERMES_BRIEF_B64` 兜底）。
+   - **不要**用 `$(cat /tmp/brief.md)` 直接展开——brief 里 21 处 `$(...)` / 反引号会炸 bash。
+   - base64 内联方式 (`python3 -c "...b64decode('$BRIEF_B64')"`) 仍可用，**前提是 BRIEF_B64 在同一个 background 命令的 shell 里 export 一次**，不要跨 foreground→background 传递。
+
+16. **每个 `terminal()` 调用是独立 shell 进程**（2026-06-14 实测踩坑）— 关键派工场景：
+    - **Env 变量不跨进程**：foreground `terminal()` 设的 `export FOO=bar` / `FOO=bar cmd` 不会传到下一个 `terminal(background=true)` 进程。症状：dispatcher 报 `X not set`。
+    - **修法**：要么在 background 命令内**同一行** export（`FOO=bar python3 script.py`），要么改用文件 + 路径参数（参考 §15 + `scripts/hermes_dispatch_brief.py` 的 `HERMES_BRIEF_FILE` 模式）。
+    - **CD / workdir 不跨进程**：每个 background `terminal()` 必须在命令开头 `cd <dir>`，不能依赖"上一个 terminal 已经在那个目录"。Hermes 默认 workdir 是会话 cwd，跨派工会变。
+    - **PID 是局部**：background 进程拿到的 `$!` 是 background 进程的子 PID，**不是** hermes 主会话 PID——主会话里 `$!` 取不到这个值。要追踪就靠 `process list` / session_id 回查。
+   **Pitfall（2026-06-14 玄武 wiki reorg 派工踩坑）** — `terminal(background=true)` 起的是**独立 shell 进程**，**不会**继承调用者 shell 的局部变量。设 `BRIEF_B64=$(...)` 在前一个 terminal 里、再在 background terminal 里 `HERMES_BRIEF_B64=$BRIEF_B64 python3 dispatcher.py` —— 跨进程传不过去（dispatcher 收到空字符串，exit 2 报 `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set`）。**正确做法**：用文件路径传参，dispatcher 自己读文件。`/tmp/hermes_dispatch.py` 模板：
+
+   ```python
+   #!/usr/bin/env python3
+   """Dispatch helper: read brief from file (or env b64), spawn hermes -z <brief>."""
+   import base64, os, subprocess, sys
+   profile = os.environ['HERMES_PROFILE']
+   path = os.environ.get('HERMES_BRIEF_FILE', '')
+   if path:
+       brief = open(path, encoding='utf-8').read()
+   else:
+       brief = base64.b64decode(os.environ['HERMES_BRIEF_B64']).decode('utf-8')
+   r = subprocess.run(['hermes', '--profile', profile, '--cli', '--yolo', '-z', brief],
+                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+   sys.stdout.write('\n'.join((r.stdout or '').splitlines()[-200:]))
+   sys.stdout.write(f'\n--- hermes exit code: {r.returncode} ---\n')
+   sys.exit(r.returncode)
+   ```
+
+   启动：
+   ```bash
+   cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>.md \
+       python3 /tmp/hermes_dispatch.py
+   ```
+
+   **何时用 `HERMES_BRIEF_FILE` vs `HERMES_BRIEF_B64`**：文件路径**永远稳**（bash 不解析文件内容）；base64 env 只在**同一 shell 进程**内可用（设变量 + 立刻用，**不能跨 background terminal**）。背景派工默认走文件模式。Brief 文件务必 `chmod 600` 防敏感内容外泄。
+
+16. **Provider 凭证轮换（API key rotation）** — 任何 LLM/API provider 的 key 轮换都命中 Red 项"权限/密钥/provider"，**强制走高后果通道 → 青龙**执行。**可省朱雀方案通道**的判定：主公在 DM 中直接发来新 key + 明确指令（"换成 X"）即等同"云端+人工确认"步骤，可直接派青龙（无需先出方案）。Brief 必须含的执行模式（**这不是建议，是红线**）:
+   1. **定位**：`grep -E 'key_env:' ~/.hermes/config.yaml` 拿 env 名 → `grep -lE "^${KEY_NAME}=" ~/.hermes/profiles/*/.env` 找实际写入（**注意：多 profile 可能有同名 key，但只有写入 .env 的那份生效**；先确认哪份是真相源再改，避免改错 profile）。
+   2. **替换**：用 Python `pathlib` 逐行替换（**不用 sed**——sed 易因 quoting 炸）；其他行原样保留、文件权限 600 保留；写后 sanity check（新值前缀 = 主公明示前缀；该 KEY 行数 = 1）。
+   3. **验证**：**必须真实调一次 API**（curl 打 endpoint 一次即可），不是只读文件——只读 grep 等于没验证；输出**不**写新 key（只写 HTTP 状态 + 响应长度）。
+   4. **review gate + commit**：commit msg 严禁含 key（即使遮蔽也别，未来回看会泄露）。
+   5. **brief 必含"❌ 禁止"段**：禁止改其他 key、禁止 echo 旧 key、禁止打印新 key 到日志/汇报/commit msg、禁止"额外优化"/重构。
+   **载体与 brief 文件**：`/tmp/brief_<profile>_<task>.md` (chmod 600) + `hermes --profile <p> --cli --yolo -z "$(cat /tmp/brief_xxx.md)"` + background + notify_on_complete。**key 直接放 brief 文件**（已 chmod 600）即可，不必 base64——brief 内容不含 `!`/`$`/反引号就 OK。brief 含复杂字符时才走 base64 + python 解码（参见 Pitfall 15）。Crystallize 强制：`--domain infra`，verdict 必填，conclusions 简述"key 替换成功 + API 验证 + review_gate PASS"。
+
+16. **provider 凭证轮换（.env / key_env）通常不需要重启**（2026-06-14 实测）— 主公改完 .env 里的 provider key（如 `GLM_API_KEY`）问"需要重启吗？"时，**直接答"不需要"**，步骤：
+    - `lsof <env-file>` 验证空输出 → 任何进程没持有此文件
+    - 列举常驻进程（hermes dashboard / llama-server / embedding / gbrain）是否依赖此 env → 大多数不依赖
+    - 原理：hermes 每次派工是新 Python 进程，python-dotenv 启动时加载 .env；常驻服务通常不读敏感 provider key
+    - 唯一例外：当前有"已加载旧 env 的 profile 进程"在跑——`pgrep -f "<profile> hermes"` 查；派工短生命周期一般会自动退出
+    - **不要**无脑答"重启保险"——无证据会增加主公信任成本
+
+**派工 Brief 必含"## 关键边界"段**——主公原 brief 的硬约束（停止 destructive apply 条件、跨 profile 路径归属、commit msg 限制）一项不漏。当 brief 含主公已写方案路径时，**不复述 brief 内容**，仅引用路径 + 提取硬约束段。详见上方"派工 Brief 模板 → 主公已写方案 brief 的派工模式"。
+
+17. **Gemini quota 耗尽时换派白虎 (openai-codex OAuth)，不要等 reset**（2026-06-14 实测）— 派 qinglong 跑高后果任务触发 429 Gemini quota 耗尽（reset 34s）时：
+    - **不要等 34s reset**——standard-tier 分钟级 capacity 限流可能反复触发
+    - **换派白虎** (profile=baihu) 走 openai-codex OAuth，OAuth 不消耗 Gemini 配额
+    - 白虎"自修走 review gate" 权限覆盖 .env 凭证轮换场景
+    - 适用：所有 `provider: google-gemini-cli` 的 profile
+    - 反例：任务需要 Gemini 特有能力（vision / long context）—— 仍要等或换 Antigravity CLI
+    - 记忆点：memory 已记 "无 OpenAI API key（CODEX_API_KEY 过期），openai-codex OAuth 仍可用（朱雀/白虎）"
+
+18. **brief base64 包装的简化判断**（2026-06-14 简化）— 建议 15 的 base64 是"通用兜底"，并非每次必需：
+    - **不需要 base64**（直接 `hermes -z "$(cat /tmp/brief.md)"` 即可）：
+      - brief 经清理后无反引号、`$VAR`、`!`、heredoc 边界符、嵌套 JSON 大括号
+      - 仅含中文、Markdown、ASCII 命令、文件路径
+    - **必须用 base64**：
+      - brief 含多行 Python/JS 代码片段
+      - brief 含 JSON 字符串
+      - brief 含 `!`（bash history expansion 触发）或 `$(...)` 命令替换
+    - 实测：2026-06-14 GLM-5.1 key 轮换 brief（清理后去掉 awk `$1`/perl 写法）直接 -z 跑通，未用 base64
+
+ 19. **可复用 `hermes_dispatch.py` 脚本**（2026-06-14 落地，三次派工实战验证）— 当需要 base64 包装 brief 时，**不要**用 bash inline `python3 -c "import base64; print(...)"`。改用 `scripts/hermes_dispatch.py`（独立 Python 文件，bash 只传 env var）。
+ - **位置**：`~/.hermes/skills/devops/hermes-routing-brain/scripts/hermes_dispatch.py` (chmod 700)
+ - **使用**：
+   ```bash
+   # 1. 写 brief（write_file 工具，chmod 600）
+   write_file(path="/tmp/brief_xxx.md", content=...)
+   # 2. base64 编码后启动
+   BRIEF_B64=$(base64 -i /tmp/brief_xxx.md | tr -d '\n')
+   terminal(
+       command="cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_B64=\"$BRIEF_B64\" python3 /tmp/hermes_dispatch.py 2>&1",
+       background=true, notify_on_complete=true, timeout=<payload_timeout>
+   )
+   ```
+ - **为什么不用 bash inline Python**：bash 双引号 + Python `b64decode` + 嵌套 `b"..."` + `.decode()` 多层 quoting 极易炸（`$()` / 反引号 / `!` history / 中文标点 / 嵌套 JSON 大括号）。dispatcher 把所有 quoting 责任交给 Python，bash 只传 env var（env var 可含 `+/=` 等 base64 字符无副作用）。
+ - **vs Pitfall 18 的简化版 base64**：18 适合 brief 简单（无嵌套引号、无 awk `$1`），直接 `hermes -z "$(cat /tmp/brief.md)"` 即可；dispatcher 适合 brief 含复杂内容（多行 Python、JSON 字符串、嵌套引号）→ 用 base64 + dispatcher 兜底。
+ - **支持双模式**：env var 可传 `HERMES_BRIEF_B64`（base64 编码）或 `HERMES_BRIEF_FILE`（直接读文件），后者进一步省去 base64 步骤。
+ - **输出截尾**：默认 `HERMES_TAIL_LINES=200`，避免大输出撑爆大象上下文。
+ - **2026-06-14 实战**：qinglong→baihu GLM-5.1 key 轮换换派、zhuque worker model 研究、xuanwu AI Wiki 重编译 — 三个任务都通过 dispatcher 启动，无 shell 转义错误。
+
+20. **朱雀 crystallize 工具面缺 terminal/code_execution → 用 mcp_rainevo_put_page 兜底**（2026-06-14 两次踩到）— 朱雀（zhuque）profile 工具面默认不包含 `terminal` / `code_execution`，跑 `python3 -m skills.rainevo.cli crystallize` 会失败。**两次派朱雀**（worker model 研究、skill split 设计）朱雀都报告"crystallize 命令已写在报告末尾待补跑"。两种处置：
+    - (a) **大象兜底**：crystallize 命令由大象在 review 时补跑（用 mcp_rainevo_put_page 写 wiki page 或 terminal 跑 CLI）
+    - (b) **派工 brief 显式要求兜底**：brief 收口段写"如工具面无 terminal/code_execution，**必须**用 mcp_rainevo_put_page 兜底（put_page 写 wiki page + 显式提及 task_id / verdict / conclusions）"
+    - 替代结晶路径示例：`mcp_rainevo_put_page(slug="<domain>/compiled/operations/zhuque-<task>-<date>", content="## 任务摘要\\n...\\n## Verdict: <pass|partial|fail>\\n## 关键结论\\n- a\\n- b\\n- c\\n")`
+    >    - 适用：**所有派朱雀的研究/方案类任务**（朱雀边界就是不执行业务脚本）
+    >    - 注意：朱雀的 crystallize 是"知识库操作"不是"执行业务代码"，大象用 mcp_rainevo_put_page 兜底不违反"大象不执行业务"原则
+
+    17. **agents 无 terminal/code_execution → crystallize 必须用 mcp_rainevo_put_page 兜底**（2026-06-14 两次踩到）— 派朱雀（zhuque）研究/方案类任务时，brief 收口段里的 crystallize 命令**经常跑不了**（朱雀工具面默认无 terminal/code_execution）。两次派朱雀研究任务都报告"crystallize 命令已写在报告末尾待补跑"。**派工 brief 必须显式写兜底**：
+        - **必填**（brief 收口段）：`crystallize 兜底：若工具面无 terminal/code_execution，**必须**用 mcp_rainevo_put_page 写 wiki page 兜底（slug=`<domain>/compiled/operations/<task>-<date>`；内容含任务摘要 + verdict + 关键结论），不得以"工具面缺 terminal"为由跳过`
+        - 兜底示例：`mcp_rainevo_put_page(slug="ai/compiled/operations/worker-model-design-2026-06-14", content="## 任务摘要\\n...\\n## Verdict: pass\\n## 关键结论\\n- ...\\n")`
+        - **适用**：所有派朱雀/其他无 terminal agent 的研究/方案任务
+        - **大象侧兜底**：若朱雀回报"crystallize 未跑"，大象 review 时用 mcp_rainevo_put_page 补写（不算执行业务，是知识库操作）
+        - 不要反复派朱雀重做——crystallize 是收口动作，**不是**任务实质，brief 里写清楚即可
+
+    21. **Red 项推荐前先 scope 泄露范围**（2026-06-14 主公反问踩坑："项 1 不是已经有 key 了吗？"）— 推 Red 项（凭证轮换 / 强删 / 改 provider）时，**不要**直接套"安全原则 = 立即轮换/立刻删"模板。先回答三个问题：
+        - **(a) 泄露路径在哪？** hermes 内部文件 / 飞书 DM / 朱雀报告 / **对外**（互联网 / 公开 commit / 第三方）— 4 个层级风险等级递增
+        - **(b) 暴露面是只读还是可控？** 本机文件 + 内部 DM 暴露 ≠ 公开 commit 暴露
+        - **(c) 现有状态是否已经"够用"？** 比如 XUNFEI_API_KEY 当前能调通、Phase 0 已清明文字段；轮换是控制台动作（主公**有完整控制**），**不**是大象的派工责任
+        **三种典型结论**：
+        | 泄露范围 | 推荐 | 理由 |
+        |---|---|---|
+        | 仅 hermes 内部（.env / DM / 内部报告） | (b) 仅移除明文字段 + 接受历史风险 | 务实；主公"已经有 key 了" = "现状可用" |
+        | 公开 commit / 第三方 | (a) 立即轮换 | 唯一真撤销泄露 |
+        | 未知 / 拿不准 | (a) 轮换 + 报告里明说"泄露范围未确认" | 安全立场不妥协 |
+        **派工时**：(a) 强推 (a) 立即轮换 必报主公确认（凭证轮换 = Red 项，不能大象自动派）；(b) 选 (b) 仅移除明文字段也要在 brief 里**显式说明"已评估泄露范围"** — 不能默默推进；(c) 选 (c) 都不做 要在 brief 里**显式列风险**（"接受历史暴露风险 = key 可能在 hermes 内部 grep 可见"），让主公拍板。
+        **反模式**（主公已 push back 一次）：朱雀推 (a) 立即轮换 + 大象跟着推 (a) 立即轮换 + 不 scope 泄露范围 → 主公"项 1 不是已经有 key 了吗"反问。**修法**：朱雀方案里"强烈推荐 (a)"是大方向，**大象在派工 brief 里必须 scope**——列 3 个选项 + 每个的风险评估 + 主公拍板点（不再重复推 (a)）。
+        **记忆点**：本 pitfall 的核心是"评估面"不是"安全度"——同样严格程度的安全立场，泄露范围 = 决策权重。
+
+    ## 验证清单
 
 - [ ] 任务已按语义分类正确归类
 - [ ] 难度判定已量化评分
@@ -202,9 +372,94 @@ metadata:
 - [ ] 大象自身的变更（rules/AGENTS/SOUL/skills）：走 review gate → auto commit，不派工给执行角色
 - [ ] **汇报偏好**：brief 中无"完成后详细汇报 diff/log"指令；白虎默认静默成功结果
 
+## Pitfall 16 — 派工 Brief 用 dispatcher 模式（最稳，已实测 4-5 次成功）
+
+**升级自 Pitfall 15**（base64 编码防 shell 转义）。Pitfall 15 仍有一个**隐蔽坑**：`$BRIEF_B64` 变量在 `terminal(background=true)` 里**看不到**——每个 background terminal 是独立 shell 进程，env 变量**不**跨进程传递。本会话（2026-06-14）踩到。
+
+**更稳的方案**：写一个 Python dispatcher 脚本到 `/tmp/hermes_dispatch.py`，让 dispatcher 自己读 brief 文件再 spawn hermes——**完全避开 shell 解析 brief 内容**。
+
+### 实施步骤
+
+1. **写 dispatcher 脚本**（一次性，永久复用，详见 `templates/hermes_dispatch.py`）：
+
+   ```python
+   #!/usr/bin/env python3
+   """Dispatch helper: read brief from file or env b64, spawn hermes --profile <p> -z <brief>."""
+   from __future__ import annotations
+   import base64, os, subprocess, sys
+
+   def decode_brief() -> str:
+       if path := os.environ.get("HERMES_BRIEF_FILE"):
+           with open(path, "r", encoding="utf-8") as f:
+               return f.read()
+       b64 = os.environ.get("HERMES_BRIEF_B64", "")
+       if not b64:
+           sys.stderr.write("HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set\n")
+           sys.exit(2)
+       return base64.b64decode(b64).decode("utf-8")
+
+   def main() -> int:
+       profile = os.environ.get("HERMES_PROFILE", "default")
+       brief = decode_brief()
+       cmd = ["hermes", "--profile", profile, "--cli", "--yolo", "-z", brief]
+       proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+       out = proc.stdout or ""
+       sys.stdout.write("\n".join(out.splitlines()[-200:]) + "\n")
+       sys.stdout.write(f"\n--- hermes exit code: {proc.returncode} ---\n")
+       return proc.returncode
+
+   if __name__ == "__main__":
+       raise SystemExit(main())
+   ```
+
+   写入 `/tmp/hermes_dispatch.py` 后 `chmod 700`。
+
+2. **派工命令**（shell 安全）：
+
+   ```bash
+   # brief 用 write_file 写 /tmp/brief_<p>_<task>.md，chmod 600
+   # 派工只传路径/env 名，brief 内容**不**进 shell 解析
+   terminal(command="cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>.md python3 /tmp/hermes_dispatch.py",
+            background=true, notify_on_complete=true, timeout=<s>)
+   ```
+
+### 三个 env 变量分工
+
+| 变量 | 用途 | 何时用 |
+|---|---|---|
+| `HERMES_PROFILE` | 目标 profile（`qinglong`/`baihu`/`xuanwu`/`zhuque`/`qingshe`/`default`） | 必填 |
+| `HERMES_BRIEF_FILE` | brief 文件绝对路径 | **推荐**——brief 内容完全不进 shell 解析 |
+| `HERMES_BRIEF_B64` | base64 编码的 brief | **fallback**——仅在 dispatcher 必须从 env 读时；实测 background terminal 看不到此变量 |
+
+### 四要点
+
+- brief 用 `write_file` 写 `/tmp/*.md`，chmod 600
+- dispatcher 写 `/tmp/hermes_dispatch.py`，chmod 700（一次性永久复用）
+- 派工命令**只**传路径/env 名，**不**传 brief 内容
+- 长任务配 `background=true, notify_on_complete=true`，**不**用 `delegate_task`
+
+### 实测记录
+
+2026-06-14 派工 4-5 次（qinglong / baihu / zhuque / xuanwu 全部 profile）全部成功，brief 含 **21 处 `$(...)` 反引号命令示例**也未炸 bash。
+
+### 与 Pitfall 15 的关系
+
+- **Pitfall 15 (base64 编码)**：仍可作为 dispatcher 不存在时的临时方案；主要解决 brief 在命令行被 bash 解析炸
+- **Pitfall 16 (dispatcher 模式)**：**首选**；额外解决 env 变量跨 background 进程丢失的问题
+
+### 配套模板
+
+- `templates/hermes_dispatch.py` — 上面那段 Python 源码，永久落盘
+- `references/dispatcher-usage-2026-06-14.md` — 派工 4-5 次踩坑与稳定性记录
+
+---
+
+## 引用资料
 ## 引用资料
 
 - `references/google-gemini-provider.md` — 诊断 google-gemini-cli 429/配额问题、Code Assist vs AI Studio 端点差异、tier 升级方法
 - `references/dispatch-carrier-decision.md` — 派工载体决策树 + 时长预估 + cron 调查手册
 - `references/hermes-agent-test-env-cleanup.md` — hermes-agent 测试 env 污染的 pytest fixture 模式（home 平台 env 必须先 delenv 后 setenv）
+- `references/crystallization-4-phase-rollout-2026-06-13.md` — 4 阶段执行实录（规则→工具→审计→补漏），含 `=` boundary、unbound var、recall 精度三个具体 pitfall
 - `templates/fix_brief.md` — 修复任务 Brief 标准模板（错误原文 + 路径 + 根因 + 验证 + 单独 commit 约束）
+- `scripts/hermes_dispatch_brief.py` — 后台派工 brief dispatcher（解决跨 terminal 进程 env 不传 + brief 含 `$(...)` 反引号炸 bash 两个坑；`HERMES_BRIEF_FILE=/path` 路径传参，绕开 base64 内联）

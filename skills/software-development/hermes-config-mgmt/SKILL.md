@@ -96,6 +96,36 @@ grep -A 10 '^approvals:' ~/.hermes/config.yaml
 
 切换 `approvals.cron_mode=auto` 后，execute_code 在 cron 场景下可正常使用。
 
+### Provider 凭证轮换（.env / key_env）后是否需要重启
+
+**场景：** 主公改完 `.env` 里的 provider key（如 `GLM_API_KEY`），问"需要重启吗？"
+
+**默认答：不需要。** 验证三步：
+
+```bash
+# 1. lsof 验证 .env 没有进程持有
+lsof /Users/loyuruan/.hermes/profiles/<name>/.env
+# 空输出 → 任何进程都没持有此文件 → 不用重启
+
+# 2. 列举常驻进程，看谁依赖此 env
+pgrep -fl "hermes|embedding|llama-server|gbrain"
+# 大多数常驻（dashboard / qwen / embedding / gbrain）不读 provider key
+
+# 3. 找可能持有此 env 的 profile 进程
+pgrep -f "<profile> hermes"  # 一般派工完成已自然退出
+```
+
+**原理：**
+- hermes 每次 `hermes --profile <name>` 派工是新 Python 进程，启动时 `python-dotenv` 加载 `.env` 到 `os.environ`
+- 已启动的 profile 进程**不会**自动 reload；但常驻服务通常不读敏感 provider key
+- 下次派工自动用新 key
+
+**唯一例外：** 当前有"已加载旧 env 的 profile 进程"在跑（派工卡住/长任务）。`pgrep -f "<profile> hermes"` 查到非空 → 需要等其退出或手动 kill。
+
+**不要无脑答"重启保险"**——无证据会增加主公信任成本。
+
+**2026-06-14 实测：** `GLM_API_KEY` 轮换（qinglong profile .env）后，`lsof` 空 + 常驻（dashboard/qwen/embedding/gbrain）均不依赖此 key → 不用重启，主会话 m3 也不受影响。
+
 ## 2. Cron 管理
 
 ### jobs.json 热加载（无需重启 gateway）
@@ -849,9 +879,34 @@ codex exec -c 'sandbox_permissions=["disk-full-read-access"]' -c model="gpt-5.5"
 # ❌ 不存在：--ask-for-approval never
 ```
 
-**降级路径：** 当 Codex CLI 不可用（auth 失败/版本不兼容），cron-heal-watcher 输出 BLOCKED 报告 + 修复 Brief 供用户手动执行。不在 BLOCKED 报告中承诺"已修复"或伪造修复结果。
+**降级路径（推荐）：** 当 Codex CLI 不可用（auth 失败/版本不兼容），**不要输出 BLOCKED 然后放弃**。改为派工给白虎：`hermes --profile baihu --cli --yolo -z "<Brief>"`（后台执行 + `notify_on_complete`）。白虎走 hermes 内置 `openai-codex` OAuth（与朱雀同套），**不需要 `CODEX_API_KEY`**，完全绕过 CLI 认证问题。Brief 中必须要求白虎：最小修复、fresh verification、`scripts/review_gate.sh --uncommitted`、gate 通过后 commit。当白虎也不可用时，输出 BLOCKED 报告 + 修复 Brief 供用户手动执行。不在 BLOCKED 报告中承诺"已修复"或伪造修复结果。
 
-**2026-06-13 案例：** `tushare-ths-member-weekly` GBK decode 修复被 Codex auth 阻塞，Fix Brief 存在但未执行。详见 `references/cron-heal-codex-auth-blocked-2026-06-13.md`。
+**2026-06-13 案例：** `tushare-ths-member-weekly` GBK decode 修复被 Codex auth 阻塞（Fix Brief 存在但未执行）。**2026-06-14 二次巡检**改为直接派白虎（`hermes --profile baihu`），绕过 Codex CLI 认证问题，成功派工。详见 `references/cron-heal-codex-auth-blocked-2026-06-13.md`。
+
+### No-Agent 脚本编码不一致 — 兄弟脚本对比法
+
+**症状：** no_agent cron job 的 `last_status: "error"`，错误为 `'utf-8' codec can't decode byte 0x?? in position ???: invalid start byte`，但脚本内部日志显示数据同步实际成功完成。
+
+**根因：** 同类 cron 脚本组（如多个 Tushare 数据采集脚本）中，**个别脚本**额外使用了 `PYTHONIOENCODING=gbk:replace` + `iconv -f gbk -t utf-8//replace` 管道，而其他兄弟脚本直接用 `>"$run_log" 2>&1`。当脚本输出含 emoji（如 📡🎉✅）+ 中文混合内容时，iconv 转换可能产生非法 UTF-8 字节序列，导致 Hermes cron runner 解码 stdout 失败。
+
+**诊断方法（兄弟脚本对比法）：**
+
+1. 找到同组中正常运行的兄弟脚本（同类 job、相似命令结构、`last_status: "ok"`）
+2. `diff` 失败脚本与正常脚本的编码处理行：
+   ```bash
+   # 对比两个 no_agent 脚本的命令行和输出重定向
+   diff <(grep -E 'PYTHONIOENCODING|iconv|run_log' scripts/cron/no_agent/FAILED.sh) \
+        <(grep -E 'PYTHONIOENCODING|iconv|run_log' scripts/cron/no_agent/WORKING.sh)
+   ```
+3. 差异通常在两个位置：
+   - 内层命令：`export PYTHONIOENCODING=gbk:replace;` 前缀（多余）
+   - 输出重定向：`| iconv -f gbk -t utf-8//replace >"$run_log"` vs `>"$run_log" 2>&1`
+
+**修复：** 对齐失败脚本的编码处理到兄弟脚本的正常模式——删除 `PYTHONIOENCODING` 设置和 `iconv` 管道，改为直接 `>"$run_log" 2>&1`。
+
+**经验法则：** Hermes no_agent cron 脚本**不需要手动编码转换**。Python 3 默认 UTF-8 输出，Hermes runner 按 UTF-8 解码。只有在 Python 2 或特殊 Windows 环境下才需要 `PYTHONIOENCODING`，且绝不应在 cron wrapper 脚本中使用 `iconv` 管道。
+
+**案例（2026-06-14）：** `tushare-ths-member-weekly` 是唯一使用 iconv 的 Tushare cron 脚本。兄弟脚本 `f3287833`（核心日更新）和 `3c467cd5`（全量周更新）都不使用。数据同步本身成功（208/208 检查完成），但 iconv 转换 emoji 📡 时产生非法字节 → runner 解码失败 → job 标记 error。
 
 - **`codex` provider vs `openai-codex` provider：** 本节讲的是 **Codex CLI**（用 `CODEX_API_KEY`）。朱雀/白虎 profile 用的是另一个名字相似的 `openai-codex`（OAuth 设备码，跟 CLI 完全是两套机制）。两者失败时不要混用修复路径。完整对比、诊断流程、错误场景分诊见 §4 "Pitfall: `codex` ≠ `openai-codex`"。
 
@@ -1427,6 +1482,42 @@ hermes auth list | grep openai-codex
 
 **经验教训（2026-06-13 cron-heal-watcher 案例）：** Fix Brief 不该笼统写"调用 Codex CLI 修复"，要先判断目标走的是 CLI 类（`codex` API key）还是 hermes 派工类（`openai-codex` OAuth），按路径给不同修复 Brief。详见 `references/cron-heal-codex-auth-blocked-2026-06-13.md` 和 `references/provider-migration-baihu-codex-2026-06-13.md`。逆向参见 §2 "Codex CLI 认证失败" 小节。
 
+### ⚠️ Pitfall: Gemini quota 耗尽 → 换派白虎（openai-codex OAuth），不要等 reset
+
+**现象：** 派 qinglong（或其他 `provider: google-gemini-cli` 的 profile）跑高后果任务，触发 `HTTP 429: Gemini quota exhausted (Your quota will reset after 34s.)`。
+
+**错误决策：** 等 34s reset 后重试同一 profile。
+- standard-tier 是**分钟级 capacity 限流**（`quota will reset after 44-55s`），不是日额度耗尽
+- 短时间重试可能反复触发 429
+- 排队等待阻塞主公期望
+
+**正确决策：** 立刻换派**白虎** (`profile=baihu`)，走 hermes 内置 `openai-codex` OAuth。
+
+**理由：**
+- 白虎 `provider: openai-codex` 走 OAuth device code 通道，**不消耗 Gemini 配额**
+- `OPENAI_API_KEY` 过期不会影响 OAuth 通道（memory 已记"无 OpenAI API key，openai-codex OAuth 仍可用"）
+- 白虎 SOUL 明确"可执行修复"，覆盖 .env 凭证轮换场景
+- 适用所有"高后果 + 不需要 Gemini 特有能力"的任务
+
+**适用场景：**
+
+| 任务类型 | 换派白虎 OK？ |
+|---------|---------------|
+| .env 凭证轮换 / 配置变更 / 提交 commit | ✅ |
+| 文档撰写 / 报告生成 / 代码修复 | ✅ |
+| 跨模块脚本迁移 | ✅（白虎"自修走 review gate"覆盖） |
+| 需要 Gemini vision / 长 context 的任务 | ❌ 仍要等或换 Antigravity CLI |
+| 主公明确要求"用 Gemini Pro" | ❌ 报错并说明原委 |
+
+**派工模板：**
+
+```bash
+# 直接复用原 brief 即可，仅 profile 换 baihu
+hermes --profile baihu --cli --yolo -z "$(cat /tmp/brief_xxx.md)"
+```
+
+**2026-06-14 实测：** `GLM_API_KEY` 轮换任务原派 qinglong 走 Gemini 3.1 Pro 触发 429（reset 34s），换派 baihu 用 `gpt-5.3-codex-spark` 跑通，commit `89c41a0`。
+
 ## 4b. Profile 配置管理
 
 ### 关键约束：profiles 在 gitignore 中
@@ -1521,7 +1612,133 @@ hermes --profile <name> chat -q "回复OK两字"
 - **本地代理端口不再安全** — 去掉 `base_url` 后，原本地代理端口不再被 Hermes 使用。应关闭对应服务。
 - **迁移后 review gate 会对比新旧 provider** — 可能误报「配置文件变化」，人工确认即可。
 
-**案例（2026-06-13）：** 白虎从 `openai-api` + 本地 codex 代理 8787 迁移到 `openai-codex` OAuth。模型保持 `gpt-5.3-codex-spark`。详见 `references/provider-migration-baihu-codex-2026-06-13.md`。
+## 4c. 跨 profile 写 soft guard
+
+Hermes 的 `agent/file_safety.py` 实现了一个 soft guard：**当 actor profile 试图写属于其他 profile 的 `skills/` 路径时，写入被自动 block**。这是防止"X profile 越权写 Y profile 执行上下文"的边界机制。
+
+**症状（最隐蔽的失败模式）：**
+
+派 X profile 跑任务，X 报告"已写入 Y 路径"——但实际**未落盘**。`File-mutation verifier` 会显式报：
+
+```
+File-mutation verifier: 1 file(s) were NOT modified this turn despite any wording above that may suggest otherwise. Run `git status` or `read_file` to confirm.
+  • /path/to/file — [write_file] Cross-profile write blocked by soft guard: /path/to/file belongs to Hermes profile '<owner>', but the agent is running under '<actor>'
+```
+
+**注意：** X profile 的 report/final 仍可能输出"已完成"——只看 final 不查磁盘会以为成功。**必须用 `read_file` / `ls` 实测验证文件是否真存在**。
+
+**归属判定（粗略）：**
+
+| 路径前缀 | 归属 profile |
+|---|---|
+| `~/.hermes/skills/<...>`（不含 `profiles/<x>/`） | `default` |
+| `~/.hermes/profiles/<x>/skills/<...>` | profile `<x>` |
+| `~/.hermes/profiles/<x>/config.yaml` / `.env` | profile `<x>` |
+| `~/.hermes/config.yaml` / `~/.hermes/.env`（根） | `default` |
+
+**三选一解决（按推荐序）：**
+
+1. **派归属 profile 写（最常见，**推荐**）** — 让 X 派工时把 brief 里写明"由归属 profile 写"，并由大象起 `hermes --profile <owner>` 进程。
+   - 案例（2026-06-14）：玄武派工想写 `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`（归属 default）→ 朱雀裁决派 **default profile (m3)** 写。
+   - 派工命令：
+     ```bash
+     cd /Users/loyuruan && HERMES_PROFILE=<owner> HERMES_BRIEF_FILE=/tmp/brief_<owner>_<task>.md \
+       python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/hermes_dispatch_brief.py
+     ```
+2. **把文件移到 actor profile 的 `skills/` 下**（不推荐，会破坏 skill 共享） — 改路径归属。
+3. **临时绕过（**严禁**）** — 强行 `cross_profile=True`。**属于权限边界扩张，应拒绝。** 任何"看起来更省事"的绕过都不被主公接受（按 SOUL.md 红线：跨权限扩张需主公显式拍板）。
+
+**派工 brief 必含的归属声明（防 silent BLOCK）：**
+
+```markdown
+## 路径归属
+- 目标文件: `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`
+- 归属 profile: **default**
+- 派工 profile: **default**（必须与归属一致，否则触发 soft guard）
+```
+
+**经验法则（写给大象自己）：**
+
+| 派工场景 | 必查 |
+|---|---|
+| 派 X 写 `~/.hermes/skills/...` 路径 | **必须 X=default**（或先确认归属） |
+| 派 X 写 `~/.hermes/profiles/Y/skills/...` | **必须 X=Y** |
+| 派 X 写 `~/.hermes/profiles/Y/config.yaml` 或 `.env` | **必须 X=Y** |
+| 任何"由 X 写 Y 路径"的派工 | brief 必含"路径归属"段，X 与归属一致 |
+| 派工报告"已完成"但 `read_file` 不存在 | **silent soft guard BLOCK** — 重新派归属 profile |
+
+**汇总时（防"看起来成功"）：**
+
+执行角色 final 报"已写入" + 路径 = `<cross-profile>` 时，**不要**直接汇报成功——先 `read_file <path>` 验证存在；不存在就 BLOCKED（不是 DONE），需重派归属 profile。
+
+**⚠️ 双向误报防护（verifier 既会 false-positive 也会 false-negative）：**
+
+`File-mutation verifier` 的报错**不是**铁证——执行角色 final 文本也不可信。必须做**双向验证**：
+
+| 方向 | 触发场景 | 实际状态 | 真实判定 |
+|---|---|---|---|
+| **false-positive**（防"假成功"）| 执行角色报"已写入" + verifier 报"未修改" | 文件**真的存在**（跨 profile 写被 soft guard 拦，但 final 仍报"完成"；或路径其实写到了别处）| `read_file <path>` |
+| **false-negative**（防"假失败"，2026-06-14 实测）| 执行角色报".env 写入被拒" + verifier 报 protected file | 文件**真的写入了**（chmod 600 + grep 证实已生效；verifier 把"受保护文件"标红但写入实际成功）| `grep` / `stat` |
+| **产物路径不真实**（2026-06-14 实测）| 执行角色报"已落 `<file>.md`" + verifier 没报 | 文件**真的不存在**（verifier 没标"未修改"但产物路径不真实）| `ls <path>` |
+
+**汇报前必跑的双向验证：**
+
+```text
+1. 执行角色 final 报：<已写入/已落盘/已完成>
+2. verifier 报：<未修改/被拒/无报错>
+3. 二次验证（read_file/ls/grep/stat）：<路径存在+内容匹配 vs 不存在>
+4. 实际状态：✅ 已落盘 / ⚠️ 路径不真实 / ❌ 真的被拦
+```
+
+**反例（2026-06-14 玄武 size_gate 任务）：**
+- 玄武报"Phase 1 写入 `WIKI_COMPILE_COMPILED_MAX_BYTES=10485760`（10MB）" + verifier 报"Write denied: protected system/credential file" → 大象若信 verifier 误判 BLOCKED
+- 实际 `grep -E "WIKI_COMPILE" .env` 返回 `WIKI_COMPILE_COMPILED_MAX_BYTES=10485760` + `WIKI_COMPILE_COMPILED_SIZE_STRATEGY=passthrough` → 写入**真的成功**（verifier 把"任何 .env 写"标红，**不**区分实际是否成功）
+- 同任务玄武报"已落 simplify-plan"但 `ls` 找不到文件 → 产物路径不真实（false-positive 方向）
+- **结论**：verifier 报错必须二次验证再决定 BLOCKED/DONE；不要凭"verifier 报错"或"final 文本"任一单边信号拍板
+
+**何时升级给主公：** 二次验证后**仍**判断不出真实状态（read_file 看不到、grep 不到、stat 异常）→ 报主公决断；不要替主公猜。
+
+**2026-06-14 实测案例：**
+
+玄武派工想写 `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`（default 归属），被 `file_safety.py` 拦下，玄武的 `File-mutation verifier` 报 cross-profile blocked。朱雀裁决 §12 "选 ii — 改派 default profile (m3) 写该文件"，brief 显式声明归属 = default，派工 profile = default，文件成功落盘。完整裁决在 `~/.hermes/reports/leftovers-resolution-2026-06-14.md`。
+
+**Hermes 源码定位：** `agent/file_safety.py`（soft guard 实现）；触发条件：write target path 不在 actor profile 拥有的 skills/ 树下。
+
+## 4d. Registry / Config 明文 API key 是高危
+
+**任何 provider 凭证（API key / token / secret）必须只走 `key_env: <ENV_VAR>` / `api_key_env: <ENV_VAR>`，不写明文值到 registry / config / yaml 字段。**
+
+**典型反模式（2026-06-14 实测）：**
+
+```yaml
+# skills/localmodel/registry.json line 268（已被青蛇 Phase 0 清理）
+xunfei:
+  api_key: "bfde01...ODBj"        # ❌ 明文！绝对禁止
+  api_key_env: XUNFEI_API_KEY    # ✅ 正确字段（已配 env）
+```
+
+**主公 2026-06-14 决策**：
+- 即使 key 已在历史 commit / 朱雀报告 / 大象对话 / 朱雀 fresh verification 输出中"暴露过"，**不**自动轮换 key（理由：泄露范围都在 hermes 内部，未对外；key 仍可用）
+- 但**明文字段必须**立即移除（避免继续扩散）
+- 写入任何 registry / config 时的**红线**：
+  - 只用 `api_key_env: <ENV>` / `key_env: <ENV>`
+  - **不**写 `api_key: "..."` 明文
+  - 写完后 `grep -nE '"<provider_key_value>"'` 自查不含明文
+  - 文件权限 600
+
+**清旧明文 key 的"绿色"路径**（适用于任何含明文凭证的 registry / config）：
+1. 备份文件结构（**不**备份明文 key 值到日志 / 报告 / 对话）
+2. 用 `sed -i ''` 或 Python pathlib 移除明文字段（仅保留 `api_key_env`）
+3. `grep` 验证不再含明文
+4. 跑一次 API 调用验证 env 路径仍通
+5. `scripts/review_gate.sh` 提交（commit msg **不**含 key）
+
+**相关：**
+- Provider 凭证轮换的 5 步红线详见 §1 "Provider 凭证轮换（.env / key_env）后是否需要重启"
+- 跨 profile 写 soft guard 详见 §4c
+- 不重置 .env 已落地的 key 即可继续用，**不**需要重启
+
+## 4. 记忆系统边界（Hermes vs Rainevo）
 
 ### 安全修改 YAML
 
@@ -1541,7 +1758,133 @@ apply_patch <<'PATCH'
 PATCH
 
 git diff -- path/to/config.yaml
+- **迁移后 review gate 会对比新旧 provider** — 可能误报「配置文件变化」，人工确认即可。
+
+## 4c. 跨 profile 写 soft guard
+
+Hermes 的 `agent/file_safety.py` 实现了一个 soft guard：**当 actor profile 试图写属于其他 profile 的 `skills/` 路径时，写入被自动 block**。这是防止"X profile 越权写 Y profile 执行上下文"的边界机制。
+
+**症状（最隐蔽的失败模式）：**
+
+派 X profile 跑任务，X 报告"已写入 Y 路径"——但实际**未落盘**。`File-mutation verifier` 会显式报：
+
 ```
+File-mutation verifier: 1 file(s) were NOT modified this turn despite any wording above that may suggest otherwise. Run `git status` or `read_file` to confirm.
+  • /path/to/file — [write_file] Cross-profile write blocked by soft guard: /path/to/file belongs to Hermes profile '<owner>', but the agent is running under '<actor>'
+```
+
+**注意：** X profile 的 report/final 仍可能输出"已完成"——只看 final 不查磁盘会以为成功。**必须用 `read_file` / `ls` 实测验证文件是否真存在**。
+
+**归属判定（粗略）：**
+
+| 路径前缀 | 归属 profile |
+|---|---|
+| `~/.hermes/skills/<...>`（不含 `profiles/<x>/`） | `default` |
+| `~/.hermes/profiles/<x>/skills/<...>` | profile `<x>` |
+| `~/.hermes/profiles/<x>/config.yaml` / `.env` | profile `<x>` |
+| `~/.hermes/config.yaml` / `~/.hermes/.env`（根） | `default` |
+
+**三选一解决（按推荐序）：**
+
+1. **派归属 profile 写（最常见，**推荐**）** — 让 X 派工时把 brief 里写明"由归属 profile 写"，并由大象起 `hermes --profile <owner>` 进程。
+   - 案例（2026-06-14）：玄武派工想写 `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`（归属 default）→ 朱雀裁决派 **default profile (m3)** 写。
+   - 派工命令：
+     ```bash
+     cd /Users/loyuruan && HERMES_PROFILE=<owner> HERMES_BRIEF_FILE=/tmp/brief_<owner>_<task>.md \
+       python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/hermes_dispatch_brief.py
+     ```
+2. **把文件移到 actor profile 的 `skills/` 下**（不推荐，会破坏 skill 共享） — 改路径归属。
+3. **临时绕过（**严禁**）** — 强行 `cross_profile=True`。**属于权限边界扩张，应拒绝。** 任何"看起来更省事"的绕过都不被主公接受（按 SOUL.md 红线：跨权限扩张需主公显式拍板）。
+
+**派工 brief 必含的归属声明（防 silent BLOCK）：**
+
+```markdown
+## 路径归属
+- 目标文件: `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`
+- 归属 profile: **default**
+- 派工 profile: **default**（必须与归属一致，否则触发 soft guard）
+```
+
+**经验法则（写给大象自己）：**
+
+| 派工场景 | 必查 |
+|---|---|
+| 派 X 写 `~/.hermes/skills/...` 路径 | **必须 X=default**（或先确认归属） |
+| 派 X 写 `~/.hermes/profiles/Y/skills/...` | **必须 X=Y** |
+| 派 X 写 `~/.hermes/profiles/Y/config.yaml` 或 `.env` | **必须 X=Y** |
+| 任何"由 X 写 Y 路径"的派工 | brief 必含"路径归属"段，X 与归属一致 |
+| 派工报告"已完成"但 `read_file` 不存在 | **silent soft guard BLOCK** — 重新派归属 profile |
+
+**汇总时（防"看起来成功"）：**
+
+执行角色 final 报"已写入" + 路径 = `<cross-profile>` 时，**不要**直接汇报成功——先 `read_file <path>` 验证存在；不存在就 BLOCKED（不是 DONE），需重派归属 profile。
+
+**⚠️ 双向误报防护（verifier 既会 false-positive 也会 false-negative）：**
+
+`File-mutation verifier` 的报错**不是**铁证——执行角色 final 文本也不可信。必须做**双向验证**：
+
+| 方向 | 触发场景 | 实际状态 | 真实判定 |
+|---|---|---|---|
+| **false-positive**（防"假成功"）| 执行角色报"已写入" + verifier 报"未修改" | 文件**真的存在**（跨 profile 写被 soft guard 拦，但 final 仍报"完成"；或路径其实写到了别处）| `read_file <path>` |
+| **false-negative**（防"假失败"，2026-06-14 实测）| 执行角色报".env 写入被拒" + verifier 报 protected file | 文件**真的写入了**（chmod 600 + grep 证实已生效；verifier 把"受保护文件"标红但写入实际成功）| `grep` / `stat` |
+| **产物路径不真实**（2026-06-14 实测）| 执行角色报"已落 `<file>.md`" + verifier 没报 | 文件**真的不存在**（verifier 没标"未修改"但产物路径不真实）| `ls <path>` |
+
+**汇报前必跑的双向验证：**
+
+```text
+1. 执行角色 final 报：<已写入/已落盘/已完成>
+2. verifier 报：<未修改/被拒/无报错>
+3. 二次验证（read_file/ls/grep/stat）：<路径存在+内容匹配 vs 不存在>
+4. 实际状态：✅ 已落盘 / ⚠️ 路径不真实 / ❌ 真的被拦
+```
+
+**反例（2026-06-14 玄武 size_gate 任务）：**
+- 玄武报"Phase 1 写入 `WIKI_COMPILE_COMPILED_MAX_BYTES=10485760`（10MB）" + verifier 报"Write denied: protected system/credential file" → 大象若信 verifier 误判 BLOCKED
+- 实际 `grep -E "WIKI_COMPILE" .env` 返回 `WIKI_COMPILE_COMPILED_MAX_BYTES=10485760` + `WIKI_COMPILE_COMPILED_SIZE_STRATEGY=passthrough` → 写入**真的成功**（verifier 把"任何 .env 写"标红，**不**区分实际是否成功）
+- 同任务玄武报"已落 simplify-plan"但 `ls` 找不到文件 → 产物路径不真实（false-positive 方向）
+- **结论**：verifier 报错必须二次验证再决定 BLOCKED/DONE；不要凭"verifier 报错"或"final 文本"任一单边信号拍板
+
+**何时升级给主公：** 二次验证后**仍**判断不出真实状态（read_file 看不到、grep 不到、stat 异常）→ 报主公决断；不要替主公猜。
+
+**2026-06-14 实测案例：**
+
+玄武派工想写 `~/.hermes/skills/rainevo/wiki_manager/prompts/ai/08-Agent运行经验.md`（default 归属），被 `file_safety.py` 拦下，玄武的 `File-mutation verifier` 报 cross-profile blocked。朱雀裁决 §12 "选 ii — 改派 default profile (m3) 写该文件"，brief 显式声明归属 = default，派工 profile = default，文件成功落盘。完整裁决在 `~/.hermes/reports/leftovers-resolution-2026-06-14.md`。
+
+**Hermes 源码定位：** `agent/file_safety.py`（soft guard 实现）；触发条件：write target path 不在 actor profile 拥有的 skills/ 树下。
+
+## 4d. Registry / Config 明文 API key 是高危
+
+**任何 provider 凭证（API key / token / secret）必须只走 `key_env: <ENV_VAR>` / `api_key_env: <ENV_VAR>`，不写明文值到 registry / config / yaml 字段。**
+
+**典型反模式（2026-06-14 实测）：**
+
+```yaml
+# skills/localmodel/registry.json line 268（已被青蛇 Phase 0 清理）
+xunfei:
+  api_key: "bfde01...ODBj"        # ❌ 明文！绝对禁止
+  api_key_env: XUNFEI_API_KEY    # ✅ 正确字段（已配 env）
+```
+
+**主公 2026-06-14 决策**：
+- 即使 key 已在历史 commit / 朱雀报告 / 大象对话 / 朱雀 fresh verification 输出中"暴露过"，**不**自动轮换 key（理由：泄露范围都在 hermes 内部，未对外；key 仍可用）
+- 但**明文字段必须**立即移除（避免继续扩散）
+- 写入任何 registry / config 时的**红线**：
+  - 只用 `api_key_env: <ENV>` / `key_env: <ENV>`
+  - **不**写 `api_key: "..."` 明文
+  - 写完后 `grep -nE '"<provider_key_value>"'` 自查不含明文
+  - 文件权限 600
+
+**清旧明文 key 的"绿色"路径**（适用于任何含明文凭证的 registry / config）：
+1. 备份文件结构（**不**备份明文 key 值到日志 / 报告 / 对话）
+2. 用 `sed -i ''` 或 Python pathlib 移除明文字段（仅保留 `api_key_env`）
+3. `grep` 验证不再含明文
+4. 跑一次 API 调用验证 env 路径仍通
+5. `scripts/review_gate.sh` 提交（commit msg **不**含 key）
+
+**相关：**
+- Provider 凭证轮换的 5 步红线详见 §1 "Provider 凭证轮换（.env / key_env）后是否需要重启"
+- 跨 profile 写 soft guard 详见 §4c
+- 不重置 .env 已落地的 key 即可继续用，**不**需要重启
 
 ## 4. 记忆系统边界（Hermes vs Rainevo）
 
@@ -1712,6 +2055,60 @@ mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
 **核心原则：模型矩阵只存在 profile `config.yaml` 中，不在 AGENTS.md/roles.md/SKILL.md 硬编码。**
 
 详细审计报告（P0 修复清单 + P1 待执行计划）见 `references/openclaw-to-hermes-audit-2026-06-11.md`。
+
+## 7. Crystallization TCC 实施 Pitfalls（2026-06-13 落地教训）
+
+主公 2026-06-13 收紧了结晶规则为"每次任务无论成败都结晶"，4 阶段上线（rules → tools → audit → 闭环补录）。落地过程中发现的 4 个具体 bug/陷阱，**未来 session 大概率会重新踩到**。
+
+### 7.1 `task_crystallize.sh` 的 `=` boundary bug（已修，commit `2cb1450`）
+
+**症状：** 任何 `conclusions` 含 `key=value` 格式（如 `commit=abc1234;review_gate pass`），`python3 -m skills.rainevo.cli crystallize` 误判为"超过 5 条原子结论"，**全部降级到 fallback raw write**。即使 wrapper 正确传参，CLI 内部把 `=` 当成分隔符。
+
+**根因：** `skills/rainevo/cli.py` 的 `crystallize` 命令对 `--conclusions` 参数的 `;` 切分后，又对每段做"原子判定"，`key=value` 格式被识别为多段（= 被当 boundary）。已固化在 CLI 解析逻辑里。
+
+**修复（task_crystallize.sh 层，wrapper 解决）：**
+- 新增 `MAX_CONCLUSIONS`、`count_conclusions()`、`compact_conclusions()`
+- 在 append 元数据（session/role/carrier/timestamp）前做**边界控制**——`key=value` 算 1 段不超限
+- 修复后 5/5 commit 补录全部 `crystallize=done`（修复前全 fallback）
+
+**踩坑教训：** 写带 `key=value` 的 conclusions 时（如 `commit=xxx;role=yyy;`），**先确认 task_crystallize.sh 已升级**（版本 ≥ commit `2cb1450`）。否则补录静默降级但脚本输出仍 `crystallize=done`（因为 fallback 也算 done）——**用 `audit_crystallization_coverage.py` 二次验证**。
+
+### 7.2 `review_gate.sh` 的 `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` unbound variable（已修，commit `e9920f6`）
+
+**症状：** 跑 `scripts/review_gate.sh --uncommitted` 时 bash 报 `unbound variable`，**set -u 严格模式下整个脚本 abort**。
+
+**根因：** `do_rainevo_crystallize_before_commit` 函数（Phase 2 新增）`auto_task="$CODEX_REVIEW_AUTO_COMMIT_MESSAGE"`，没加默认值 `${VAR:-}`。`review_gate.sh` 顶部有 `set -euo pipefail` → `set -u` 触发 unbound 错误。
+
+**修复（最小）：** `auto_task="${CODEX_REVIEW_AUTO_COMMIT_MESSAGE:-}"`（line 274 附近）。**对 set -u 严格模式的脚本，所有 env var 引用必须带 `${VAR:-}` 默认值**。
+
+**未涉及的二次 fix（待办）：** 脚本内可能还有同类未修的 unbound 引用，**跑 review_gate 强制 `--uncommitted` 模式** 触发 set -u 即可一次性暴露。Phase 2 修完后跑过两次都没复现，但建议每次 review_gate 大改后回归一次。
+
+### 7.3 `audit_crystallization_coverage.py` 的 recall 精度问题
+
+**症状：** 脚本刚跑完补录，audit 仍报 `covered: 3/5, missing: 2`。即使 `task_crystallize.sh --conclusions "commit=..."` 显式写入，audit 用 `skills.rainevo.cli recall` 查不到。
+
+**根因：** `recall` 走向量索引；刚写入的 `crystallize` 还在 `pending_fusion_write.jsonl` 队列，**没被编译/索引到 recall 可搜索层**。recall 命中需要 fusion worker 异步跑过才行（通常几分钟到几十分钟）。
+
+**处理：** audit 报 missing 不代表 crystallize 失败。**真实判定 = `task_crystallize.sh` 的退出码 + 最后一行输出**（`crystallize=done` / `crystallize=fallback_raw_done` / `crystallize=fallback_raw_failed`）。audit 仅作"召回"参考。**等 30-60min 后再跑 audit 会得到更准的结果**。
+
+### 7.4 4 阶段上线（rules → tools → audit → 闭环补录）
+
+**主公 2026-06-13 拍板的结晶规则收紧标准路径**，未来类似"规则层 + 工具层 + 审计 + 补漏"四件套任务复用：
+
+| Phase | 角色 | 输出 |
+|-------|------|------|
+| 1. 规则先行 | 青蛇（5-6 个 Markdown 规则文件） | `rules/gates.md` / `memory.md` / `dispatch-seed-rainevo.md` / `AGENTS.md` / 派工 SKILL.md |
+| 2. 工具增强 | 青龙/白虎（bash 门禁 + Python 脚本） | `review_gate.sh` 集成 crystallize hook；新增 `task_crystallize.sh` |
+| 3. 审计 + 补漏 | 玄武（审计脚本 + 5 commit 补录） | `audit_crystallization_coverage.py` + 5 条 task_crystallize 调用 |
+| 4. 灰度转强制 | 大象（看覆盖率） | 覆盖率 5/5 → 标记 Phase 4 done |
+
+**关键点：**
+- Phase 1 改规则时同步收 `rules/gates.md` 的"豁免/聚合"段（纯聊天豁免 + no-op cron 聚合），否则全量结晶噪音爆炸
+- Phase 2 review_gate 加 hook 时**先在 low tier 跑通**，再上 high tier（含 codex dual review）
+- Phase 3 补录时**先验 bug 7.1（`=` boundary）**，否则补录全 fallback 仍显示 done，但 audit 召回不到
+- 主公 4 阶段决策点（"接受纯聊天豁免"等）一次性拍板，不分段问
+
+完整方案见 `references/crystallization-4-phase-rollout-2026-06-13.md`（待补）+ `~/.hermes/.planning/solutions/crystallization-rule-2026-06-13.md`（朱雀原始方案）。
 
 ## 6. Hermes 布局规范（OpenClaw 迁移）
 
