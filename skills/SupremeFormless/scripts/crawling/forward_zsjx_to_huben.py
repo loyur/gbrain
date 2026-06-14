@@ -98,6 +98,7 @@ def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[s
     return {
         "topic_id": topic.get("topic_id", ""),
         "success": data.get("result", {}).get("success", False),
+        "error": data.get("result", {}).get("error", ""),
     }
 
 
@@ -251,7 +252,7 @@ class BrowserSession:
         topic_id = result.get("topic_id", "")
         if not topic_id:
             raise BrowserFallbackError(
-                f"zsxq-cli returned no topic_id: success={result.get('success')}"
+                f"zsxq-cli returned no topic_id: success={result.get('success')} error={result.get('error')}"
             )
         self._post_count += 1
         logger.info("zsxq-cli 发帖成功 topic_id=%s", topic_id)
@@ -952,7 +953,7 @@ def post_topic_browser_huben(
     topic_id = result.get("topic_id", "")
     if not topic_id:
         raise BrowserFallbackError(
-            f"zsxq-cli returned no topic_id: success={result.get('success')}"
+            f"zsxq-cli returned no topic_id: success={result.get('success')} error={result.get('error')}"
         )
     logger.info("zsxq-cli 兜底发帖成功 topic_id=%s", topic_id)
     return {"topic_id": topic_id, "backend": "cli"}
