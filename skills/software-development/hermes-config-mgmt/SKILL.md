@@ -1492,7 +1492,7 @@ OAuth 凭证统一存储在 `~/.hermes/auth.json`（auth 状态）+ `~/.hermes/a
 
 ### ⚠️ `opencode-go` Provider 注册
 
-`opencode-go` 是 hermes-agent 内置 provider 类型（CLI 走 `/opt/homebrew/bin/opencode` 二进制）；`opencode models` 列出 `opencode-go/deepseek-v4-flash`、`opencode-go/glm-5.1`、`opencode-go/kimi-k2.6` 等模型。
+`opencode-go` 是 hermes-agent 内置 provider 类型（CLI 走 `/opt/homebrew/bin/opencode` 二进制）；当前青龙隔离 HOME 下已通过共享 OpenCode auth 验证 `opencode-go/deepseek-v4-flash` 可用。
 
 **注意 provider 名 = `opencode-go`（带连字符）**——profile config 引用时一字不差。
 
