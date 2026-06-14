@@ -39,7 +39,10 @@ DEFAULT_ALLOWED_PREFIXES = (
     "rules/",
     "docs/",
     "scripts/",
-    "skills/localmodel/",
+    "skills/gemma12b/",
+    "skills/qwen27b/",
+    "skills/image-vlm/",
+    "skills/openrouter-wiki/",
     "tests/",
 )
 
@@ -225,9 +228,7 @@ def start_gemma12b_mtp() -> None:
         [
             sys.executable,
             "-m",
-            "skills.localmodel.cli",
-            "run",
-            "gemma4-12b-sidecar",
+            "skills.gemma12b.cli",
             "--mode",
             "chat-smoke",
             "--text",

@@ -2,6 +2,7 @@
 .env
 .env.*
 auth.json
+config/mcporter.json
 smtp.json
 config.yaml
 config.yaml.*
@@ -57,6 +58,7 @@ paths.py
 /memories/
 /memory/
 /reports/
+/rainevo/
 /execution_receipt/
 /cron/output/
 /outputs/
@@ -119,5 +121,5 @@ logs/
 .DS_Store
 
 # Local binaries
-bin/tirith
+/bin/
 auth/
