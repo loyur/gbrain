@@ -87,6 +87,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - **编译流水线架构（LLM vs 脚本分布）**：见 `references/pipeline-architecture.md`。包含 raw → compiled 24 步数据流中每一步的 LLM/脚本标注、4 条 LLM 路径详细证据、以及 LLM-first 优化方案概要。修改编译逻辑前必读。
 - **2026-06-12 目录重组**：见 `references/wiki-directory-2026-06-12-reorg.md`。记录了系统运维转AI、QMT实盘与行业基本面研究删除重归类的明细分类映射。
 - **2026-06-12 提示词覆盖快照**：见 `references/prompt-coverage-audit.md`。全量审计 Finance 13/13、AI 36/36、Reading 6/6 已覆盖。含可复用审计命令。
+- **2026-06-14 模板提取工作流**（新增）：见 `references/template-extraction-workflow.md`。以"事实标准" .md 文件为输入，提取 frontmatter/章节骨架/标注约定，写入 category overlay。含 finance 每日信息汇总实战案例 + 历史合规审计方法。
 
 ## Quick Status Check — 编译流水线健康速查
 
@@ -231,6 +232,86 @@ rm -f prompts/<域>/源目录名.md
 ### 6. 清理 prompt 索引（如果需要）
 - 如果 `prompts/<域>.md` 中有对该目录的引用，同步移除
 
+## 模板提取工作流（以"事实标准"建立覆盖层）
+
+当主公指令把某个已有 compiled 文件作为模板，让后续编译以它为准时，按以下步骤执行。
+
+### 适用场景
+- 主公：「finance compiled 的每日信息汇总目录以 2026-06-07 的 wiki 为模版，后续该目录的编译都以模版为准编译」
+- 主公：「个股分析以 002600.SZ 的最新编译为模板」
+- 类似场景：把某个已存在的 .md 提取为编译规范
+
+### 步骤
+
+#### 1. 定位"事实标准"文件
+```bash
+# 真实路径可能在 ~/.hermes/skills/rainevo/memory/MacClaw/...
+# 而不是 ~/MacClaw/...（后者常被 quarantine 到 Trash）
+find ~/.hermes/skills/rainevo/memory -path "*<域>/compiled/<目录>/<事实标准>.md" -type f 2>/dev/null
+```
+
+注意：MacClaw 实际根目录是 `~/.hermes/skills/rainevo/memory/MacClaw/`（gitignore 内），不是 `~/MacClaw/`（已被 quarantine 到 Trash）。
+
+#### 2. 提取模板结构（5 个维度）
+读取事实标准文件，提取：
+- **frontmatter 字段集**：14 字段（title/type/domain/category/status/confidence/sources/provenance/created/updated/generated_by/tags/date/workflow）
+- **provenance 子结构**：workflow/final_compile/final_compiler_role/llm_provider/compiled_at
+- **一级章节骨架**：主题列表 + 每个主题的子节数（主题内 X.Y 重置编号，不全局连续）
+- **特殊标注约定**：顶部引用块（`> 数据来源：zsxq（132条） | jiuyan（16条）`）、个股标注格式、tags 含 A 股代码、文末边界标记
+- **长度豁免范围**：参考 50KB size gate，但该目录可破例 30-60KB
+
+#### 3. 重写 prompt 覆盖层
+路径：`prompts/<域>/<目录名>.md`
+
+**保留**当前 4 条核心规范（按日期汇总、拆分可二次编译、明确归档状态、避免传闻）。
+
+**扩展**为完整结构规范，覆盖 5 个维度的具体格式约定。每条规范以 `-` 开头，约 15-25 条。
+
+**冲突处理**：
+- `prompts/<域>.md`（base prompt）第 7 条说"不要输出 frontmatter"
+- overlay 第 11 条说"frontmatter 必填字段"
+- **消解**：「由 stock_merge.py 注入 frontmatter，LLM 阶段不输出 YAML 头部」
+- 不要在覆盖层重复 base prompt 已定义的内容
+
+#### 4. 验证 `_load_prompt` 拼接
+```python
+# normalizers.py:_load_prompt 拼接逻辑：base.rstrip() + "\n\n" + overlay.strip() + "\n"
+import sys; sys.path.insert(0, 'wiki_manager')
+from normalizers import _load_prompt
+result = _load_prompt('<域>', '<目录名>')
+# 检查：
+# - HEAD 含 base 起始句
+# - TAIL 含 overlay 末尾 + 2026-MM-DD 事实标准路径
+# - LENGTH 合理（base ~1200 + overlay ~2000-5000 chars）
+```
+
+**注**：相对导入失败时可用 fallback 模拟——`base.rstrip() + "\n\n" + overlay.strip() + "\n"`，与 `normalizers.py:_load_prompt` 实际逻辑一致。
+
+#### 5. 历史合规审计（不改，只汇报）
+```bash
+for f in <目录>/YYYY-MM-DD*.md; do
+  bn=$(basename "$f")
+  fm_keys=$(head -50 "$f" | grep -E "^[a-z_]+:" | sort -u | tr '\n' ' ')
+  h1_count=$(grep -c "^## " "$f")
+  echo "$bn | h1=$h1_count | fm=$fm_keys"
+done
+```
+分类输出：
+- **合规**（h1 接近事实标准、fm 字段集差异 ≤2）
+- **不合规 A：早期实验性产物**（h1 极多/极少 + frontmatter 极简）
+- **不合规 B：模板未稳定期产物**（h1 过多 + fm 接近合规但缺关键字段）
+
+**不擅自动手重编译历史 .md**，只汇报差异 + 给主公后续决策建议。
+
+### 关键边界
+- **不修改 base prompt**（`prompts/<域>.md`），除非发现显式冲突
+- **不重编译存量**（历史 .md 现状保留为档案）
+- **prompts/ 在 gitignore 内**（commit c905a45），无需 review_gate / commit
+- **覆盖层长度控制在 15-25 条规范**（不要膨胀到 50+ 条）
+- **保留原覆盖层 4 条核心规范**（不因扩展而删除）
+
+详见 `references/template-extraction-workflow.md`（含 2026-06-14 实际执行案例）。
+
 ## ⚠️ Pitfall — MacClaw 知识库不被 git 跟踪
 
 MacClaw vault (`memory/MacClaw/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
@@ -252,6 +333,73 @@ git ls-files --cached "memory/MacClaw/" | head -5
 **操作 MacClaw 后注意**：不要在 `git add -A` 时把 MacClaw 带进去。`git status` 中 MacClaw 文件应标记为 `??`（untracked）而不是 `M`（modified）。
 
 **原因**：知识库体积大（16,000+ 文件），版本控制无意义；Obsidian vault 备份通过 Nutstore 同步完成，不走 git。
+
+### ⚠️ Pitfall — Git 边界：wiki 范畴 vs 代码范畴（2026-06-14 主公明确）
+
+**主公规则**：「wiki 属于 gitignore 不需要走 git，代码文件才需要 git」。
+
+**两类范畴划分**：
+
+| 范畴 | 路径 | git 处理 | 修改后是否需 commit |
+|------|------|----------|-------------------|
+| Wiki 内容（数据） | `memory/MacClaw/` 全部子目录 | `.gitignore` 排除（commit 9512b44） | **不需要**（走 Nutstore 备份） |
+| Wiki 模板/提示词 | `skills/rainevo/wiki_manager/prompts/` | `.gitignore` 排除（commit c905a45） | **不需要**（prompt 模板视为 wiki 数据） |
+| Wiki 工具代码 | `skills/rainevo/wiki_manager/*.py` 等 Python | git 跟踪 | **需要**（功能代码） |
+| 配置 / 元规则 | `.gitignore` / `config.yaml` / `rules/*.md` / `AGENTS.md` | git 跟踪 | **需要**（走 review_gate + commit） |
+
+**判断步骤**：
+1. 文件路径是否在 `.gitignore` 排除列表里？→ 是 = wiki 范畴，不走 git
+2. 文件扩展名是 `.py` / `.yaml` / `.md` (rules/AGENTS/SOUL) / `.sh`？→ 是 = 代码/配置，走 git
+3. 文件是 wiki_manager 工具的 prompt 模板？→ 是 = wiki 范畴，不走 git（即使在 `prompts/` 子目录里）
+
+**反例（2026-06-14）**：玄武删除 `prompts/ai/记忆系统.md` 时 git 显示 `D` 状态，玄武提示"未做 commit"。**正确判断是不 commit**——prompts/ 在 gitignore 内（commit c905a45），属于 wiki 范畴。
+
+**实操影响**：
+- 修改 `prompts/finance/*.md` 后 → 无需 review_gate / 无需 commit
+- 修改 `wiki_manager/compiler.py` 后 → 必须走 review_gate + commit
+- 修改 `.gitignore` 本身 → 必须走 review_gate + commit（这是配置）
+
+### ⚠️ Pitfall — D 状态与 gitignore 共存（不能 untrack 已跟踪文件）
+
+**现象**：删除已被 git 跟踪的文件后，git status 显示 `D` 或 `D ` 状态。即使后续把该路径加入 `.gitignore`，**D 状态不会消失**——gitignore 只影响未跟踪文件，不影响已跟踪文件。
+
+**示例（2026-06-14）**：
+```bash
+# 删 prompts/ai/记忆系统.md
+rm prompts/ai/记忆系统.md
+git status  # 显示 D prompts/ai/记忆系统.md (staged deletion)
+
+# 加 gitignore 排除
+echo "skills/rainevo/wiki_manager/prompts/" >> .gitignore
+git check-ignore -v prompts/ai/foo.md  # ✅ 已排除
+git status  # ⚠️ 仍然显示 D prompts/ai/记忆系统.md
+```
+
+**正确处理（D 状态属于 wiki 范畴，不进 commit）**：
+```bash
+# 取消暂存，让 D 从 staged 变 unstaged，后续 commit 不会包含它
+git reset HEAD -- skills/rainevo/wiki_manager/prompts/ai/记忆系统.md
+git status  # D  (unstaged) — 但不会进 commit，等价满足"wiki 不走 git"
+```
+
+**关键判断**：
+- 路径在 gitignore 内 + D 状态 = 「wiki 范畴的删除」，等价于未跟踪，**不 commit**
+- 路径在 gitignore 内 + M/A 状态 = **不该发生**——如果发生说明 gitignore 配置前文件已被修改，需检查是配置错误还是历史遗留
+- 路径不在 gitignore 内 + D 状态 = **需走青龙 review_gate + commit**（代码/配置删除）
+
+**验证脚本**：
+```bash
+# 检查 wiki 范畴的 D 状态都已 reset
+git -C ~/.hermes status --short | grep "^.D " | awk '{print $2}' | \
+  xargs -I{} bash -c '
+    f="{}"
+    if git -C ~/.hermes check-ignore -q "$f"; then
+      echo "OK wiki-untracked: $f"
+    else
+      echo "WARN tracked-but-deleted: $f"
+    fi
+  '
+```
 
 ## 编译提示词审计与补齐工作流
 
@@ -311,6 +459,41 @@ $any_missing || echo "ALL COVERED"
 
 **诊断 cron 是否正常**：`hermes cron list` → 检查 `agentId` 是否为 `xuanwu`、状态是否为 `ok`。
 **确认模板被正确使用**：查看编译日志中的 `[compile]` 行，`resolved_category` 字段会指示使用的类别（从而决定 prompt）。
+
+### ⚠️ Pitfall — Wiki 合并冲突：核对本质再选版本，不要按 mtime 覆盖
+
+**现象**：源目录（散目录）与目标目录（固定分类）有同名 .md 冲突时，子代理 / 大象容易按文件 mtime 选「源更新更准 → 覆盖目标」。
+
+**反例（2026-06-14）**：`ai/compiled/记忆系统/2026-W24-...md`（mtime 6/14）vs `04-记忆系统与知识库/2026-W24-...md`（mtime 6/10）。表面看源「更新更准」，但实质源是错路径残留（manifest.target_path 仍写 `ai/compiled/记忆系统/`），是编译流水线 target_path 配置 bug 的临时输出，**不能覆盖**目标目录正确路径的历史。
+
+**正确做法（冲突时核对清单）**：
+
+```bash
+# 1. 提取 manifest 元数据
+for f in <冲突源文件>; do
+  echo "=== $f ==="
+  head -15 "$f"  # frontmatter + provenance
+  [ -f "${f}.manifest.json" ] && cat "${f}.manifest.json"
+done
+
+# 2. 检查 manifest.target_path 是否符合 9 类固定结构
+grep -h "target_path" <散目录>/.*.manifest.json
+# 若指向 `ai/compiled/<散目录名>/` 而非 9 类目录 → 错路径残留
+```
+
+**判断优先级**：
+1. `target_path` 符合 `ai_directory_policy.md` 9 类固定结构的一方优先保留
+2. `target_path` 指向历史散目录 = 错路径残留（流水线 bug），即使 mtime 更新，也不应覆盖正确路径
+3. 同份 raw 的两次编译（sources / raw_files 完全相同）+ `target_path` 错 = 错路径残留，保留 manifest 作为 bug 证据
+4. mtime 是文件系统写入时间，**不是「内容质量」指标**
+
+**处理选项**（按保守程度排序）：
+- **D（最安全）**：把目标冲突文件加 `__old-<日期>` 后缀，搬入源保留双历史
+- **B**：把源以 `__from-<散目录名>` 后缀搬入，与现有 `__from-<散目录名>.md` 共存
+- **A（覆盖）**：仅当确认源是正确路径的新版且目标已废弃时使用
+- **不推荐直接覆盖**：STOP 回报主公决策
+
+**诊断 target_path 错的根因**：去查 `~/.hermes/skills/rainevo/wiki_manager/` 的 compile 流水线配置（target_path 硬编码？），青龙/朱雀职责范围内修流水线，玄武只清理产物不修配置。
 
 ## 已修复 P0（2026-06-12 朱雀方案 → 青蛇落地）
 

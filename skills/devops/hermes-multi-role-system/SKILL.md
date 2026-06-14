@@ -497,6 +497,15 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
 
 方案：管道输出通过 `iconv -f gbk -t utf-8//replace` 归一化，并用 `PIPESTATUS[0]` 替代 `$?` 捕获真实退出码。详见 [`references/cron-wrapper-encoding-fix.md`](skill://self/references/cron-wrapper-encoding-fix.md)（含 Tushare 同花顺会员修复案例）。
 
+#### Cron-heal-watcher 操作模式
+
+`references/cron-heal-watcher-patterns.md` 记录了自愈探针的完整闭环模式：
+
+- **证据采集链**：一行命令输出所有异常 job（`last_status="error"` / `last_delivery_error`）
+- **失败模式分类**：Broken pipe（瞬态 1-2 次不派工）、GBK 编码解码（known fix 模式）、投递限流（瞬态跳过）
+- **白虎修复验证**：`git log --grep="fix(self-heal)"` 确认修复已落地
+- **Broken pipe 处置规则**：连续 2 次以内标记瞬态，3+ 次派白虎
+
 ## 体系验收清单
 
 - [ ] 6 个 profile 均已创建（`hermes profile list` 验证）
@@ -559,7 +568,13 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    ```
    这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
 10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。
-11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file`（继承自 default profile），足够执行修复；禁用的 `code_execution` 和 `web` 不影响 cron-prompt 路径下的文件/配置修复。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。
+11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file`（继承自 default profile），足够执行修复；禁用的 `code_execution` 和 `web` 不影响 cron-prompt 路径下的文件/配置修复。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。**主公 2026-06-14 进一步明确**：白虎"review 通过可 auto commit"（无需再转角色），在 `profiles/baihu/SOUL.md` 已固化。
+
+12. **`.gitignore` 目录不需要 review/commit（主公 2026-06-14 明确）。** 白虎/青龙 review brief 标准段：
+    - `.hermes/` 仓库 = 主仓库，可 review + commit
+    - `hermes-agent/` 只审查不 commit
+    - `MacClaw / profiles/` 不在 git 范围 → 跳过
+    - review_gate 的 `git add -f` 视为违规（主公规则"gitignore 的不 commit"）。
 
 12. **`mcp_servers` 配置在模型/provider 迁移时被意外删除。** 这是最隐蔽的故障模式——gateway 日志报 401 token 过期或 `Error parsing JSON response`，实际根因是 `~/.hermes/config.yaml` 的 `mcp_servers` 段在 profile 切换或 `hermes config set` 批量操作时被覆盖了。诊断方法：
 

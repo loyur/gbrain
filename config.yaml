@@ -192,9 +192,19 @@ providers:
       hermes-embedding-gte-qwen2-1.5b-1536:
         context_length: 8192
         max_output_tokens: 8192
+  opencode-go:
+    name: opencode-go
+    api: https://opencode.ai/zen/go/v1
+    key_env: OPENCODE_GO_API_KEY
+    transport: chat_completions
+    default_model: deepseek-v4-flash
+    models:
+      deepseek-v4-flash:
+        context_length: 1048576
+        max_output_tokens: 32768
 fallback_providers:
-- provider: zai
-  model: glm-5.1
+- provider: minimax
+  model: MiniMax-M3
 - provider: deepseek
   model: deepseek-v4-flash
 credential_pool_strategies: {}

@@ -382,6 +382,59 @@ def _load_manifest(job_dir: Path) -> dict[str, Any]:
     return json.loads((job_dir / "manifest.json").read_text(encoding="utf-8"))
 
 
+def _path_is_under(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _cleanup_uploaded_source_files(job_dir: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    """Remove local source/cache files after NotebookLM has accepted them."""
+    allowed_roots = [job_dir / "sources", CACHE_DIR]
+    uploaded_paths = {
+        str(item.get("path") or "")
+        for item in manifest.get("notebooklm_sources", [])
+        if item.get("source_id")
+    }
+    removed: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    for source in manifest.get("sources", []):
+        if str(source.get("path") or "") not in uploaded_paths:
+            continue
+        for key in ("path", "original_path"):
+            raw_path = str(source.get(key) or "")
+            if not raw_path or raw_path in seen:
+                continue
+            seen.add(raw_path)
+            path = Path(raw_path).expanduser()
+            try:
+                resolved = path.resolve()
+                if not any(_path_is_under(resolved, root) for root in allowed_roots):
+                    errors.append({"path": raw_path, "error": "outside cleanup roots"})
+                    continue
+                size = resolved.stat().st_size
+                resolved.unlink()
+                removed.append({"path": str(resolved), "bytes": size})
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                errors.append({"path": raw_path, "error": str(exc)})
+
+    cleanup = {
+        "cleaned_at": _now_iso(),
+        "removed": removed,
+        "errors": errors,
+        "bytes_removed": sum(item["bytes"] for item in removed),
+    }
+    if removed or errors:
+        manifest["source_cleanup"] = cleanup
+    return cleanup
+
+
 def iter_jobs(statuses: set[str] | None = None) -> Iterable[tuple[Path, dict[str, Any]]]:
     if not JOB_ROOT.exists():
         return
@@ -392,7 +445,196 @@ def iter_jobs(statuses: set[str] | None = None) -> Iterable[tuple[Path, dict[str
             yield job_dir, manifest
 
 
+def _notebooklm_cli_cmd(args: list[str], timeout: int = 900) -> dict[str, Any]:
+    profile = os.environ.get("NOTEBOOKLM_PY_PROFILE", "hermes").strip()
+    cmd = [sys.executable, "-m", "notebooklm", "--quiet"]
+    if profile:
+        cmd.extend(["--profile", profile])
+    cmd.extend(args)
+    proc = subprocess.run(
+        cmd,
+        cwd=str(WORKSPACE_ROOT),
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "notebooklm CLI failed "
+            f"rc={proc.returncode} stdout={proc.stdout[-2000:]} stderr={proc.stderr[-2000:]}"
+        )
+    return _extract_json(proc.stdout)
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    text = text.strip()
+    if not text:
+        return {}
+    try:
+        loaded = json.loads(text)
+        return loaded if isinstance(loaded, dict) else {"value": loaded}
+    except json.JSONDecodeError:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start >= 0 and end > start:
+            loaded = json.loads(text[start : end + 1])
+            return loaded if isinstance(loaded, dict) else {"value": loaded}
+        raise
+
+
+def _find_nested_value(value: Any, keys: set[str]) -> Any:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in keys and item:
+                return item
+        for item in value.values():
+            found = _find_nested_value(item, keys)
+            if found:
+                return found
+    if isinstance(value, list):
+        for item in value:
+            found = _find_nested_value(item, keys)
+            if found:
+                return found
+    return None
+
+
+def _run_notebooklm_cli_worker(limit: int) -> list[dict[str, Any]]:
+    processed: list[dict[str, Any]] = []
+    statuses = {
+        "prepared",
+        "browser_error",
+        "capture_rejected",
+        "prompted",
+        "notebooklm_cli_error",
+        "source_error",
+        "notebook_created",
+        "sources_added",
+    }
+    wait_timeout = int(os.environ.get("NOTEBOOKLM_SOURCE_WAIT_SECONDS", "300"))
+    ask_timeout = int(os.environ.get("NOTEBOOKLM_ASK_TIMEOUT_SECONDS", "900"))
+
+    for job_dir, manifest in iter_jobs(statuses):
+        if len(processed) >= limit:
+            break
+        try:
+            notebook_id = str(manifest.get("notebook_id") or "").strip()
+            if not notebook_id:
+                created = _notebooklm_cli_cmd(
+                    ["create", str(manifest.get("title") or manifest["job_id"]), "--json"],
+                    timeout=120,
+                )
+                notebook_id = str(_find_nested_value(created, {"id", "notebook_id"}) or "")
+                if not notebook_id:
+                    raise RuntimeError(f"notebook id missing from create response: {created}")
+                manifest["notebook_id"] = notebook_id
+                manifest["notebooklm_backend"] = "notebooklm-py"
+                manifest["notebooklm_create_response"] = created
+                manifest["status"] = "notebook_created"
+                manifest["notebook_created_at"] = _now_iso()
+                _write_manifest(job_dir, manifest)
+
+            uploaded = manifest.setdefault("notebooklm_sources", [])
+            uploaded_paths = {str(item.get("path") or "") for item in uploaded if item.get("source_id")}
+            for source in manifest.get("sources", []):
+                source_path = str(source["path"])
+                if source_path in uploaded_paths:
+                    continue
+                added = _notebooklm_cli_cmd(
+                    [
+                        "source",
+                        "add",
+                        source_path,
+                        "--notebook",
+                        notebook_id,
+                        "--type",
+                        "file",
+                        "--title",
+                        str(source.get("name") or Path(source_path).name),
+                        "--json",
+                    ],
+                    timeout=900,
+                )
+                source_id = str(_find_nested_value(added, {"source_id", "id"}) or "")
+                uploaded_item = {
+                    "path": source_path,
+                    "name": str(source.get("name") or Path(source_path).name),
+                    "source_id": source_id,
+                    "response": added,
+                    "uploaded_at": _now_iso(),
+                }
+                uploaded.append(uploaded_item)
+                _write_manifest(job_dir, manifest)
+                if source_id:
+                    _notebooklm_cli_cmd(
+                        [
+                            "source",
+                            "wait",
+                            source_id,
+                            "--notebook",
+                            notebook_id,
+                            "--timeout",
+                            str(wait_timeout),
+                            "--json",
+                        ],
+                        timeout=wait_timeout + 60,
+                    )
+                    _cleanup_uploaded_source_files(job_dir, manifest)
+                    _write_manifest(job_dir, manifest)
+
+            manifest["status"] = "sources_added"
+            manifest["sources_added_at"] = _now_iso()
+            _cleanup_uploaded_source_files(job_dir, manifest)
+            _write_manifest(job_dir, manifest)
+
+            asked = _notebooklm_cli_cmd(
+                [
+                    "ask",
+                    "--notebook",
+                    notebook_id,
+                    "--prompt-file",
+                    str(manifest["prompt_path"]),
+                    "--new",
+                    "--yes",
+                    "--timeout",
+                    str(ask_timeout),
+                    "--json",
+                ],
+                timeout=ask_timeout + 60,
+            )
+            answer = str(_find_nested_value(asked, {"answer", "text", "content"}) or "").strip()
+            manifest["prompted_at"] = _now_iso()
+            manifest["notebooklm_ask_response"] = asked
+            if answer and _looks_like_notebooklm_markdown(answer):
+                _result_markdown_path(job_dir, manifest).write_text(answer, encoding="utf-8")
+                manifest["status"] = "result_ready"
+                manifest["result_ready_at"] = _now_iso()
+                manifest["note"] = "NotebookLM Markdown-like answer captured via notebooklm-py."
+            else:
+                (job_dir / "result.rejected.md").write_text(answer or json.dumps(asked, ensure_ascii=False, indent=2), encoding="utf-8")
+                manifest["status"] = "capture_rejected"
+                manifest["note"] = "NotebookLM CLI answer did not look like expected Markdown."
+            _write_manifest(job_dir, manifest)
+            processed.append({"job_id": manifest["job_id"], "status": manifest["status"]})
+        except Exception as exc:
+            manifest["status"] = "notebooklm_cli_error"
+            manifest["error"] = str(exc)
+            manifest["error_at"] = _now_iso()
+            _write_manifest(job_dir, manifest)
+            processed.append({"job_id": manifest.get("job_id"), "status": "notebooklm_cli_error", "error": str(exc)})
+    return processed
+
+
 def run_browser_worker(limit: int) -> list[dict[str, Any]]:
+    backend = os.environ.get("NOTEBOOKLM_BACKEND", "cli").strip().lower()
+    if backend in {"ui", "browser", "playwright"}:
+        return run_browser_ui_worker(limit)
+    if backend in {"cli", "notebooklm-py", "notebooklm_py"}:
+        return _run_notebooklm_cli_worker(limit)
+    return [{"status": "notebooklm_cli_error", "error": f"unknown NOTEBOOKLM_BACKEND={backend!r}"}]
+
+
+def run_browser_ui_worker(limit: int) -> list[dict[str, Any]]:
     """Best-effort NotebookLM UI automation.
 
     Consumer NotebookLM has no stable API. Prepared jobs create a notebook,
@@ -742,6 +984,12 @@ def main() -> int:
 
     if args.mode in {"browser", "upload", "finalize", "run"}:
         result["browser"] = run_browser_worker(args.limit)
+        if any(
+            str(item.get("status") or "") in {"browser_unavailable", "browser_error"}
+            or str(item.get("status") or "").endswith("_error")
+            for item in result["browser"]
+        ):
+            result["status"] = "browser_error"
 
     if args.mode in {"ingest", "finalize", "run"}:
         result["ingested"] = ingest_results(args.limit, write_wiki_raw=not args.no_wiki_raw)

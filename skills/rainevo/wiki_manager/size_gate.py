@@ -11,7 +11,10 @@ from typing import Any, Iterable
 from ._shared import WIKI_ROOT, WORKSPACE_ROOT, ensure_dir
 
 CLOUD_ROUTE_THRESHOLD = 200 * 1024
-DEFAULT_COMPILED_MAX_BYTES = 500 * 1024
+# 1M-token context models (e.g. deepseek-v4-flash) can handle ~4MB text.
+# If compiled wiki exceeds 4MB, alert is written but execution continues (passthrough).
+# Oversized wikis should be dispatched to Xuanwu for dedicated pruning.
+DEFAULT_COMPILED_MAX_BYTES = 4 * 1024 * 1024  # 4MB ≈ 1M tokens with headroom for prompt + output
 ARCHIVE_ROOT = Path(os.environ.get("WIKI_SIZE_GATE_ARCHIVE_ROOT", "~/.hermes/state/wiki-archive")).expanduser()
 ALERTS_PATH = Path(os.environ.get("WIKI_SIZE_GATE_ALERTS", "~/.hermes/state/wiki_size_gate/alerts.jsonl")).expanduser()
 _RUNTIME_MAX_BYTES: int | None = None
@@ -123,7 +126,7 @@ def enforce_compiled_size(
         return SizeGateResult(path=path, action="write", ok=True, original_bytes=original_bytes, written_bytes=original_bytes)
 
     if original_bytes <= max_bytes:
-        # Cloud-route range: 200KB < size <= 500KB — allowed through,
+        # Cloud-route range: 200KB < size <= 4MB — allowed through,
         # but flagged as cloud-routed. Caller should ensure cloud model was used.
         if not dry_run:
             ensure_dir(path.parent)
@@ -131,7 +134,7 @@ def enforce_compiled_size(
         _append_alert({"path": _display_path(path), "action": "cloud_route", "bytes": original_bytes, "max_bytes": max_bytes})
         return SizeGateResult(path=path, action="cloud_route", ok=True, original_bytes=original_bytes, written_bytes=original_bytes)
 
-    # Oversize: > 500KB
+    # Oversize: > 4MB
     if strategy == "reject":
         error = f"compiled file exceeds max bytes: {original_bytes} > {max_bytes}"
         _append_alert({"path": _display_path(path), "action": "reject", "bytes": original_bytes, "error": error})

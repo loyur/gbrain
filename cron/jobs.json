@@ -485,11 +485,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T18:45:00+08:00",
+      "next_run_at": "2026-06-15T18:45:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-11T18:50:03.280464+08:00",
+      "last_run_at": "2026-06-14T18:45:44.397800+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -525,10 +525,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T18:00:00+08:00",
-      "last_run_at": "2026-06-14T12:22:05.509742+08:00",
-      "last_status": "error",
-      "last_error": "RuntimeError: [Errno 32] Broken pipe",
+      "next_run_at": "2026-06-15T00:00:00+08:00",
+      "last_run_at": "2026-06-14T18:18:46.858308+08:00",
+      "last_status": "ok",
+      "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
@@ -598,8 +598,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T18:07:00+08:00",
-      "last_run_at": "2026-06-14T16:07:00.560268+08:00",
+      "next_run_at": "2026-06-14T20:07:00+08:00",
+      "last_run_at": "2026-06-14T18:07:17.229292+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1094,10 +1094,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T19:00:00+08:00",
-      "last_run_at": "2026-06-14T17:02:09.729195+08:00",
-      "last_status": "ok",
-      "last_error": null,
+      "next_run_at": "2026-06-14T21:00:00+08:00",
+      "last_run_at": "2026-06-14T19:00:24.584053+08:00",
+      "last_status": "error",
+      "last_error": "Script exited with code 1\nstdout:\njob_id=huben-forward-regular\njob_name=\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e\nmode=no_agent\nlog=/Users/loyuruan/.hermes/logs/cron/no_agent/huben-forward-regular_20260614_190020.log\nstarted_at=2026-06-14T19:00:20+08:00\nfinished_at=2026-06-14T19:00:23+08:00\nduration_seconds=3\nstatus=failed\nexit_code=1\n--- output_tail ---\n(node:30303) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `node --trace-deprecation ...` to show where the warning was created)\n2026-06-14 19:00:22 [INFO] \u5df2\u6ce8\u5165 ZSXQ access_token \u5230\u6d4f\u89c8\u5668\u4e0a\u4e0b\u6587 path=/Users/loyuruan/.config/zsxq_cookies.json token=A9F8...F9FD\n2026-06-14 19:00:22 [INFO] \u6d4f\u89c8\u5668\u4f1a\u8bdd\u5df2\u542f\u52a8 profile=/Users/loyuruan/.hermes/browser_profiles/zsxq_forward cdp=False token=A9F8...F9FD\n2026-06-14 19:00:23 [WARNING] \u97ed\u7814\u516c\u793e\u6d4f\u89c8\u5668\u8f6c\u53d1\u5931\u8d25\uff0c\u7ee7\u7eed\u4e0b\u4e00\u6761 msg_id=jiuyan:jsl1a3ekr5 consecutive=1 error=zsxq-cli returned no topic_id: success=False\n2026-06-14 19:00:23 [WARNING] \u97ed\u7814\u516c\u793e\u6d4f\u89c8\u5668\u8f6c\u53d1\u5931\u8d25\uff0c\u7ee7\u7eed\u4e0b\u4e00\u6761 msg_id=jiuyan:3flexujk43w consecutive=2 error=zsxq-cli returned no topic_id: success=False\n{\n  \"status\": \"failure\",\n  \"target_group_id\": \"48884148284128\",\n  \"jiuyan\": {\n    \"status\": \"failure\",\n    \"fetched\": 2,\n    \"new\": 2,\n    \"forwarded\": 0,\n    \"browser_session_reused\": true,\n    \"dry_run\": false,\n    \"errors\": [\n      {\n        \"msg_id\": \"jiuyan:jsl1a3ekr5\",\n        \"backend\": \"browser\",\n        \"error\": \"zsxq-cli returned no topic_id: success=False\"\n      },\n      {\n        \"msg_id\": \"jiuyan:3flexujk43w\",\n        \"backend\": \"browser\",\n        \"error\": \"zsxq-cli returned no topic_id: success=False\"\n      }\n    ],\n    \"browser_posts_in_session\": 0\n  },\n  \"zsxq\": {\n    \"status\": \"success\",\n    \"source_groups\": [\n      \"\u57fa\u4e1a\u957f\u9752\",\n      \"\u91d1\u65a7\u5934\",\n      \"\u77ed\u8bc4&\u4fe1\u606f\"\n    ],\n    \"target_group_id\": \"48884148284128\",\n    \"queued\": 0,\n    \"forwarded\": 0,\n    \"skipped_audio\": 0,\n    \"skipped_file\": 0,\n    \"api_posted\": 0,\n    \"browser_fallback\": 0,\n    \"browser_session_reused\": true,\n    \"api_only\": false,\n    \"dry_run\": false,\n    \"errors\": []\n  },\n  \"rate_state\": {\n    \"total_posts_today\": 205,\n    \"last_success_at\": 1781427668.292759\n  }\n}",
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
@@ -1262,8 +1262,8 @@
       "no_agent": true,
       "script": "cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
       "prompt": "no-agent script: scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
-      "paused_at": "2026-06-14T16:37:37+08:00",
-      "paused_reason": "\u4e3b\u516c 2026-06-14 \u91cd\u65b0\u4f18\u5316\u6b64\u4efb\u52a1"
+      "paused_at": null,
+      "paused_reason": null
     },
     {
       "id": "skill-regression-gate-daily",
@@ -2178,5 +2178,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-14T17:24:55.138902+08:00"
+  "updated_at": "2026-06-14T19:00:24.585359+08:00"
 }

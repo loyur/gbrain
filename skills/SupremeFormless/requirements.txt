@@ -4,6 +4,7 @@ Crawl4AI
 lxml
 matplotlib
 numpy
+notebooklm-py[browser]
 openai
 pandas
 playwright

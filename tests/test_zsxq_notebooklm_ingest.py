@@ -52,3 +52,62 @@ def test_classify_finance_raw_category_by_content() -> None:
     assert ingest._classify_finance_raw_category({}, "央企红利 高股息 地产 银行 避风港") == "金融地产"
     assert ingest._classify_finance_raw_category({}, "AI算力 GPU 数据中心 光模块 液冷") == "AI算力"
     assert ingest._classify_finance_raw_category({}, "完全没有明确行业词的普通内容") == "市场热点"
+def test_extract_json_from_noisy_cli_output() -> None:
+    data = ingest._extract_json('warning line\n{"notebook": {"id": "abc123"}}\n')
+
+    assert data == {"notebook": {"id": "abc123"}}
+
+
+def test_find_nested_value() -> None:
+    data = {"source": {"metadata": [{"source_id": "src-1"}]}}
+
+    assert ingest._find_nested_value(data, {"source_id", "id"}) == "src-1"
+
+
+def test_cleanup_uploaded_source_files_removes_job_copy_and_cache(
+    tmp_path: Path, monkeypatch
+) -> None:
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    monkeypatch.setattr(ingest, "CACHE_DIR", cache_dir)
+    job_dir = tmp_path / "job"
+    source_dir = job_dir / "sources"
+    source_dir.mkdir(parents=True)
+    job_copy = source_dir / "source.pdf"
+    cache_copy = cache_dir / "cached.pdf"
+    job_copy.write_bytes(b"job")
+    cache_copy.write_bytes(b"cache")
+    manifest = {
+        "sources": [
+            {
+                "path": str(job_copy),
+                "original_path": str(cache_copy),
+            }
+        ],
+        "notebooklm_sources": [{"path": str(job_copy), "source_id": "src-1"}],
+    }
+
+    cleanup = ingest._cleanup_uploaded_source_files(job_dir, manifest)
+
+    assert cleanup["bytes_removed"] == 8
+    assert not job_copy.exists()
+    assert not cache_copy.exists()
+    assert manifest["source_cleanup"]["errors"] == []
+
+
+def test_cleanup_uploaded_source_files_refuses_outside_paths(tmp_path: Path) -> None:
+    job_dir = tmp_path / "job"
+    source_dir = job_dir / "sources"
+    source_dir.mkdir(parents=True)
+    outside = tmp_path / "outside.pdf"
+    outside.write_bytes(b"keep")
+    manifest = {
+        "sources": [{"path": str(outside), "original_path": ""}],
+        "notebooklm_sources": [{"path": str(outside), "source_id": "src-1"}],
+    }
+
+    cleanup = ingest._cleanup_uploaded_source_files(job_dir, manifest)
+
+    assert outside.exists()
+    assert cleanup["removed"] == []
+    assert cleanup["errors"][0]["error"] == "outside cleanup roots"

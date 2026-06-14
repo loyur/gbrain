@@ -165,7 +165,7 @@ metadata:
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
 | 朱雀 | 方案设计、根因分析、技术取舍 | 写代码、审核、执行、cron、commit |
 | 玄武 | Wiki 编译/索引/健康度/入库 | 复杂代码、实盘、研究、审查 |
-| 白虎 | 审查 bug/风险/回归/脏改动/测试缺口；排查后**自行修复**走 review gate | 研究方案、默认二次门禁 |
+| 白虎 | 审查 bug/风险/回归/脏改动/测试缺口；**排查遇低/中难度 bug 和小改动可直接修复+review gate+commit**；高后果/跨模块报朱雀方案 | 研究方案、默认二次门禁 |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
 
 ## 红线速查表
@@ -209,7 +209,7 @@ metadata:
 
 13. **白虎 cron-heal-watcher 自愈：派白虎而非 Codex CLI**（主公 2026-06-13 明确）— `cron-heal-watcher`（玄武 profile）发现需修复 job 时，**派工目标必须是白虎 baihu 走 hermes `openai-codex` OAuth**，**不是** `codex exec` (Codex CLI)。原因：(a) 主公无 OpenAI key，`CODEX_API_KEY` 过期；(b) Codex CLI 走的 `codex` provider 是 API key 模式，跟朱雀/白虎用的 `openai-codex` OAuth 是两套机制——CLI 失败 ≠ OAuth 失败，混用会误判根因；(c) 派白虎 = 走 hermes 内置鉴权，不消耗用户付费 API。**派工命令**：`hermes --profile baihu --cli --yolo -z "<Brief>"`（后台 + notify_on_complete）。Codex CLI 可作降级路径（如果白虎 OAuth 也挂了），但默认是白虎。完整背景参见 `hermes-config-mgmt` 的 "Pitfall: `codex` ≠ `openai-codex`" 段。
 
-14. **汇报偏好硬规则（主公 2026-06-13 反复明确）**：
+15. **汇报偏好硬规则（主公 2026-06-13 反复明确）**：
    - **默认静默**：执行角色完成 commit / 大象完成非询问类动作后，**不主动汇报**。成功是默认值，不是事件。
    - **什么时候汇报**：①出错（修复失败、命令报错、commit 被拒）；②阻塞（缺信息、需决策、需人工确认）；③主公主动问起。
    - **汇报格式（当需要时）**：带序号的简表，每条一行 + ✅/⚠️/❌ 状态标识，**不展开解释**。"修一下"时停止解释直接行动。
@@ -217,7 +217,46 @@ metadata:
    - **不汇报 ≠ 不留痕**：commit hash / diff / log 全部落地，**主公 ask 时立即可调**，不靠大象记忆。
    - **大象自己的变更**（改 config.yaml / rules/roles.md / jobs.json）也按此规则：默认静默完成。
 
-15. **派工 Brief 用 base64 编码传递防 shell 转义**（2026-06-13 实测踩坑）— Brief 通常含反引号、`$`、heredoc 边界符、`"`、中文标点、Python 字符串边界，bash 解析经常炸（`syntax error near unexpected token` / unterminated string literal）。即便用 `<<'BRIEF_EOF' ... BRIEF_EOF` heredoc，仍可能因 brief 内的特殊字符（`!<cmd>`、JSON 大括号、嵌套引号）炸。**最稳的写法**：
+16. **角色路由细化（主公 2026-06-14 明确，违反会被当场指出）**：
+   - **白虎 = 排查/审查**。**主公原话**："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"。**白虎不接显式修复任务**（如"派白虎改 X 配置文件"= 派白虎去执行 X = 路由违规，即使跑通也违规）。但**排查/审查过程中发现问题可顺手修 + review gate + commit**——这是"review → 修"两步合一，**不**是"派修复任务"。判定法：任务的 description 是否有"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json"等显式动词？→ 转青龙/青蛇执行。
+   - **青蛇 = 中低难度执行**；复杂任务必须同时调用 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套辅助（保证任务质量）。
+   - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
+   - **朱雀 = 研究/方案 + 各角色反复错误 ≥2 次任务兜底**（主公明确"提升朱雀权限"——错误兜底归属朱雀，不属各执行角色）。
+   - **执行任务派 baihu = 路由违规**。即使 baihu 跑通也不代表对——主公不接受"派错了但跑通了"。派工前先核对角色矩阵。
+
+17. **profile / .gitignore 范围**（主公 2026-06-14 明确）：
+   - `profiles/` 整个目录在 `.gitignore`（含 `profiles/<p>/config.yaml` / `.env` / `auth.json`）——改动**不**入 commit，不走 review_gate 强校验。
+   - `MacClaw` 数据目录（`skills/rainevo/memory/MacClaw/`）也在 gitignore——**不**进 review、**不**进 commit。
+   - 白虎 review 只看 `.hermes/` 主仓库的 tracked 改动 + tracked-relevance untracked；gitignore 内的目录直接跳过。
+
+18. **派工载体速选**（`hermes -z` vs `-q` vs 派工脚本）：
+   - 派工脚本用 `python3 /tmp/hermes_dispatch.py` + env `HERMES_PROFILE` + `HERMES_BRIEF_FILE`（或 `HERMES_BRIEF_B64`），脚本里**用 `-z`**（不是 `-q`）。
+   - 一次性内联测试可用 `hermes --profile <p> --cli --yolo -z "..."`（用 `-z`）。
+   - `hermes -q` 不存在；本会话一度用 `-q` 测 baihu 导致"invalid choice"误判——这是测试语法错，不是模型问题。
+
+19. **跨 profile 写入**（Cross-profile soft guard 触发条件）：
+   - xuanwu / qingshe / qingshe 等非 default profile 试图写 `~/.hermes/skills/rainevo/memory/MacClaw/...`（属 default profile 目录）会被 guard 拦。
+   - **正确路径**：a) 让执行角色开 `write_file(cross_profile=True)`；b) 改派 default profile (m3) 写；c) 把目标路径调整到执行角色所属 profile。
+   - 主公 2026-06-13 已决策"gitignore 的不 commit / 跨 profile 写找 default"——不**强行 force-add / 越界写**。
+   - **压缩汇报格式（2026-06-14 主公选定）**：大象或执行角色在收口后首次提及当前状态用两段式：
+     ```
+     🏃 N跑 · ✅ N完 · ⏸ N阻
+
+     关键：
+     - ✅ <标题>（<关键数据>）
+     - 🏃 <标题>（pid XXXX）
+     - ⏸ <标题>（原因）
+     ```
+     后续对话只需简表更新。*主公开启标题后用此格式，不是每次都要*。
+
+15. **派工 Brief 用 base64 编码传递防 shell 转义**（2026-06-13 实测踩坑）— Brief 通常含反引号、`$`、heredoc 边界符、`"`、中文标点、Python 字符串边界，bash 解析经常炸（`syntax error near unexpected token` / unterminated string literal）。即便用 `<<'BRIEF_EOF' ... BRIEF_EOF` heredoc，仍可能因 brief 内的特殊字符（`!<cmd>`、JSON 大括号、嵌套引号）炸。**最稳的写法走 dispatcher 路径传**——把 brief 写文件 + `HERMES_BRIEF_FILE=/tmp/brief.md` + Python 读文件 spawn hermes（不要用 `$(cat ...)` 也不要 env var 传 base64 跨进程）。详见 `references/dispatch-carrier-pitfalls.md` §2-3。
+
+**实战踩坑：**
+- `hermes -q` 不存在，正确是 `-z`（hermes CLI 对子命令才有 `-q`，对 `--profile` 顶层用 `-z`）。`hermes --profile baihu --cli --yolo -q "..."` → `invalid choice`；`-z` 才正常
+- env var（`HERMES_BRIEF_B64=...`）**不**跨 `terminal(background=true)` 进程继承 → dispatcher 报 "HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set" → exit 2
+- 改用 `HERMES_BRIEF_FILE=/tmp/brief.md`（路径传参）即可
+
+完整派工载体陷阱清单见 `references/dispatch-carrier-pitfalls.md`（8 节：hermes -z 标志、env 跨进程、`$(...)` 反引号、dispatcher 模板、provider quota 处置、文件权限、verifier 误报、gitignore 跳过）。
    ```bash
    # 1. 写 brief 到 /tmp（用 write_file 工具，不走 bash）
    #    /tmp/brief_<profile>_<task>.md
@@ -345,7 +384,54 @@ metadata:
         - **大象侧兜底**：若朱雀回报"crystallize 未跑"，大象 review 时用 mcp_rainevo_put_page 补写（不算执行业务，是知识库操作）
         - 不要反复派朱雀重做——crystallize 是收口动作，**不是**任务实质，brief 里写清楚即可
 
-    21. **Red 项推荐前先 scope 泄露范围**（2026-06-14 主公反问踩坑："项 1 不是已经有 key 了吗？"）— 推 Red 项（凭证轮换 / 强删 / 改 provider）时，**不要**直接套"安全原则 = 立即轮换/立刻删"模板。先回答三个问题：
+    21. **跨 profile 写路径归属 -> 派工 brief 必含归属段**（2026-06-14 玄武 Step 1 踩坑：prompt overlay 未落盘）
+    - 当 brief 含`~/.hermes/skills/<...>`路径时，**必须**显式声明"归属 profile = X"：
+      ```markdown
+      ### 跨 profile 路径归属
+      - `skills/devops/hermes-routing-brain/` → **default** profile
+      - `skills/rainevo/` → **default** profile
+      - `profiles/xuanwu/skills/` → **xuanwu** profile
+      ```
+    - 缺此段导致：子 profile（如 xuanwu）写 default 归属路径 → cross-profile soft guard 静默拦截 → 报告"完成"但文件未落盘 → 主公开问
+    - 修法：大象派工 brief 的"任务边界✅允许"段里显式写归属 profile。朱雀出不跨 profile 写。跨 profile 写指 default profile 写 default 归属路径——已被 `write_file` / `patch` 的 soft guard 保护。**不要**传 `cross_profile=true` 绕过——那是最坏情况。
+
+22. **遗留项处置流程（2026-06-14 主公明确）**：
+    ```
+    朱雀出建议（含拍板简表）
+      → 主公/大象裁决（选 a/b/c）
+      → 大象派工落地
+    ```
+    - 朱雀报告**必须**含"## 拍板简表"段，每项一行：是否触发主公拍板 + 如是→⚠️ 需简述理由 + 子步骤升 Red 单独列
+    - 低/中后果项：大象可直接按建议派工（**不**用先问主公）
+    - Red 项（凭证轮换 / 强删 / 改 provider）：主公拍板才落地
+    - 主公有"不是已经有 key 了吗"反问（2026-06-14）→ 拍板简表里对 Red 项**scope 泄露范围**（见 Pitfall 21）
+
+23. **Red 项推荐前先 scope 泄露范围**（2026-06-14 主公反问踩坑："项 1 不是已经有 key 了吗？"）
+    - 推 Red 项（凭证轮换 / 强删 / 改 provider）时，**不要**直接套"安全原则=立即轮换/立刻删"模板。先答三个问题：
+      - (a) **泄露路径在哪？** hermes 内部文件 / 飞书 DM / 朱雀报告 / **对外**（互联网/公开 commit/第三方）— 4 级风险递增
+      - (b) **暴露面是只读还是可控？** 本机文件+内部 DM 暴露 ≠ 公开 commit 暴露
+      - (c) **现有状态是否已"够用"？** 如 XUNFEI_API_KEY 当前能通、Phase 0 已清明文字段；轮换是控制台动作（主公**有控制**），**不是**大象派工责任
+    - **三类结论**：
+      | 泄露范围 | 推荐 | 理由 |
+      |---|---|---|
+      | 仅 hermes 内部(.env/DM/内部报告) | (b) 仅移除明文+接受历史风险 | 务实；主公"已有 key"="现状可用" |
+      | 公开 commit/第三方 | (a) 立即轮换 | 唯一真撤销泄露 |
+      | 未知 | (a) 轮换+明说"范围未确认" | 安全立场不妥协 |
+    - **反模式**（主公已 push back 一次）：朱雀推 (a) + 大象跟着推 (a) + 不 scope 范围 → 主公反问
+    - **修法**：朱雀方案里"强烈推荐(a)"是大方向，**大象派工 brief 必须 scope**——列 3 选项+每个风险评估+主公拍板点（不再重复推 (a)）
+
+24. **file-mutation verifier 误报 -> 落地文件先读再报**（2026-06-14 玄武 dedup 踩坑）
+    - `patch` / `write_file` 的 cross-profile soft guard 返回"NOT modified"时，**文件可能已经落地**。
+    - 发现场景：执行角色报告"788KB→14KB"，verifier 报"NOT modified" → 实际 `ls -la` 显示文件 14KB 新大小。
+    - 所以：主公开问"这个文件改了吗？"时，**先 `ls -la` 读完实时大小再答**，不直接信 verifier 告警。
+    - `ls -la /path/to/file.md` 命令可用于所有 profile（terminal 不受限），比 verifier 信号更可信。
+
+25. **被追根溯源时现查，不凭记忆答**（2026-06-14 文件 mtime/size/状态主公开问）
+    - 当主公开问"X 完成了没有？"、"Y 文件改了吗？" → 不要等我 memory 或 上一个 turn 的输出。立即 `ls -la <file>` 或 `git status` 查现场。
+    - 原因：任务可能在 dispatch 时写了但 session_search 拿不到最新记录；mtime 不骗人。
+    - 这是"不凭记忆答状态"的铁律——memory 只放跨任务稳定铁律、不放进度。
+
+26. **所有 gitignore 的文件/repo 不需要 review 和 commit**（2026-06-14 主公明确）
         - **(a) 泄露路径在哪？** hermes 内部文件 / 飞书 DM / 朱雀报告 / **对外**（互联网 / 公开 commit / 第三方）— 4 个层级风险等级递增
         - **(b) 暴露面是只读还是可控？** 本机文件 + 内部 DM 暴露 ≠ 公开 commit 暴露
         - **(c) 现有状态是否已经"够用"？** 比如 XUNFEI_API_KEY 当前能调通、Phase 0 已清明文字段；轮换是控制台动作（主公**有完整控制**），**不**是大象的派工责任
@@ -359,7 +445,59 @@ metadata:
         **反模式**（主公已 push back 一次）：朱雀推 (a) 立即轮换 + 大象跟着推 (a) 立即轮换 + 不 scope 泄露范围 → 主公"项 1 不是已经有 key 了吗"反问。**修法**：朱雀方案里"强烈推荐 (a)"是大方向，**大象在派工 brief 里必须 scope**——列 3 个选项 + 每个的风险评估 + 主公拍板点（不再重复推 (a)）。
         **记忆点**：本 pitfall 的核心是"评估面"不是"安全度"——同样严格程度的安全立场，泄露范围 = 决策权重。
 
-    ## 验证清单
+    ### Pitfall 27 — 子代理阻 + 推荐覆盖/删除时，大象必须验证关键证据（避免推荐偏差传导到主公）
+
+**场景**：派工后，子代理（青蛇/青龙/玄武/朱雀/白虎）返回「⏸ 已阻 + 推荐选项 A/B/C」时，大象在把决策推给主公前必须亲自验证子代理推荐背后的关键证据。
+
+**陷阱**：
+- 子代理的推荐往往基于**单一维度**判断（mtime、size、最新 commit 等），**不**总是从本质看问题
+- 大象直接采纳推荐 → 决策推主公 → 主公基于错误依据拍错方案
+
+**实战案例（2026-06-14 AI Wiki 合并任务）**：
+- 任务：把 `ai/compiled/记忆系统/` 合并到 `04-记忆系统与知识库/`
+- 玄武阻：6/6 .md 全部冲突，推荐 A（覆盖），理由「源 mtime 更新更准」
+- 大象亲自验证：
+  - 读 manifest.target_path → 源指向 `ai/compiled/记忆系统/`（**错路径**，是流水线 bug 的临时输出）
+  - 比对 provenance.compiled_at 和 sources session id → 源和目标是同份 raw 的两次编译
+  - 判断修正：源是「错路径残留」，**不能**按 mtime 覆盖目标历史
+- 大象反向建议 D（保留双历史）或 B（重命名 `__from-记忆系统`），不采纳玄武的 A
+
+**大象验证清单**（子代理阻 + 推荐覆盖/删除/合并时必做）：
+
+| 证据维度 | 验证方法 |
+|---|---|
+| **路径归属** | `grep "target_path" <file>.manifest.json`（是否符合对应 rules/*.md 的固定结构？） |
+| **时间线** | `head -15 <file>`（provenance.compiled_at vs 系统 mtime） |
+| **同源/不同源** | 比对 sources / raw_files session id |
+| **frontmatter** | `grep "category:" <file>`（是否与目录归类一致？） |
+| **隐藏文件** | `find -name '.*' <目录>`（manifest、dotfile 是否被忽略？） |
+| **policy 一致性** | 读对应 `rules/*.md`（如 `ai_directory_policy.md`） |
+
+**决策优先级**：路径正确性 > 时间新（同源重编译 + 错路径 = 错路径残留，不覆盖）；保留双历史 > 单选覆盖。
+
+**记忆点**：子代理的「看起来明显」判断不能盲信。关键决策点（覆盖/删除/合并）大象应亲自验证关键证据再推主公。
+
+## 主公偏好的汇报格式（2026-06-14 起采用）
+
+**静默优先**（见 pitfall 15）。**需要汇报时**用以下格式，两段式：
+
+```text
+🏃 N跑 | ✅ N完 | ⏸ N阻
+
+关键：
+- ✅ <标题>（<关键数据 / commit SHA>）
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX，预估 X）
+- ⏸ <标题>（原因 / 等主公 / 等上游）
+```
+
+**约定**：
+- N 跑 = 当前 background 任务数；N 完 = 本次会话累计完成数；N 阻 = 当前阻塞/需决策数。
+- 一行一条，**不**展开命令细节、错误堆栈、commit diff。
+- "可以"/"OK"/"确认" 之类主公短回复，**不**追加新汇报（已确认状态）。
+- 出错用 ❌ + 一句话根因；阻塞用 ⏸ + 等什么。
+
+## 验证清单
 
 - [ ] 任务已按语义分类正确归类
 - [ ] 难度判定已量化评分
@@ -463,3 +601,5 @@ metadata:
 - `references/crystallization-4-phase-rollout-2026-06-13.md` — 4 阶段执行实录（规则→工具→审计→补漏），含 `=` boundary、unbound var、recall 精度三个具体 pitfall
 - `templates/fix_brief.md` — 修复任务 Brief 标准模板（错误原文 + 路径 + 根因 + 验证 + 单独 commit 约束）
 - `scripts/hermes_dispatch_brief.py` — 后台派工 brief dispatcher（解决跨 terminal 进程 env 不传 + brief 含 `$(...)` 反引号炸 bash 两个坑；`HERMES_BRIEF_FILE=/path` 路径传参，绕开 base64 内联）
+- `references/cross-profile-write-2026-06-14.md` — 子 profile 写 default 归属路径时的 soft guard 拦截与修法（含踩坑案例、最佳做法、安全边界）
+- `references/role-routing-2026-06-14.md` — **白虎/青蛇/青龙/朱雀精确定义**（主公 2026-06-14 两次明确，含显式修复 vs 排查顺手修判定法 + 本会话违规案例 + 派工前自检清单）

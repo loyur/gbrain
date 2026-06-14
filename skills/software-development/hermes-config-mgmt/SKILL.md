@@ -523,7 +523,9 @@ cronjob action=update job_id=<id> script=<name>.sh no_agent=True
 **单 job 修复案例（2026-06-12）：** `wiki-review-notify`（agentId: xuanwu, domain: all, schedule: 22:30 CST），
 `lightContext + exec` 模式每次报 Broken pipe，转为 `no_agent=True` 后正常。详见 `references/cron-broken-pipe-fix-wiki-review-notify-2026-06-12.md`。
 
-**系统性诊断案例（2026-06-13）：** `cron-heal-watcher` 连续 3 轮 + `rainevo-maintain` 同时 Broken pipe，经 Provider 连通性验证和故障模式比对确认为 Provider 侧偶发中断而非配置/脚本问题。详见 `references/cron-broken-pipe-systemic-diagnosis.md`。
+**系统性诊断案例（2026-06-13 — 持续跟踪至 2026-06-14）：** `cron-heal-watcher` 连续 3 轮 + `rainevo-maintain` 同时 Broken pipe，经 Provider 连通性验证和故障模式比对确认为 Provider 侧偶发中断而非配置/脚本问题。详见 `references/cron-broken-pipe-systemic-diagnosis.md`。
+
+**2026-06-14 跟进——根因确认与修复：** 次日再次复发，白虎排查发现精确根因为 **DeepSeek `deepseek-v4-flash` streaming 在长上下文（~27K tokens）场景静默超时**（`stale_stream_timeout=180s` → `tcp_force_close` → `Broken pipe`），同时 fallback 链 `zai/glm-5.1` 因 token 过期（401）成为死链。修复方案：xuanwu profile fallback 从 `deepseek` 换为 `minimax/MiniMax-M3`。详见 `references/deepseek-streaming-stall-confirmed-2026-06-14.md`。
 
 ### exec: → agentTurn prompt 转换（摘要报告缺失修复）
 
@@ -1447,6 +1449,62 @@ grep -q '^auth/$' ~/.hermes/.gitignore || echo 'auth/' >> ~/.hermes/.gitignore
 | `copilot` | GitHub OAuth | `hermes auth add copilot` |
 
 OAuth 凭证统一存储在 `~/.hermes/auth.json`（auth 状态）+ `~/.hermes/auth/` 目录（provider 专用文件）。对非 default profile 都存在同样的凭证隔离问题，需手动复制。
+
+### ⚠️ Pitfall: GLM / Gemini Quota Overflow → 换 Provider 或 OAuth Profile
+
+**症状：** 派 profile 跑任务时 `HTTP 429 "quota exhausted"`，特别常见于：
+- `google-gemini-cli` 走 standard-tier（~10RPM 限流，reset ~30-60s）
+- `zai` 智谱 GLM 触达 token/daily 上限
+
+**处置优先级（2026-06-14 主公决策链）：**
+1. **短期**：等 30-60s 重试（quota 会自动 reset）
+2. **根治**：换 profile 走 OAuth 通道——白虎 (`openai-codex`) 不依赖 Gemini/GLM 配额
+3. **切 model/provider**：青龙从 `gemini-2.5-flash` 切到 `glm-5.1 / zai`，或 fallback 走 `opencode-go/deepseek-v4-flash`
+
+**关键提醒：**
+- 切到 GLM 走 `zai` provider（**不是** `glm` / `bigmodel`）——provider 名是 `zai` 不是模型名
+- `zai` 在 `~/.hermes/config.yaml:6-19` 已配：`api: https://open.bigmodel.cn/api/coding/paas/v4`, `key_env: GLM_API_KEY`, `default_model: glm-5.1`
+- `GLM_API_KEY` 凭证在 5 个 profile .env 全部配齐（`profiles/{baihu,qinglong,qingshe,xuanwu,zhuque}/.env`）
+
+### ⚠️ `opencode-go` Provider 注册
+
+`opencode-go` 是 hermes-agent 内置 provider 类型（CLI 走 `/opt/homebrew/bin/opencode` 二进制）；`opencode models` 列出 `opencode-go/deepseek-v4-flash`、`opencode-go/glm-5.1`、`opencode-go/kimi-k2.6` 等模型。
+
+**注意 provider 名 = `opencode-go`（带连字符）**——profile config 引用时一字不差。
+
+**`~/.hermes/config.yaml` 注册模板：**
+
+```yaml
+opencode-go:
+  name: opencode-go
+  api: <从 hermes-agent/hermes_cli/runtime_provider.py 抄>
+  key_env: <通常无 env，OAuth 走 hermes 内部>
+  default_model: deepseek-v4-flash
+  models:
+    deepseek-v4-flash: deepseek-v4-flash
+    glm-5.1: glm-5.1
+```
+
+**profile config 用法（2026-06-14 实战）：**
+
+```yaml
+model:
+  default: glm-5.1
+  max_tokens: 32768
+  provider: zai                          # main provider
+  fallback_provider: opencode-go         # fallback 走 opencode CLI
+  fallback_model: deepseek-v4-flash
+```
+
+**fallback 验证三步（不改 main，仅临时触发）：**
+1. 临时把 profile 的 main provider 改不存在名 → 跑一次任务
+2. 期望：fallback 走 `opencode-go/deepseek-v4-flash` 通
+3. 验证后**必须**回退 profile config
+
+**配置位置边界：**
+- 所有 model provider 段在 `~/.hermes/config.yaml` 根级（`providers:` / 自定义段）
+- profile config 只能 override `model.default` / `fallback_*` 字段，**不**能重新定义 provider
+- provider schema 字段（`api` / `key_env` / `models`）由 hermes-agent 内置决定，调研时读 `hermes_cli/runtime_provider.py` + `hermes_cli/models.py`
 
 ### ⚠️ Pitfall: `codex` ≠ `openai-codex`（Provider 命名歧义陷阱）
 
