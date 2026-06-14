@@ -121,6 +121,9 @@ logs/
 *.swp
 .DS_Store
 
+# Deprecated/intermediate artifacts
+skills/unified_upgrader/
+
 # Local binaries
 /bin/
 auth/

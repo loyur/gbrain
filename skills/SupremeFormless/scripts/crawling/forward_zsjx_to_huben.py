@@ -44,6 +44,27 @@ ZSXQ_COOKIE_PATH = Path.home() / ".config" / "zsxq_cookies.json"
 logger = logging.getLogger("zsjx_forward")
 
 
+class ContentRejectedError(RuntimeError):
+    """ZSXQ API 内容审核拒绝（错误码 1026），非重试错误，应跳过该帖."""
+
+    ERROR_CODE = 1026
+
+    def __init__(self, code: int, info: str, detail: str = ""):
+        self.code = code
+        self.info = info
+        super().__init__(f"内容审核拒绝: code={code} info={info}" + (f" {detail}" if detail else ""))
+
+
+def _parse_zsxq_cli_error(result_json: dict[str, Any]) -> int | None:
+    """尝试从 zsxq-cli 返回中提取 API 错误码，None 表示并非 API 拒绝错误."""
+    err_str = result_json.get("result", {}).get("error", "")
+    # 模式: "Create topic failed: {'succeeded': False, 'code': 1026, 'info': '...', ...}"
+    m = re.search(r"'code':\s*(\d+)", err_str)
+    if m:
+        return int(m.group(1))
+    return None
+
+
 def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[str, Any]:
     """通过 zsxq-cli 命令行发帖到指定星球，替代浏览器发帖."""
     import subprocess
@@ -63,6 +84,17 @@ def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[s
     json_str = "\n".join(lines[brace_idx:])
     data = json.loads(json_str)
     topic = data.get("result", {}).get("topic", {})
+
+    # 检查 API 错误码，内容审核拒绝直接抛专项异常
+    error_code = _parse_zsxq_cli_error(data)
+    if error_code == ContentRejectedError.ERROR_CODE:
+        err_str = data.get("result", {}).get("error", "")
+        raise ContentRejectedError(
+            code=error_code,
+            info="发表失败，请检查你发送的内容（内容审核拦截）",
+            detail=err_str[:300],
+        )
+
     return {
         "topic_id": topic.get("topic_id", ""),
         "success": data.get("result", {}).get("success", False),
@@ -201,14 +233,21 @@ class BrowserSession:
         """发布一条帖子到虎贲中郎将，通过 zsxq-cli 命令行发帖.
 
         Returns ``{"topic_id": "<id>", "backend": "cli"}``.
+
+        Raises:
+            ContentRejectedError: 内容审核拒绝，非重试错误
+            BrowserFallbackError: 其他可重试错误
         """
         if not text.strip():
             raise BrowserFallbackError("cli post received empty text")
 
-        result = _post_via_zsxq_cli(
-            self._target_group_id, text,
-            timeout=max(10, self._timeout),
-        )
+        try:
+            result = _post_via_zsxq_cli(
+                self._target_group_id, text,
+                timeout=max(10, self._timeout),
+            )
+        except ContentRejectedError:
+            raise
         topic_id = result.get("topic_id", "")
         if not topic_id:
             raise BrowserFallbackError(
@@ -2053,6 +2092,28 @@ def mark_jiuyan_forwarded(msg_id: str) -> None:
             )
 
 
+def mark_jiuyan_skipped(msg_id: str, reason: str) -> None:
+    """标记韭研帖子为已跳过（例如内容审核拦截），后续 cron 不再重试."""
+    import psycopg
+
+    with psycopg.connect(get_db_url()) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE news_data
+                   SET extended_fields = COALESCE(extended_fields, '{}'::jsonb)
+                       || jsonb_build_object(
+                           'forward_skip_reason', %s::text,
+                           'forwarded_to_huben', true,
+                           'forwarded_to_huben_at', %s::text
+                       ),
+                       updated_at = NOW()
+                 WHERE msg_id = %s::text
+                """,
+                (reason, _now_iso(), msg_id),
+            )
+
+
 def forward_jiuyan(args: argparse.Namespace) -> dict[str, Any]:
     """韭研公社纯浏览器发帖，复用 BrowserSession."""
     posts = fetch_new_jiuyan(
@@ -2105,6 +2166,20 @@ def forward_jiuyan(args: argparse.Namespace) -> dict[str, Any]:
                 summary["errors"].append(error)
                 logger.error("韭研公社浏览器会话不可用，停止本轮 msg_id=%s error=%s", post.msg_id, _redact_sensitive(exc))
                 break
+            except ContentRejectedError as exc:
+                # 内容审核拦截（如政治敏感），永久跳过该帖，不再重试
+                mark_jiuyan_skipped(post.msg_id, f"content_rejected: code={exc.code}")
+                logger.warning(
+                    "韭研公社内容审核拦截，已跳过 msg_id=%s code=%s info=%s",
+                    post.msg_id, exc.code, exc.info,
+                )
+                summary["errors"].append({
+                    "msg_id": post.msg_id,
+                    "backend": "browser",
+                    "error": f"content_rejected: code={exc.code}",
+                })
+                consecutive_browser_errors = 0
+                continue
             except BrowserFallbackError as exc:
                 # 如果帖子包含#号导致发帖失败，去掉#号重试一次
                 if '#' in text:
