@@ -598,8 +598,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T14:07:00+08:00",
-      "last_run_at": "2026-06-14T12:07:37.469152+08:00",
+      "next_run_at": "2026-06-14T18:07:00+08:00",
+      "last_run_at": "2026-06-14T16:07:00.560268+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1094,8 +1094,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T15:00:00+08:00",
-      "last_run_at": "2026-06-14T11:03:29.766081+08:00",
+      "next_run_at": "2026-06-14T19:00:00+08:00",
+      "last_run_at": "2026-06-14T17:02:09.729195+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1251,17 +1251,19 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T16:30:00+08:00",
+      "next_run_at": "2026-06-15T16:30:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-13T16:30:59.884865+08:00",
-      "last_status": "ok",
-      "last_error": null,
+      "last_run_at": "2026-06-14T16:30:33.908498+08:00",
+      "last_status": "needs_auth",
+      "last_error": "Script exited with code 1\nstdout:\njob_id=zsxq-jych-attachment-ingest-1630\njob_name=\u77e5\u8bc6\u661f\u7403 NotebookLM \u6587\u4ef6/MP3 \u4e0a\u4f20\u8f6c\u6362\nmode=no_agent\nlog=/Users/loyuruan/.hermes/logs/cron/no_agent/zsxq-jych-attachment-ingest-1630_20260614_163003.log\nstarted_at=2026-06-14T16:30:03+08:00\nfinished_at=2026-06-14T16:30:33+08:00\nduration_seconds=30\nstatus=failed\nexit_code=1\noutput=(empty)",
       "last_delivery_error": null,
       "no_agent": true,
       "script": "cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
+      "paused_at": "2026-06-14T16:37:37+08:00",
+      "paused_reason": "\u4e3b\u516c 2026-06-14 \u91cd\u65b0\u4f18\u5316\u6b64\u4efb\u52a1"
     },
     {
       "id": "skill-regression-gate-daily",
@@ -1363,11 +1365,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T16:55:00+08:00",
+      "next_run_at": "2026-06-15T16:55:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-13T16:56:03.065092+08:00",
+      "last_run_at": "2026-06-14T16:55:08.067095+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null
@@ -1588,9 +1590,9 @@
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-13T13:24:39.888248+08:00",
-      "last_status": "error",
-      "last_error": "Script exited with code 1\nstdout:\njob_id=bed995a5-962f-4a80-933e-7ba9b466f7e9\njob_name=Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 13:20\nmode=no_agent\nlog=/Users/loyuruan/.hermes/logs/cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9_20260613_132029.log\nstarted_at=2026-06-13T13:20:29+08:00\nfinished_at=2026-06-13T13:24:39+08:00\nduration_seconds=250\nstatus=failed\nexit_code=1\noutput=(empty)",
+      "last_run_at": "2026-06-14T13:47:04.359477+08:00",
+      "last_status": "ok",
+      "last_error": null,
       "last_delivery_error": null,
       "no_agent": true,
       "script": "cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh",
@@ -1621,10 +1623,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T17:20:00+08:00",
-      "last_run_at": "2026-06-13T17:23:50.469926+08:00",
-      "last_status": "error",
-      "last_error": "Script exited with code 1\nstdout:\njob_id=f0533c96-c285-4a78-a46f-5e5700b93e64\njob_name=Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 17:20\nmode=no_agent\nlog=/Users/loyuruan/.hermes/logs/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64_20260613_172058.log\nstarted_at=2026-06-13T17:20:58+08:00\nfinished_at=2026-06-13T17:23:49+08:00\nduration_seconds=171\nstatus=failed\nexit_code=1\noutput=(empty)",
+      "next_run_at": "2026-06-15T17:20:00+08:00",
+      "last_run_at": "2026-06-14T17:24:55.138660+08:00",
+      "last_status": "ok",
+      "last_error": null,
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
@@ -2030,7 +2032,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh without LLM.",
-        "command_sha256": "9b227f8ab7e1661139ded885cf609619248f4dca5a88dc929de7eef713861c35",
+        "command_sha256": "242040c6f0bcf54f1daa52bdda4d90bbb7f6776cbe74936842653e6f6489c815",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -2072,13 +2074,17 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T15:20:00+08:00",
+      "next_run_at": "2026-06-15T15:20:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "no_agent": true,
       "script": "cron/no_agent/github-ai-hotspots-1520.sh",
       "command_sha256": "a1e8b8ac684f36635722da9be9e72a3d5c550be78981a09c70337eeb9e06422f",
-      "timeoutSeconds": 900
+      "timeoutSeconds": 900,
+      "last_run_at": "2026-06-14T15:21:08.692362+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "retail-sentiment-a-share-1210",
@@ -2126,13 +2132,17 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T17:00:00+08:00",
+      "next_run_at": "2026-06-15T17:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "no_agent": true,
       "script": "cron/no_agent/retail-sentiment-a-share-1700.sh",
       "command_sha256": "713b49a11507b112a599f3bcd11d33a20c4a9d2339586e6519e1493a7d868c35",
-      "timeoutSeconds": 1200
+      "timeoutSeconds": 1200,
+      "last_run_at": "2026-06-14T17:04:18.954003+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "unified-upgrader-weekly",
@@ -2168,5 +2178,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-14T13:38:40.953488+08:00"
+  "updated_at": "2026-06-14T17:24:55.138902+08:00"
 }
