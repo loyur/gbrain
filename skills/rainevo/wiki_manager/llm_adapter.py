@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from skills.rainevo.core.llm_config import (
-    _FALLBACK_CHAIN,
     _PER_CALL_TIMEOUT,
     _split_model_endpoint,
     _try_single_model,
     call_llm_str,
+    get_llm_route_chain,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -278,13 +278,14 @@ def call_with_fallback(
     system_context: str | None = None,
     raw_path: str = "",
     stats: FallbackStats | None = None,
+    route: str | None = None,
 ) -> tuple[str, str]:
     """Call LLM through the fallback chain and return content plus provider used."""
     active_stats = stats or fallback_stats
     records: list[FallbackRecord] = []
     system_prompt = _build_system_prompt(system_context)
 
-    for resolved_model in _FALLBACK_CHAIN:
+    for resolved_model in get_llm_route_chain(route):
         provider, model_id = _split_model_endpoint(resolved_model)
         started = time.perf_counter()
         result = _try_single_model(
@@ -330,10 +331,11 @@ def call_parallel(
     system_context: str | None = None,
     raw_path: str = "",
     timeout: int = 300,
+    route: str | None = None,
 ) -> tuple[str, str, list[FallbackRecord]]:
     from concurrent import futures
 
-    target_models = models or list(_FALLBACK_CHAIN)
+    target_models = models or get_llm_route_chain(route)
     system_prompt = _build_system_prompt(system_context)
     records: list[FallbackRecord] = []
     record_lock = threading.Lock()
@@ -394,6 +396,7 @@ def call_text(
     max_tokens: int = 2400,
     temperature: float = 0.2,
     system_context: str | None = None,
+    route: str | None = None,
 ) -> str:
     if model:
         return call_llm_str(
@@ -403,5 +406,11 @@ def call_text(
             max_tokens=max_tokens,
             temperature=temperature,
         )
-    text, _ = call_with_fallback(prompt, max_tokens=max_tokens, temperature=temperature, system_context=system_context)
+    text, _ = call_with_fallback(
+        prompt,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        system_context=system_context,
+        route=route,
+    )
     return text

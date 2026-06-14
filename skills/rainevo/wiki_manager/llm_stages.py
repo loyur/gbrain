@@ -230,6 +230,7 @@ def llm_route_raw(
         max_tokens=2000,
         temperature=0.1,
         raw_path=raw_stats_key,
+        route="basic_compile",
     )
     attempts = fallback_stats.records_for_path(raw_stats_key)
 
@@ -337,6 +338,7 @@ def llm_quality_gate(
         max_tokens=2000,
         temperature=0.1,
         raw_path="quality_gate",
+        route="final_compile",
     )
     attempts = fallback_stats.records_for_path("quality_gate")
 
@@ -423,6 +425,7 @@ def llm_repair_normalize(
         max_tokens=6000,
         temperature=0.1,
         raw_path="repair_normalize",
+        route="basic_compile",
     )
     attempts = fallback_stats.records_for_path("repair_normalize")
 
@@ -569,6 +572,7 @@ def llm_incremental_merge(
         max_tokens=8000,
         temperature=0.1,
         raw_path=raw_stats_key,
+        route="basic_compile",
     )
     attempts = fallback_stats.records_for_path(raw_stats_key)
 
@@ -710,6 +714,7 @@ def llm_enrich_links(
         max_tokens=3000,
         temperature=0.1,
         raw_path="enrich_links",
+        route="basic_compile",
     )
     attempts = fallback_stats.records_for_path("enrich_links")
 
@@ -771,6 +776,7 @@ def llm_thesis_check(
         max_tokens=3000,
         temperature=0.1,
         raw_path=raw_stats_key,
+        route="final_compile",
     )
     attempts = fallback_stats.records_for_path(raw_stats_key)
 
@@ -838,6 +844,7 @@ def llm_stock_pollution_judge(
         max_tokens=3000,
         temperature=0.1,
         raw_path=raw_stats_key,
+        route="final_compile",
     )
     attempts = fallback_stats.records_for_path(raw_stats_key)
 

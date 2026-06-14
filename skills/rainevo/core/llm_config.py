@@ -35,6 +35,9 @@ _DEFAULT_MODEL = "xunfei/astron-code-latest"
 _OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
 _UNICOM_MODEL = "unicom-cloud/deepseek-v4-flash"
 _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
+_BASIC_COMPILE_ROUTE = "basic_compile"
+_FINAL_COMPILE_ROUTE = "final_compile"
+_SENTIMENT_ROUTE = "sentiment"
 _DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
 _HERMES_CONFIG_PATH = Path.home() / ".hermes" / "config.yaml"
 _ENV_LOADED = False
@@ -499,6 +502,42 @@ def _env_fallback_chain() -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _env_model_chain(*names: str) -> list[str]:
+    for name in names:
+        raw = os.environ.get(name, "").strip()
+        if raw:
+            return [item.strip() for item in raw.split(",") if item.strip()]
+    return []
+
+
+def get_llm_route_chain(route: str | None = None) -> list[str]:
+    """Return the model chain for a semantic Rainevo LLM route.
+
+    The returned provider/model strings are resolved by the existing Hermes
+    provider config, so base URLs and keys stay centralized in the model library.
+    """
+    normalized = (route or "").strip().lower().replace("-", "_")
+    if normalized in {"", "default", "legacy"}:
+        return list(_FALLBACK_CHAIN)
+    if normalized in {_BASIC_COMPILE_ROUTE, "compile", "wiki_basic_compile"}:
+        return _env_model_chain(
+            "RAINEVO_BASIC_COMPILE_MODEL_CHAIN",
+            "WIKI_BASIC_COMPILE_MODEL_CHAIN",
+        ) or [_DEFAULT_MODEL]
+    if normalized in {_FINAL_COMPILE_ROUTE, "compile_gate", "finality", "judge", "quality_gate"}:
+        return _env_model_chain(
+            "RAINEVO_FINAL_COMPILE_MODEL_CHAIN",
+            "WIKI_FINAL_COMPILE_MODEL_CHAIN",
+        ) or [_DEEPSEEK_FALLBACK_MODEL]
+    if normalized in {_SENTIMENT_ROUTE, "emotion", "emotion_analysis", "sentiment_analysis"}:
+        return _env_model_chain(
+            "RAINEVO_SENTIMENT_MODEL_CHAIN",
+            "SENTIMENT_MODEL_CHAIN",
+        ) or [_DEEPSEEK_FALLBACK_MODEL]
+    LOGGER.warning("unknown LLM route %r; using legacy fallback chain", route)
+    return list(_FALLBACK_CHAIN)
+
+
 # Fallback chain: Xunfei → Unicom Cloud → DeepSeek.
 # OpenRouter free models all produce English output — excluded from Chinese wiki compilation.
 # Do not include wiki-local here; local 27B is limited to explicit preflight/draft helpers.
@@ -597,6 +636,7 @@ def call_llm(
     temperature: float = 0.3,
     model: Optional[str] = None,
     timeout: Optional[int] = None,
+    route: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Call LLM with fallback chain and transparent retry.
 
@@ -611,7 +651,7 @@ def call_llm(
         {"ok": True, "content": "...", "model": "provider/model", "retries": N}
         {"ok": False, "content": "", "error": "...", "retries": N}
     """
-    chain = [model] if model else list(_FALLBACK_CHAIN)
+    chain = [model] if model else get_llm_route_chain(route)
     request_timeout = int(timeout or _PER_CALL_TIMEOUT)
 
     for idx, m in enumerate(chain):

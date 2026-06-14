@@ -1290,10 +1290,11 @@ def _call_with_configured_llm(
         return call_with_fallback(
             prompt,
             max_tokens=max_tokens,
-            temperature=temperature,
-            system_context=system_context,
-            raw_path=raw_path,
-        )
+        temperature=temperature,
+        system_context=system_context,
+        raw_path=raw_path,
+        route="basic_compile",
+    )
     content, provider_model, _records = call_parallel(
         prompt,
         models=parallel_models,
@@ -1302,6 +1303,7 @@ def _call_with_configured_llm(
         system_context=system_context,
         raw_path=raw_path,
         timeout=_parallel_timeout_from_env(),
+        route="basic_compile",
     )
     return content, provider_model
 
