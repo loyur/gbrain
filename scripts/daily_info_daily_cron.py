@@ -112,7 +112,7 @@ def main() -> int:
     day = target_date(args.target_date)
     py = sys.executable
     dry = ["--dry-run"] if args.dry_run else []
-    triage = [] if args.dry_run else ["--localmodel-triage"]
+    triage = []
 
     results: list[dict[str, Any]] = []
     ok = True
