@@ -24,7 +24,6 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance"
 RAW_ROOT = WIKI_ROOT / "raw/散户情绪"
 COMPILED_ROOT = WIKI_ROOT / "compiled/散户情绪"
-LLM_ADAPTER_ROOT = WORKSPACE_ROOT / "skills/rainevo/wiki_manager"
 
 XHS_KEYWORDS = ["A股", "今日A股", "A股 复盘", "A股 散户", "A股 情绪", "A股 亏钱"]
 THEME_KEYWORDS = [
@@ -309,11 +308,21 @@ def build_llm_source(raw: dict[str, Any], max_chars: int = 18000) -> str:
 def call_llm_with_timeout(prompt: str, timeout: int) -> str:
     code = f"""
 import sys
-sys.path.insert(0, {str(LLM_ADAPTER_ROOT)!r})
-from llm_adapter import call_text
+sys.path.insert(0, {str(WORKSPACE_ROOT)!r})
+from skills.rainevo.core.llm_config import call_llm
 prompt = sys.stdin.read()
-text = call_text(prompt, max_tokens=1800, temperature=0.25, route="sentiment")
-print(text or "")
+result = call_llm(
+    prompt,
+    system_prompt="你是 Rainevo 金融 Wiki 编译员，只基于输入材料提炼散户情绪，不给投资建议。",
+    max_tokens=1800,
+    temperature=0.25,
+    timeout={timeout},
+    route="sentiment",
+)
+if result.get("ok"):
+    print(result.get("content") or "")
+else:
+    raise SystemExit(str(result.get("error") or "rainevo_llm_failed"))
 """
     proc = subprocess.run(
         [sys.executable, "-c", code],
@@ -322,7 +331,7 @@ print(text or "")
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        timeout=timeout,
+        timeout=timeout + 5,
         check=False,
     )
     if proc.returncode != 0:
