@@ -63,14 +63,18 @@
         "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-14T22:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-21T22:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/7200fc66-5158-4bd5-9227-377b21865cad.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/7200fc66-5158-4bd5-9227-377b21865cad.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/7200fc66-5158-4bd5-9227-377b21865cad.sh",
+      "last_run_at": "2026-06-14T22:00:51.967565+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "fusion-memory-l1-reindex",
@@ -563,14 +567,18 @@
         "channel": "feishu",
         "bestEffort": true
       },
-      "state": {},
-      "next_run_at": "2026-06-14T22:00:00+08:00",
+      "state": "scheduled",
+      "next_run_at": "2026-06-21T22:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/0f155239-7ab0-4dd5-912e-aa9e646b01c5.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/0f155239-7ab0-4dd5-912e-aa9e646b01c5.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/0f155239-7ab0-4dd5-912e-aa9e646b01c5.sh",
+      "last_run_at": "2026-06-14T22:00:47.063095+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "e42b313e-4de9-4d19-b174-998ad474513b",
@@ -598,8 +606,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T22:07:00+08:00",
-      "last_run_at": "2026-06-14T20:07:31.644009+08:00",
+      "next_run_at": "2026-06-15T00:07:00+08:00",
+      "last_run_at": "2026-06-14T22:07:48.461153+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1134,13 +1142,13 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T23:00:00+08:00",
+      "next_run_at": "2026-06-15T23:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
       "paused_at": null,
       "paused_reason": null,
-      "last_run_at": "2026-06-14T01:51:30.360977+08:00",
+      "last_run_at": "2026-06-14T23:46:13.362205+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1697,11 +1705,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T22:30:00+08:00",
+      "next_run_at": "2026-06-15T22:30:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T22:44:07.687278+08:00",
+      "last_run_at": "2026-06-14T22:30:48.641335+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1854,11 +1862,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T22:20:00+08:00",
+      "next_run_at": "2026-06-15T22:20:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T22:21:36.341516+08:00",
+      "last_run_at": "2026-06-14T22:24:40.367856+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2041,11 +2049,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-14T22:00:00+08:00",
+      "next_run_at": "2026-06-15T22:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-13T00:19:59.475610+08:00",
+      "last_run_at": "2026-06-14T22:00:44.532250+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2178,5 +2186,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-14T21:27:31.840384+08:00"
+  "updated_at": "2026-06-14T23:46:13.362505+08:00"
 }
