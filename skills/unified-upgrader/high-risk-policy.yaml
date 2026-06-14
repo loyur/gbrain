@@ -1,0 +1,220 @@
+# High-Risk Component Update Policy
+#
+# 定义高风险组件的更新策略：何时可更新、需要什么前置条件、回滚方式。
+# unified-upgrader 默认 dry-run；高风险组件只在 --run-mode check 中报备，不自动 apply。
+#
+# 更新高风险组件需要主公显式 passphrase 或人工确认后手动执行。
+
+version: 1
+
+# 全局策略
+global:
+  # 高风险组件默认策略：只在 dry-run/check 中报备，不自动 apply
+  default_action: dry_run_only
+  # 更新前必须生成 snapshot（版本/commit/sha256）
+  require_snapshot: true
+  # 更新后必须 smoke test
+  require_smoke: true
+  # smoke 失败必须自动回滚
+  auto_rollback_on_smoke_failure: true
+  # 更新需要主公确认（passphrase 或显式 approve）
+  require_approval: true
+  # passphrase 来源：主公口头/飞书/CLI 交互确认
+  approval_method: interactive
+  # 报告中不打印凭证/token/key
+  redact_sensitive: true
+
+# 高风险组件清单
+components:
+
+  # === Hermes core + bundled (最高风险) ===
+  - name: hermes-agent-core
+    risk: high
+    update_policy: approve_required
+    requires:
+      - "hermes backup 或文件 snapshot"
+      - "主公 passphrase 确认"
+      - "最后更新（在其他组件之后）"
+    pre_update:
+      - "hermes --version (记录旧版本)"
+      - "hermes doctor (确认健康)"
+      - "备份当前安装"
+    post_update_smoke:
+      - "hermes doctor"
+      - "hermes status"
+      - "one-shot hermes chat -q 'ping'"
+    rollback:
+      cmd: "restore pre-update backup or pinned previous install"
+      method: "npm install -g hermes@<old_version> 或 git checkout"
+    notes: "Hermes 核心；破坏会导致 CLI/gateway/cron 全部不可用"
+
+  - name: bundled-omlx
+    risk: high
+    update_policy: follows_core
+    requires: ["hermes-agent-core 更新"]
+    notes: "Bundled plugin；版本随 Hermes core；不独立升级"
+
+  - name: bundled-hermes-weixin
+    risk: high
+    update_policy: follows_core
+    requires: ["hermes-agent-core 更新"]
+    notes: "Bundled plugin；版本随 Hermes core；不独立升级"
+
+  # === Rainevo / GBrain ===
+  - name: rainevo-workspace
+    risk: high
+    update_policy: approve_required
+    requires:
+      - "git status --short 必须为空（无脏改动）"
+      - "主公确认"
+    pre_update:
+      - "git -C ~/.hermes rev-parse HEAD (记录 commit)"
+      - "git -C ~/.hermes status --short"
+    update_cmd: "git fetch + merge --ff-only (仅 clean 工作区)"
+    rollback: "git -C ~/.hermes reset --hard <old_commit>"
+    notes: "~/.hermes 主工作区；含 rainevo/SupremeFormless/omlx forks"
+
+  - name: gbrain
+    risk: high
+    update_policy: approve_required
+    requires: ["主公确认", "gbrain doctor 通过"]
+    pre_update:
+      - "记录 package.json version"
+      - "gbrain doctor"
+    update_cmd: "gbrain upgrade 或 controlled git/bun update"
+    rollback: "previous binary or git checkout"
+    notes: "GBrain package；MCP server 依赖"
+
+  # === Homebrew runtimes ===
+  - name: llama-cpp
+    risk: high
+    update_policy: approve_required
+    requires:
+      - "主公 passphrase 确认"
+      - "GGUF 模型文件不变（只升级 binary）"
+    pre_update:
+      - "brew list --versions llama.cpp (记录旧版本)"
+      - "llama-server --version"
+      - "确认 GGUF 模型路径不变"
+    update_cmd: "brew upgrade llama.cpp"
+    post_update_smoke:
+      - "llama-server --version"
+      - "逐模型 smoke: qwen27b, gemma12b, gte-embedding"
+      - "curl http://127.0.0.1:18085/v1/models"
+    rollback:
+      cmd: "brew pin llama.cpp && brew install llama.cpp@<old>"
+      method: "pin 防止再升；旧版通过 bottle cache 重装"
+    notes: "ABI 变更可能影响 GGUF 加载；升级后必须逐模型 smoke"
+
+  - name: python
+    risk: high
+    update_policy: manual_only
+    requires: ["主公确认", "venv 兼容性验证"]
+    notes: "不自动升级；只健康检查；升级可能破坏所有 venv"
+
+  - name: nodejs
+    risk: high
+    update_policy: manual_only
+    requires: ["主公确认", "npm 全局包兼容性验证"]
+    notes: "不自动升级；只健康检查"
+
+  - name: bun
+    risk: high
+    update_policy: manual_only
+    requires: ["主公确认", "gbrain 兼容性验证"]
+    notes: "不自动升级；只健康检查"
+
+  # === Python venvs ===
+  - name: hermes-agent-venv
+    risk: high
+    update_policy: approve_required
+    requires: ["主公确认", "uv.lock 未变"]
+    pre_update:
+      - "pip freeze (保存 snapshot)"
+      - "hermes --version"
+    update_cmd: "uv sync --locked"
+    rollback: "restore venv snapshot from pip freeze"
+    notes: "hermes-agent/.venv；blind pip install -U 禁止"
+
+  - name: omlx-venv
+    risk: high
+    update_policy: follows_core
+    requires: ["Hermes 升级"]
+    notes: "Editable install；随 Hermes 升级"
+
+  # === GGUF model artifacts ===
+  - name: gguf-qwen27b
+    risk: high
+    update_policy: manual_approve_with_checksum
+    requires:
+      - "主公确认下载"
+      - "upstream sha256 验证"
+      - "磁盘空间检查"
+    update_method:
+      - "download to .new"
+      - "verify sha256"
+      - "atomic rename (old -> .bak, .new -> active)"
+      - "smoke: completion test"
+    rollback: "restore .bak symlink/file"
+    notes: "大文件（~20GB+）；下载中断不损坏旧文件"
+
+  - name: gguf-gemma12b
+    risk: high
+    update_policy: manual_approve_with_checksum
+    requires: ["主公确认", "sha256 验证"]
+    update_method: ["download .new", "verify sha256", "atomic swap"]
+    rollback: "restore .bak"
+    notes: "大文件；atomic swap"
+
+  - name: gguf-gte-embedding
+    risk: high
+    update_policy: manual_approve_with_checksum
+    requires: ["主公确认", "sha256 验证"]
+    update_method: ["download .new", "verify sha256", "atomic swap"]
+    post_update_smoke: ["embedding dimension = 1536"]
+    rollback: "restore .bak"
+    notes: "嵌入模型；大文件"
+
+  # === MCP / launchd ===
+  - name: rainevo-mcp-server
+    risk: high
+    update_policy: follows_gbrain
+    requires: ["gbrain 更新"]
+    notes: "launchd com.gbrain.mcp；随 gbrain 更新"
+
+  - name: launchd-localmodel-plists
+    risk: high
+    update_policy: manual_only
+    requires: ["主公确认", "plist snapshot"]
+    notes: "不自动更新；只检查存在性"
+
+  # === Medium risk (也需要确认但风险较低) ===
+  - name: openai-codex-cli
+    risk: medium
+    update_policy: approve_after_dedup
+    requires:
+      - "处理 launchd autoupdate 重叠"
+      - "确认无双重更新"
+    notes: "已有 com.openai.codex-cli.autoupdate.plist；需先去重再纳入 auto-update"
+
+  - name: understand-anything-active
+    risk: medium
+    update_policy: manual_activation
+    requires: ["人工审核 candidate", "手动切换 symlink"]
+    notes: "Active repo；不自动切换；人工审核后手动激活"
+
+  - name: cloakbrowser
+    risk: medium
+    update_policy: approve_required
+    requires: ["主公确认", "installer 来源验证"]
+    notes: "本地缓存 ~/.cloakbrowser/；雪球/酒研/财报爬虫浏览器后端"
+
+  - name: codex-cli-launchd-autoupdate
+    risk: medium
+    update_policy: report_conflict_only
+    requires: ["与 npm @openai/codex 更新去重"]
+    notes: "报告冲突，不自动修改"
+
+# 低风险组件（auto_update=true，不在此文件中列出）
+# hermes-lark, smallcode, codegraph, opencode, claude-code, understand-anything-candidate
+# 这些组件在 registry.yaml 中 auto_update=true，unified-upgrader 可自动更新。

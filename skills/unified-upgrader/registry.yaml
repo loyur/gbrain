@@ -1,0 +1,425 @@
+version: 1
+policy:
+  default_mode: dry_run
+  timezone: Asia/Shanghai
+  success_delivery: silent
+  failure_delivery: feishu
+  snapshot_before_update: true
+  redact_env: true
+components:
+  # =========================================================================
+  # 1-2: Hermes core + bundled (high risk)
+  # =========================================================================
+  - name: hermes-agent-core
+    type: npm
+    source: hermes-cli
+    risk: high
+    auto_update: false
+    version_cmd: "hermes --version"
+    latest_cmd: "npm view hermes version"
+    update_cmd: "hermes update"
+    smoke_cmd: "hermes doctor && hermes status"
+    rollback_cmd: "restore pre-update backup or pinned previous install"
+    notes: "Hermes 核心；默认 dry_run_only；更新前备份；最后更新；更新后 doctor+status"
+
+  - name: bundled-omlx
+    type: bundled
+    source: hermes-release
+    risk: high
+    auto_update: false
+    version_cmd: "hermes --version"
+    latest_cmd: "npm view hermes version"
+    update_cmd: "via hermes-agent-core update"
+    smoke_cmd: "hermes infer or localmodel embedding smoke"
+    rollback_cmd: "rollback hermes-agent-core"
+    notes: "Bundled plugin；版本随 Hermes core；不独立升级"
+
+  # =========================================================================
+  # 3: bundled hermes-weixin (high risk)
+  # =========================================================================
+  - name: bundled-hermes-weixin
+    type: bundled
+    source: hermes-release
+    risk: high
+    auto_update: false
+    version_cmd: "hermes --version"
+    latest_cmd: "npm view hermes version"
+    update_cmd: "via hermes-agent-core update"
+    smoke_cmd: "gateway platform status"
+    rollback_cmd: "rollback hermes-agent-core"
+    notes: "Bundled plugin；版本随 Hermes core；不独立升级"
+
+  # =========================================================================
+  # 4-10: npm global packages (low/medium risk)
+  # =========================================================================
+  - name: hermes-lark
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: true
+    version_cmd: "npm ls -g --depth=0 @larksuite/hermes-lark"
+    latest_cmd: "npm view @larksuite/hermes-lark version"
+    update_cmd: "npm install -g @larksuite/hermes-lark@latest"
+    smoke_cmd: "hermes-lark --version"
+    rollback_cmd: "npm install -g @larksuite/hermes-lark@<old>"
+
+  - name: smallcode
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: true
+    version_cmd: "npm ls -g --depth=0 smallcode"
+    latest_cmd: "npm view smallcode version"
+    update_cmd: "npm install -g smallcode@latest"
+    smoke_cmd: "smallcode --version"
+    rollback_cmd: "npm install -g smallcode@<old>"
+
+  - name: codegraph
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: true
+    version_cmd: "npm ls -g --depth=0 @colbymchenry/codegraph"
+    latest_cmd: "npm view @colbymchenry/codegraph version"
+    update_cmd: "npm install -g @colbymchenry/codegraph@latest"
+    smoke_cmd: "codegraph --version"
+    rollback_cmd: "npm install -g @colbymchenry/codegraph@<old>"
+    notes: "SmallCode code graph 后端；本地 DB: ~/.hermes/state/smallcode-codegraph/graph.db"
+
+  - name: openai-codex-cli
+    type: npm
+    source: npm-registry
+    risk: medium
+    auto_update: false
+    version_cmd: "npm ls -g --depth=0 @openai/codex"
+    latest_cmd: "npm view @openai/codex version"
+    update_cmd: "npm install -g @openai/codex@latest"
+    smoke_cmd: "codex --version"
+    rollback_cmd: "npm install -g @openai/codex@<old>"
+    notes: "已有 launchd autoupdate (com.openai.codex-cli.autoupdate.plist)；需去重"
+
+  - name: opencode
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: true
+    version_cmd: "npm ls -g --depth=0 opencode-ai"
+    latest_cmd: "npm view opencode-ai version"
+    update_cmd: "npm install -g opencode-ai@latest"
+    smoke_cmd: "opencode --version"
+    rollback_cmd: "npm install -g opencode-ai@<old>"
+
+  - name: claude-code
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: true
+    version_cmd: "npm ls -g --depth=0 @anthropic-ai/claude-code"
+    latest_cmd: "npm view @anthropic-ai/claude-code version"
+    update_cmd: "npm install -g @anthropic-ai/claude-code@latest"
+    smoke_cmd: "claude --version"
+    rollback_cmd: "npm install -g @anthropic-ai/claude-code@<old>"
+    notes: "如已安装则更新；未安装跳过"
+
+  - name: antigravity-cli
+    type: npm
+    source: npm-registry
+    risk: low
+    auto_update: false
+    version_cmd: "npm ls -g --depth=0 antigravity-cli"
+    latest_cmd: "npm view antigravity-cli version"
+    update_cmd: "npm install -g antigravity-cli@latest"
+    smoke_cmd: "antigravity --version"
+    rollback_cmd: "npm install -g antigravity-cli@<old>"
+    notes: "未确认使用；默认不自动更新"
+
+  # =========================================================================
+  # 11-12: Understand-Anything (git-based)
+  # =========================================================================
+  - name: understand-anything-candidate
+    type: git
+    source: github
+    risk: low
+    auto_update: true
+    version_cmd: "git -C ~/.understand-anything/candidate/repo rev-parse HEAD"
+    latest_cmd: "git -C ~/.understand-anything/candidate/repo fetch origin && git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD"
+    update_cmd: "git -C ~/.understand-anything/candidate/repo merge --ff-only origin/HEAD"
+    smoke_cmd: "plugin paths exist; active not switched"
+    rollback_cmd: "git -C ~/.understand-anything/candidate/repo checkout <old_commit>"
+    notes: "只更新 candidate；独立 cron 0417dad0 周日 01:20 写入"
+
+  - name: understand-anything-active
+    type: git
+    source: local-symlink
+    risk: medium
+    auto_update: false
+    version_cmd: "git -C ~/.understand-anything/repo rev-parse HEAD"
+    latest_cmd: "git -C ~/.understand-anything/repo rev-parse HEAD"
+    update_cmd: "manual activation after review"
+    smoke_cmd: "/understand smoke on small repo"
+    rollback_cmd: "git -C ~/.understand-anything/repo checkout <old_commit> or symlink restore"
+    notes: "Active repo；不自动切换；人工审核后手动激活"
+
+  # =========================================================================
+  # 13-14: Rainevo / GBrain (git + bun package)
+  # =========================================================================
+  - name: rainevo-workspace
+    type: git
+    source: local-workspace
+    risk: high
+    auto_update: false
+    version_cmd: "git -C ~/.hermes rev-parse HEAD"
+    latest_cmd: "git -C ~/.hermes fetch && git -C ~/.hermes rev-parse origin/HEAD"
+    update_cmd: "git fetch + report only unless clean and approved"
+    smoke_cmd: "python3 -m skills.rainevo.cli doctor"
+    rollback_cmd: "git -C ~/.hermes reset --hard <old_commit>"
+    notes: "~/.hermes 主工作区；含 rainevo/SupremeFormless/omlx forks；脏工作区阻塞"
+
+  - name: gbrain
+    type: bun-package
+    source: local-git
+    risk: high
+    auto_update: false
+    version_cmd: "bunx gbrain --version || cat skills/rainevo/gbrain/package.json | python3 -c 'import sys,json; print(json.load(sys.stdin)[\"version\"])'"
+    latest_cmd: "gbrain upgrade --dry-run or git status check"
+    update_cmd: "gbrain upgrade or controlled git/bun update"
+    smoke_cmd: "gbrain doctor"
+    rollback_cmd: "previous binary or git checkout"
+    notes: "GBrain package in skills/rainevo/gbrain/"
+
+  # =========================================================================
+  # 15-18: Homebrew runtimes (high risk)
+  # =========================================================================
+  - name: llama-cpp
+    type: brew
+    source: homebrew
+    risk: high
+    auto_update: false
+    version_cmd: "brew list --versions llama.cpp"
+    latest_cmd: "brew outdated llama.cpp"
+    update_cmd: "brew upgrade llama.cpp"
+    smoke_cmd: "llama-server --version"
+    rollback_cmd: "brew pin llama.cpp and reinstall old bottle"
+    notes: "ABI 变更可能影响 GGUF 加载；升级后逐模型 smoke（qwen/gemma/gte）"
+
+  - name: python
+    type: brew
+    source: homebrew
+    risk: high
+    auto_update: false
+    version_cmd: "brew list --versions python@3.11 python@3.12 python@3.13"
+    latest_cmd: "brew outdated python@3.11 python@3.12 python@3.13"
+    update_cmd: "not auto-upgraded from this skill"
+    smoke_cmd: "venv import smoke; hermes venv intact"
+    rollback_cmd: "brew pin python@..."
+    notes: "不自动升级；只健康检查"
+
+  - name: nodejs
+    type: brew
+    source: homebrew
+    risk: high
+    auto_update: false
+    version_cmd: "brew list --versions node"
+    latest_cmd: "brew outdated node"
+    update_cmd: "not auto-upgraded unless npm tool failures"
+    smoke_cmd: "node --version; npm global tools still work"
+    rollback_cmd: "brew pin node"
+    notes: "不自动升级；只健康检查"
+
+  - name: bun
+    type: brew
+    source: homebrew
+    risk: high
+    auto_update: false
+    version_cmd: "bun --version"
+    latest_cmd: "brew outdated bun"
+    update_cmd: "brew upgrade bun or bun upgrade"
+    smoke_cmd: "bun --version; gbrain package command works"
+    rollback_cmd: "pin or previous binary"
+    notes: "不自动升级；只健康检查"
+
+  # =========================================================================
+  # 19-22: Python venvs (medium/high risk)
+  # =========================================================================
+  - name: hermes-agent-venv
+    type: pip
+    source: uv
+    risk: high
+    auto_update: false
+    version_cmd: ".venv/bin/python -m pip list --outdated --format=json"
+    latest_cmd: "uv sync --dry-run"
+    update_cmd: "uv sync --locked or project-defined only"
+    smoke_cmd: "hermes --version"
+    rollback_cmd: "restore venv snapshot"
+    notes: "hermes-agent/.venv；默认 dry_run_only"
+
+  - name: hermes-runtime-venv
+    type: pip
+    source: pip
+    risk: medium
+    auto_update: false
+    version_cmd: "~/.hermes/venvs/hermes-runtime/bin/pip list --outdated"
+    latest_cmd: "pip index versions (if applicable)"
+    update_cmd: "constrained upgrade only"
+    smoke_cmd: "import smoke for tool dependencies"
+    rollback_cmd: "pip install <pkg>==<old>"
+    notes: "如存在则检查；路径 ~/.hermes/venvs/hermes-runtime"
+
+  - name: mlx-lm-venv
+    type: pip
+    source: pip
+    risk: medium
+    auto_update: false
+    version_cmd: "~/.hermes/venvs/mlx-lm/bin/pip3 show mlx-lm"
+    latest_cmd: "timeout 20 ~/.hermes/venvs/mlx-lm/bin/pip3 index versions mlx-lm"
+    update_cmd: "pip install -U mlx-lm only if route active"
+    smoke_cmd: "localmodel smoke"
+    rollback_cmd: "pip install mlx-lm==<old>"
+    notes: "只在 route 激活时更新"
+
+  - name: omlx-venv
+    type: pip
+    source: pip-editable
+    risk: high
+    auto_update: false
+    version_cmd: "~/.hermes/venvs/omlx/bin/pip3 show omlx"
+    latest_cmd: "timeout 20 ~/.hermes/venvs/omlx/bin/pip3 index versions omlx"
+    update_cmd: "via Hermes/bundled upgrade, not pip auto"
+    smoke_cmd: "embedding smoke"
+    rollback_cmd: "reinstall old version"
+    notes: "Editable install; source in _forks/omlx; 随 Hermes 升级"
+
+  # =========================================================================
+  # 23: Vendored browser
+  # =========================================================================
+  - name: cloakbrowser
+    type: vendored
+    source: local-cache
+    risk: medium
+    auto_update: false
+    version_cmd: "ls ~/.cloakbrowser/chromium-* and ~/.cloakbrowser/.last_update_check"
+    latest_cmd: "npm view cloakbrowser version or pip show cloakbrowser"
+    update_cmd: "rerun official installer only"
+    smoke_cmd: "crawler browser backend smoke, no login"
+    rollback_cmd: "restore cached chromium dir"
+    notes: "本地缓存 ~/.cloakbrowser/；雪球/酒研/财报爬虫浏览器后端"
+
+  # =========================================================================
+  # 24-26: GGUF model artifacts (artifact risk)
+  # =========================================================================
+  - name: gguf-qwen27b
+    type: artifact
+    source: huggingface
+    risk: high
+    auto_update: false
+    version_cmd: "sha256 of ~/.hermes/models/gguf/qwen3.6-27b-mtp manifest"
+    latest_cmd: "manifest/latest metadata from upstream"
+    update_cmd: "download to .new, verify sha256, atomic swap"
+    smoke_cmd: "curl :18085/v1/models; short completion test"
+    rollback_cmd: "restore .bak symlink/file"
+    notes: "大文件；.new 下载 + sha256 验证 + atomic rename"
+
+  - name: gguf-gemma12b
+    type: artifact
+    source: huggingface
+    risk: high
+    auto_update: false
+    version_cmd: "sha256 of ~/.hermes/models/gguf/gemma-4-12b-it manifest"
+    latest_cmd: "manifest/latest metadata from upstream"
+    update_cmd: "download to .new, verify sha256, atomic swap"
+    smoke_cmd: "gemma12b chat-smoke"
+    rollback_cmd: "restore .bak"
+    notes: "大文件；atomic swap"
+
+  - name: gguf-gte-embedding
+    type: artifact
+    source: huggingface
+    risk: high
+    auto_update: false
+    version_cmd: "sha256 of ~/.hermes/models/gguf/gte-qwen2-1.5b-instruct manifest"
+    latest_cmd: "manifest/latest metadata from upstream"
+    update_cmd: "download to .new, verify sha256, atomic swap"
+    smoke_cmd: "embedding dimension = 1536"
+    rollback_cmd: "restore .bak"
+    notes: "嵌入模型；大文件"
+
+  # =========================================================================
+  # 27-29: MCP servers
+  # =========================================================================
+  - name: rainevo-mcp-server
+    type: mcp
+    source: launchd
+    risk: high
+    auto_update: false
+    version_cmd: "launchctl list com.gbrain.mcp and HTTP /mcp check"
+    latest_cmd: "follows gbrain/rainevo update"
+    update_cmd: "follows gbrain update"
+    smoke_cmd: "MCP handshake; gbrain doctor"
+    rollback_cmd: "launchd previous plist + git rollback"
+    notes: "launchd com.gbrain.mcp"
+
+  - name: zhipu-web-search-mcp
+    type: mcp-saas
+    source: remote-saas
+    risk: low
+    auto_update: false
+    version_cmd: "HTTP availability check only"
+    latest_cmd: "n/a"
+    update_cmd: "no upgrade"
+    smoke_cmd: "connectivity check without leaking token"
+    rollback_cmd: "n/a"
+    notes: "远程 SaaS；disabled-for-performance；只探测连通性"
+
+  - name: zhipu-web-reader-mcp
+    type: mcp-saas
+    source: remote-saas
+    risk: low
+    auto_update: false
+    version_cmd: "HTTP availability check only"
+    latest_cmd: "n/a"
+    update_cmd: "no upgrade"
+    smoke_cmd: "connectivity check without leaking token"
+    rollback_cmd: "n/a"
+    notes: "远程 SaaS；disabled-for-performance；只探测连通性"
+
+  # =========================================================================
+  # 30: External credential MCP/CLI deps
+  # =========================================================================
+  - name: zsxq-lark-jiuyan-mcp
+    type: credential
+    source: external-credential
+    risk: low
+    auto_update: false
+    version_cmd: "CLI help + auth status (redacted)"
+    latest_cmd: "n/a"
+    update_cmd: "no automatic upgrade"
+    smoke_cmd: "auth status only; no content mutation"
+    rollback_cmd: "previous package version"
+    notes: "zsxq/lark/jiuyan MCP/CLI deps；凭证类；只健康检查"
+
+  # =========================================================================
+  # 31-32: launchd service configs
+  # =========================================================================
+  - name: launchd-localmodel-plists
+    type: launchd
+    source: local-config
+    risk: high
+    auto_update: false
+    version_cmd: "plist parse + path existence check"
+    latest_cmd: "n/a"
+    update_cmd: "not upgraded by default"
+    smoke_cmd: "launchctl print + HTTP model health"
+    rollback_cmd: "restore plist snapshot"
+    notes: "~/.hermes/config/launch_agents/ 下的 plist"
+
+  - name: codex-cli-launchd-autoupdate
+    type: launchd
+    source: user-launchd
+    risk: medium
+    auto_update: false
+    version_cmd: "plist parse ~/Library/LaunchAgents/com.openai.codex-cli.autoupdate.plist"
+    latest_cmd: "n/a"
+    update_cmd: "disable/de-dupe only in implementation plan"
+    smoke_cmd: "avoid double updating @openai/codex"
+    rollback_cmd: "restore plist"
+    notes: "与 unified-upgrader npm 更新 @openai/codex 重叠；需报告冲突"
