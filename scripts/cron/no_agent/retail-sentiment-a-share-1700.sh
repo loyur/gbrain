@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+JOB_ID="retail-sentiment-a-share-1700"
+JOB_NAME="A股散户情绪爬虫-晚间"
+COMMAND_SHA256="713b49a11507b112a599f3bcd11d33a20c4a9d2339586e6519e1493a7d868c35"
+HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
+mkdir -p "$LOG_DIR"
+
+stamp="$(date +%Y%m%d_%H%M%S)"
+run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
+
+echo "job_id=$JOB_ID"
+echo "job_name=$JOB_NAME"
+echo "mode=no_agent"
+echo "command_sha256=$COMMAND_SHA256"
+echo "started_at=$(date -Iseconds)"
+
+start=$SECONDS
+cd "$HERMES_HOME" || exit 1
+PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/retail_sentiment_a_share.py --window evening >"$run_log" 2>&1
+rc=$?
+cat "$run_log"
+
+echo "finished_at=$(date -Iseconds)"
+echo "duration_seconds=$((SECONDS - start))"
+echo "exit_code=$rc"
+exit "$rc"
