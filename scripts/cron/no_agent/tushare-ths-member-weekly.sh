@@ -15,7 +15,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-set -o pipefail; export PYTHONIOENCODING=gbk:replace; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
+set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
@@ -26,7 +26,7 @@ echo "log=$run_log"
 echo "started_at=$(date -Iseconds)"
 
 start=$SECONDS
-/bin/bash "$cmd_file" 2>&1 | iconv -f gbk -t utf-8//replace >"$run_log"
+/bin/bash "$cmd_file" >"$run_log" 2>&1
 rc=${PIPESTATUS[0]}
 elapsed=$((SECONDS - start))
 
