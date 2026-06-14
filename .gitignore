@@ -93,6 +93,7 @@ skills/**/db/
 skills/**/venv/
 skills/**/.venv/
 skills/rainevo/memory/
+skills/rainevo/wiki_manager/prompts/
 skills/rainevo/gbrain/bin/
 skills/rainevo/gbrain/*.log
 
