@@ -123,6 +123,7 @@ logs/
 !tests/fixtures/*.jsonl
 *.tmp
 *.bak
+*.bak-*
 *.swp
 .DS_Store
 
