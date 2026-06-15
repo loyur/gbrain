@@ -258,11 +258,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T11:40:00+08:00",
+      "next_run_at": "2026-06-16T11:40:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-14T11:40:29.646033+08:00",
+      "last_run_at": "2026-06-15T11:40:31.862018+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -987,11 +987,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T11:30:00+08:00",
+      "next_run_at": "2026-06-16T11:30:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T11:31:22.578279+08:00",
+      "last_run_at": "2026-06-15T11:30:31.524304+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1102,8 +1102,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T11:00:00+08:00",
-      "last_run_at": "2026-06-15T09:16:44.220000+08:00",
+      "next_run_at": "2026-06-15T13:00:00+08:00",
+      "last_run_at": "2026-06-15T11:17:35.595905+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2196,5 +2196,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-15T10:07:27.382919+08:00"
+  "updated_at": "2026-06-15T11:40:31.862297+08:00"
 }
