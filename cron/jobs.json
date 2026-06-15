@@ -1745,7 +1745,7 @@
       },
       "state": "scheduled",
       "next_run_at": "2026-06-15T08:45:00+08:00",
-      "deliver": "feishu",
+      "deliver": "local",
       "skills": [],
       "skill": null,
       "last_run_at": "2026-06-14T08:47:55.153420+08:00",
