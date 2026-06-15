@@ -84,3 +84,22 @@
      python3 -m skills.rainevo.cli crystallize --task "..." --verdict ... --conclusions "..." --domain ...
      - 工具面无 terminal/code_execution 时，**用 mcp_rainevo_put_page 兜底**，或把命令完整写在报告末尾待补跑
   ```
+
+## Pitfall 11：派工 commit 粒度不清 → 大筐 commit（2026-06-15 教训）
+
+- **坑**：brief 列了 2 个独立改动（locale 修复 + .gitignore 补） + 列了 ❌ 禁止项，但没明说"每个改动独立 commit" + "commit message 字符串" + "不要 add -A"。执行者（qingshe/qinglong）会倾向把所有改动塞 1 个"chore(hermes): commit reviewed runtime updates"大筐，commit message 跟 brief 不一致，混进不该 commit 的文件（runtime 状态 / wiki 范畴）。
+- **真实案例**（2026-06-15 auto-evolution 收口）：
+  - brief 要求 2 commit：`fix(auto-evolution): set UTF-8 locale...` + `chore(gitignore): cover *.bak-* and wiki_manager/`
+  - 实际产生 4 commit（b0e761b / 5c3019e / b961908 / 11be222）：
+    - `b961908` 大筐 = locale 修复 + `cron/jobs.json`（runtime 状态，brief 禁止）+ `wiki_manager/SKILL.md` + `references/external-article-ingest.md` 4 文件混 1 commit
+    - 5c3019e 多了 1 个未要求 commit（brief 只需要 1 个 .gitignore commit）
+    - commit message 偏离 brief（"chore(hermes): commit reviewed runtime updates" 不是 "fix(auto-evolution): set UTF-8 locale..."）
+- **修法**——brief commit 段必须**强制** 4 件事：
+  1. **每改动独立 commit**：写明 "commit 1: <msg> | commit 2: <msg>"，禁止"一次性 commit 所有改动"
+  2. **指定 commit message 字符串**：照抄 brief 里的字符串，不允许 "chore:" 缩写
+  3. **`git add` 明确文件**（绝不 `-A` / `--all`）：写明 "git add path/to/file" 列出每个文件
+  4. **派工后大象必跑 `git show --stat` 4 件套 verify**：(a) `git log --oneline -N` 看新 commit 列表 (b) `git show <sha> --stat` 看每 commit 实际改了什么 (c) `git status --short` 看剩余 (d) `git check-ignore` 验证 .gitignore 规则生效
+- **附加经验**（2026-06-15 同期）：
+  - `.gitignore` 模式 `*.bak` **不匹配** `*.bak-YYYYMMDD` 命名（后者结尾是日期不是 `.bak`），要用 `*.bak-*` 或 `*.bak*`
+  - `.gitignore` 加规则**对已 tracked 文件无效**（git 行为），新规则只对未来 untracked 文件生效；改后必 `git check-ignore -v` + `git ls-files` 双验证
+  - wiki/git 范围精确规则（主公 2026-06-15 纠正 6-14 过度泛化）：不走 git = MacClaw 数据 + `wiki_manager/prompts/`；**走 git** = `wiki_manager/SKILL.md` + `wiki_manager/references/` + `wiki_manager/scripts/` 等所有 skill 文件；wiki_manager Python 代码走 git

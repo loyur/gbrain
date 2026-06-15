@@ -100,13 +100,18 @@ terminal(background=true, notify_on_complete=true)：
 - review_gate 范围明确
 - 回滚粒度细
 
-Brief 模板（commit 段落）：
+**brief commit 段硬约束**（2026-06-15 强化）——必须强制 4 件事，**否则 qingshe/qinglong 会塞大筐**（参考 b961908 案例）：
+
 ```text
-5. 单独 commit：
-   - commit message: `fix(<scope>): <root cause summary>`
-   - 必须单独一个 commit，不要混入其他变更
+5. 单独 commit（强制 4 件）：
+   - 每改动独立 commit：写明 "commit 1: <msg1> | commit 2: <msg2>"
+   - 指定 commit message 字符串（照抄 brief，不允许 "chore:" 缩写）
+   - `git add` 明确文件（绝不 -A / --all），每个文件列出来
    - 工作分支：main / 当前分支，按 rules/gates.md 默认走
+   - 验证 4 件套：git log --oneline -N + git show <sha> --stat + git status --short + git check-ignore
 ```
+
+**反向反例**（2026-06-15）：brief 只写"❌ 不动 cron/jobs.json"但没指定 commit message + 没写"每改动独立 commit" → qingshe 塞 1 个大筐 "chore(hermes): commit reviewed runtime updates" 把 4 文件混进去（locale + jobs.json runtime + SKILL.md + references/）。**正确做法**：brief 写 `commit 1: "fix(auto-evolution): set UTF-8 locale..." 单独 commit; commit 2: "chore(gitignore): cover *.bak-*" 单独 commit` + 两次 git add 都明确单文件。
 
 ## 六、Wiki compile 失败常见根因
 
@@ -127,7 +132,8 @@ Brief 模板（commit 段落）：
 2. ✅ 任务时长预估 → 载体选对了吗？
 3. ✅ Brief 包含：错误原文 + 路径 + 工作目录 + 详细日志 + 产出 + 验证 + commit message？
 4. ✅ 难度分级明确（青蛇 / 玄武 / 青龙 / 朱雀）？
-5. ✅ "单独 commit" 写进 brief 了？
+5. ✅ "单独 commit" 写进 brief 了？——**升级为 4 件套**（见 §五）：(a) 每改动独立 commit (b) 指定 message 字符串 (c) `git add` 明确文件（不 -A）(d) verify 4 件套
 6. ✅ 是否需要 `notify_on_complete` / `terminal(background)` 而不是 `delegate_task`？
+7. ✅ **wiki/git 范围判断**：本次改动涉及 wiki_manager/ 或 MacClaw/ 吗？走 git 还是不走？（SKILL.md / references/ 走 git；prompts/ 不走 git；MacClaw 数据不走 git。详见 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11）
 
 走完才能派工。

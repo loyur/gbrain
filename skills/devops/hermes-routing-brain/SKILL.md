@@ -36,6 +36,10 @@ metadata:
 5. 同一执行角色是否同一任务连续失败 2 次？是则朱雀复盘重出方案，再交青龙执行。
 6. 当前工具面是否有真实载体：`delegate_task`、Kanban、`hermes --profile <profile>`、`cronjob` / `hermes cron`？没有则只输出 Brief 和无法派工原因。
 7. **Brief 是否含"修复 X / 改 X / apply patch / 配置改"等显式动词？** 是则**不**派白虎，转青龙/青蛇。Provider 失败（青龙 429）也**不**构成派白虎的合法理由。
+8. **改动是否触及 wiki/git 范围边界**？如改 `wiki_manager/`、`MacClaw/`、`.gitignore`、commit 消息——brief 必须**逐文件**声明"走 git / 不走 git"判定依据：
+   - **不走 git** = `MacClaw/` 数据 + `wiki_manager/prompts/`
+   - **走 git** = `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等所有 skill 文件
+   - 模糊措辞"wiki 范畴"会被执行者扩大化（参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束）。
 
 ## 角色速判
 
@@ -100,6 +104,8 @@ metadata:
 - 允许：<允许做什么>
 - 禁止：<禁止做什么>
 - 高后果：<有/无；若有，范围、回滚、证据要求>
+- **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`MacClaw` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。
+- **commit 段硬约束**（如要 commit）：**(1) 每改动独立 commit**（brief 写明 `commit 1: <msg> | commit 2: <msg>`）+ **(2) 指定 commit message 字符串**（照抄 brief，不允许 `chore:` 缩写）+ **(3) `git add` 明确文件**（绝不 `-A` / `--all`，每个文件列出）+ **(4) 大象派工后必跑 4 件套 verify**（`git log --oneline -N` + `git show <sha> --stat` + `git status --short` + `git check-ignore`）。参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束。
 
 ### 验收
 - Fresh verification：<命令或证据>
