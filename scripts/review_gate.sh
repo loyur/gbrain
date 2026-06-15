@@ -89,14 +89,12 @@ _review_pathspec_string() {
 }
 
 _review_pathspec_array() {
-  local __target="$1"
-  local -n __pathspec_ref="$__target"
-  mapfile -t __pathspec_ref < <(_review_pathspec_lines)
+  _review_pathspec_lines
 }
 
 _review_scoped_status_files() {
   local pathspec=()
-  _review_pathspec_array pathspec
+  mapfile -t pathspec < <(_review_pathspec_array)
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -106,7 +104,7 @@ _review_scoped_status_files() {
 
 _review_scoped_diff_stat() {
   local pathspec=()
-  _review_pathspec_array pathspec
+  mapfile -t pathspec < <(_review_pathspec_array)
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -116,7 +114,7 @@ _review_scoped_diff_stat() {
 
 _review_scoped_diff() {
   local pathspec=()
-  _review_pathspec_array pathspec
+  mapfile -t pathspec < <(_review_pathspec_array)
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -126,7 +124,7 @@ _review_scoped_diff() {
 
 _review_scoped_untracked() {
   local pathspec=()
-  _review_pathspec_array pathspec
+  mapfile -t pathspec < <(_review_pathspec_array)
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -136,7 +134,7 @@ _review_scoped_untracked() {
 
 _review_staged_outside_scope() {
   local pathspec=()
-  _review_pathspec_array pathspec
+  mapfile -t pathspec < <(_review_pathspec_array)
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     git diff --cached --name-only 2>/dev/null || true
     return 0

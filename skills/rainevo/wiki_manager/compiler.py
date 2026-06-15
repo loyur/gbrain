@@ -1195,6 +1195,8 @@ def _compile_plan_source_info(
     concept_targets: list[dict[str, Any]] = []
     concept_body = f"{_finance_frontmatter_hint(fm)} {body}"
     concept = _finance_concept_candidate(raw_path, title, concept_body, config=config) if config.domain == "finance" and category != "pending" else None
+    if stock_code and ("ETF" in title.upper() or "做空" in title):
+        concept = None
     if concept:
         concept_category, concept_subcategory = concept
         if concept_category == "AI算力" and concept_subcategory == "服务器":
