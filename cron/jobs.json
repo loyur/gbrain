@@ -140,10 +140,10 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T18:05:00+08:00",
-      "last_run_at": "2026-06-12T18:09:29.689267+08:00",
-      "last_status": "ok",
-      "last_error": null,
+      "next_run_at": "2026-06-16T18:05:00+08:00",
+      "last_run_at": "2026-06-15T18:09:30.247153+08:00",
+      "last_status": "error",
+      "last_error": "Script execution failed: 'utf-8' codec can't decode byte 0xbc in position 410: invalid start byte",
       "last_delivery_error": null,
       "deliver": "feishu",
       "skills": [],
@@ -529,8 +529,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T18:00:00+08:00",
-      "last_run_at": "2026-06-15T12:05:58.873910+08:00",
+      "next_run_at": "2026-06-16T00:00:00+08:00",
+      "last_run_at": "2026-06-15T18:09:01.098090+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -606,8 +606,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T18:07:00+08:00",
-      "last_run_at": "2026-06-15T16:07:11.388832+08:00",
+      "next_run_at": "2026-06-15T20:07:00+08:00",
+      "last_run_at": "2026-06-15T18:08:01.923858+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1966,8 +1966,8 @@
       "state": "scheduled",
       "paused_at": null,
       "paused_reason": null,
-      "next_run_at": "2026-06-15T18:00:00+08:00",
-      "last_run_at": "2026-06-12T18:03:56.559824+08:00",
+      "next_run_at": "2026-06-16T18:00:00+08:00",
+      "last_run_at": "2026-06-15T18:00:55.283541+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2202,5 +2202,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-15T17:24:03.298135+08:00"
+  "updated_at": "2026-06-15T10:19:08.856656+00:00"
 }
