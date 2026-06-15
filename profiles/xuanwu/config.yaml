@@ -1,0 +1,45 @@
+# ~/.hermes/profiles/xuanwu/config.yaml — 仅 override
+model:
+  default: kimi-k2.6
+  max_tokens: 32768
+  provider: unicom-cloud
+  fallback_provider: deepseek
+  fallback_model: deepseek-v4-flash
+agent:
+  reasoning_effort: high
+  coding_context: 'off'
+  disabled_toolsets:
+  - browser
+  - code_execution
+  - vision
+  - image_gen
+  - tts
+  - memory
+  - delegation
+  - cronjob
+  - messaging
+  - computer_use
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+delegation:
+  child_timeout_seconds: 1200
+  inherit_mcp_toolsets: false
+skills:
+  external_dirs: []
+tools:
+  tool_search:
+    enabled: 'on'
+    threshold_pct: 0
+    search_default_limit: 5
+    max_search_limit: 20
+mcp_servers:
+  rainevo:
+    command: /bin/zsh
+    args:
+    - -lc
+    - cd "$HOME/.hermes/skills/rainevo/gbrain" && exec bun src/cli.ts serve
+    env:
+      RAINEVO_MCP_TOKEN: ${RAINEVO_MCP_TOKEN}
+    connect_timeout: 20
+    timeout: 120

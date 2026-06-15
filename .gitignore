@@ -41,7 +41,10 @@ paths.py
 /browser_profiles/
 /hooks/
 /plugins/
-/profiles/
+/profiles/**
+!/profiles/
+!/profiles/*/
+!/profiles/*/config.yaml
 /run/
 /state/
 /sessions/

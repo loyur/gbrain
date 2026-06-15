@@ -1,0 +1,32 @@
+# ~/.hermes/profiles/qingshe/config.yaml — 仅 override
+model:
+  default: qwen27b
+  max_tokens: 32768
+  provider: custom
+  base_url: http://127.0.0.1:18085/v1
+  api_key: placeholder
+agent:
+  reasoning_effort: none
+  coding_context: focus
+  disabled_toolsets:
+  - web
+  - browser
+  - code_execution
+  - vision
+  - image_gen
+  - tts
+  - memory
+  - session_search
+  - clarify
+  - delegation
+  - cronjob
+  - messaging
+  - computer_use
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+delegation:
+  child_timeout_seconds: 600
+  inherit_mcp_toolsets: false
+skills:
+  external_dirs: []

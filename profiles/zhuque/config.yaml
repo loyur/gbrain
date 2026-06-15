@@ -1,0 +1,28 @@
+model:
+  default: gpt-5.5
+  max_tokens: 32768
+  provider: openai-codex
+agent:
+  reasoning_effort: high
+  coding_context: focus
+  environment_probe: false
+  # 2026-06-15 主公重新明确：朱雀只研究/出方案/根因复盘，不执行落地。
+  # 禁用执行和外部副作用工具：code_execution、delegation、cronjob、messaging、computer_use、memory。
+  disabled_toolsets:
+    - code_execution
+    - delegation
+    - messaging
+    - computer_use
+    - cronjob
+    - memory
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+delegation:
+  child_timeout_seconds: 1800
+  inherit_mcp_toolsets: false
+skills:
+  external_dirs: []
+onboarding:
+  seen:
+    tool_progress_prompt: true

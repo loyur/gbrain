@@ -1,0 +1,32 @@
+model:
+  default: glm-5.2
+  max_tokens: 32768
+  provider: zai
+fallback_model:
+  provider: deepseek
+  model: deepseek-v4-flash
+agent:
+  reasoning_effort: none
+  coding_context: focus
+  disabled_toolsets:
+  - web
+  - browser
+  - code_execution
+  - vision
+  - image_gen
+  - tts
+  - memory
+  - session_search
+  - clarify
+  - delegation
+  - cronjob
+  - messaging
+  - computer_use
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+delegation:
+  child_timeout_seconds: 1200
+  inherit_mcp_toolsets: false
+skills:
+  external_dirs: []
