@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+export LANG="${LANG:-en_US.UTF-8}"
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
+export PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"
+
 JOB_ID='f3287833-a736-4d31-9292-d62f12c4c49b'
 JOB_NAME='Tushare 核心日更新'
 COMMAND_SHA256='799ea6ac3429ba1db3d4d14fe1ed76e6700e94ca9e4e17e470067fb26e56b7f4'
@@ -15,7 +19,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh core_daily_all 2>&1 | tee -a logs/run_tushare_group_core_daily_all_crontab.log
+set -o pipefail; export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-en_US.UTF-8}" PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh core_daily_all 2>&1 | tee -a logs/run_tushare_group_core_daily_all_crontab.log
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

@@ -17,6 +17,22 @@ scripts/review_gate.sh [--tier low|medium|high] [--uncommitted] [--single-review
 
 默认 review/auto commit 只针对本次任务路径：若设置 `CODEX_REVIEW_PATHS`，仅审查这些 pathspec；否则只使用已暂存文件作为本次任务范围。无关未跟踪/未暂存文件不再触发全局门禁失败，也不会被自动提交。未暂存任务文件和新增文件必须先暂存，或显式放入 `CODEX_REVIEW_PATHS`。`CODEX_REVIEW_AUTO_COMMIT_PATHS` 未设置时跟随 `CODEX_REVIEW_PATHS`，禁止回退到全仓 `git add -A`。
 
+### Brief 路径对账（allowlist / forbidden list）
+
+执行角色在跑 review gate 前和最终回传中，必须把实际 changed files 与派工 brief 的路径边界对账：
+
+1. brief 必须提供"允许改动路径"和"禁止改动路径"（可为文件或目录 pathspec）。
+2. 执行角色必须列出：
+   - `actual_changed_files`：`git status --short` / `git diff --name-only HEAD` / 新 commit 的 `git show --name-only` 汇总；
+   - `allowed_paths`：brief 允许路径；
+   - `forbidden_paths`：brief 禁止路径；
+   - `outside_allowed`：实际 changed files 减 allowed_paths；
+   - `hit_forbidden`：实际 changed files 与 forbidden_paths 的交集。
+3. `outside_allowed` 或 `hit_forbidden` 非空时，不得报普通 DONE：
+   - 若改动已提交但内容可能可接受：回传 `DONE_WITH_CONCERNS`，明确标记"过程越界"，交大象按规则派朱雀/白虎判断；
+   - 若改动未提交或存在高后果风险：回传 `BLOCKED`，停止继续扩大修改。
+4. `CODEX_REVIEW_PATHS` 与 `CODEX_REVIEW_AUTO_COMMIT_PATHS` 必须逐路径列出本轮 allowed paths；不得用 `.`、`:/`、`git add -A` 或未解释的大范围目录掩盖路径越界。
+
 执行角色在执行任务后，**必须使用 `scripts/review_gate.sh` 执行审查**，不再单独调用 `codex_review_gate.sh` 或 `opencode_review_gate.sh`。
 
 ### 三档划分
@@ -133,6 +149,7 @@ review 通过后**自动执行 `git add` + `git commit`**，不再需要执行�
    - 如何验证的（命令 + 结果）
    - 使用的是 `scripts/review_gate.sh`
    - 是否有异议（如有，附理由和替代建议）
+   - 路径边界对账：`actual_changed_files`、`allowed_paths`、`forbidden_paths`、`outside_allowed`、`hit_forbidden`；若差集/交集非空，状态必须为 `DONE_WITH_CONCERNS` 或 `BLOCKED`，不得报普通 `DONE`。
 
 修复完成后重新执行 fresh verification 和 `scripts/review_gate.sh`；通过后自动 commit。白虎不作为默认二次审查门禁。
 
@@ -148,7 +165,8 @@ review 通过后**自动执行 `git add` + `git commit`**，不再需要执行�
   - 存在 untracked 文件或预 staged 变更时自动拒绝，但 verdict 仍标记为 pass
 - **白虎 commit**：白虎审查/排查后结论为 `clear`，且提交范围明确、无阻断风险、fresh verification 有效（若白虎改过文件则必须重新执行）、必要 `scripts/review_gate.sh` 通过时，白虎可按提交范围直接 `git add && git commit`。白虎不得提交无关 tracked dirty files；高后果/权限/实盘/对外发送只给风险和处置路径，落地回朱雀方案或青龙执行。
 - **提交范围**：源码、测试、规则、核心文档/配置、迁移、技能代码/SKILL。
-- **排除**：运行态、数据、报告、记忆、训练/模型产物、agent 缓存、个人状态文件。
+|- **排除**：运行态、数据、报告、记忆、训练/模型产物、agent 缓存、个人状态文件。
+  - **字段级运行态排除**：`cron/jobs.json` 如作为 legacy merged view 或兼容文件仍存在，只有配置字段可随明确配置变更提交；以下字段属于运行态，不应提交：`next_run_at` / `last_run_at` / `last_status` / `last_error` / `last_delivery_error` / `updated_at` / `paused_at` / `paused_reason` / `state`。这些字段应由 runtime 文件（如 `cron/jobs.runtime.json`）或调度器运行时状态承载，不得作为"同步状态"混入 source/config commit。
 - **豁免/聚合**：纯聊天、即时问答、澄清、无派工且无长期价值的只读查询可跳过；只读调查/方案/审查/复盘只要形成可复用结论就必须结晶；高频 cron/watcher 的 no-op 成功心跳可按日/周聚合结晶，失败/异常/修复/策略变化必须逐次结晶。
 - **结晶失败处理**：commit 任务若 crystallize 失败，先降级写 raw 或 `rainevo write`；降级也失败则阻塞 commit 并回报。高频 no-op cron 可 fail-open，但必须写漏结晶审计日志，后续由玄武聚合补录。
 

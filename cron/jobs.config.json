@@ -114,7 +114,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/f3287833-a736-4d31-9292-d62f12c4c49b.sh without LLM.",
-        "command_sha256": "c392c7ac9f3d95a17ccfe72a06e67f35ac5b5a2b84a09787b2e676903fb1bf7d",
+        "command_sha256": "7932f5e50661f37d32d5ce32eae690e38c27dba256ceb36d349d974f6e60f329",
         "timeoutSeconds": 7800
       },
       "delivery": {
@@ -688,7 +688,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/session-archive-weekly-wed-sat-0630.sh without LLM.",
-        "command_sha256": "b3536224134dab386f8dbba8824f48a0526406e781100ca892f3f3ecb7e7f9ee",
+        "command_sha256": "9413751fba515bce00612f4578ca3659954361ea0ca9821a35a32f9510fe5942",
         "timeoutSeconds": 1800
       },
       "delivery": {
@@ -1103,7 +1103,7 @@
       "payload": {
         "kind": "noAgentScript",
         "model": "qwen27b",
-        "command_sha256": "2d099eb0a733acd69f2a88123a6b487ad2458029ff52ec1cc50d3910afccdc29",
+        "command_sha256": "ac428f1ac11b81b0e996cc4f6ae0a1688d43bb25ece66c87a30a099632ce089b",
         "timeoutSeconds": 3600,
         "script": "cron/no_agent/auto_evolution_dispatcher.sh"
       },
@@ -1228,7 +1228,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/4f870ad3-cf6e-427f-b49b-37b17f24196a.sh without LLM.",
-        "command_sha256": "edf99284f11cd38273aa55c20a97461d41557b8f0aad238ca7cc899cc057744a",
+        "command_sha256": "f2670b01d61b4dd0d4e6cd8b2b0e6523672731e78e1146a349f5dd6ba72757f1",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1259,7 +1259,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/821e3498-85a2-40e3-b145-5a3b8e78c292.sh without LLM.",
-        "command_sha256": "d6b014eb9c27d5e38d0796688f878c35c047a1bb3d827f76eb95654a9b0b63a2",
+        "command_sha256": "6a4fbbfa7363a0866ea39a71651c47fc90a2755eb6d090266186f9c0d827b97f",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1290,7 +1290,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh without LLM.",
-        "command_sha256": "3cc78f9831f2608484ee75fda22002bccbf89cb2d479948291f50a3d4dc33209",
+        "command_sha256": "3e9bedd69903e98d67cdf44757b00bd4a68906e06d1439554e2e920cf09113e3",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1321,7 +1321,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh without LLM.",
-        "command_sha256": "a3fde3dce13f2eec0e838397e62610b4bdf6e2f512ecaee7e01d15bb2984b3ae",
+        "command_sha256": "218fe63ada1dd165a4400087742c15be5dd68b3d385f1595e3c0214278cca6f4",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1352,7 +1352,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh without LLM.",
-        "command_sha256": "5dd9abeb09c62572e842be61345b9e946e01e63ffa5c053a025dd5040cea4ee4",
+        "command_sha256": "fe6fad33e4ed6a133bcd53057f025c2a285eb885706a424b4afe7cf9acb10424",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1383,7 +1383,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/9a016110-cf1b-43c9-acd4-00afaff68588.sh without LLM.",
-        "command_sha256": "8868f2d4c8ef970d3e9c6b3dc327c5ef12dcc6d674b727ac05b0a04971c86eb4",
+        "command_sha256": "98c5aab12a971366a6794517c546220eecd93c06a217d2b4fd9f26636de3d55a",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1542,7 +1542,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/wiki-route-22-20-final.sh without LLM.",
-        "command_sha256": "078e72a9701fc5e227d386e6fbead194df022aebbebbe05b6c005256e2a1511e",
+        "command_sha256": "3e719b08c358ddde322da339407314669a556ac9e678a3e5eebbb2a960d84943",
         "timeoutSeconds": 7200
       },
       "delivery": {
