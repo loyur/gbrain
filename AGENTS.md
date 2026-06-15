@@ -9,11 +9,11 @@
 | 角色 | agentId | profile | 主责 |
 |---|---|---|---|
 | 大象 | `main` | `default` | 问答、分类、派工、汇总、门禁调度 |
-| 青龙 | `qinglong` | `qinglong` | 中高/高难度、复杂、高后果执行 |
+| 青龙 | `qinglong` | `qinglong` | 中等难度执行；困难任务调用 Claude CLI 并负责门禁闭环 |
 | 朱雀 | `zhuque` | `zhuque` | 研究、方案、根因、技术取舍；不执行 |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
 | 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证 |
-| 青蛇 | `qingshe` | `qingshe` | 中低难度 repo-contained 执行 |
+| 青蛇 | `qingshe` | `qingshe` | 简单难度 repo-contained 执行 |
 
 角色职责、排除项、失败升级和白虎边界以 `rules/roles.md` 为准。
 
@@ -25,7 +25,7 @@
 
 1. 问答/澄清由大象直接答；查询信息、召回记忆、复用长期经验时优先查 Rainevo Wiki/gbrain。
 2. 需要派工时先按 `rules/routing.md` 预检语义，再用 `skills/devops/hermes-routing-brain/SKILL.md` 生成 Brief。
-3. 低/中低难度 repo-contained 执行直派青蛇；Wiki 编译/索引/健康度直派玄武；中高难度、复杂或高后果执行交青龙。
+3. 难度只分简单/中等/困难：简单 repo-contained 执行直派青蛇；中等执行交青龙；困难执行交青龙调用 Claude CLI 处理，青龙负责复验、`scripts/review_gate.sh` 和 commit；Wiki 编译/索引/健康度直派玄武。
 4. 研究、方案、根因、技术取舍先派朱雀；朱雀只输出方案和验证设计，落地由大象按 `rules/roles.md` 派执行角色。
 5. 同一执行角色同一任务连续失败 2 次，必须升级朱雀复盘重出方案，再按方案派青龙落地。
 6. 执行闭环按 `rules/gates.md`：fresh verification、`scripts/review_gate.sh`、Rainevo crystallize、满足条件后 commit。白虎不是默认二次门禁。
