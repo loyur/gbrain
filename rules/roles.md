@@ -22,6 +22,8 @@
 
 主责：中等难度执行、困难任务的 Claude CLI 调用与闭环、高后果方案落地。
 
+本地 SmallCode 执行边界：simple/simple-code 走 12B llama.cpp MTP；medium 走 27B llama.cpp MTP。模型/fallback 的实际配置仍以对应 profile `config.yaml` 为准。
+
 可做：
 
 - 直接处理中等执行任务。

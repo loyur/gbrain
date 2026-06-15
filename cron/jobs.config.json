@@ -864,39 +864,6 @@
       "prompt": "no-agent script: scripts/cron/no_agent/6ff88ff7-c0c1-4204-a933-16d930341987.sh"
     },
     {
-      "id": "d4886774-5ece-4feb-a92c-5b990d7b3962",
-      "name": "daily-a-share-review",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011daily-a-share-review\uff1aA \u80a1\u6bcf\u65e5\u590d\u76d8\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u5927\u8c61(main)\uff1b\u8c03\u5ea6 cron `30 19 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
-      "enabled": true,
-      "createdAtMs": 1779884254932,
-      "agentId": "main",
-      "sessionKey": "agent:main:hermes-weixin:direct:o9cq804llcyamysdba_vjck8srlw@im.wechat",
-      "schedule": {
-        "kind": "cron",
-        "expr": "30 19 * * 1-5",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/d4886774-5ece-4feb-a92c-5b990d7b3962.sh without LLM.",
-        "command_sha256": "e141b0ddfa19ec63f1ce98cd1266e6e2950d0f1959957a28544a31c9cdcb754a",
-        "timeoutSeconds": 1800
-      },
-      "delivery": {
-        "mode": "announce",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/d4886774-5ece-4feb-a92c-5b990d7b3962.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/d4886774-5ece-4feb-a92c-5b990d7b3962.sh"
-    },
-    {
       "id": "huben-forward-regular",
       "name": "\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e",
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e\uff1a\u77e5\u8bc6\u661f\u7403\u91c7\u96c6/\u8f6c\u53d1\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 7-21/2 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\uff08\u786e\u5b9a\u6027 exec\uff09\u3002",

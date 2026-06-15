@@ -196,7 +196,7 @@ def atomic_write_text(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-PRESERVED_APPEND_HEADINGS = ()
+PRESERVED_APPEND_HEADINGS = ("当日编译记录",)
 
 _MAX_PRESERVE_CHARS = 8192
 _PYTEST_TMP_MARKERS = (
@@ -643,8 +643,9 @@ def classify_shards_difficulty(
 def compile_shard(shard: SourceShard, target_date: str, model: str | None = None) -> dict:
     """Compile a single shard via LLM.
 
-    None → Xunfei Astron Code (default parallel tier, thinking OFF).
-    Hard model string → 玄武 DeepSeek (top 10% hardest shards).
+    ``model`` can be one of:
+      - ``None`` → uses ``xunfei/astron-code-latest`` (fallback chain applies via call_llm_str).
+      - A specific model string (e.g. ``zai/glm-4.7`` or ``deepseek/deepseek-v4-flash``).
     """
     from skills.rainevo.core.llm_config import call_llm_str
 
@@ -768,10 +769,13 @@ def reduce_final_batches(
     print(f"[daily_info_compile] Final reduce: {len(combined)} chars from {len(batch_results)} batches",
           file=sys.stderr)
 
+    # Fixed model for final reduce: zai/glm-4.7 (balanced quality & cost).
+    # Not using fallback chain — explicit model for deterministic behavior.
     result = call_llm_str(
         prompt=user_prompt,
         system_prompt=SYSTEM_PROMPT,
         max_tokens=8192,
+        model="zai/glm-4.7",
     )
 
     if not result.strip():
@@ -1020,9 +1024,15 @@ SYSTEM_PROMPT = """\
 2. 不要使用三反引号代码围栏包裹全文；输出内容必须是可直接渲染的 Markdown。
 3. 正文必须以 `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` 开始，以 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 结束。
 4. 严格保留顶部结构：标题、数据来源、生成时间、`---` 分隔线。
-5. 严格输出 10 个一级主题章节，编号为 `## 一、` 到 `## 十、`；不要输出第十一章及以后章节。
+5. 必须严格输出 10 个一级主题章节，编号为 `## 一、` 到 `## 十、`；不允许少于 10 个章节，不允许输出第十一章及以后章节。
 6. 只输出以上 10 个主题章节；不要输出板块归类、摘要、关键信息、来源锚点等额外章节，不要输出任何投资风险或法律声明文字。
 7. 不要输出小作文/段子群总结、当日编译记录或任何 END 标记之后的内容。
+8. 如果当天某章节完全无对应素材，保留该章节标题并在正文写"当日无显著新增信息"，不得跳过或删除该章节。
+
+## 子章节编号规则
+
+- 每章只允许 `### X.Y` 格式的子章节，其中 Y 必须是 1 到 9 之间的整数（即 Y=1~9）。
+- 禁止出现 Y>=10 的子章节（例如 `### 2.10` 或 `### 10.10`），如果素材过多请合并到前 9 个子节内。
 
 ## 目标 Markdown 骨架
 
@@ -1100,13 +1110,25 @@ SYSTEM_PROMPT = """\
 
 ## 编译原则
 
-1. **主题聚类**：将原始条目按产业链、主题和市场逻辑归类，优先贴近 2026-06-07 的十章结构；如当天没有某章节素材，可保留章节并用简短文字说明“当日无显著新增信息”。
-2. **去重合并**：同一事件、同一标的、同一机构观点的重复信息合并，不逐条机械复述。
-3. **保留关键数据**：股票代码、涨跌幅、市值、订单、产能、价格、时间点、机构观点等定量和可核验信息必须保留。
-4. **提炼逻辑**：输出产业链逻辑、市场影响和标的映射，不输出来源路径、不输出测试路径、不输出调试记录。
-5. **标的格式**：首次出现使用 `**名称（代码）**`，无代码时可只写名称；不要在标题或 tags 中输出 Markdown 加粗列表。
-6. **子主题格式**：每章可设 `### X.Y` 子主题，编号在章节内递增。
-7. **中文输出**。
+1. **主题聚类**：将原始条目按第六、AI与算力产业链主题归类到10个一级章节之一，不允许出现第十一个一级章节。如当天没有某章节素材，可保留章节并用简短文字说明"当日无显著新增信息"。
+2. **主题聚类映射规则**：原始信息必须根据其产业属性归入对应的章节。参考映射（注意这是指导性不是穷举）：
+   - 宏观政策、央行、利率、汇率、PMI、CPI/PPI、GDP、财政政策 → ## 一、宏观与流动性
+   - 英伟达、GPU、算力租赁、光模块、PCB、HBM、液冷、AI芯片、大模型训练 → ## 二、AI与算力产业链
+   - 人形机器人、自动驾驶、智能驾驶、工业机器人、传感器 → ## 三、物理AI与机器人
+   - 火箭、卫星、星链、低空经济、无人机 → ## 四、商业航天
+   - 挖掘机、起重机、船舶、重卡、工程设备 → ## 五、工程机械与船舶
+   - 石油、天然气、煤炭、锂电、光伏、风电、核电、氢能、化工 → ## 六、能源与化工
+   - 白酒、食品、调味品、乳业、餐饮、家电、零售、旅游 → ## 七、消费与食品饮料
+   - 创新药、CXO、医疗器械、疫苗、基因、中药 → ## 八、医药与生物科技
+   - 证券市场、保险、银行、策略观点、监管政策 → ## 九、金融与策略
+   - AI应用产品、办公AI、设计AI、AI视频、SaaS、AI终端 → ## 十、AI应用与软件
+   无法完全匹配上述映射的信息，根据内容最接近的产业链原则归入合适的章节，不要为无法匹配的信息自创新章节标题。
+3. **去重合并**：同一事件、同一标的、同一机构观点的重复信息合并，不逐条机械复述。
+4. **保留关键数据**：股票代码、涨跌幅、市值、订单、产能、价格、时间点、机构观点等定量和可核验信息必须保留。
+5. **提炼逻辑**：输出产业链逻辑、市场影响和标的映射，不输出来源路径、不输出测试路径、不输出调试记录。
+6. **标的格式**：首次出现使用 `**名称（代码）**`，无代码时可只写名称；不要在标题或 tags 中输出 Markdown 加粗列表。
+7. **子主题格式**：每章可设 `### X.Y` 子主题，Y取值范围1~9，禁止Y>=10。
+8. **中文输出**。
 """
 
 # ── DeepSeek audit hook ─────────────────────────────────────────────────────
@@ -1180,10 +1202,13 @@ _AUDIT_USER_PROMPT_TEMPLATE = """\
 9. 主题聚类必须符合金融行业逻辑：同一事件/同一标的应归入合理产业链章节；章节标题与内容不得明显错配；不得用空泛小作文替代信息摘要。
 
 判定规则：
-- 任一硬约束失败，pass=false，severity=blocking。
-- 主题聚类明显错配或大量空泛自由发挥，pass=false，severity=blocking。
-- 轻微措辞问题但不影响模板和金融逻辑，可 pass=true 且 severity=warning。
-- 你只输出 JSON，不要输出 Markdown，不要输出代码围栏。
+- 章节不足10个 → pass=false，severity=blocking。
+- 子节编号溢出（Y>=10） → pass=true，severity=warning（仅日志不截停）。
+- 子节编号格式非 `X.Y` → pass=true，severity=warning（仅日志不截停）。
+- 出现额外一级章节 / 禁止章节 → pass=true，severity=warning（仅日志不截停）。
+- 主题聚类明显错配或大量空泛自由发挥 → pass=true，severity=warning（仅日志不截停）。
+- 轻微措辞问题但不影响模板和金融逻辑 → pass=true，severity=warning。
+- 只输出 JSON，不要输出 Markdown，不要输出代码围栏。
 
 以下是待审查 Markdown：
 

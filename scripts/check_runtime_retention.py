@@ -36,17 +36,6 @@ RUNTIME_DIRS = [
     ROOT / ".chrome-profile-zsxq",
 ]
 
-TRACKED_IGNORED_PREFIXES = (
-    "logs/",
-    "tmp/",
-    "run/",
-    "state/",
-    "execution_receipt/",
-    ".opencode/",
-    ".chrome-profile-zsxq/",
-)
-
-
 @dataclass
 class Candidate:
     path: str
@@ -116,11 +105,7 @@ def tracked_ignored_files() -> list[str]:
     result = run_git(["ls-files", "-ci", "--exclude-standard"])
     if result.returncode != 0:
         return []
-    return [
-        line
-        for line in result.stdout.splitlines()
-        if line.strip() and line.startswith(TRACKED_IGNORED_PREFIXES)
-    ]
+    return sorted(line for line in result.stdout.splitlines() if line.strip())
 
 
 def git_object_health() -> dict[str, Any]:

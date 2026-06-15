@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import stat
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +38,7 @@ NOISY_IGNORED_DIRS = {
     ".chrome-profile-zsxq",
     ".opencode",
     "_forks",
+    "venvs",
     "logs",
     "models",
     "reports",
@@ -105,10 +107,38 @@ def _secret_risk(path: Path) -> str:
     return "medium"
 
 
+def _git_list_audit_files(root: Path) -> list[Path] | None:
+    if not (root / ".git").exists():
+        return None
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return [root / item for item in proc.stdout.split("\0") if item]
+
+
 def _iter_workspace_files(root: Path, *, include_noisy: bool = False) -> Iterable[Path]:
     ignored_dirs = set(BASE_IGNORED_DIRS)
     if not include_noisy:
         ignored_dirs.update(NOISY_IGNORED_DIRS)
+        git_files = _git_list_audit_files(root)
+        if git_files is not None:
+            for path in git_files:
+                try:
+                    rel_parts = path.relative_to(root).parts
+                except ValueError:
+                    continue
+                if any(part in ignored_dirs for part in rel_parts[:-1]):
+                    continue
+                if path.is_file() and not path.is_symlink():
+                    yield path
+            return
+
     for current_root, dirnames, filenames in os.walk(root):
         dirnames[:] = [name for name in dirnames if name not in ignored_dirs]
         current = Path(current_root)
@@ -169,8 +199,8 @@ def _load_hermes_config(config_path: Path) -> dict[str, Any]:
         }
 
     try:
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw = config_path.read_text(encoding="utf-8")
+    except OSError as exc:
         return {
             "exists": True,
             "error": type(exc).__name__,
@@ -179,6 +209,26 @@ def _load_hermes_config(config_path: Path) -> dict[str, Any]:
             "plugin_path_count": 0,
             "redaction": "config values omitted; only structure counts are reported",
         }
+
+    try:
+        if config_path.suffix.lower() in {".yaml", ".yml"}:
+            import yaml  # type: ignore
+
+            data = yaml.safe_load(raw) or {}
+        else:
+            data = json.loads(raw)
+    except (ImportError, json.JSONDecodeError) as exc:
+        return {
+            "exists": True,
+            "error": type(exc).__name__,
+            "provider_count": 0,
+            "enabled_plugin_count": 0,
+            "plugin_path_count": 0,
+            "redaction": "config values omitted; only structure counts are reported",
+        }
+
+    if not isinstance(data, dict):
+        data = {}
 
     providers = data.get("providers", {})
     if isinstance(providers, dict):

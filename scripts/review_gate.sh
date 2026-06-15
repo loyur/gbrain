@@ -256,9 +256,66 @@ detect_tier() {
   echo "low"
 }
 
+usage() {
+  cat <<'EOF'
+Usage: scripts/review_gate.sh [--tier low|medium|high] [--uncommitted] [--single-review]
+
+Options:
+  --tier <tier>      Override automatic risk detection.
+  --uncommitted      Review uncommitted changes. Accepted for compatibility.
+  --single-review    Skip the second high-risk codex review.
+  -h, --help         Show this help and exit without running review steps.
+EOF
+}
+
+REQUESTED_TIER=""
+
+parse_args() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      --tier)
+        if [[ $# -lt 2 ]]; then
+          echo "Error: --tier requires one of: low, medium, high" >&2
+          usage >&2
+          exit 2
+        fi
+        REQUESTED_TIER="$2"
+        shift 2
+        ;;
+      --tier=*)
+        REQUESTED_TIER="${1#--tier=}"
+        shift
+        ;;
+      --uncommitted|--single-review)
+        shift
+        ;;
+      *)
+        echo "Error: unknown argument: $1" >&2
+        usage >&2
+        exit 2
+        ;;
+    esac
+  done
+
+  case "$REQUESTED_TIER" in
+    ""|low|medium|high) ;;
+    *)
+      echo "Error: --tier must be one of: low, medium, high" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+}
+
+parse_args "$@"
+
 TERM="${TERM:-}"
 _review_export_default_paths
-TIER=$(detect_tier)
+TIER="${REQUESTED_TIER:-$(detect_tier)}"
 echo "=== Review Gate ==="
 echo "Tier: $TIER"
 echo "Review paths: ${CODEX_REVIEW_PATHS:-<none>}"
