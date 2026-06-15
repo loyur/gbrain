@@ -54,7 +54,15 @@ PRESERVED_APPEND_HEADINGS = ("小作文/段子群总结", "当日编译记录")
 
 `preserve_append_sections()` 每次编译都从上次文件保留这两个 H2 section 追加到新文件末尾。即使 LLM 不再生成，旧的污染也会跨编译传播。`_clean_compile_record_section` 试图过滤 `_PYTEST_TMP_MARKERS`，但仅部分有效。
 
-## 修复方案（朱雀已出，玄武执行中）
+## 修复方案（朱雀出方案，**青龙执行落地，commit `217577c`**）
+
+**执行结果（2026-06-15 20:30 落地）**：
+
+- commit `217577c fix(wiki): restore daily info template guardrails`
+- `daily_info_compile.py` +215/-41 行
+- 新增 `tests/test_daily_info_template.py` 118 行（3 个测试覆盖）
+- 06-15 文件重编译：223 行 / 27KB，符合 06-07 模板
+- 51/51 测试全 PASS（含原有 43 个）
 
 详见 `/tmp/zhuque_daily_info_template_revert_plan.md`（777 行）。核心：
 
@@ -98,9 +106,21 @@ print('OK', p)
 - **frontmatter 字段来源必须单一** — `owner` / `executor` / `provenance` 等元数据字段不应在 LLM prompt 里提及，让脚本单一来源生成；不要让 LLM 在 final body 里复述元数据。
 - **历史文件不批量回退** — 改完 prompt 后只修未来生成；历史走"另开受控迁移任务"，不挂靠常规派工。
 
-## 相关 commit 模式（待 玄武 落地后补充）
+## 相关 commit 模式（已落地 2026-06-15 20:30）
 
-- `fix(wiki): revert daily info compile template to 2026-06-07 style`
+- ✅ commit `217577c fix(wiki): restore daily info template guardrails`（青龙执行）
 - `CODEX_REVIEW_PATHS` 限定本次改动文件：
   - `skills/rainevo/wiki_manager/daily_info_compile.py`
   - `skills/rainevo/wiki_manager/tests/test_daily_info_template.py`
+
+## 延伸：DeepSeek 兜底审查（commit `a4f6219` 2026-06-15 21:16 落地）
+
+主公 2026-06-15 进一步指示"每次编译都让 deepseek 模型兜底审查一次"。朱雀出方案（推荐选项 D：审查失败阻塞 deliver、本地文件保留），主公选 D，青龙执行 commit `a4f6219 feat(wiki): add deepseek fallback audit for daily_info compile`：
+
+- `daily_info_compile.py` +188 行（DeepSeek audit 函数 + 3 个 prompt helper）
+- `daily_info_daily_cron.py` +67 行（集成 + summary 字段 + 阻塞逻辑）
+- `test_daily_info_template.py` +208 行（4 个新测试 + 2 个 sample 页面）
+- dry-run 三窗口全 PASS + 回溯审查 06-10~14 已生成 `/tmp/deepseek_audit_history_2026-06-10_to_2026-06-14.md`
+- 51/51 测试全 PASS
+
+模式总结（class-level）：**LLM 编译 + 第二 LLM 审计 = 双 LLM 架构**，对单 LLM 自由发挥风险的工程化防御。详见 `wiki-content-management` SKILL.md 的 "LLM Audit 兜底审查模式" 节。

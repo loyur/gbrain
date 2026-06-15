@@ -94,7 +94,8 @@ ls -1 prompts/{domain}/*.md
 comm -23 <(ls -1d {domain}/compiled/*/ | sed 's/.*\///' | sort) <(ls -1 prompts/{domain}/*.md | sed 's/.*\///' | sed 's/\.md$//' | sort)
 ```
 
-- `references/daily-info-template-drift-2026-06-15.md` — 06-07 → 06-15 模板漂移案例研究（系统化 prompt drift 的实测样本：硬编码 `SYSTEM_PROMPT` + ``` code fence 包裹 + `PRESERVED_APPEND_HEADINGS` 跨编译污染，含结构 gate 脚本与回归预防清单）
+- `references/daily-info-template-drift-2026-06-15.md` — 06-07 → 06-15 模板漂移案例研究（系统化 prompt drift 的实测样本：硬编码 `SYSTEM_PROMPT` + ``` code fence 包裹 + `PRESERVED_APPEND_HEADINGS` 跨编译污染，含结构 gate 脚本与回归预防清单）— **已于 commit `217577c` 落地**
+- `references/daily-info-deepseek-audit-2026-06-15.md` — LLM 编译后 DeepSeek 兜底审查模式（主公指示"每次编译都让 DeepSeek 兜底审查一次"；方案选项 D：审查失败阻塞 deliver、本地文件保留；commit `a4f6219` 落地；含 4 个新单元测试 + 三窗口 dry-run 验证）
 - 个股分析 V3 Template Structure
 
 The canonical stock output format (as defined in `prompts/finance/个股分析.md`):
@@ -127,11 +128,7 @@ The cron system runs `scripts/wiki_compile_router.py` on fixed windows (01:20, 0
 |------|---------|-------------|
 | 0 | All success | ✅ No issue |
 | 1 | **Quality/size gate SOFT failure** — compilation completed but quality score too low or output oversized | ✅ Non-fatal (fixed 2026-06-13) |
-| 124 | Timeout | ❌ Hard failure |
-| 125 | Compile crashed | ❌ Hard failure |
-| 126/127 | System error | ❌ Hard failure |
-
-**Key fix (2026-06-13):** The router previously required all sub-compiles to return `0`, so any quality-gate warning (score < threshold) or size-gate failure (file > limit) caused the entire cron job to report `failed`. Changed `ok` computation to explicitly allow only expected route outcomes `{0, 1}`; timeouts, wrapper crashes, missing return codes, and unknown exit codes remain fatal.
+- `references/daily-info-model-routing-2026-06-15.md` — daily_info_compile 模型路由架构文档（2 档路由 vs 主公期望的 3 档：简单→讯飞 / 中等→glm-4.7 / 困难→deepseek）
 
 ### Debugging Failed Wiki Compile Cron Jobs
 
@@ -179,3 +176,83 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 - Wire a daily/weekly `template-audit` cron that compares last N days' compiled files' structure to the target template.
 
 See `references/daily-info-template-drift-2026-06-15.md` for the full case study.
+
+## LLM Audit 兜底审查模式 (2026-06-15 落地)
+
+LLM 编译产物的"LLM 自由发挥"风险无法靠 prompt 硬约束完全消除（Xunfei 等模型在 10 章骨架上仍偶发"编号格式"而非"章节格式"漂移）。**class-level 解法是双 LLM 架构：生成 LLM 写，第二 LLM 审**。
+
+### 三件套
+
+1. **审查函数 hook** — 编译主流程（compile → finality_scan）后增加 `_run_deepseek_audit(day, compiled_page_text) → dict` 阶段，调用第二 LLM（`deepseek/deepseek-v4-flash` 走 `route="finality"` 路由），要求输出严格 JSON：
+
+   ```json
+   {
+     "pass": true|false,
+     "severity": "none|low|medium|high",
+     "issues": [...],
+     "checks": {
+       "has_exactly_10_h2_sections": true,
+       "h2_numbering_is_chinese_one_to_ten": true,
+       "forbidden_sections_absent": true,
+       "no_code_fence_wrapper": true,
+       "frontmatter_tags_clean": true,
+       "frontmatter_owner_absent": true,
+       "no_content_after_end_marker": true,
+       "topic_clustering_financially_coherent": true
+     },
+     "section_headings": ["## 一、...", ..., "## 十、..."],
+     "suggested_fix": "短建议（不输出完整正文）",
+     "model": "deepseek/deepseek-v4-flash",
+     "retries": 0,
+     "error": null
+   }
+   ```
+
+2. **失败策略** — 推荐**选项 D：审查失败阻塞 deliver，本地文件保留**。理由：审查形同虚设 = 失败也推送飞书；本地保留以便朱雀事后分析、源 raw 仍可补跑。
+   - **不要 auto-repair**：让审查 LLM 直接替换原输出会让"审查"变成"二次生成"，不可控。
+   - **不要仅 warning**：与"阻塞"同效于放任漂移。
+   - dry-run 模式下不阻塞（dry-run 本来就不发飞书）。
+
+3. **集成到 summary JSON + wrapper** — `daily_cron_summary.json` 顶层加 `audit_blocked: bool` + `audit: dict`；`steps[]` 加 `{name: "deepseek_audit", ...}` 阶段。wrapper 层读 `audit_blocked` 决定是否阻塞飞书投递；本地文件无论如何已写入。
+
+### 失败兜底
+
+- **DeepSeek API 超时/429/5xx**：非 dry-run fail-closed（阻塞 deliver），summary JSON `audit.error` 记录
+- **JSON 解析失败**：视为 `pass=False, severity=high, issues=["llm_parse_error"]`，同样阻塞
+- **timeout 120s**（审查不能阻塞整个编译太久）
+- **retry 3 次，指数退避**
+
+### 与现有 finality_scan 的关系
+
+- **保留** `scan_compiled_finality` / `_run_finality_scan`：确定性本地规则（正则匹配、H2 数量、forbidden token 黑名单）
+- **新增** `_run_deepseek_audit`：语义结构判断（主题聚类、金融行业逻辑、章节语义合理性）
+- 二者**串行**：`finality_scan` 先跑（快速失败本地规则）→ `deepseek_audit` 跑（语义判断）
+
+### 必跑测试（落地 commit `a4f6219` 已含）
+
+| 测试 | 断言 |
+|---|---|
+| `test_deepseek_audit_blocks_on_artifact_drift` | 模拟含 ` ``` ` + 板块归类 的产物，mock DeepSeek `pass=False` → `audit_blocked=True` |
+| `test_deepseek_audit_passes_on_clean_compile` | 06-07 风格产物，mock DeepSeek `pass=True` → `audit_blocked=False` |
+| `test_deepseek_audit_fail_closed_on_api_error` | mock DeepSeek 超时 3 次 → 非 dry-run 模式 `audit_blocked=True` + `audit.error` 有内容 |
+| `test_deepseek_audit_dry_run_does_not_block` | dry-run 模式下即使 audit fail 也不阻塞 |
+
+### 历史回溯（只读）
+
+主公 2026-06-15 提示"模板漂移已久"——首次接入 audit 时**应一次性回溯审查最近 5-10 个历史文件**，生成结构问题报告（如 `/tmp/deepseek_audit_history_<date_range>.md`）。**不**自动修复，**不**覆盖历史。
+
+### 三窗口统一接入
+
+- morning / midday / evening 三个窗口**全部**加 audit，不只是 evening（每个窗口都可能重新编译并覆盖当日页面）
+- evening 的 `important_report` 在 audit 之后跑
+
+### 主公决策链（2026-06-15）
+
+1. 主公先派朱雀出方案（明确不执行、不提交）
+2. 朱雀给推荐选项 D + 推荐理由
+3. 大象给主公呈现朱雀建议 + 选项 A/B/C
+4. **主公选 D**（按 Pitfall "朱雀方案默认落地"边界执行）
+5. 大象派青龙执行（朱雀方案已出，跨过"困难任务"边界）
+6. 青龙走 review gate + auto commit
+
+**关键纪律**：双 LLM 审查不是"系统更稳"的口号，而是**对单 LLM 自由发挥风险的工程化防御**。任何走 LLM 编译的链路（不仅是 daily_info），如果涉及"模板必须严格"或"结构必须合规"的诉求，都应考虑这套模式。
