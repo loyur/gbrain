@@ -46,6 +46,16 @@ scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
 - high：命中 `.sql`、`migrations/`、`migrate_*`、`.env`、`secrets`、`credentials`、`provider`、`cron/jobs.json`、交易/实盘/订单/持仓、删除清理、重启、破坏性 SQL、硬编码凭据等任一模式。
 - medium：不满足 low，且未命中 high。
 
+## 路径边界
+
+执行角色跑 review/commit 前，必须让本轮任务范围可被 Git pathspec 复核：
+
+- Brief 必须给出允许改动路径；有高风险或易越界文件时同时给出禁止路径。
+- `CODEX_REVIEW_PATHS` 必须逐路径列出本轮允许 review 的文件/目录；`CODEX_REVIEW_AUTO_COMMIT_PATHS` 默认应与其一致。
+- 禁止用 `.`、`:/`、`git add -A`、`git add --all` 或未解释的大范围目录掩盖路径越界。
+- 若实际改动超出允许路径或命中禁止路径，不得报普通 DONE；未提交时回 `BLOCKED`，已提交但可能可接受时回 `DONE_WITH_CONCERNS`。
+- `cron/jobs.json` 若作为 legacy merged view 存在，只允许明确配置字段进入 git；`next_run_at`、`last_run_at`、`last_status`、`last_error`、`last_delivery_error`、`updated_at`、`paused_at`、`paused_reason`、`state` 属运行态，不应提交。
+
 ## Review 失败处理
 
 | 情况 | 后续动作 |
@@ -96,12 +106,13 @@ commit message 保持短句，说明任务结果，不写门禁流水账。
 命令：
 
 ```bash
-python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|fail> --conclusions "<结论1;结论2;证据/边界>" --domain <domain>
+python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-with-note> --conclusions "<最多5条原子结论>" --domain <supremeformless|process|infra>
 ```
 
-必填内容：task、verdict、conclusions、domain。有 commit 时 conclusions 必须包含 commit hash、verification/review 证据、执行角色/载体。
-
-Rainevo 临时不可用时可 fail-open，但必须在回传中说明未结晶原因；高频 no-op cron 可记录漏结晶审计，后续由玄武聚合补录。
+- `--verdict` 当前只接受 `pass` 或 `pass-with-note`；失败、阻塞和未完全闭环的任务用 `pass-with-note`，并在 conclusions 写清失败阶段、证据和下一步。
+- `--domain` 当前只接受 `supremeformless`、`process`、`infra`。
+- 有 commit 时 conclusions 必须包含 commit hash、verification/review 证据、执行角色/载体。
+- Rainevo 临时不可用时可 fail-open，但必须在回传中说明未结晶原因；高频 no-op cron 可记录漏结晶审计，后续由玄武聚合补录。
 
 ## 高后果输出
 
