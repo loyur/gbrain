@@ -788,7 +788,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/tushare-ths-member-weekly.sh without LLM.",
-        "command_sha256": "5a832952600ac59e9532d370794b0e977b2b68fd075a3ac846b837d31dc08505",
+        "command_sha256": "3cf0c2988eeb6b31bb45b6e0773fb41cea2a50d7f27f9514844e0564f1bacc49",
         "timeoutSeconds": 7800
       },
       "delivery": {

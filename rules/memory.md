@@ -2,6 +2,10 @@
 
 > 长期铁律和约束，L1 常驻。
 
+## 原生 memory 写入失败处置
+
+Hermes 原生 memory 只承载会话级临时备忘。若写入时报 `Memory at ... would exceed the limit`、`Replacement would put memory at ...` 或 `old_text is required for 'replace' action`，禁止继续盲目 add/replace；必须先读取现有 memory，压缩合并重叠条目后用精确 `old_text` replace。同一 turn 连续失败 3 次立即停止 memory 工具重试，改走 Rainevo/gbrain 经验记录或在回传中说明未写入原因。
+
 ## 核心原则
 
 **Wiki 是核心记忆载体来源。** Hermes 原生 memory 工具仅承载会话级临时备忘。

@@ -30,6 +30,18 @@ cd "$HOME/.hermes" && $NEW_PY scripts/<your_script>.py --arg1 val1
 # 4. 等待下一个自然窗口验证
 ```
 
+## UTF-8 输出约束
+
+Wrapper 只要会输出中文、emoji 或第三方脚本日志，必须在外层和 heredoc 命令里固定 UTF-8：
+
+```bash
+export LANG="${LANG:-en_US.UTF-8}"
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
+export PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"
+```
+
+不要把 `PYTHONIOENCODING` 设成 GBK；cron runner 按 UTF-8 解码脚本 stdout，GBK 字节会让 no-agent 任务在业务脚本结束后仍被标为 `Script execution failed: 'utf-8' codec can't decode...`。
+
 ## command_sha256 同步流程
 
 每次改 wrapper：

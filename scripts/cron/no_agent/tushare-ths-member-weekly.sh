@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
+export LANG="${LANG:-en_US.UTF-8}"
+export LC_ALL="${LC_ALL:-en_US.UTF-8}"
+export PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"
 
 JOB_ID='tushare-ths-member-weekly'
 JOB_NAME='Tushare 同花顺会员'
@@ -15,7 +18,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
+set -o pipefail; export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-en_US.UTF-8}" PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | tee -a logs/tushare_ths_member_weekly_crontab.log
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
