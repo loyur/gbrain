@@ -50,7 +50,11 @@ def test_dry_run_skips_compile_when_stage_not_materialized(tmp_path, monkeypatch
     )
 
     assert cron.main() == 0
-    payload = json.loads(capsys.readouterr().out)
+
+    # Full payload is written to local file, stdout now only has the Feishu summary
+    summary_path = state_root / "2026-06-04" / "midday.daily_cron_summary.json"
+    assert summary_path.exists()
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
 
     assert calls == ["preprocess", "append_raw"]
     compile_step = payload["steps"][-1]
