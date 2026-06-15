@@ -184,7 +184,7 @@ case "$GROUP" in
     ;;
 esac
 
-echo "📡 开始执行 Tushare 任务组: $GROUP，日志: $LOG_FILE"
+echo "📡 开始执行 Tushare 任务组: ${GROUP}，日志: ${LOG_FILE}"
 
 echo "📅 日期: $(date '+%Y-%m-%d %A')" | tee -a "$LOG_FILE"
 
