@@ -5,6 +5,7 @@
 ## 核心原则
 
 **Wiki 是核心记忆载体来源。** Hermes 原生 memory 工具仅承载会话级临时备忘。
+本文件只定义记忆载体、写入边界和禁写内容；任务收口何时 crystallize、何时 commit 统一以 `rules/gates.md` 为准。
 
 ## 记忆层级与归属
 
