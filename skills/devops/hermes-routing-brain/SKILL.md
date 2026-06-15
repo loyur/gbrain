@@ -140,14 +140,16 @@ metadata:
 > 朱雀方案默认作为执行依据落地（主公 2026-06-15 选 A）+ dispatcher `exit_code=0` ≠ 实际完成（pitfall）。**大象派工后必跑 4 件套 fresh verification**：
 
 1. `git log --oneline -N`（N=新 commit 数）—— 看 commit 列表
-2. `git show <sha> --stat` —— 看每 commit 实际改了什么（**不**是 commit message 写的）
+2. `git show <sha> --stat --name-only` —— 看每 commit 实际改了什么，并与 brief allowed/forbidden paths 对账（**不**是 commit message 写的）
 3. `git status --short` —— 看剩余 untracked/M（runtime 状态 / jobs.json M 属已知）
 4. **读完整报告 / log 文件** —— 验证 dispatcher 一行 takeaway 真实（pitfall: takeaway 是 LLM 生成摘要，可能漏 brief 范围外 commit）
+5. **path 对账**：对照 brief 的"允许改动路径 / 禁止改动路径"，对每个新 commit 执行 `git show --name-only --format= <sha>`，列出：`actual_changed_files`、`outside_allowed`、`hit_forbidden`。任一 commit 差集/交集非空，大象不得按普通完成收口，必须标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`，并按 `rules/roles.md` 的越界后果处理。
 
 **反向反例**（2026-06-15 jobs.json 拆分青龙 B 任务）：dispatcher `exit_code=0` + 一行 takeaway "验证 git diff 不再出现 runtime 噪声"——大象 4 件套验证发现 7 commit（6 在 brief 内 + 1 个 brief 范围外 `201fe10` 顺手改 `auto_evolution_dispatcher.sh` 边界），需 flag 主公按"必先派朱雀给建议"流程决策。详见 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 12。
 
 **已知捕获的越界模式**：
 - jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题
+- SKILL.md / references 越界 commit（`0f269e2`）—— brief 明确禁止但执行角色仍提交
 - dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研
 - 大筐 commit（`b961908`）—— Pitfall 11 4 件套硬约束可避免
 
