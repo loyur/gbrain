@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 大象 | `main` | `default` | 问答、分类、派工、review 门禁调度、汇总 |
 | 青龙 | `qinglong` | `qinglong` | 高难度、复杂/高后果执行与外部副作用确认 |
-| 朱雀 | `zhuque` | `zhuque` | 研究、根因分析、技术方案；不默认执行代码修改 |
+| 朱雀 | `zhuque` | `zhuque` | 研究、根因分析、技术方案；**2026-06-15 起具备执行权和落地权**——可承接执行型任务和直接 commit；2 次连续失败兜底执行 |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
 | 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证；仅发现 bug/风险/高后果或用户显式要求时介入 |
 | 青蛇 | `qingshe` | `qingshe` | 中低难度 repo-contained 执行，失败或越界升级朱雀方案/青龙 |
@@ -30,6 +30,7 @@
    - (b) 低/中低难度 repo-contained → 青蛇；Wiki 编译/索引/健康度 → 玄武。
    - (c) 高难度/复杂/高后果/需研究方案 → 朱雀先出方案，再按方案派青龙/青蛇/玄武/白虎。
    - 高后果默认青龙云端/人工确认：SQL、迁移、权限/密钥/provider、删除/清理、重启、实盘、高后果 cron、测试/CI 闭环、多文件交叉理解。
+   - **2 次连续失败硬规则**（2026-06-15 主公明确）：任一执行角色（青龙/青蛇/玄武/白虎）同一任务**连续失败 2 次** → 大象**必须**升级朱雀；朱雀可根因分析 + 新执行路径 + **自行落地**（走 review gate + commit）。不沿用旧执行角色。详见 `rules/roles.md` §2 次连续失败硬规则。
 3. 完成后按 `rules/gates.md`：执行角色 fresh verification 后跑 `scripts/review_gate.sh` 统一门禁；所有派工/执行任务无论成败都必须在收口前 Rainevo crystallize，产生 commit 的任务由 review_gate 在 auto commit 前兜底结晶；有 bug/风险/回归/脏改动/测试缺口或结论不清才派白虎。
 4. 定时任务：高频放系统 crontab，其余放 Hermes cron；查询先用 `python3 scripts/hermes_cron_lookup.py --include-crontab`。
 5. 结构/路径变更：先读 `rules/hermes_layout_policy.md`，再跑 `python3 scripts/check_hermes_layout.py --strict`。

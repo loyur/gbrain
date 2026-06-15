@@ -195,7 +195,7 @@ metadata:
 |------|------|------|
 | 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；复杂任务必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套 | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证；研究/深挖/排查 |
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**各角色反复错误 2 次以上任务兜底**（主公 2026-06-14 明确提升） | 写代码、审核、执行、cron、commit |
+| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**（**2026-06-15 起可自行执行落地 + commit 闭环**） | SQL/迁移/凭证/删除/重启/对外发送/实盘等高后果外部副作用（仍走"朱雀方案→青龙云端+确认"流程）；研究/方案类任务中**拒绝**未经 brief 的"重做"指令 |
 | 玄武 | Wiki 编译/索引/健康度/入库；信息汇总 | 复杂代码、实盘、研究、审查 |
 | 白虎 | **仅排查/审查**（bug/风险/回归/脏改动/测试缺口）；已发现问题的修复可自修走 review gate | 研究方案、默认二次门禁、**直接承接新派工的执行/修复**（修复转青龙/青蛇） |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
@@ -209,7 +209,7 @@ metadata:
 | 高难度执行（≥4 文件 / 跨模块 / 高后果） | **青龙** | ❌ 白虎/青蛇 |
 | Wiki 编译/索引/健康度/信息汇总 | **玄武** | ❌ 其他 |
 | 已知 bug 修复（非新发现） | **青蛇/青龙** | ❌ 白虎（白虎只排查不接新派工） |
-| 反复错误 2 次以上任务 | **朱雀** 兜底 | — |
+| 反复错误 2 次以上任务 | **朱雀** 兜底（朱雀可自行落地 + commit 闭环，2026-06-15 起） | — |
 | 排查新发现 bug 后的修复 | **白虎**可自修走 review gate | — |
 
 **Pitfall — 白虎派工越界**（主公 2026-06-14 明确）："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"——白虎**只**接排查类新派工；看到"已知 bug 修复"派给白虎是错误的，应转青龙/青蛇。
@@ -275,7 +275,7 @@ metadata:
 - **白虎 = 仅排查/审查**；不承接"暂停 cron"、"改 profile config"、"改 gitignore"等纯执行任务。修复只发生在"review 中发现 bug"时。
 - **青蛇 = 中低难度执行**；复杂任务（多文件 / 跨模块 / 模糊需求）必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套保证质量。
 - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-- **朱雀 = 研究/方案 + 反复错误 2 次以上任务兜底**（主公 2026-06-14 提升朱雀权限——错误兜底归朱雀，不属各执行角色）。
+- **朱雀 = 研究/方案 + 反复错误 2 次以上任务兜底 + 可执行落地**（**2026-06-15 主公进一步提升朱雀权限——可承接执行型任务和直接 commit；研究/方案/根因仍为主责**）。错误兜底是常规任务，不需要主公拍板。
 - **玄武 = WikiOps**；所有 wiki 编译/索引/健康度任务都应是玄武（含 cron 触发的 20:30 每日信息汇总、wiki 增量路由编译窗口等）。
 
 ## 汇报格式偏好（主公 2026-06-14 选 C "你定标准"）
@@ -307,7 +307,7 @@ metadata:
 - 【黄】中低难度直派失败/越界 → **升级方案通道**
 - 【黄】`delegate_task` 用于 >30s 任务 → **用 Kanban 替代**
 - 【黄】青蛇任务含 SQL/迁移/权限 → **禁止，升级青龙**
-- 【黄】同一执行角色同一任务**连续失败 2 次** → **朱雀错误兜底**（主公 2026-06-14 明确提升朱雀权限——错误兜底归属朱雀，不属各执行角色）
+- 【黄】同一执行角色同一任务**连续失败 2 次** → **朱雀错误兜底**（**2026-06-15 起朱雀可自行执行落地 + commit 闭环**，主公原话："其他角色连错两次就必须升级到朱雀兜底处理"）
 
 ### 角色路由细化（主公 2026-06-14 明确）
 
@@ -318,12 +318,13 @@ metadata:
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
 | **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
-| **朱雀** | 研究/方案 + **2 次错误兜底** | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 |
+| **朱雀** | 研究/方案 + **2 次错误兜底 + 可执行落地**（2026-06-15 起） | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底执行落地 |
 
-**关键澄清**（主公多次重申）：
+**关键澄清**（主公多次重申，2026-06-15 进一步明确）：
 1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。例：白虎 review 仓库发现 bug → 派青蛇修。
-2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，不让执行者死磕。
+2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，**朱雀可自行执行落地 + commit 闭环**（2026-06-15 起）。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
 3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
+4. **朱雀不越界做高后果外部副作用**。SQL/迁移/凭证/删除/重启/对外发送/实盘等仍走"朱雀方案→青龙云端+确认"流程，不因朱雀有执行权就擅自越界。
 
 ### 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
@@ -413,7 +414,7 @@ metadata:
    - **白虎 = 排查/审查**。**主公原话**："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"。**白虎不接显式修复任务**（如"派白虎改 X 配置文件"= 派白虎去执行 X = 路由违规，即使跑通也违规）。但**排查/审查过程中发现问题可顺手修 + review gate + commit**——这是"review → 修"两步合一，**不**是"派修复任务"。判定法：任务的 description 是否有"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json"等显式动词？→ 转青龙/青蛇执行。
    - **青蛇 = 中低难度执行**；复杂任务必须同时调用 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套辅助（保证任务质量）。
    - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-   - **朱雀 = 研究/方案 + 各角色反复错误 ≥2 次任务兜底**（主公明确"提升朱雀权限"——错误兜底归属朱雀，不属各执行角色）。
+   - **朱雀 = 研究/方案 + 2 次错误兜底 + 可执行落地**（**2026-06-15 主公进一步提升朱雀权限——可承接执行型任务和直接 commit；研究/方案/根因仍为主责**）。错误兜底是常规任务，**不**需要主公拍板；高后果外部副作用朱雀不越界直接执行。
    - **执行任务派 baihu = 路由违规**。即使 baihu 跑通也不代表对——主公不接受"派错了但跑通了"。派工前先核对角色矩阵。
 
 17. **profile / .gitignore 范围**（主公 2026-06-14 明确）：
@@ -1010,3 +1011,103 @@ grep -rn "from skills\.<旧model>\.runtime" ~/.hermes/scripts/ ~/.hermes/skills/
 - 派工失败重派 = brief 必含"实际文件状态"段（read_file 验证后），不靠失败 agent final response
 - 模型迁移后必查 PROMPTS 来源是否仍指向旧 model skill——别只看执行 endpoint
 - "X 修好了" 不等于 provider 不 429——dispatch + verify 闭环不可省
+
+### Pitfall 32 — 诊断报告事实混淆 + Hermes cron no_agent 修复需 SHA 两处对齐（2026-06-15 实战）
+
+**场景**：派工前已收到青蛇/朱雀等执行/研究角色的诊断报告，报告已附"修复方案"步骤。**派工 brief 不直接引用报告的数值**——大象必须 read_file / python3 / shasum 复验每条数值（SHA、路径、env 名、JSON 字段值）。
+
+**陷阱**：
+- 诊断报告作者也是 LLM agent，可能在转述中**混淆两个相似字段**（实战：把 wrapper 硬编码 `COMMAND_SHA256='529aca74...'` 常量与 jobs.json 的 `payload.command_sha256='4ff8ca4b5e96...'` 误当作同一字段）
+- 大象直接抄报告"步骤 2"进 brief → 执行 agent 按 brief 改 → 仍有 SHA 不一致 → 再次派工补救
+- **Hermes cron no_agent 模式下 SHA 不匹配有 2 个潜在位置**：
+  - (a) wrapper .sh 文件内的 `COMMAND_SHA256='...'` 常量（line ~6，wrapper 头部）
+  - (b) `cron/jobs.json` 中 `jobs[].payload.command_sha256`（Hermes cron runner 读取）
+- 两者都引用 wrapper 文件的"预期 SHA"——**实际文件 SHA 可能跟两者都不同**（wrapper 改过、jobs.json 没同步）。修复时**两处都得改**为 wrapper 实际文件 SHA
+
+**实战案例（2026-06-15 NotebookLM 16:30 cron 修复）**：
+- 报告写："步骤 2：将 jobs.json 的 `command_sha256` 从 `529aca74...` 改为 `b358bd68...`"
+- 大象验证：实际 jobs.json 中是 `4ff8ca4b5e96...`（不是 `529aca74`），wrapper 内常量才是 `529aca74`
+- 报告把 wrapper 常量误当 jobs.json 值；如按报告改，只改 jobs.json 仍不一致（wrapper 头部常量不变）
+- 修正后：wrapper L6 + jobs.json `payload.command_sha256` **都**改为 `b358bd68...`
+
+**修法（派工 brief 必含"实际文件状态表"段，由大象亲自验证）**：
+
+```markdown
+## 实际文件状态（**大象 read_file / python3 / shasum 验证后 <日期>**）
+
+| 文件 | 行/字段 | 当前值 | 应改为 |
+|---|---|---|---|
+| `<wrapper .sh>` | L6 `COMMAND_SHA256` | `<grep "^COMMAND_SHA256" 拿>` | `<shasum -a 256 实际值>` |
+| `<wrapper .sh>` | L18 heredoc env 段 | `<read_file 拿>` | `<修改后 env 段>` |
+| `jobs.json` | `jobs[].payload.command_sha256` | `<python3 json.load 拿>` | `<shasum -a 256 实际值>` |
+```
+
+**复验命令模板**：
+```bash
+# 1. 实际 wrapper SHA
+shasum -a 256 ~/.hermes/scripts/cron/no_agent/<wrapper>.sh
+# 2. wrapper 内的 COMMAND_SHA256 常量
+grep "^COMMAND_SHA256" ~/.hermes/scripts/cron/no_agent/<wrapper>.sh
+# 3. jobs.json 的 payload.command_sha256
+python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(j.get('payload',{}).get('command_sha256','?')[:32]) for j in d.get('jobs',[]) if j.get('id')=='<id>']"
+```
+
+**派工 brief 必含**：
+- 显式声明"**两处都得改**"（不能只改 jobs.json）
+- "动手前先 `shasum -a 256` 复算"（防止文件状态在派工到执行之间变化）
+- 验证表用 read_file / python3 / shasum 实际值，**不**引用诊断报告的数值
+
+**记忆点**：诊断报告 = LLM 产物，**也**可能混淆字段。大象派工 brief 的所有数值必须**亲自** read_file 复验，不信报告、不信 memory、不信早期 turn 读过的 cached value。
+
+### Pitfall 33 — dispatcher exit_code=0 ≠ hermes 子任务成功（2026-06-15 实战）
+
+**场景**：`/tmp/hermes_dispatch.py` 作为 wrapper 调 `hermes --profile <p> -z "<brief>"`，wrapper 本身 exit 0，但 hermes 子进程可能因 429 / 401 / 网络错误 / OAuth 挂而失败。
+
+**陷阱**：
+- `terminal(background=true)` 完成通知里 `exit_code: 0` 是 **wrapper 的 exit code**，**不是** hermes 子进程 exit code
+- hermes 子进程失败的 stderr/stdout 被 wrapper 截尾到 stdout 末尾（`--- hermes exit code: <N> ---`）
+- 大象按"exit_code=0"误判"任务成功" → 不回报主公 → 实际任务失败无人收口
+
+**实战案例（2026-06-15 派青龙修 NotebookLM cron）**：
+- Background session_id=proc_a3d49f76e40b, exit_code=0
+- 实际输出（最后 3 行）：`API call failed after 3 retries: HTTP 429: Insufficient balance or no resource package. Please recharge.` + `--- hermes exit code: 0 ---`
+- 大象**必须**看通知里的输出文本（关键词：`429 / 401 / 500 / API call failed / Insufficient balance / OAuth error / Traceback`）→ 视为失败 → 换派白虎
+
+**修法（三步骤）**：
+1. **看通知输出文本**——必须 `process(action="log", session_id=...)` 读完整 stdout/stderr，**不**只看 exit_code
+2. **匹配关键词**——`429 / 401 / 500 / API call failed / Insufficient balance / OAuth error / Traceback` → 视为失败
+3. **wrapper vs hermes 区分**——dispatcher 模板应在末尾加 `--- hermes exit code: <N> ---`；当前实现用 `sys.exit(r.returncode)` **理论上**透传 hermes rc，但**实际** background process 拿到的 exit_code 仍是 wrapper 退出码（实测 exit_code=0 与 hermes 实际失败并存）
+
+**修 dispatcher 建议（如需更可靠）**：
+- 改 `/tmp/hermes_dispatch.py`：在 `sys.exit(r.returncode)` 前显式 `print(f"\nDISPATCH_VERDICT: hermes_subprocess_failed rc={r.returncode}\n")` 之类标记
+- 或大象侧用 `process(action="log")` 读完整 log + 关键词 grep 二次判定
+
+**记忆点**：background process 的 `exit_code` 字段**不可信**为"任务成功"——必须看输出文本，匹配 429/401/500/API call failed 关键词。**exit_code=0 也不能假设成功**。
+
+### Pitfall 34 — opencode-go 429 insufficient balance = 换派白虎 OAuth，不重试不充值（2026-06-15 实战）
+
+**场景**：派青龙（qinglong profile）跑任务，**青龙 provider 主用 `opencode-go:deepseek-v4-flash` 时遇到 `HTTP 429: Insufficient balance or no resource package. Please recharge.`**——这是 opencode 账号欠费，**不是** quota 复位可解。
+
+**陷阱**：
+- 与 Gemini quota 耗尽（reset 30-60s 后可重试）**不同**——insufficient balance 是 pay-as-you-go 账户没钱，需主公去 opencode 控制台充值
+- 大象等 30-60s reset 不会有任何改善（青龙 2026-06-14/15 多次派工都因 429 死循环）
+- 派青蛇走 google-gemini-cli standard-tier 也可能 429（限流 10RPM），**不是**稳定 fallback
+
+**实战案例（2026-06-15 派青龙修 NotebookLM cron）**：
+- 青龙 66951 → `API call failed after 3 retries: HTTP 429: Insufficient balance or no resource package.`
+- 大象立即换派白虎（profile=baihu）走 openai-codex OAuth → 67070 正常启动
+- 白虎 OAuth 不消耗付费 API key，不受 Gemini / opencode-go 配额/余额影响
+
+**修法（直接换派白虎，brief 改"自修走 review_gate"模式）**：
+1. **不要等 reset**——insufficient balance 是 pay-as-you-go 欠费，不限时
+2. **不要重试青龙**——重试只会再 429，浪费 token + 推慢
+3. **换派白虎**（profile=baihu）——走 openai-codex OAuth，OAuth 不消耗付费 key
+4. **brief 改派工模式说明**——白虎 SOUL 写"仅排查/审查"，需在 brief 中显式说明"白虎排查/审查发现问题后可自修走 review_gate"（Pitfall 17 模式），避免白虎越界拒绝
+5. **如白虎 OAuth 也挂**（极罕见）→ 升级朱雀方案出 fallback 路径，或派青蛇走 google-gemini-cli（接受可能 429）
+
+**青龙状态说明（更新到 memory）**：
+- 青龙主 provider = `opencode-go:deepseek-v4-flash`（**当前账户欠费**）
+- 青龙 fallback = `zai:glm-5.1`（**GLM 已无额度**）
+- 两者都不可用时 → 换派白虎 OAuth（不是回退到主公充值，是默认换载体）
+
+**记忆点**：opencode-go 429 = **换载体**（白虎 OAuth），**不**是等 quota reset 或推主公充值。这跟 Gemini quota 耗尽复位可重试**完全不同**。
