@@ -63,6 +63,7 @@
   "data",
   "db",
   "delivery-queue",
+  "docs",
   "devices",
   "execution_receipt",
   "extensions",

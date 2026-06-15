@@ -19,3 +19,8 @@ Do not run `scripts/codex_review_gate.sh` directly.
 Do not run `scripts/opencode_review_gate.sh` directly.
 Do not create one wiki entry per round.
 Do not create a wiki evidence commit.
+
+Cron no-agent dispatchers must preserve child exit codes; do not hide failures
+with `|| true` before capturing `$?`.
+Every auto-evolution `noAgentScript` path in `cron/jobs.json` must resolve to
+an existing shell script or an explicit compatibility wrapper.

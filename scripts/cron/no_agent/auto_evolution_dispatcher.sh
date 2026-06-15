@@ -90,12 +90,14 @@ ensure_dir "$HOME/.hermes/run"
 QINGSHE_OUTPUT=""
 QINGSHE_EXIT=0
 
-# Run qingshe with --cli --yolo for non-interactive execution
-# Use HERMES_PROFILE to switch profile
+# Run qingshe with --cli --yolo for non-interactive execution.
+# Preserve the real exit code so failed dispatches are not recorded as success.
+set +e
 QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
     -z "$BRIEF_PROMPT" \
-    2>>"$QINGSHE_LOG" || true)
+    2>>"$QINGSHE_LOG")
 QINGSHE_EXIT=$?
+set -e
 
 log "Qingshe exit code: ${QINGSHE_EXIT}"
 
