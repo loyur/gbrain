@@ -911,11 +911,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T17:00:00+08:00",
+      "next_run_at": "2026-06-16T17:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T17:07:38.679042+08:00",
+      "last_run_at": "2026-06-15T17:00:49.526593+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1102,8 +1102,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T17:00:00+08:00",
-      "last_run_at": "2026-06-15T15:17:19.844029+08:00",
+      "next_run_at": "2026-06-15T19:00:00+08:00",
+      "last_run_at": "2026-06-15T17:17:29.539397+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1633,8 +1633,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T17:20:00+08:00",
-      "last_run_at": "2026-06-14T17:24:55.138660+08:00",
+      "next_run_at": "2026-06-16T17:20:00+08:00",
+      "last_run_at": "2026-06-15T17:24:03.297937+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2153,14 +2153,14 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T17:00:00+08:00",
+      "next_run_at": "2026-06-16T17:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "no_agent": true,
       "script": "cron/no_agent/retail-sentiment-a-share-1700.sh",
       "command_sha256": "713b49a11507b112a599f3bcd11d33a20c4a9d2339586e6519e1493a7d868c35",
       "timeoutSeconds": 1200,
-      "last_run_at": "2026-06-14T17:04:18.954003+08:00",
+      "last_run_at": "2026-06-15T17:05:06.937981+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2202,5 +2202,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-15T16:56:04.423256+08:00"
+  "updated_at": "2026-06-15T17:24:03.298135+08:00"
 }
