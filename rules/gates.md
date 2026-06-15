@@ -15,6 +15,8 @@
 scripts/review_gate.sh [--tier low|medium|high] [--uncommitted] [--single-review]
 ```
 
+默认 review/auto commit 只针对本次任务路径：若设置 `CODEX_REVIEW_PATHS`，仅审查这些 pathspec；否则只使用已暂存文件作为本次任务范围。无关未跟踪/未暂存文件不再触发全局门禁失败，也不会被自动提交。未暂存任务文件和新增文件必须先暂存，或显式放入 `CODEX_REVIEW_PATHS`。`CODEX_REVIEW_AUTO_COMMIT_PATHS` 未设置时跟随 `CODEX_REVIEW_PATHS`，禁止回退到全仓 `git add -A`。
+
 执行角色在执行任务后，**必须使用 `scripts/review_gate.sh` 执行审查**，不再单独调用 `codex_review_gate.sh` 或 `opencode_review_gate.sh`。
 
 ### 三档划分

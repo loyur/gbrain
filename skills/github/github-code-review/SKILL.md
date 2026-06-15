@@ -297,6 +297,7 @@ When performing a code review (local or PR), systematically check:
 - No unnecessary complexity or premature abstraction
 - DRY — no duplicated logic that should be extracted
 - Functions are focused (single responsibility)
+- **No duplicate function/class definitions** (merge/rebase artifacts) — grep for `def ` and check for repeated names. Python silently uses the last definition; earlier ones are dead code. See `references/duplicate-def-review.md`.
 
 ### Testing
 - New code paths tested?
