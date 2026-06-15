@@ -173,6 +173,19 @@ def atomic_write_text(path: Path, content: str) -> None:
 
 PRESERVED_APPEND_HEADINGS = ("小作文/段子群总结", "当日编译记录")
 
+_MAX_PRESERVE_CHARS = 8192
+_PYTEST_TMP_MARKERS = (
+    "/private/var/folders/",
+    "pytest-of-",
+    "/tmp/pytest-",
+    "finance-compiled-daily",
+)
+
+
+def _contains_pollution(text: str) -> bool:
+    """Return True if text contains pytest/tmp path markers indicating pollution."""
+    return any(marker in text for marker in _PYTEST_TMP_MARKERS)
+
 
 def _extract_h2_section(markdown: str, heading: str) -> str:
     lines = markdown.splitlines()
@@ -193,6 +206,27 @@ def _extract_h2_section(markdown: str, heading: str) -> str:
     return "\n".join(lines[start:end]).strip()
 
 
+def _clean_compile_record_section(section: str) -> str | None:
+    """Filter a compile record section to safe production records only.
+
+    Drops lines containing pytest/tmp path markers. Returns None if
+    the section becomes empty after cleaning.
+    """
+    lines = section.splitlines()
+    kept: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        # Always keep structural lines (headings, empty)
+        if not stripped or stripped.startswith("#"):
+            kept.append(line)
+            continue
+        # Keep lines that don't contain pytest/tmp pollution
+        if not _contains_pollution(stripped):
+            kept.append(line)
+    result = "\n".join(kept).strip()
+    return result if result else None
+
+
 def preserve_append_sections(page_path: Path, final_page: str) -> str:
     if not page_path.exists():
         return final_page
@@ -200,8 +234,50 @@ def preserve_append_sections(page_path: Path, final_page: str) -> str:
     preserved: list[str] = []
     for heading in PRESERVED_APPEND_HEADINGS:
         section = _extract_h2_section(existing, heading)
-        if section and section not in final_page:
-            preserved.append(section)
+        if not section or section in final_page:
+            continue
+
+        # Detect pollution: pytest/tmp markers or compile-record crossover
+        if _contains_pollution(section):
+            if heading == "当日编译记录":
+                # Try to salvage production-only records
+                cleaned = _clean_compile_record_section(section)
+                if cleaned is None:
+                    print(
+                        f"[daily_info_compile] WARNING: "
+                        f"'{heading}' entirely polluted ({len(section)} chars) — skipping",
+                        file=sys.stderr,
+                    )
+                    continue
+                if len(cleaned) != len(section):
+                    print(
+                        f"[daily_info_compile] WARNING: "
+                        f"'{heading}' cleaned: {len(section)} -> {len(cleaned)} chars",
+                        file=sys.stderr,
+                    )
+                section = cleaned
+            else:
+                # 小作文/段子群总结: reject entirely if pollution detected
+                print(
+                    f"[daily_info_compile] WARNING: "
+                    f"'{heading}' contains pollution ({len(section)} chars) — skipping",
+                    file=sys.stderr,
+                )
+                continue
+
+        # Cap section size
+        if len(section) > _MAX_PRESERVE_CHARS:
+            print(
+                f"[daily_info_compile] WARNING: "
+                f"'{heading}' {len(section)} chars exceeds {_MAX_PRESERVE_CHARS} limit — truncating",
+                file=sys.stderr,
+            )
+            section = section[:_MAX_PRESERVE_CHARS]
+
+        if not section.strip():
+            continue
+        preserved.append(section)
+
     if not preserved:
         return final_page
     return final_page.rstrip() + "\n\n" + "\n\n".join(preserved) + "\n"
@@ -938,7 +1014,7 @@ SYSTEM_PROMPT = """\
 ## 二、[主题标题]
 ...
 
-## N、行业概念标签汇总
+## N、行业概念标签汇总（编号按前文递增，不要输出"## N、"字面量）
 
 - 板块1：标的1、标的2
 - 板块2：标的1、标的2
