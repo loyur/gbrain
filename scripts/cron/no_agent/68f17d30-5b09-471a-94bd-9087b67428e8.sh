@@ -3,7 +3,7 @@ set -uo pipefail
 
 JOB_ID='68f17d30-5b09-471a-94bd-9087b67428e8'
 JOB_NAME='每日信息汇总-08:45（玄武增量-早间）'
-COMMAND_SHA256='57c6e18f28b0f4c9fa1cd14477c9a32cf4a01dd57149a09c322db015cc435e46'
+COMMAND_SHA256='41f3bb2f0c82a1e2bfc13a2c2ecfe4219eaca6898a8ee63ca0d18c6fb9adb531'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"
@@ -15,7 +15,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-cd /Users/loyuruan/.hermes && /usr/bin/env python3 scripts/daily_info_daily_cron.py --window morning 2>&1
+cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/daily_info_daily_cron.py --window morning 2>&1
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
