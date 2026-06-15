@@ -35,10 +35,10 @@ python3 scripts/rainevo.py index --domain finance --incremental
 
 ## Wiki Locations
 
-The active Rainevo Wiki used by scripts is:
+The active Rainevo Wiki used by scripts is the canonical MacClaw store:
 
 ```text
-skills/rainevo/memory/wiki/
+skills/rainevo/memory/MacClaw/
 ```
 
 It has domain folders such as `finance`, `ai`, and `reading`, each with

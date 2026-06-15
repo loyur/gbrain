@@ -42,7 +42,7 @@ metadata:
    - **git 边界**：逐文件声明"走 git / 不走 git"与依据。
    - `cron/jobs.config.json` 配置走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 若存在，只允许明确配置字段进入 git，禁止 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
    - `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等 skill 文件走 git；`MacClaw/` 数据与 `wiki_manager/prompts/` 不走 git。
-9. **是否给主公 A/B/C 选型**？是则**先派朱雀给建议**（主公 2026-06-15 偏好）：朱雀出推荐方案 + 理由 → 朱雀建议回来 → 再让主公拍板。**不允许跳过朱雀给裸选项**。朱雀派工 brief 必须显式说"只给建议不执行"，朱雀不改文件、不 commit、不派执行。
+9. **是否需要 A/B/C 选型**？是则先派朱雀给推荐方案 + 理由；朱雀方案回来后默认按 `rules/routing.md` 落地。只有方案歧义、元规则变更或与已 commit 规则冲突时再问主公。朱雀派工 brief 必须显式说"只给建议不执行"，朱雀不改文件、不 commit、不派执行。
 10. **派工后必跑 fresh verification 4 件套**（Pitfall 41：dispatcher `exit_code=0` ≠ 实际完成）：(a) `git log --oneline -N` 看新 commit (b) `git show <sha> --stat` 看每 commit 实际改了什么 (c) `git status --short` 看剩余 untracked/M (d) **读完整报告/log 文件**验证 dispatcher takeaway 真实（**不**信一行 takeaway）。详见下方 §"派工后 fresh verification 4 件套"。
 
 ## 角色速判
