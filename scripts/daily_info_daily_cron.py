@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import date
@@ -104,6 +105,157 @@ def _run_finality_scan(day: str, dry_run: bool) -> dict[str, Any]:
         "scanned": 1,
         "findings": target_findings,
         "violations": target_violations,
+    }
+
+
+def _build_feishu_summary(payload: dict[str, Any], day: str, window: str) -> dict[str, Any]:
+    """Build a compact feishu summary from the full cron payload.
+
+    Extracts:
+    - Section overview (section_headings from deepseek audit)
+    - Step status (✅/❌ per step)
+    - Source statistics from compile step stdout_tail
+    - Audit result (blocked + severity)
+    - Full report page path
+    """
+    steps = payload.get("steps", [])
+    step_lines = []
+    for s in steps:
+        name = s.get("name", "?")
+        ok = s.get("ok", False)
+        icon = "✅" if ok else "❌"
+        # Check for skip reason
+        skip = s.get("skip_reason")
+        if skip:
+            step_lines.append(f"  {icon} **{name}** — 跳过 ({skip})")
+        else:
+            rc = s.get("returncode", "?")
+            step_lines.append(f"  {icon} **{name}** (rc={rc})")
+
+    # Source stats from compile step's stdout_tail
+    sources: list[str] | None = None
+    for s in steps:
+        if s.get("name") == "compile":
+            stdout_tail = s.get("stdout_tail", "")
+            # Try to extract the `sources` field from JSON in stdout
+            for line in stdout_tail.split("\n"):
+                line = line.strip()
+                if line.startswith("{") or line.startswith("["):
+                    continue  # not a simple sources line
+                if line.startswith("sources="):
+                    try:
+                        import ast
+                        raw = line[len("sources="):]
+                        parsed = ast.literal_eval(raw)
+                        if isinstance(parsed, list):
+                            sources = parsed
+                    except Exception:
+                        pass
+                elif '"sources"' in line:
+                    try:
+                        candidate = json.loads(stdout_tail[stdout_tail.rfind("{"):stdout_tail.rfind("}")+1])
+                        candidates = candidate.get("sources", [])
+                        if isinstance(candidates, list):
+                            sources = candidates
+                    except Exception:
+                        pass
+            # Fallback: grep for 'sources' in stdout_tail
+            if not sources:
+                matches = re.findall(r"[\"']sources[\"']\s*:\s*\[([^\]]+)\]", stdout_tail)
+                if matches:
+                    sources = [s.strip().strip('"\'') for s in matches[-1].split(",")]
+            break
+
+    source_line = ""
+    if sources and len(sources) > 0:
+        source_line = f"📊 **信息来源**: {len(sources)} 个来源"
+    else:
+        # Try to count source mentions in the audit or elsewhere
+        for s in steps:
+            stderr = s.get("stderr_tail", "")
+            stdout = s.get("stdout_tail", "")
+            combined = stderr + stdout
+            src_count = len(re.findall(r"source[\s:]+", combined, re.IGNORECASE)) if sources is None else 0
+            if src_count > 0:
+                source_line = f"📊 **信息来源**: 约 {src_count} 个来源"
+                break
+
+    # Section headings from audit
+    audit = payload.get("audit") or {}
+    section_heads = audit.get("section_headings", [])
+    section_preview = ""
+    if section_heads:
+        # Show first 5 headings
+        shown = section_heads[:5]
+        rest_count = len(section_heads) - 5
+        lines = []
+        for h in shown:
+            # Clean markdown heading markers
+            clean = h.replace("## ", "").strip()
+            lines.append(f"  📑 {clean}")
+        if rest_count > 0:
+            lines.append(f"  ... 还有 {rest_count} 个章节")
+        section_preview = "\n".join(lines)
+
+    # Audit info
+    audit_blocked = payload.get("audit_blocked", False)
+    audit_severity = audit.get("severity", "unknown")
+    audit_pass = audit.get("ok", False) and audit.get("pass", False)
+    if audit_pass:
+        audit_line = "✅ **审计通过**"
+    else:
+        audit_line = f"⚠️ **审计未通过** (severity={audit_severity})" + (" 🚫 已拦截" if audit_blocked else "")
+
+    ok = payload.get("ok", False)
+    overall_icon = "✅" if ok else "❌"
+
+    lines_parts: list[str] = []
+
+    # Header
+    lines_parts.append(f"📰 **每日信息汇总 · {day} · {window}**")
+    lines_parts.append(f"整体状态: {overall_icon} {'成功' if ok else '失败'}")
+    lines_parts.append("")
+
+    # Section overview
+    if section_preview:
+        lines_parts.append("**📌 今日章节概览:**")
+        lines_parts.append(section_preview)
+        lines_parts.append("")
+
+    # Step status
+    lines_parts.append("**⚙️ 步骤状态:**")
+    lines_parts.extend(step_lines)
+    lines_parts.append("")
+
+    # Source stats
+    if source_line:
+        lines_parts.append(source_line)
+        lines_parts.append("")
+
+    # Audit result
+    lines_parts.append(f"**🔍 审计:** {audit_line}")
+    lines_parts.append("")
+
+    # Full report path
+    page_path = payload.get("page_path", "")
+    lines_parts.append(f"📄 **完整日报**: `{page_path}`")
+
+    summary_text = "\n".join(lines_parts)
+
+    return {
+        "msgtype": "interactive",
+        "card": {
+            "header": {
+                "title": {"tag": "plain_text", "content": f"📰 每日信息汇总 · {day} · {window}"},
+                "template": "green" if ok else "red",
+            },
+            "elements": [
+                {
+                    "tag": "markdown",
+                    "content": summary_text,
+                }
+            ],
+        },
     }
 
 
@@ -301,7 +453,10 @@ def main() -> int:
         "dry_run": args.dry_run,
     }
     summary_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(payload, ensure_ascii=False))
+
+    # Feishu only receives the compact summary, not the full payload
+    feishu_payload = _build_feishu_summary(payload, day, args.window)
+    print(json.dumps(feishu_payload, ensure_ascii=False))
     if not args.dry_run and audit_blocked:
         print("[WARN] DeepSeek audit blocked delivery, summary saved", file=sys.stderr)
     return 0 if ok else 1
