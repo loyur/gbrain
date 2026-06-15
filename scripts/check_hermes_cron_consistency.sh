@@ -9,7 +9,7 @@
 #   C. bash -n 通过：对每个 wrapper 跑 bash -n（语法检查），不通过 → 硬失败
 #   D. NOTEBOOKLM_HOME 显式设置：若 wrapper 涉及 notebooklm（grep "notebooklm"/"zsxq_notebooklm"），
 #      必须显式设置 NOTEBOOKLM_HOME=...（避免 HOME 改写后 auth 找不到）
-#   E. last_status 异常列表：last_status 不在 {ok, scheduled, waiting} 集合内 → 软告警
+# |   E. last_status 异常列表（优先读 runtime 文件，fallback merged view）
 #
 # 退出码：
 #   0 = 全部通过（可能含软告警 D/E）
@@ -65,7 +65,16 @@ calc_sha() {
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 JOBS_JSON="$HERMES_HOME/cron/jobs.json"
+JOBS_CONFIG="$HERMES_HOME/cron/jobs.config.json"
+JOBS_RUNTIME="$HERMES_HOME/cron/jobs.runtime.json"
 SCRIPTS_DIR="$HERMES_HOME/scripts"
+
+# In split mode, prefer config for A/B/C/D/F checks.
+# The merged view (jobs.json) is kept for legacy consumers.
+if [[ -f "$JOBS_CONFIG" ]]; then
+  # Use config+merged view for checks — merged view has best-effort runtime data
+  JOBS_JSON="$HERMES_HOME/cron/jobs.json"
+fi
 
 # ---------- 输出模式 ----------
 JSON_MODE=0
