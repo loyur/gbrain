@@ -74,3 +74,19 @@ def test_auto_evolution_dispatcher_returns_nonzero_for_blocked_child(tmp_path: P
     wiki_text = wiki_files[0].read_text(encoding="utf-8")
     assert "outcome: blocked" in wiki_text
     assert "exit_code=7" in wiki_text
+
+
+def test_auto_evolution_dispatcher_prompt_carries_review_path_contract() -> None:
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+
+    required = [
+        "CODEX_REVIEW_PATHS",
+        "CODEX_REVIEW_AUTO_COMMIT_PATHS",
+        "fresh verification + scripts/review_gate.sh",
+        "wiki/knowledge/memory/runtime record",
+        "next_run_at / last_run_at / last_status / last_error",
+        "updated_at / paused_at / paused_reason / state",
+    ]
+    missing = [phrase for phrase in required if phrase not in text]
+    assert not missing, f"dispatcher prompt missing auto-evolution gate terms: {missing}"
