@@ -13,6 +13,25 @@
 - 白虎 `baihu`：问题审查、风险排查、疑难验证、bug 修复；仅在 review 发现 bug/风险/回归/脏改动/测试缺口、高后果场景或用户显式要求时介入。白虎输出 blocker、证据、风险，**发现 bug 必须顺手修复**后走 `scripts/review_gate.sh` 并 commit，无需回派其他角色；但高后果落地（SQL/删除/凭证/对外发送/实盘）不由白虎承接，白虎只给处置路径，回朱雀方案或青龙执行。不作为默认 review 后二次门禁。审查/排查结论 clear 且满足 `rules/gates.md` commit 条件时，白虎可直接提交。白虎走 hermes 内置 `openai-codex` OAuth 鉴权（与朱雀同套），不消耗 OpenAI API key。
 - 青蛇 `qingshe`：12B/27B + SmallCode + CodeGraph + Understand-Anything 简单难度执行角色；通过 `smallcode_local_exec.py --tier simple|simple-code|medium` 调用本地 llama.cpp 路由，simple/simple-code 走 12B llama.cpp MTP，medium 走 27B llama.cpp MTP，结合 SmallCode 和固定 CodeGraph DB 产出 allowlisted diff、日志/状态证据和验证结果；只承接简单 repo-contained 任务；失败或越界即升级青龙。青蛇不承接中等/困难、跨模块完整验证设计、SQL、迁移、权限/密钥/provider、重启、删除/清理、对外发送、实盘或高后果 cron。
 
+## 执行角色越界后果
+
+适用对象：青蛇、青龙、玄武、白虎等所有会执行、修改、review 后修复或 commit 的角色。朱雀不执行，若朱雀发生文件修改/commit，本身即为角色边界违规。
+
+以下行为记为"派工越界"：
+
+1. commit 或修改 brief 允许路径之外的文件；
+2. 修改 brief 明确禁止路径；
+3. 未经说明扩大任务目标，把任务 A 顺手做成任务 B；
+4. 把运行态、报告、记忆、wiki raw/runtime record、agent 缓存等禁止提交内容混入 source/config commit；
+5. 未设置或错误设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_PATHS`，导致 review/auto commit 覆盖 brief 外路径。
+
+后果：
+
+- 第一次越界：执行角色必须在回传标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`，列出 `outside_allowed` / `hit_forbidden`，大象记录越界；若内容是否保留存在取舍，升级朱雀复盘/给方案；若是风险事实审查，派白虎。
+- 高后果越界（权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron、SQL/迁移）或已提交 forbidden path：不允许继续扩展修复，直接升级朱雀给处置方案，落地交青龙。
+- 同一 profile / 同类任务连续或累计多次越界：视为路由/执行机制失效，暂停继续直派该 profile 做同类任务，先由朱雀复盘重出方案；中等以上落地统一交青龙。
+- 越界内容"实质正确"不等于过程合规；可接受内容，但仍记录过程越界，不作为下次违反 brief 的免责先例。
+
 ## 朱雀编码方案模板
 
 朱雀在输出编码方案时，必须包含以下要素：
@@ -100,7 +119,7 @@
 4. 输出格式：exit code + 耗时摘要 + 关键输出片段（≤80 行）
 5. 遇到错误时只回传错误信息和 exit code，不自行扩展任务范围
 6. 混合执行时必须写清：青蛇负责的低端局部子任务、青龙负责的中高级/集成/fresh verification/review/提交边界
-7. 直派任务失败、越界或实际复杂度升高时，自动升级到方案通道
+7. 直派任务失败、越界或实际复杂度升高时，按"执行角色越界后果"处理；简单修复可升级青龙，涉及规则/高后果/是否保留越界 commit 的取舍先派朱雀复盘。
 
 ## 角色路由细化（主公 2026-06-14 明确）
 
