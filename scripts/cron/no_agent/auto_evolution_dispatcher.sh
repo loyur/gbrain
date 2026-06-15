@@ -199,3 +199,9 @@ echo ""
 echo "Wiki: ${WIKI_FILE}"
 echo "Brief: ${BRIEF_FILE}"
 echo "Log: ${QINGSHE_LOG}"
+
+if [ "$OUTCOME" = "blocked" ]; then
+    exit 1
+fi
+
+exit 0

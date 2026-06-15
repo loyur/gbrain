@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -38,3 +39,38 @@ def test_auto_evolution_dispatchers_have_valid_shell_syntax() -> None:
     ]
     for script in scripts:
         subprocess.run(["bash", "-n", str(script)], check=True)
+
+
+def test_auto_evolution_dispatcher_returns_nonzero_for_blocked_child(tmp_path: Path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo 'BLOCKED fake child failure'\n"
+        "exit 7\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "Outcome: blocked" in result.stdout
+
+    wiki_files = list((tmp_path / "home" / ".hermes").glob("**/自动进化/*.md"))
+    assert wiki_files
+    wiki_text = wiki_files[0].read_text(encoding="utf-8")
+    assert "outcome: blocked" in wiki_text
+    assert "exit_code=7" in wiki_text
