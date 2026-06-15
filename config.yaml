@@ -1,5 +1,5 @@
 model:
-  default: minimax-m3
+  default: MiniMax-M3
   max_tokens: 16384
   provider: minimax
 providers:
@@ -13,8 +13,8 @@ providers:
       glm-5.1:
         context_length: 200000
         max_output_tokens: 32768
-      glm-5-turbo:
-        context_length: 200000
+      glm-5.2:
+        context_length: 1000000
         max_output_tokens: 32768
       glm-4v-flash:
         context_length: 8192
@@ -45,9 +45,6 @@ providers:
       gpt-5.5:
         context_length: 400000
         max_output_tokens: 32768
-      gpt-5.4:
-        context_length: 400000
-        max_output_tokens: 32768
       gpt-5.3-codex:
         context_length: 400000
         max_output_tokens: 32768
@@ -62,9 +59,6 @@ providers:
     default_model: gpt-5.5
     models:
       gpt-5.5:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.4:
         context_length: 400000
         max_output_tokens: 32768
       gpt-5.3-codex:
@@ -116,9 +110,6 @@ providers:
       MiniMax-M3:
         context_length: 1000000
         max_output_tokens: 2048
-      minimax-m3:
-        context_length: 1000000
-        max_output_tokens: 2048
   unicom-cloud:
     name: unicom-cloud
     api: https://aigw-gzgy2.cucloud.cn:8443/v1
@@ -139,19 +130,6 @@ providers:
       astron-code-latest:
         context_length: 131072
         max_output_tokens: 32768
-  mimo:
-    name: mimo
-    api: https://token-plan-cn.xiaomimimo.com/v1
-    key_env: MIMO_API_KEY
-    transport: chat_completions
-    default_model: mimo-v2.5
-    models:
-      mimo-v2.5:
-        context_length: 262144
-        max_output_tokens: 65536
-      mimo-v2.5-pro:
-        context_length: 262144
-        max_output_tokens: 65536
   localmodel-local:
     name: localmodel-local
     api: http://127.0.0.1:18085/v1
@@ -787,8 +765,8 @@ custom_providers:
     glm-5.1:
       context_length: 200000
       max_output_tokens: 32768
-    glm-5-turbo:
-      context_length: 200000
+    glm-5.2:
+      context_length: 1000000
       max_output_tokens: 32768
     glm-4v-flash:
       context_length: 8192
@@ -847,9 +825,6 @@ custom_providers:
     MiniMax-M3:
       context_length: 1000000
       max_output_tokens: 2048
-    minimax-m3:
-      context_length: 1000000
-      max_output_tokens: 2048
 - name: unicom-cloud
   base_url: https://aigw-gzgy2.cucloud.cn:8443/v1
   key_env: UNICOM_CLOUD_API_KEY
@@ -859,18 +834,6 @@ custom_providers:
     kimi-k2.6:
       context_length: 1048576
       max_output_tokens: 32768
-- name: mimo
-  base_url: https://token-plan-cn.xiaomimimo.com/v1
-  key_env: MIMO_API_KEY
-  api_mode: chat_completions
-  model: mimo-v2.5
-  models:
-    mimo-v2.5:
-      context_length: 262144
-      max_output_tokens: 65536
-    mimo-v2.5-pro:
-      context_length: 262144
-      max_output_tokens: 65536
 - name: localmodel-local
   base_url: http://127.0.0.1:18085/v1
   key_env: LOCALMODEL_LOCAL_API_KEY
