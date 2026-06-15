@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-set -uo pipefail
+set -euo pipefail
 
 JOB_ID='session-archive-weekly-wed-sat-0630'
 JOB_NAME='session-archive-weekly'
-COMMAND_SHA256='16505105dac016cd2f83fc317f66fbce7f8de7a500d654d4021fa2af3845d09c'
+COMMAND_SHA256='ea86b7f62b624120a1fe9689e523d76260a8ebfc1e0c5fc9893fec182391ad69'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+export HOME="${HOME:-/Users/loyuruan}"
+export HERMES_HOME
+export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"
 
@@ -15,7 +18,18 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs/session_archive && /usr/bin/env python3 /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1; /usr/bin/env python3 scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1 && echo HERMES_CRON_OK session-archive-weekly'
+#!/usr/bin/env bash
+set -euo pipefail
+export HOME="${HOME:-/Users/loyuruan}"
+export HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+cd "$HERMES_HOME"
+mkdir -p logs/session_archive
+echo "preflight: shell=$SHELL HOME=$HOME HERMES_HOME=$HERMES_HOME PATH=$PATH"
+/usr/bin/env python3 --version
+/usr/bin/env python3 /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1
+/usr/bin/env python3 scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1
+echo HERMES_CRON_OK session-archive-weekly
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
@@ -25,8 +39,9 @@ echo "mode=no_agent"
 echo "log=$run_log"
 echo "started_at=$(date -Iseconds)"
 
+echo "cmd_file=$cmd_file" >"$run_log"
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
+/bin/bash "$cmd_file" >>"$run_log" 2>&1
 rc=$?
 elapsed=$((SECONDS - start))
 
