@@ -141,6 +141,64 @@ search_files("function_name(", path="src/", file_glob="*.py")
 search_files("variable_name\\s*=", path="src/", file_glob="*.py")
 ```
 
+#### Cron Silent Failure — The Wrapper I/O Redirection Pattern
+
+**WHEN** a cron script (especially `hermes cron` no_agent mode) exits with code 1 but produces 0-byte output (`run_log` 0 bytes, `duration_seconds=0`, `output=(empty)`):
+
+This is a **signature pattern** — the script failed before producing any output. Not a Python logic error — the script never reached Python.
+
+**1. Identify the wrapper's I/O architecture:**
+
+Read the wrapper script and trace ALL stdout/stderr flows:
+- Does the inner command use `>"$run_log"` (overwrite) or `>>"$run_log"` (append)?
+- Are inner Python outputs redirected to a separate append log (e.g., `>> logs/<category>/<job>_cron.log`)?
+- Is stderr captured (`2>&1`) or lost?
+- Key question: is the wrapper's `>$run_log` the first and only write, or is there a preflight echo?
+
+**2. Check the append log first:**
+
+When inner commands redirect to a separate append log:
+```bash
+cat ~/.hermes/logs/<category>/<job>_cron.log
+# Search for entries at the failure timestamp
+grep -c "<HH:MM>" ~/.hermes/logs/<category>/<job>_cron.log
+```
+
+- **No entries at failure time** = failure happened BEFORE Python started (zsh/PATH/wrapper/invocation level)
+- **Has error entries** = Python ran but crashed (different root cause)
+
+**3. Check wrapper's own output capture:**
+
+```bash
+# Does wrapper separate stdout from the inner command?
+# If cmd >"$run_log" 2>&1 AND inner output is redirected elsewhere:
+#   run_log 0 = inner never started (not "no output")
+```
+
+**4. Common root causes (by frequency):**
+
+| Cause | Evidence | Fix |
+|---|---|---|
+| Unnecessary shell layer (`zsh -lc`) fails in cron env | run_log 0, append log empty, duration_seconds=0 | Remove zsh dependency, use bash directly |
+| Cron PATH vs interactive PATH diff | Sporadic, self-heals on retry | Export PATH explicitly in wrapper (add homebrew paths) |
+| mktemp / TMPDIR race | Check `/tmp` for stale temp files | Add unique suffix or use pre-generated temp path |
+| Wrapper preflight echo placed after `>$run_log` | run_log has the inner output but preflight info is after the overwrite | Move `echo cmd_file` **before** `>$run_log`, or use `>>` (append) instead of `>` (overwrite) |
+
+**5. The reliability + observability fix pattern:**
+
+```bash
+# Add preflight echo BEFORE the command runs (ensures run_log always has visible output):
+echo "cmd_file=$cmd_file" >"$run_log"   # first write
+# Then change the command from > (overwrite) to >> (append):
+/bin/bash "$cmd_file" >>"$run_log" 2>&1
+```
+
+Also export explicit `PATH` (including homebrew), `HOME`, and `HERMES_HOME` to cover cron's minimal environment.
+
+**6. Full reference:**
+
+See `references/cron-silent-failure-2026-06-15.md` in `devops/hermes-routing-brain/` for detailed diagnostic steps, decision table, and pattern variations.
+
 #### DB Column Reference Errors — The Schema Verification Chain
 
 **WHEN error contains `UndefinedColumn`, `column "X" does not exist`, or any SQL column reference failure:**

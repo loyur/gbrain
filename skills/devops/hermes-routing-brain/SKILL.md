@@ -1653,6 +1653,41 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 
 **记忆点**：首次巡检发现 53 个 no_agent 任务中 52 个 SHA 不匹配（历史遗留，cron runner 不强制校验 SHA 则仍能跑）。批量同步后（pre=52 → post=0）验证通过。
 
+### Pitfall 40 — 朱雀 CLI 模式缺 terminal → 执行业务需 delegate_task 或另派执行角色（2026-06-15 实战）
+
+**场景**：主公选 2 升级朱雀处理失败任务（含诊断+修补）。大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` → 朱雀诊断+patch 草案完成 → 但朱雀 profile 的 CLI 工具面**无 terminal/git/code_execution** → patch 无法落地。
+
+**实战根因**：`hermes --profile zhuque --cli` 的 CLI 会话工具面受 profile 的 `disabled_toolsets` 限制。朱雀 profile 按设计不含执行工具面（研究/方案角色），因此即使触发后全权接手，也无法 shell/git 操作。
+
+**修法（三选一，按推荐优先级）**：
+
+1. **拆分两段派工**（推荐）：朱雀诊断+出 patch 草案 → 另派执行角色 apply + review_gate + commit
+   ```bash
+   # Phase 1 — 朱雀诊断
+   hermes --profile zhuque --cli --yolo -z "诊断 X 问题，输出 patch 草案（diff 格式），不直接落地"
+   # Phase 2 — 执行落地
+   hermes --profile baihu --cli --yolo -z "apply 已审 patch（diff 附后）+ review_gate + commit"
+   ```
+   优点：各角色各司其职；朱雀不越界执行；白虎/青龙有完整 terminal。
+
+2. **或换 delegate_task（有完整工具面）**：需推理+执行在同一交互时
+   ```python
+   delegate_task(goal="诊断+修复 X", context="...", toolsets=["terminal","file"])
+   ```
+   副产物：当前 profile 模型接手（不一定是朱雀级模型）。权衡：推理质量 vs 工具面。
+
+3. **或白虎独立执行已审 patch**（主公已拍板时最常用）：
+   ```
+   hermes --profile baihu --cli --yolo -z "apply 已审 patch（diff 附后）+ bash -n 验证 + review_gate + commit"
+   ```
+
+**反模式**：
+- ❌ 朱雀 CLI 诊断完后大象亲自 apply patch（违反"大象不执行业务"规则）
+- ❌ 重用朱雀 CLI 派第二次"去 apply"（仍无 terminal 工具面）
+- ❌ 不汇报结果即以为已完成（主公"完成了吗？"反问——默认静默不适用于主公在等的任务收口）
+
+**记忆点**：`hermes --profile zhuque --cli` 工具面 = 研究+输出。需要 terminal/git 的执行段另派白虎/青龙/青蛇，不给朱雀。
+
 ### 新参考文件
 
 - `references/cron-consistency-checker.md` — 一致性巡检脚本的完整文档（含 5 类检查细节、--json 模式、deploy/update 流程）
