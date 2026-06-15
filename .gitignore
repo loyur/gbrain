@@ -66,6 +66,7 @@ paths.py
 /rainevo/
 /execution_receipt/
 /cron/output/
+/cron/jobs.json
 /cron/jobs.runtime.json
 /cron/jobs.runtime.json.*.tmp
 /outputs/
