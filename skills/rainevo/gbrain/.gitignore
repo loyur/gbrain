@@ -4,7 +4,6 @@ bin/
 *.log
 .env
 .env.*
-!.env.*.example
 # Bun --compile temp artifacts. Each build emits a new hash-named .bun-build
 # file in cwd; glob catches all of them.
 *.bun-build

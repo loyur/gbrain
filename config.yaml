@@ -180,6 +180,9 @@ providers:
       deepseek-v4-flash:
         context_length: 1048576
         max_output_tokens: 32768
+      deepseek-v4-pro:
+        context_length: 1048576
+        max_output_tokens: 32768
 fallback_providers:
 - provider: minimax
   model: MiniMax-M3

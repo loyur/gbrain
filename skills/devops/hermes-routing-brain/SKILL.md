@@ -1788,6 +1788,85 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 - **"再开一次会话"** 几乎总意味着**没干**——换载体，不重派同 profile
 - brief 收口清单把"禁止伪完成 + 必须有 commit hash"显式写入，让执行角色无歧义
 
+### Pitfall 42 — 朱雀"全权处理"语义边界：执行授权 ≠ profile 工具面（2026-06-15 实战）
+
+**场景**：主公在 DM 触发朱雀处理（"选 3 让朱雀去修复 + commit"或类似），大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` 让朱雀直接做。**但朱雀 profile 的 `disabled_toolsets` 显式禁用 `terminal/code_execution/git/delegation/cronjob/messaging`**——朱雀只能诊断 + 输出，**不能** apply patch、跑命令、git commit。
+
+**根因（关键概念区分）**：
+- "朱雀全权处理"（2026-06-15 主公明确）= **执行授权**（行为边界）——朱雀触发后**不**再走"朱雀方案→青龙云端+主公确认"中转
+- "profile 工具面" = `profiles/zhuque/config.yaml` 的 `disabled_toolsets`（能力边界）——决定朱雀 CLI 实际能调的工具
+- **两者正交**：执行授权是派工路由的"行为"维度；profile 工具面是技术实现的"能力"维度
+- 朱雀触发 ≠ 朱雀有 terminal/git。**即使触发，朱雀 CLI 仍按设计不含执行工具面**
+
+**陷阱**：
+- ❌ 派朱雀"apply patch + review_gate + commit" → 卡在工具面（**重犯 Pitfall 40**）
+- ❌ 大象擅自改 `profiles/zhuque/config.yaml` 把 terminal/code_execution 移出 disabled_toolsets → 违反 SOUL "只以 config.yaml 为准" + 改角色设计（朱雀 = 研究/方案，**不**是执行）
+- ❌ "朱雀全权"理解为"朱雀有 terminal/git"——执行授权与工具面混淆
+- ❌ 派朱雀后不验证"任务是否真做了"——白虎/朱雀 CLI 伪完成识别见 **Pitfall 41**
+
+**标准处置**（按推荐度排序）：
+
+1. **拆两段派工**（推荐 / 默认）：朱雀出方案 + 出 patch 草案 → 另派有 terminal 的执行角色（白虎/青龙/青蛇）apply + review_gate + commit。**Pitfall 40 修法 #1 推广**
+2. **delegate_task**：`delegate_task(goal="...", toolsets=["terminal","file","git"])`——**当前 profile 模型接手**（不一定是朱雀级），权衡推理质量
+3. **主公明确改 profile config**（高后果/不可逆）：见下方"profile config 修改 = 元规则变更"子段
+
+**profile config 修改 = 元规则变更**（高后果不可逆）：
+
+主公"先给朱雀全工具权限"是改朱雀 profile 工具面 = 改朱雀角色设计（比"朱雀全权限"——Pitfall 35 涵盖的行为授权——更激进）。
+
+| 方案 | 影响 | 适用 |
+|---|---|---|
+| **永久**改 `profiles/zhuque/config.yaml` 移出 terminal/code_execution | 朱雀以后**所有**触发都有 terminal/git；改角色设计 | 主公明确"朱雀 = 顶级执行者" |
+| **临时**改 config + 用完改回 | 任务期间有 terminal；任务完恢复 | 主公明确"就这一次" |
+| **不**改 config，走两段派工 | 朱雀保持研究/方案角色 | 默认（推荐） |
+
+主公拍板 checklist：是否**真**要永久改朱雀角色设计？→ 同步更新 **Pitfall 40 + AGENTS.md 朱雀角色行 + rules/roles.md + profiles/zhuque/SOUL.md**（参考 **Pitfall 35** 6 文件同步 SOP）。还是临时改用完回滚？→ 大象备份原 config.yaml → 改 → 执行 → 改回。
+
+**派工 brief 必含"朱雀工具面声明"段**（避免后续主公反问"朱雀怎么没做？"）：
+
+```markdown
+## 朱雀工具面预检
+- 朱雀 profile `disabled_toolsets` 含 terminal/code_execution/git/delegation/cronjob/messaging
+- 本任务"落地 + commit"需要 terminal/git → **走两段派工**（朱雀出方案 + 另派白虎/青蛇 apply）
+- 或主公明确"改 profile config" → 大象备份/改/执行/回滚 config.yaml
+- 派朱雀 CLI 模式**禁止**直接派落地任务
+```
+
+**记忆点**：
+- "全权处理" = 执行授权（行为边界）
+- "profile 工具面" = `disabled_toolsets`（能力边界）
+- 两者正交；朱雀触发 ≠ 朱雀有 terminal/git
+- 默认走 Pitfall 40 修法 1（两段派工）
+- 改 profile config = 元规则变更 = **主公明确 + 临时 vs 永久** 拍板
+
+### Operational Rule — `CODEX_REVIEW_PATHS` env var 限定 review_gate 范围（2026-06-15 实战）
+
+`scripts/review_gate.sh` **不**接受 `--paths` CLI flag（实测 2026-06-15 大象自己的 skill 改动走 review_gate 时踩到）。要限定 review/commit 范围必须用 env var：
+
+```bash
+# ❌ 不工作（脚本不识别）
+bash scripts/review_gate.sh --paths skills/foo/SKILL.md
+
+# ✅ 正确：CODEX_REVIEW_PATHS 限定 review 范围
+CODEX_REVIEW_PATHS="skills/foo/SKILL.md scripts/bar.py" bash scripts/review_gate.sh
+```
+
+`CODEX_REVIEW_AUTO_COMMIT_PATHS` 可独立指定 commit 范围（默认沿用 `CODEX_REVIEW_PATHS`）。
+
+**适用场景**：
+- 大象自己的变更（rules/AGENTS/SOUL/skills）走 review_gate+commit 时，**必带**这个 env var
+- 否则 review_gate 默认 review 全部 uncommitted/HEAD 差异——可能混入其他脏改动（worker 残留 / 测试 fixture 等）
+- 与 auto commit 一起用 = "**只** review + commit 本任务文件"
+
+**反模式**：
+- ❌ 不带 env var 让 review_gate 全量 review——可能把不该改的文件一起 commit
+- ❌ 用 `--paths` flag（脚本不识别，会被当成未识别 flag；script 内部用 `mapfile` 解析 `CODEX_REVIEW_PATHS`）
+
+**记忆点**：
+- 限定 review 范围 = `CODEX_REVIEW_PATHS` env var（不是 `--paths` flag）
+- `CODEX_REVIEW_AUTO_COMMIT_PATHS` 独立指定 commit 范围
+- 大象自审变更走 review_gate 时**必带**这两个 env var
+
 ### 新参考文件
 
 - `references/cron-consistency-checker.md` — 一致性巡检脚本的完整文档（含 5 类检查细节、--json 模式、deploy/update 流程）
