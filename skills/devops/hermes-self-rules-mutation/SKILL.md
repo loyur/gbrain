@@ -201,3 +201,4 @@ patch 工具如报 "file was modified since you last read it (external edit or u
 ## 引用资料
 
 - `references/role-permission-mutation-pitfalls.md` — 朱雀权限 4 次演化的 commit 链 + 触发条件演化的教训
+- `hermes-routing-brain/references/zhuque-plan-direct-landing-2026-06-15.md` — **2026-06-15 主公选 A 完整实战**（白虎越界 + 朱雀方案直接落地 + provider 失败兜底 + 6 文件同步 + commit `b82e16e`）。**本 skill 必读**——主公选 A 后所有元规则变更都按"朱雀方案 = 唯一执行依据"模式落地

@@ -39,6 +39,29 @@ Database：`supremeformless`。不得再引用旧版技能名作为入口。
 
 核心原则：**日内买回继承卖出时的浮亏/浮盈**，新成本不是简单的买入均价，而是包含当天已锁定盈亏后的综合成本。`scripts/record_trade.py` 已内置此逻辑，无需手动计算。
 
+## 持仓查询（只读）
+
+主公要求"列持仓 / 看看当前持仓"时：
+
+1. 拉基础持仓：
+   ```sql
+   SELECT ts_code, name, shares, cost_price, status, buy_date::date, sell_date::date, update_time
+   FROM public.portfolio_holding
+   WHERE status IN ('active','pending_close')
+   ORDER BY update_time DESC NULLS LAST, id DESC;
+   ```
+2. **现价**默认调用 `SupremeFormless.core.realtime_quote.get_realtime_quotes(codes)` 批量拉实时（主公 2026-06-15 明确）。**不要**直接读 `portfolio_holding.current_price`（陈旧/可能不刷新）。
+3. 浮盈浮亏现算：`(current_price - cost_price) * shares` 和 `(current_price / cost_price - 1) * 100%`，不依赖表里的 `pnl` / `pnl_pct` 字段。
+4. `pending_close` 状态行（T+0 已卖未交割）单独标注，不计入 active 持仓；与历史 `closed` 行（已了结）也分开呈现。
+5. 多只股票批量拉现价时一次性调 `get_realtime_quotes(list)`，避免逐只调用拖慢。
+
+### Pitfall — 现价必须用 SF realtime_quote（不要用 portfolio_holding.current_price）
+
+- ❌ 用 `portfolio_holding.current_price` —— 字段更新由 cron 异步驱动，可能延迟数小时甚至隔日；主公 2026-06-15 明确纠正过："下次你调用 supremeformless 的实时行情模块查询啊"
+- ✅ 默认 `from skills.SupremeFormless.core.realtime_quote import get_realtime_quotes`；pytdx 主路径失败自动 fallback 腾讯财经 HTTP
+- 输出统一格式：`{code, name, price, prev_close, open, high, low, volume, amount, change, change_pct, time}`，调用方无需感知底层
+- 调用失败应**显式标注**"实时价缺失"，不得静默用 cost_price 替代（违反 `supremeformless-core` 规则："实时行情失败时应显式报错或降级标注，不得静默用成本价替代"）
+
 ## 写入入口
 
 人工账务写入必须通过：

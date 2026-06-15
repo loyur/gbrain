@@ -35,6 +35,7 @@ metadata:
 4. 是否是已知修复/已知改动？是则白虎不是主路径。
 5. 同一执行角色是否同一任务连续失败 2 次？是则朱雀复盘重出方案，再交青龙执行。
 6. 当前工具面是否有真实载体：`delegate_task`、Kanban、`hermes --profile <profile>`、`cronjob` / `hermes cron`？没有则只输出 Brief 和无法派工原因。
+7. **Brief 是否含"修复 X / 改 X / apply patch / 配置改"等显式动词？** 是则**不**派白虎，转青龙/青蛇。Provider 失败（青龙 429）也**不**构成派白虎的合法理由。
 
 ## 角色速判
 
@@ -51,6 +52,8 @@ metadata:
 白虎只接审查/排查/疑难验证。排查或审查中发现问题可以顺手修复并走 review gate；大象已知 bug、已知配置改、已知 patch 不派白虎，按难度派青蛇/青龙。
 
 朱雀只输出研究、方案、风险边界、验证设计和推荐执行角色；不改文件、不跑脚本、不提交、不做外部副作用。朱雀方案默认作为执行依据，除非方案歧义、涉及大象元规则变更，或与已 commit 规则冲突。
+
+**主公选 A 后（2026-06-15 永久）**：朱雀任何方案（含高后果）都直接落地，**不再主公拍板**。唯一例外：方案歧义 / 元规则变更 / 与已 commit 规则冲突时仍 ask 主公。详见 `references/zhuque-plan-direct-landing-2026-06-15.md`。
 
 ## 难度判定
 
@@ -123,7 +126,8 @@ metadata:
 | 派工载体选择细节 | `references/dispatch-carrier-decision.md` |
 | dispatcher 用法 | `references/dispatcher-usage-2026-06-14.md` |
 | 跨 profile 写文件 | `references/cross-profile-write-2026-06-14.md` |
-| cron 静默失败与一致性巡检 | `references/cron-silent-failure-2026-06-15.md`, `references/cron-consistency-checker.md` |
+| Cron 静默失败与一致性巡检 | `references/cron-silent-failure-2026-06-15.md`, `references/cron-consistency-checker.md` |
+| no_agent runtime 治理（独立 venv + 11 wrapper + preflight + checker F） | `references/no_agent_runtime_governance-2026-06-15.md` |
 | provider fallback | `references/google-gemini-provider.md` |
 | profile config schema | `references/profile-config-schema-2026-06-14.md` |
 | 历史完整展开归档 | `references/routing-brain-expanded-archive-2026-06-15.md` |

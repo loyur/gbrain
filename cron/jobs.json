@@ -26,11 +26,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T15:05:00+08:00",
+      "next_run_at": "2026-06-16T15:05:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T15:07:24.199981+08:00",
+      "last_run_at": "2026-06-15T15:06:00.551944+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -529,8 +529,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T12:00:00+08:00",
-      "last_run_at": "2026-06-15T06:09:57.779000+08:00",
+      "next_run_at": "2026-06-15T18:00:00+08:00",
+      "last_run_at": "2026-06-15T12:05:58.873910+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -606,8 +606,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T12:07:00+08:00",
-      "last_run_at": "2026-06-15T10:07:27.380826+08:00",
+      "next_run_at": "2026-06-15T16:07:00+08:00",
+      "last_run_at": "2026-06-15T14:07:54.776634+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -826,7 +826,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/session-archive-weekly-wed-sat-0630.sh without LLM.",
-        "command_sha256": "2107a26df9ba22204da9ef906f8e14ed47e7f12dddbe75d703c4b072210277c5",
+        "command_sha256": "b3536224134dab386f8dbba8824f48a0526406e781100ca892f3f3ecb7e7f9ee",
         "timeoutSeconds": 1800
       },
       "delivery": {
@@ -1025,11 +1025,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T15:00:00+08:00",
+      "next_run_at": "2026-06-16T15:00:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T15:05:19.360929+08:00",
+      "last_run_at": "2026-06-15T15:01:00.585213+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1102,8 +1102,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T13:00:00+08:00",
-      "last_run_at": "2026-06-15T11:17:35.595905+08:00",
+      "next_run_at": "2026-06-15T17:00:00+08:00",
+      "last_run_at": "2026-06-15T15:17:19.844029+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1474,7 +1474,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/4f870ad3-cf6e-427f-b49b-37b17f24196a.sh without LLM.",
-        "command_sha256": "205ed9b409ae83c65a182b4f38007ec72c2b4a4c7010b2b590c0c8f98befb25b",
+        "command_sha256": "edf99284f11cd38273aa55c20a97461d41557b8f0aad238ca7cc899cc057744a",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1511,7 +1511,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/821e3498-85a2-40e3-b145-5a3b8e78c292.sh without LLM.",
-        "command_sha256": "7715ddc903fbaf7976b9bdebf1ce779a5560f7922fb89d5fb155964dce4d9fd5",
+        "command_sha256": "d6b014eb9c27d5e38d0796688f878c35c047a1bb3d827f76eb95654a9b0b63a2",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1548,7 +1548,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh without LLM.",
-        "command_sha256": "83ce814948200204d8b899139a87590be8a50a6563e4c5195e3e7f11cf9c711f",
+        "command_sha256": "3cc78f9831f2608484ee75fda22002bccbf89cb2d479948291f50a3d4dc33209",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1585,7 +1585,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh without LLM.",
-        "command_sha256": "8f40fe84b9164356af2526889e165353d1206b6992758729fe98ad3bdf184e47",
+        "command_sha256": "a3fde3dce13f2eec0e838397e62610b4bdf6e2f512ecaee7e01d15bb2984b3ae",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1594,11 +1594,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T13:20:00+08:00",
+      "next_run_at": "2026-06-16T13:20:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-14T13:47:04.359477+08:00",
+      "last_run_at": "2026-06-15T13:23:17.016170+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -1622,7 +1622,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh without LLM.",
-        "command_sha256": "0717503474da35e8133c378a36f3aa04bcb9662edeb0f67dde094f6e1385f76c",
+        "command_sha256": "5dd9abeb09c62572e842be61345b9e946e01e63ffa5c053a025dd5040cea4ee4",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1659,7 +1659,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/9a016110-cf1b-43c9-acd4-00afaff68588.sh without LLM.",
-        "command_sha256": "47e3dce807dd1083b11e62b97ce6ff17fd33d31f5b772be32e475c73df446e9b",
+        "command_sha256": "8868f2d4c8ef970d3e9c6b3dc327c5ef12dcc6d674b727ac05b0a04971c86eb4",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -1736,7 +1736,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/68f17d30-5b09-471a-94bd-9087b67428e8.sh without LLM.",
-        "command_sha256": "2f31ced9563ca6f446c836b0b0d9d7f5ac7f0bb1cfe7069513f4eed279a78a01",
+        "command_sha256": "41f3bb2f0c82a1e2bfc13a2c2ecfe4219eaca6898a8ee63ca0d18c6fb9adb531",
         "timeoutSeconds": 1800
       },
       "delivery": {
@@ -1776,7 +1776,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f.sh without LLM.",
-        "command_sha256": "39d0219f7b00eada1b98cb422c9efc8a448b2fdcae4e81f64bc8dd14d3b175b3",
+        "command_sha256": "6d2058c1d93161e2d3bfc501c3c92bb4f16eaf036cd971373f81f4c775b44438",
         "timeoutSeconds": 1800
       },
       "delivery": {
@@ -1785,13 +1785,13 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T12:25:00+08:00",
+      "next_run_at": "2026-06-16T12:25:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-14T12:29:46.859526+08:00",
-      "last_status": "ok",
-      "last_error": null,
+      "last_run_at": "2026-06-15T12:25:38.062965+08:00",
+      "last_status": "error",
+      "last_error": "Script exited with code 1\nstdout:\njob_id=d2a1df47-44d2-4515-83e0-b865140cec4f\njob_name=\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b-12:25\uff08\u7384\u6b66\u589e\u91cf-\u4e2d\u5348\uff09\nmode=no_agent\nlog=/Users/loyuruan/.hermes/logs/cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f_20260615_122537.log\nstarted_at=2026-06-15T12:25:37+08:00\nfinished_at=2026-06-15T12:25:37+08:00\nduration_seconds=0\nstatus=failed\nexit_code=1\n--- output_tail ---\n{\"ok\": false, \"date\": \"2026-06-15\", \"window\": \"midday\", \"page_path\": \"/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b/2026-06-15.md\", \"raw_page_path\": \"/Users/loyuruan/.hermes/state/daily_info/2026-06-15/raw_page/daily_raw.md\", \"summary_path\": \"/Users/loyuruan/.hermes/state/daily_info/2026-06-15/midday.daily_cron_summary.json\", \"steps\": [{\"name\": \"preprocess\", \"ok\": false, \"returncode\": 1, \"stdout_tail\": \"\", \"stderr_tail\": \"Traceback (most recent call last):\\n  File \\\"/Users/loyuruan/.hermes/scripts/daily_info_preprocess.py\\\", line 19, in <module>\\n    import psycopg\\nModuleNotFoundError: No module named 'psycopg'\\n\", \"command\": [\"/Users/loyuruan/hermes-agent/venv/bin/python3\", \"scripts/daily_info_preprocess.py\", \"--date\", \"2026-06-15\", \"--window\", \"midday\"]}], \"dry_run\": false}",
       "last_delivery_error": null,
       "no_agent": true,
       "script": "cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f.sh",
@@ -1816,7 +1816,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/97ed15dc-c3c7-4617-84ed-433c7228e8aa.sh without LLM.",
-        "command_sha256": "cc27b9101e29df5e7fc1c0980fe0a0f9c29234c6da490d543fe082378b6f7f2b",
+        "command_sha256": "d14f4ee1008abaeab1e0ef5fc0921ac6fb3694214548e20d169585ecd0911575",
         "timeoutSeconds": 1800
       },
       "delivery": {
@@ -1854,7 +1854,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/wiki-route-22-20-final.sh without LLM.",
-        "command_sha256": "93cd88abd72e76fc2274aa2315f9d7c129681e244b712b50d21fdc23216df755",
+        "command_sha256": "078e72a9701fc5e227d386e6fbead194df022aebbebbe05b6c005256e2a1511e",
         "timeoutSeconds": 7200
       },
       "delivery": {
@@ -2083,14 +2083,14 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T15:20:00+08:00",
+      "next_run_at": "2026-06-16T15:20:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "no_agent": true,
       "script": "cron/no_agent/github-ai-hotspots-1520.sh",
       "command_sha256": "a1e8b8ac684f36635722da9be9e72a3d5c550be78981a09c70337eeb9e06422f",
       "timeoutSeconds": 900,
-      "last_run_at": "2026-06-14T15:21:08.692362+08:00",
+      "last_run_at": "2026-06-15T15:20:17.975785+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2117,7 +2117,7 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T12:10:00+08:00",
+      "next_run_at": "2026-06-16T12:10:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "no_agent": true,
@@ -2126,7 +2126,11 @@
       "timeoutSeconds": 1200,
       "payload": {
         "command_sha256": "f10e59d51ecbb9acfd436f73d2d8720ae1b858a69999b70b757970e36a7d3891"
-      }
+      },
+      "last_run_at": "2026-06-15T12:14:54.979829+08:00",
+      "last_status": "ok",
+      "last_error": null,
+      "last_delivery_error": null
     },
     {
       "id": "retail-sentiment-a-share-1700",
@@ -2196,5 +2200,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-15T11:40:31.862297+08:00"
+  "updated_at": "2026-06-15T15:20:17.976357+08:00"
 }
