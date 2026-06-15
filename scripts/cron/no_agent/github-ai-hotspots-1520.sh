@@ -11,19 +11,27 @@ mkdir -p "$LOG_DIR"
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
 
+
+start=$SECONDS
+PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/github_ai_hotspots.py >"$run_log" 2>&1
+rc=$?
+
+if [ "$rc" -eq 0 ]; then
+  exit 0
+fi
+
 echo "job_id=$JOB_ID"
 echo "job_name=$JOB_NAME"
 echo "mode=no_agent"
 echo "command_sha256=$COMMAND_SHA256"
 echo "started_at=$(date -Iseconds)"
-
-start=$SECONDS
-cd "$HERMES_HOME" || exit 1
-PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/github_ai_hotspots.py >"$run_log" 2>&1
-rc=$?
-cat "$run_log"
-
 echo "finished_at=$(date -Iseconds)"
 echo "duration_seconds=$((SECONDS - start))"
 echo "exit_code=$rc"
+if [ -s "$run_log" ]; then
+  echo "--- output_tail ---"
+  cat "$run_log"
+else
+  echo "output=(empty)"
+fi
 exit "$rc"
