@@ -74,6 +74,9 @@ def build_query_plan(task: str, extra_queries: Sequence[str] | None = None) -> l
     terms = extract_terms(normalized_task)
     if terms:
         queries.append(RecallQuery(" ".join(terms[:6]), "terms"))
+        for term in terms[:4]:
+            if is_useful_term_query(term):
+                queries.append(RecallQuery(term[:80], "term"))
 
     for query in extra_queries or []:
         cleaned = " ".join(str(query or "").split())
@@ -88,6 +91,12 @@ def build_query_plan(task: str, extra_queries: Sequence[str] | None = None) -> l
         seen.add(item.query)
         deduped.append(item)
     return deduped
+
+
+def is_useful_term_query(term: str) -> bool:
+    if len(term) >= 3:
+        return True
+    return len(term) >= 2 and bool(re.search(r"[\u4e00-\u9fff]", term))
 
 
 def run_engine_query(query: str, *, limit: int, timeout: int) -> dict[str, Any]:
@@ -148,7 +157,11 @@ def parse_recall_output(query: str, payload: dict[str, Any]) -> list[RecallHit]:
     elif isinstance(parsed, list):
         return [hit for item in parsed if (hit := _coerce_hit(query, item))]
 
-    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    lines = [
+        line.strip()
+        for line in stdout.splitlines()
+        if line.strip() and line.strip().lower() not in {"no results.", "no results"}
+    ]
     return [RecallHit(query=query, title=line[:80], excerpt=line) for line in lines[:5]]
 
 

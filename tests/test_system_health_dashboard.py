@@ -64,6 +64,25 @@ def test_cron_job_count_is_included_when_cron_jobs_json_exists(tmp_path: Path) -
     assert report["cron"]["enabled_count"] == 1
 
 
+def test_cron_job_count_prefers_current_cron_jobs_path(tmp_path: Path) -> None:
+    cron_dir = tmp_path / "cron"
+    cron_dir.mkdir()
+    (cron_dir / "jobs.json").write_text(
+        json.dumps({"jobs": [{"id": "a"}, {"id": "b", "enabled": False}, {"id": "c"}]}),
+        encoding="utf-8",
+    )
+
+    report = dashboard.collect_dashboard(tmp_path, git_log_runner=lambda _: [])
+
+    assert report["cron"]["present"] is True
+    assert report["cron"]["job_count"] == 3
+    assert report["cron"]["enabled_count"] == 2
+    assert report["summary"]["cron_reconcile_problem_jobs"] == 0
+    assert report["summary"]["pending_crystallization_commit_pending"] == 0
+    assert report["summary"]["profile_preflight_issues"] == 0
+    assert report["profiles"]["profile_count"] == 0
+
+
 def test_json_output_is_valid_json(tmp_path: Path, capsys) -> None:
     write_receipt(tmp_path, "ok_job")
 

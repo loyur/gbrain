@@ -3,9 +3,16 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
+
+try:
+    from scripts import audit_pending_crystallization, cron_status_reconcile, profile_preflight
+except ModuleNotFoundError:
+    import audit_pending_crystallization  # type: ignore
+    import cron_status_reconcile  # type: ignore
+    import profile_preflight  # type: ignore
 
 REQUIRED_RECEIPT_FILES = {
     "execution_receipt.json",
@@ -95,20 +102,39 @@ def _collect_receipts(root: Path) -> dict:
 
 
 def _collect_cron(root: Path) -> dict:
-    cron_path = root / "cron-jobs.json"
+    cron_path = root / "cron" / "jobs.json"
+    if not cron_path.exists():
+        cron_path = root / "cron-jobs.json"
     if not cron_path.exists():
         return {"present": False, "job_count": 0, "enabled_count": 0}
 
     try:
         payload = json.loads(cron_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        return {"present": True, "job_count": 0, "enabled_count": 0, "parse_error": True}
+        return {"present": True, "path": str(cron_path), "job_count": 0, "enabled_count": 0, "parse_error": True}
 
     jobs = payload.get("jobs", [])
     if not isinstance(jobs, list):
         jobs = []
     enabled_count = sum(1 for job in jobs if not isinstance(job, dict) or job.get("enabled") is not False)
-    return {"present": True, "job_count": len(jobs), "enabled_count": enabled_count}
+    return {"present": True, "path": str(cron_path), "job_count": len(jobs), "enabled_count": enabled_count}
+
+
+def _collect_cron_reconcile(root: Path) -> dict:
+    return cron_status_reconcile.build_report(root)
+
+
+def _collect_pending_crystallization(root: Path) -> dict:
+    queue = root / "state" / "rainevo" / "pending_fusion_write.jsonl"
+    return audit_pending_crystallization.audit_entries(
+        audit_pending_crystallization.load_entries(queue),
+        now=datetime.now(timezone.utc),
+        stale_hours=6,
+    )
+
+
+def _collect_profile_preflight(root: Path) -> dict:
+    return profile_preflight.build_report(root, probe_http=False)
 
 
 def collect_dashboard(
@@ -118,17 +144,29 @@ def collect_dashboard(
 ) -> dict:
     root = Path(root)
     receipts = _collect_receipts(root)
+    cron = _collect_cron(root)
+    cron_reconcile = _collect_cron_reconcile(root)
+    pending_crystallization = _collect_pending_crystallization(root)
+    profiles = _collect_profile_preflight(root)
     report = {
         "root": str(root),
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "receipts": receipts,
-        "cron": _collect_cron(root),
+        "cron": cron,
+        "cron_reconcile": cron_reconcile,
+        "pending_crystallization": pending_crystallization,
+        "profiles": profiles,
         "git": {"recent_commits": list(git_log_runner(root))},
         "summary": {
             "missing_required_receipts": len(receipts["missing_required_files"]),
             "nonzero_exit_codes": len(receipts["nonzero_exit_codes"]),
             "receipt_timeouts": len(receipts["timeouts"]),
             "unreviewed_receipts": len(receipts["unreviewed_receipts"]),
+            "cron_reconcile_problem_jobs": cron_reconcile["problem_count"],
+            "pending_crystallization_stale": pending_crystallization["stale_count"],
+            "pending_crystallization_commit_pending": pending_crystallization["commit_pending_count"],
+            "profile_preflight_issues": profiles["issue_count"],
+            "profile_preflight_warnings": profiles["warning_count"],
         },
     }
     return report

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import time
 import sys
+import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -21,7 +21,7 @@ DEFAULT_CASES = WORKSPACE_ROOT / "tests" / "fixtures" / "rainevo_recall_cases.js
 
 def load_cases(path: Path) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
-    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
@@ -32,31 +32,58 @@ def load_cases(path: Path) -> list[dict[str, Any]]:
         case.setdefault("id", f"case-{line_no}")
         case.setdefault("query", case.get("task", ""))
         case.setdefault("must_hit", [])
+        case.setdefault("must_hit_any", [])
         case.setdefault("precision_terms", [])
         cases.append(case)
     return cases
 
 
-def _hit_text(hit: dict[str, Any]) -> str:
-    return " ".join(
-        str(hit.get(key) or "")
-        for key in ("title", "source", "excerpt")
-    ).lower()
+def hit_text(hit: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("title", "source", "path", "slug", "excerpt", "content", "raw"):
+        value = hit.get(key)
+        if isinstance(value, str):
+            parts.append(value)
+        elif value is not None:
+            parts.append(json.dumps(value, ensure_ascii=False, sort_keys=True))
+    return "\n".join(parts).lower()
+
+
+def packet_hits(packet: dict[str, Any]) -> list[dict[str, Any]]:
+    hits = packet.get("hits", [])
+    return [hit for hit in hits if isinstance(hit, dict)]
+
+
+def term_present(term: str, hits: Sequence[dict[str, Any]]) -> bool:
+    needle = term.lower()
+    tokens = [token for token in needle.split() if token]
+    for hit in hits:
+        text = hit_text(hit)
+        if needle in text:
+            return True
+        if len(tokens) > 1 and all(token in text for token in tokens):
+            return True
+    return False
 
 
 def score_case(case: dict[str, Any], packet: dict[str, Any], *, k: int) -> dict[str, Any]:
-    hits = list(packet.get("hits") or [])[:k]
-    hit_texts = [_hit_text(hit) for hit in hits]
+    hits = packet_hits(packet)[:k]
+    must_hit = [str(item) for item in case.get("must_hit", []) if str(item)]
+    must_hit_any = [str(item) for item in case.get("must_hit_any", []) if str(item)]
+    missing = [term for term in must_hit if not term_present(term, hits)]
+    any_ok = not must_hit_any or any(term_present(term, hits) for term in must_hit_any)
+    if not any_ok:
+        missing.append(f"any({', '.join(must_hit_any)})")
 
-    must_hit = [str(item).lower() for item in case.get("must_hit") or []]
-    missing = [term for term in must_hit if not any(term in text for text in hit_texts)]
-
-    precision_terms = [str(item).lower() for item in case.get("precision_terms") or must_hit]
+    precision_terms = [str(item).lower() for item in case.get("precision_terms", []) if str(item)]
+    relevant = 0
     if hits and precision_terms:
-        relevant = sum(1 for text in hit_texts if any(term in text for term in precision_terms))
+        for hit in hits:
+            text = hit_text(hit)
+            if any(term in text for term in precision_terms):
+                relevant += 1
         precision = relevant / max(1, k)
     else:
-        relevant = 0
         precision = 0.0
 
     return {
@@ -75,14 +102,14 @@ def run_eval(
     *,
     k: int = 5,
     timeout: int = 12,
-    runner: Callable[[str, int, int], dict[str, Any]] | None = None,
+    runner: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
     started = time.monotonic()
     for case in cases:
         packet = build_active_recall(
             str(case.get("query") or case.get("task") or ""),
-            extra_queries=case.get("extra_queries") or [],
+            extra_queries=case.get("extra_queries"),
             limit=k,
             timeout=timeout,
             runner=runner,
@@ -93,7 +120,8 @@ def run_eval(
     passed = sum(1 for result in results if result["ok"])
     avg_precision = (
         round(sum(result["precision_at_k"] for result in results) / len(results), 4)
-        if results else 0.0
+        if results
+        else 0.0
     )
     return {
         "ok": passed == len(results),
@@ -106,7 +134,7 @@ def run_eval(
     }
 
 
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run Rainevo recall regression cases")
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
     parser.add_argument("--k", type=int, default=5)
@@ -115,7 +143,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     cases_path = args.cases.expanduser()
     if not cases_path.is_absolute():

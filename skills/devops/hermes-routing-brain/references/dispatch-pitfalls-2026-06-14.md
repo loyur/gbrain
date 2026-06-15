@@ -120,3 +120,30 @@
   - `fix(auto-evolution): ...` / `fix(dispatcher): ...` 类元规则改动应统一在 SKILL.md / references 沉淀（如本 Pitfall 12），**不**在 dispatcher.sh 内
   - 大象派工后 4 件套跑完若发现 brief 范围外 commit：**不**自动 revert / **不**直接派朱雀调研，**先** flag 主公按"必先派朱雀给建议"决策（接受 / 拆出独立 commit / revert）
   - 越界 commit 模式：(a) jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题（已有朱雀方案 B1 立项）(b) dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研 (c) 大筐 commit（`b961908`）—— Pitfall 11 4 件套硬约束可避免
+
+## Pitfall 41：派工后 fresh verification 4 件套（主公 2026-06-15 授权）
+
+- **坑**：`hermes --profile <p> --cli --yolo -z <brief>` 返回 `exit_code=0` ≠ 实际完成。dispatcher 的一行 takeaway 是 LLM 生成的摘要，可能漏 brief 范围外 commit。
+- **症状**：以为派工成功，git 实际有 brief 范围外 commit；或 commit message 跟 brief 不一致。
+- **修法**——派工后必跑 4 件套：
+  1. `git log --oneline -N`（N=预期新 commit 数）—— 看 commit 列表
+  2. `git show <sha> --stat --name-only` —— 看每 commit 实际改了什么（**不**是 commit message 写的）
+  3. `git status --short` —— 看剩余 untracked/M
+  4. **读完整报告 / log 文件** —— 验证 dispatcher takeaway 真实（**不**信一行 takeaway）
+  5. **path 对账**：对照 brief "允许改动路径 / 禁止改动路径"，对每个新 commit 列 `actual_changed_files` / `outside_allowed` / `hit_forbidden`。任一 commit 差集/交集非空 → 标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`。
+- **已知模式**：(a) jobs.json runtime 字段被 commit (`24403ef`) (b) SKILL.md / references 越界 commit (`0f269e2`) (c) dispatcher 路径 / rules 改动挂靠无关派工 (`201fe10`) (d) 大筐 commit (`b961908`)。
+
+## Pitfall 42：wiki 任务误派青龙（2026-06-15 教训）
+
+- **坑**：daily-info 中午 12:25 编译失败（`import psycopg` ModuleNotFoundError，旧 venv 路径问题）→ 大象建议"派青龙补跑中午窗口"。主公纠正："这个属于wiki不是应该玄武补跑并按模板编译吗"。
+- **纠正**：**任务语义是 Wiki 编译 → 直派玄武**。"立刻修复并补跑"是动作，**不**构成改派理由。
+- **修法**——大象派工时顺序：
+  1. **先判语义**：看 AGENTS.md 角色表（Wiki 编译/索引/健康度 → 玄武；中等执行 → 青龙）
+  2. **再判动作**：立刻 / 补跑 / 异步 不改变语义归属
+  3. **不颠倒顺序**：不要因为"青龙平时负责修复"就默认派青龙；要问"这次任务本身是什么范畴"
+- **反例信号**（命中其中任一就要警觉语义）：
+  - 任务涉及"MacClaw" 路径下任何读写 → 玄武
+  - 任务涉及 `wiki_manager/` 编译产物 → 玄武
+  - 任务涉及 `finance/compiled/` 或 `ai/compiled/` 写入 → 玄武
+  - 任务涉及 `scripts/daily_info_*.py` / `scripts/wiki_*.py` 修复 → 玄武
+- **附加**（2026-06-15 同期）：daily-info 编译除了 venv 修复外，**模板也漂移了**（06-07 干净模板 → 06-15 16 章节 + code fence + 板块归类/免责声明/小作文/段子群/当日编译记录）。模板回退方案见 `/tmp/zhuque_daily_info_template_revert_plan.md`（朱雀出方案）+ `wiki-content-management` skill 的 `references/daily-info-template-drift-2026-06-15.md`（案例研究）。

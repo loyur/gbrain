@@ -1,0 +1,4 @@
+{"id":"cron-error-not-execution-failure","query":"Cron error ≠ 执行失败 交付 状态 误报","must_hit_any":["Cron error","执行失败","SIGKILL"],"precision_terms":["cron","执行失败","误报"]}
+{"id":"review-gate-commit-pending","query":"review_gate commit=pending pending_fusion_write 结晶 闭环","must_hit_any":["commit=pending","pending_fusion_write","review_gate"],"precision_terms":["commit","pending","review_gate"]}
+{"id":"triage-route-qingshe-qinglong","query":"青蛇 青龙 朱雀 triage 派工 wiki-route","must_hit_any":["青蛇","qingshe","triage"],"precision_terms":["青蛇","青龙","派工"]}
+{"id":"gbrain-health-stale-orphan","query":"gbrain doctor stale orphan link coverage health","must_hit_any":["stale","orphan","gbrain doctor"],"precision_terms":["stale","orphan","coverage"]}

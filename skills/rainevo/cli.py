@@ -105,7 +105,7 @@ def build_wiki_command(args: argparse.Namespace) -> list[str]:
 
 
 def build_quality_command(args: argparse.Namespace) -> list[str]:
-    return [sys.executable, "skills/rainevo/wiki_manager/quality.py", *args.quality_args]
+    return [sys.executable, "-m", "skills.rainevo.wiki_manager.quality", *args.quality_args]
 
 
 def build_index_command(args: argparse.Namespace) -> list[str]:

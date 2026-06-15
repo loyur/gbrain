@@ -94,7 +94,8 @@ ls -1 prompts/{domain}/*.md
 comm -23 <(ls -1d {domain}/compiled/*/ | sed 's/.*\///' | sort) <(ls -1 prompts/{domain}/*.md | sed 's/.*\///' | sed 's/\.md$//' | sort)
 ```
 
-## 个股分析 V3 Template Structure
+- `references/daily-info-template-drift-2026-06-15.md` — 06-07 → 06-15 模板漂移案例研究（系统化 prompt drift 的实测样本：硬编码 `SYSTEM_PROMPT` + ``` code fence 包裹 + `PRESERVED_APPEND_HEADINGS` 跨编译污染，含结构 gate 脚本与回归预防清单）
+- 个股分析 V3 Template Structure
 
 The canonical stock output format (as defined in `prompts/finance/个股分析.md`):
 
@@ -153,3 +154,28 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 - **Domain base prompt must defer to overlay** when hardcoded sections conflict with category-specific structure
 - **Cron `no_agent` log empty for wiki compile** — actual output goes to `logs/wiki_compile_router_cron.log`, not the per-job `no_agent` log file
 - **review_gate flags intentional behavior changes as regression** — document rationale and override when verified correct
+
+### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
+
+`daily_info_compile.py:989-1053` is a **hardcoded `SYSTEM_PROMPT` string** — NOT a file in `prompts/finance/每日信息汇总.md`. This bypasses the documented two-layer overlay system. Symptoms seen in 06-15 file:
+
+- LLM treats the example template (wrapped in ``` ``` ``` code fence) as **literal output**, so the file is wrapped in ``` ``` ``` fences
+- LLM obediently emits `## 板块归类` / `## 摘要` / `## 关键信息` / `## 来源锚点` / `免责声明` because the example template asks for them
+- LLM emits 16 chapters (一到十六) instead of 10 because prompt says "编号按前文递增" with no upper bound
+- Drift compounds: 06-07 (clean) → 06-10 first wrap appears → 06-13 onwards has forbidden sections → 06-15 has all of them
+
+**Mandatory checks when writing/editing a hardcoded `SYSTEM_PROMPT`:**
+
+1. **Do not wrap the example template in ``` ``` ``` code fence** — LLM copies the fences into the final output. Use indented plain text or `text` block instead.
+2. **Explicitly list forbidden sections** with `## 不要输出` enumeration rather than relying on absence from the example.
+3. **Set hard upper bounds on chapter count** (e.g. "严格 10 个一级主题，`## 一、` 到 `## 十、`，不输出第十一章").
+4. **Forbid any post-END content** ("不要输出 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 之后任何内容").
+5. **Audit existing files for the drift** before patching the prompt: `grep -E '^```$|## 板块归类|## 摘要|免责声明' <file>`.
+
+**If the prompt really needs to live in code (not the overlay tree):**
+
+- Add a comment block at the top: `# This is a hardcoded prompt; do NOT migrate to prompts/ tree without coordinating with wiki-content-management. See references/daily-info-template-drift-2026-06-15.md for context.`
+- Add a unit test that asserts the prompt's forbidden-token set is empty (see case study).
+- Wire a daily/weekly `template-audit` cron that compares last N days' compiled files' structure to the target template.
+
+See `references/daily-info-template-drift-2026-06-15.md` for the full case study.

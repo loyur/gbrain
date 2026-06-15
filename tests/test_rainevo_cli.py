@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from skills.rainevo import cli as rainevo
+from skills.rainevo.wiki_manager import quality as wiki_quality
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +77,8 @@ def test_wiki_quality_index_pass_throughs() -> None:
     ]
     assert rainevo.build_quality_command(quality) == [
         sys.executable,
-        "skills/rainevo/wiki_manager/quality.py",
+        "-m",
+        "skills.rainevo.wiki_manager.quality",
         "check",
         "--domain",
         "all",
@@ -92,6 +94,17 @@ def test_wiki_quality_index_pass_throughs() -> None:
         "--since-hours",
         "24",
         "--incremental",
+    ]
+
+
+def test_quality_subcommand_uses_package_module_for_check() -> None:
+    assert wiki_quality.build_subcommand_args("check", ["--domain", "all", "--json"]) == [
+        sys.executable,
+        "-m",
+        "skills.rainevo.wiki_manager.wiki_consistency_check",
+        "--domain",
+        "all",
+        "--json",
     ]
 
 

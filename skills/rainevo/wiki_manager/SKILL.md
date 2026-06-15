@@ -733,6 +733,53 @@ echo "顶部引用块: $(head -10 "$f" | grep -E '数据来源|生成时间')"  
 
 **典型不合规**：重编译产物 tags 写成 `**消费/玩具**`/`**化工/化纤**` 等分类标签而不是 A 股代码（如 `002361.SZ`）—— LLM 自由发挥，没严格按 prompt overlay 的"tags 包含 A 股代码"约定。
 
+## ⚠️ Pitfall — daily_info_compile SYSTEM_PROMPT vs prompt overlay 双层漂移（2026-06-15）
+
+每日信息汇总编译有**两个独立的 prompt 源**——大象/玄武必须明确区分，混用会导致模板漂移：
+
+| 源 | 路径 | 影响 |
+|---|---|---|
+| **SYSTEM_PROMPT**（硬编码 Python 字符串） | `skills/rainevo/wiki_manager/daily_info_compile.py:989-1053` | 直接拼到 final reduce 的 LLM 调用里——**`prompts/finance/每日信息汇总.md` 覆盖层对它无效** |
+| **Prompt 覆盖层**（`prompts/finance/每日信息汇总.md`） | gitignore 内（commit c905a45） | 通过 `_load_prompt('finance', '每日信息汇总')` 加载，**只**在批量/路由此类入口使用 |
+
+**主公 2026-06-15 反馈"06-15 仍没按 06-07 模板"根因**：SYSTEM_PROMPT 的示例模板里**有 ``` 代码围栏包裹 + 要求输出 `## 板块归类`/`## 摘要`/`## 关键信息`/`## 来源锚点`/`> 免责声明`**。LLM 把示例里的 ``` 当字面量输出到 .md 文件，并把 06-07 没有的章节都生成出来。
+
+**漂移时间线**：
+- **06-07（干净）**：295 行 / 10 章节 / 无 code fence / 无板块归类/免责声明
+- **06-10 起**：`daily_info_compile.py` 的 SYSTEM_PROMPT 引入了 ``` code fence 包裹 + 多余章节
+- **06-13 起**：`preserve_append_sections` 把"小作文/段子群总结"和"当日编译记录"两个 section 追加到文件末尾（即使本次 LLM 未生成）
+- **06-15**：06-15 末尾"## 小作文/段子群总结"含 26690 字符 pytest 污染（已被 `_contains_pollution` 检测但**没**被清空，被 `preserve_append_sections` 整段保留）
+
+**改 SYSTEM_PROMPT 时必须做的同步**：
+1. 改 `daily_info_compile.py:989-1053` 的 `SYSTEM_PROMPT` 字符串
+2. 改完后跑一次小规模补跑验证：`/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/daily_info_daily_cron.py --window midday 2>&1 | head -50`（不动 cron）
+3. 检查输出 `.md` 文件（1）无 ``` code fence 包裹（2）无 板块归类/免责声明/摘要/关键信息/来源锚点 这五个 06-07 没有的章节
+4. **不**改 `prompts/finance/每日信息汇总.md`——SYSTEM_PROMPT 改这个 overlay 无效（**反之**亦然：改 overlay 不影响 SYSTEM_PROMPT 路径）
+
+**改 prompt overlay 时注意事项**（如改为走 `_load_prompt` 路径）：
+- base prompt (`prompts/finance.md`) 第 7 条说"不要输出 frontmatter"
+- overlay 11 条说"frontmatter 必填"
+- 消解："由 stock_merge.py / append_raw.py 注入 frontmatter，LLM 阶段不输出 YAML 头部"
+
+**06-07 vs 当前关键差异**（主公关心的 7 元素）：
+| 元素 | 06-07（干净） | 06-15（当前） |
+|---|---|---|
+| ``` code fence 包裹 | 无 | 有（line 95→403） |
+| `## 板块归类` | 无 | 有 |
+| `> 免责声明` | 无 | 有 |
+| `## 摘要/关键信息/来源锚点` | 无 | 有 |
+| `## 小作文/段子群总结`（END 外） | 无 | 有（含 26690 字符污染） |
+| `## 当日编译记录`（END 外） | 无 | 有 |
+| `owner: xuanwu` 字段 | 无 | 有 |
+
+**恢复 06-07 模板的修复方案**（玄武执行，按主公拍板）：
+1. **改 SYSTEM_PROMPT**：删除 ``` code fence 包裹、删除 `## 板块归类`/`## 摘要`/`## 关键信息`/`## 来源锚点`/`> 免责声明` 五个示例章节。保留：AUTO-GENERATED markers、主题编号 `## 一、` 到 `## 十、`、`## N、行业概念标签汇总`（编号按前文递增）。
+2. **改 `PRESERVED_APPEND_HEADINGS`**（line 174）：将 `("小作文/段子群总结", "当日编译记录")` 改为 `()`（不保留任何 section），或收紧到只在污染检测 `_contains_pollution` 之外才保留。
+3. **删 06-15 文件污染段**：手工删 line 95 开头 ``` 和 line 403 结尾 ```，以及 line 405+ 的 `## 当日编译记录` / `## 小作文/段子群总结` 段。
+4. **补跑验证**：6/15 三个窗口各跑一次，检查输出符合 06-07 模板。
+
+**不修历史存量 .md**——按 wiki_manager 既有规则，只修未来编译产物；存量差异留作档案。
+
 ## ⚠️ Pitfall — daily_info_compile prompt overlay 范式（2026-06-14 落地）
 
 建立/更新 wiki 类别 overlay（`prompts/<domain>/<category>.md`）的标准模式：

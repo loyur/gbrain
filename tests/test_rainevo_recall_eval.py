@@ -15,7 +15,8 @@ def test_load_cases_skips_comments_and_defaults_id(tmp_path) -> None:
     path = tmp_path / "cases.jsonl"
     path.write_text(
         "# comment\n"
-        '{"query":"Rainevo active recall","must_hit":["Rainevo"]}\n',
+        + json.dumps({"query": "Rainevo active recall", "must_hit": ["Rainevo"]}, ensure_ascii=False)
+        + "\n",
         encoding="utf-8",
     )
 
@@ -24,38 +25,30 @@ def test_load_cases_skips_comments_and_defaults_id(tmp_path) -> None:
     assert case["id"] == "case-2"
     assert case["query"] == "Rainevo active recall"
     assert case["must_hit"] == ["Rainevo"]
+    assert case["must_hit_any"] == []
 
 
-def test_run_eval_scores_must_hit_with_fake_runner() -> None:
-    cases = [
-        {
-            "id": "active-recall",
-            "query": "Rainevo 主动召回",
-            "must_hit": ["主动召回"],
-            "precision_terms": ["Rainevo", "主动召回"],
-        }
-    ]
+def test_score_case_matches_terms_across_source_excerpt_and_raw() -> None:
+    packet = {
+        "hits": [
+            {
+                "source": "ai/compiled/03-AI工程与工具链/cron-timeout-and-sigkill-misdiagnosis",
+                "excerpt": "Cron error 不一定是执行失败",
+                "raw": {"path": "skills/rainevo/memory/MacClaw/ai/compiled/foo.md"},
+            }
+        ]
+    }
+    case = {
+        "id": "cron-error",
+        "query": "cron error",
+        "must_hit": ["cron-timeout", "执行失败"],
+        "precision_terms": ["Cron error"],
+    }
 
-    def runner(query: str, limit: int, timeout: int) -> dict:
-        return {
-            "ok": True,
-            "stdout": json.dumps(
-                [
-                    {
-                        "title": "Rainevo 主动召回",
-                        "excerpt": f"{query} bounded fail-open",
-                        "source": "wiki-ai-active-recall",
-                    }
-                ],
-                ensure_ascii=False,
-            ),
-        }
+    result = recall_eval.score_case(case, packet, k=1)
 
-    summary = recall_eval.run_eval(cases, runner=runner)
-
-    assert summary["ok"] is True
-    assert summary["passed"] == 1
-    assert summary["results"][0]["precision_at_k"] == 0.2
+    assert result["ok"] is True
+    assert result["precision_at_k"] == 1.0
 
 
 def test_score_case_precision_uses_requested_k_denominator() -> None:
@@ -77,3 +70,39 @@ def test_score_case_reports_missing_terms() -> None:
 
     assert score["ok"] is False
     assert score["missing"] == ["must"]
+
+
+def test_score_case_supports_must_hit_any() -> None:
+    packet = {"hits": [{"title": "review gate pass with commit pending"}]}
+    case = {
+        "id": "pending",
+        "query": "commit pending",
+        "must_hit_any": ["commit=pending", "commit pending"],
+    }
+
+    result = recall_eval.score_case(case, packet, k=1)
+
+    assert result["ok"] is True
+
+
+def test_score_case_matches_multi_word_term_within_one_hit() -> None:
+    packet = {"hits": [{"title": "ops/gbrain-changelog", "excerpt": "doctor fixed stale DB state"}]}
+    case = {
+        "id": "gbrain-doctor",
+        "query": "gbrain doctor",
+        "must_hit_any": ["gbrain doctor"],
+    }
+
+    result = recall_eval.score_case(case, packet, k=1)
+
+    assert result["ok"] is True
+
+
+def test_score_case_reports_missing_any_group() -> None:
+    packet = {"hits": [{"title": "unrelated"}]}
+    case = {"id": "x", "query": "x", "must_hit_any": ["alpha", "beta"]}
+
+    result = recall_eval.score_case(case, packet, k=1)
+
+    assert result["ok"] is False
+    assert result["missing"] == ["any(alpha, beta)"]

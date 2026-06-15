@@ -31,6 +31,13 @@ SUBCOMMANDS = {
     "query": "query.py",
 }
 
+SUBCOMMAND_MODULES = {
+    "check": "skills.rainevo.wiki_manager.wiki_consistency_check",
+    "templates": "skills.rainevo.wiki_manager.prompt_template_audit",
+    "compiled-audit": "skills.rainevo.wiki_manager.wiki_compiled_quality_audit",
+    "query": "skills.rainevo.wiki_manager.query",
+}
+
 
 @dataclass(frozen=True)
 class QualityIssue:
@@ -369,14 +376,29 @@ def _parse_frontmatter(text: str) -> dict[str, Any]:
     return parsed
 
 
+def build_subcommand_args(subcommand: str, args: list[str]) -> list[str]:
+    module = SUBCOMMAND_MODULES.get(subcommand)
+    if module:
+        return [sys.executable, "-m", module, *args]
+
+    script = SCRIPTS_DIR / SUBCOMMANDS[subcommand]
+    if script.exists():
+        return [sys.executable, str(script), *args]
+
+    raise FileNotFoundError(f"quality subcommand '{subcommand}' target is missing: {script}")
+
+
 def main() -> None:
     if len(sys.argv) < 2 or sys.argv[1] not in SUBCOMMANDS:
         print(f"usage: quality.py <{'|'.join(SUBCOMMANDS)}> [...]", file=sys.stderr)
         sys.exit(1)
 
     subcommand = sys.argv[1]
-    script = SCRIPTS_DIR / SUBCOMMANDS[subcommand]
-    args = [sys.executable, str(script), *sys.argv[2:]]
+    try:
+        args = build_subcommand_args(subcommand, sys.argv[2:])
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(2)
     sys.exit(subprocess.call(args))
 
 

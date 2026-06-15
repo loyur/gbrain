@@ -31,6 +31,10 @@ python3 scripts/rainevo.py doctor
 python3 scripts/rainevo.py wiki compile --domain finance
 python3 scripts/rainevo.py quality check --domain all --json
 python3 scripts/rainevo.py index --domain finance --incremental
+python3 scripts/cron_status_reconcile.py --json
+python3 scripts/audit_pending_crystallization.py --json
+python3 scripts/profile_preflight.py --json
+python3 scripts/system_health_dashboard.py --json
 ```
 
 ## Wiki Locations
