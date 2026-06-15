@@ -606,8 +606,8 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T10:07:00+08:00",
-      "last_run_at": "2026-06-15T08:15:14.045302+08:00",
+      "next_run_at": "2026-06-15T12:07:00+08:00",
+      "last_run_at": "2026-06-15T10:07:27.380826+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
