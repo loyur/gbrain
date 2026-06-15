@@ -20,7 +20,7 @@ def _opts() -> SimpleNamespace:
 def _valid_auto_evolution_skill(extra: str = "") -> str:
     return f"""---
 name: auto-evolution
-description: Daily Hermes auto-evolution workflow.
+description: Daily Hermes auto-evolution workflow. See references/ for tool-gap fallback notes.
 ---
 
 # Auto Evolution
@@ -38,9 +38,13 @@ description: Daily Hermes auto-evolution workflow.
 
 
 def test_current_auto_evolution_skill_passes_specialized_lint() -> None:
-    content = Path("skills/auto-evolution/SKILL.md").read_text(encoding="utf-8")
+    # The canonical auto-evolution contract lives at skills/local-imports/auto-evolution/SKILL.md.
+    # The legacy stub at skills/auto-evolution-legacy/SKILL.md is no longer the contract source;
+    # the previous bare-name collision (both files matching `name: auto-evolution`) was resolved
+    # by renaming the legacy directory so the loader's parent-name heuristic no longer fires.
+    content = Path("skills/local-imports/auto-evolution/SKILL.md").read_text(encoding="utf-8")
 
-    result = skill_lint.lint_skill(content, "skills/auto-evolution/SKILL.md", _opts())
+    result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())
 
     assert result.passed, [issue.dict() for issue in result.issues]
 
@@ -48,7 +52,7 @@ def test_current_auto_evolution_skill_passes_specialized_lint() -> None:
 def test_auto_evolution_lint_rejects_legacy_review_gate_invocation() -> None:
     content = _valid_auto_evolution_skill("Run `scripts/codex_review_gate.sh --uncommitted` after patching.")
 
-    result = skill_lint.lint_skill(content, "skills/auto-evolution/SKILL.md", _opts())
+    result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())
 
     assert not result.passed
     assert any(issue.code == "AUTO_EVOLUTION_LEGACY_GATE" for issue in result.issues)
@@ -59,7 +63,7 @@ def test_auto_evolution_lint_rejects_wiki_path_in_gate_env() -> None:
         "`CODEX_REVIEW_AUTO_COMMIT_PATHS=skills/rainevo/memory/MacClaw/ai/compiled/自动进化/index.md`"
     )
 
-    result = skill_lint.lint_skill(content, "skills/auto-evolution/SKILL.md", _opts())
+    result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())
 
     assert not result.passed
     assert any(issue.code == "AUTO_EVOLUTION_WIKI_IN_GATE_PATHS" for issue in result.issues)
@@ -68,7 +72,7 @@ def test_auto_evolution_lint_rejects_wiki_path_in_gate_env() -> None:
 def test_auto_evolution_lint_rejects_per_round_wiki_entries() -> None:
     content = _valid_auto_evolution_skill("Create one wiki entry per round so each commit has evidence.")
 
-    result = skill_lint.lint_skill(content, "skills/auto-evolution/SKILL.md", _opts())
+    result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())
 
     assert not result.passed
     assert any(issue.code == "AUTO_EVOLUTION_PER_ROUND_WIKI" for issue in result.issues)
@@ -85,6 +89,6 @@ def test_auto_evolution_lint_allows_negated_anti_patterns() -> None:
         )
     )
 
-    result = skill_lint.lint_skill(content, "skills/auto-evolution/SKILL.md", _opts())
+    result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())
 
     assert result.passed, [issue.dict() for issue in result.issues]
