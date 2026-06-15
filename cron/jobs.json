@@ -949,11 +949,11 @@
         "bestEffort": true
       },
       "state": "scheduled",
-      "next_run_at": "2026-06-15T09:30:00+08:00",
+      "next_run_at": "2026-06-16T09:30:00+08:00",
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "last_run_at": "2026-06-12T09:30:48.896593+08:00",
+      "last_run_at": "2026-06-15T09:30:25.051468+08:00",
       "last_status": "ok",
       "last_error": null,
       "last_delivery_error": null,
@@ -2196,5 +2196,5 @@
       "next_run_at": "2026-06-20T07:00:00+08:00"
     }
   ],
-  "updated_at": "2026-06-15T09:23:17.180562+08:00"
+  "updated_at": "2026-06-15T09:30:25.051831+08:00"
 }
