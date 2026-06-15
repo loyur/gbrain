@@ -37,6 +37,18 @@ from .state_index import StateIndex
 DAILY_INFO_CATEGORY = "每日信息汇总"
 DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
 
+_PYTEST_TMP_MARKERS = (
+    "/private/var/folders/",
+    "pytest-of-",
+    "/tmp/pytest-",
+)
+
+
+def _is_pytest_or_tmp_path(path: Path) -> bool:
+    """Check if a path is a pytest temporary path or system tmp path."""
+    p = str(path.resolve())
+    return any(marker in p for marker in _PYTEST_TMP_MARKERS)
+
 
 def _append_finance_daily_compile_record(
     *,
@@ -53,6 +65,13 @@ def _append_finance_daily_compile_record(
     daily_path = config.compiled_dir / DAILY_INFO_CATEGORY / f"{day}.md"
     if daily_path.resolve() == target_path.resolve():
         return
+
+    # Guard: reject pytest/tmp paths to avoid polluting production wiki
+    if _is_pytest_or_tmp_path(target_path):
+        return
+    for src in raw_sources:
+        if _is_pytest_or_tmp_path(Path(src)):
+            return
 
     target_rel = _wiki_relative(target_path)
     marker = f"<!-- finance-compiled-daily: {target_rel} <- {';'.join(raw_sources)} -->"
