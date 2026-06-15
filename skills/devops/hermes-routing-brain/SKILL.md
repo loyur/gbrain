@@ -16,18 +16,18 @@ metadata:
 
 ## 🚨 最新派工规则（2026-06-15 起生效）
 
-**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限。** 详见 `references/role-routing-2026-06-15.md` + `references/rule-evolution-2026-06-15.md` 实战纪要。
+**2026-06-15 主公重新明确：朱雀是顶级模型+最强大角色，但收回执行权限，只研究+出方案+根因复盘。中高难度任务全部青龙执行。** 旧的朱雀全权限执行口径废止。
 
 | 角色 | 权限（2026-06-15 起） | 边界（2026-06-15 起） |
 |---|---|---|
-| **朱雀** | **全权限**——直接执行所有执行型任务：代码/配置/cron/commit + SQL/迁移 + 凭证/provider 轮换 + 删除/清理/重启 + 对外发送 + 实盘 + 高后果 cron | 高后果直接对主公拍板；**不**再强制走"朱雀方案→青龙云端+确认"中转 |
-| 青龙 | 高难度执行；自修 + review gate + commit 闭环 | 高后果**不**再强制（朱雀可接） |
+| **朱雀** | 研究、方案、根因复盘、技术取舍、风险边界、验证设计 | **无执行/提交/外部副作用权限**；不改代码/配置，不跑脚本，不 commit，不做 SQL/迁移/凭证/删除/重启/对外发送/实盘/cron |
+| 青龙 | 中高难度、高难度、跨模块、高后果执行；自修 + review gate + commit 闭环 | 研究方案、问题审查 |
 | 青蛇 | 中低难度 repo-contained 执行 | 必用 smallcode+codegraph+understand-anything 三件套 |
 | 玄武 | Wiki 编译/索引/健康度 | — |
 | 白虎 | 仅排查/审查 | 自修可走 review gate；不接新派工修复 |
 | 大象 | 路由、汇总、结晶；自审自 commit rules/AGENTS/SOUL/skills | — |
 
-**2 次连续失败硬规则**：任一执行角色（青龙/青蛇/玄武/白虎）同一任务**连续失败 2 次** → 大象**必须**升级朱雀（朱雀全权限执行）。不沿用旧执行角色 = 路由违规。
+**2 次连续失败硬规则**：任一执行角色（青龙/青蛇/玄武/白虎）同一任务**连续失败 2 次** → 大象**必须**升级朱雀做失败复盘和新方案；方案落地统一派青龙执行。不沿用旧执行角色死磕 = 路由违规。
 
 **派工规则变更的 SOP**（Pitfall 35）：
 
@@ -43,7 +43,7 @@ metadata:
 
 | 问 | 答 → 派谁 |
 |---|---|
-| **Q1 任务类型？** | 调研/方案/深挖/根因/可行性/未来可能性/反复错误 2 次以上 → **朱雀**<br>中低执行（≤3 文件 / ≤80 行 diff / 简单 config）→ **青蛇**<br>高难执行（≥4 文件 / 跨模块 / 高后果）→ **青龙**<br>wiki 编译/索引/健康度/信息汇总 → **玄武**<br>排查/审查/review 找 bug → **白虎** |
+| **Q1 任务类型？** | 调研/方案/深挖/根因/可行性/未来可能性/反复错误 2 次以上 → **朱雀出方案/复盘**<br>中低执行（≤3 文件 / ≤80 行 diff / 简单 config）→ **青蛇**<br>中高/高难执行（≥4 文件 / 跨模块 / 高后果）→ **青龙**<br>wiki 编译/索引/健康度/信息汇总 → **玄武**<br>排查/审查/review 找 bug → **白虎** |
 | **Q2 已知 bug 修复（不是新发现）？** | **青蛇/青龙**——白虎**只**排查不接新派工 |
 | **Q3 profile config.yaml / .env 改动？** | **大象自己**走 review gate（profiles/ 在 gitignore，派执行者无用） |
 | **Q4 brief 文件已 chmod 600 + ls 验证存在？** | 否则 dispatcher 报 `FileNotFoundError: brief_xxx.md` |
@@ -77,11 +77,11 @@ metadata:
 |---------|--------|---------|------|
 | 问答/澄清 | 状态、进度、结果汇总、知识查询 | 大象 | — |
 | 中低难度执行 | 单文件 <80 行 diff、≤3 文件、≤5 命令、简单配置值修改 | 青蛇 | 直派 |
-| 高难度执行 | ≥4 文件、≥80 行 diff、跨模块、新模块首次实现 | 朱雀→青龙 | 方案 |
+| 高难度执行 | ≥4 文件、≥80 行 diff、跨模块、新模块首次实现 | 青龙 | 执行 |
 | Wiki 编译 | raw→compiled、索引、健康度、入库 | 玄武 | 直派 |
 | 研究/方案 | 根因分析、技术调研、取舍分析、边界研究 | 朱雀 | 方案 |
 | 审查/排查 | bug 排查、风险分析、回归检查 | 白虎 | 审查 |
-| 高后果执行 | SQL/迁移/权限/删除/重启/对外发送/实盘 | 朱雀→青龙 | 高后果 |
+| 高后果执行 | SQL/迁移/权限/删除/重启/对外发送/实盘 | 青龙 | 高后果 |
 | 代码审查 | review gate findings 后的修复或审查 | 白虎（审查）/ 相应角色（修复） | 审查/直派 |
 
 **灰色地带映射：**
@@ -89,11 +89,11 @@ metadata:
 |-------------|---------|---------|------|
 | Code Review | 代码审查 | 白虎 | 审查 |
 | 测试编写（中低难度，≤3 文件） | 中低难度执行 | 青蛇 | 直派 |
-| 测试编写（跨模块/复杂） | 高难度执行 | 朱雀→青龙 | 方案 |
+| 测试编写（跨模块/复杂） | 高难度执行 | 青龙 | 执行 |
 | 文档撰写（代码相关文档/README） | 中低难度执行 | 青蛇 | 直派 |
 | 文档撰写（Wiki 入库/提炼） | Wiki 编译 | 玄武 | 直派 |
 | 配置变更（单值/单文件） | 中低难度执行 | 青蛇 | 直派 |
-| 配置变更（跨模块/多文件） | 高难度执行 | 朱雀→青龙 | 方案 |
+| 配置变更（跨模块/多文件） | 高难度执行 | 青龙 | 执行 |
 | 简单脚本编写 | 中低难度执行 | 青蛇 | 直派 |
 
 ### 第二步：难度判定（量化评分）
@@ -108,8 +108,8 @@ metadata:
 
 **难度分级：**
 - 总分 0-2 → **低/中低**（青蛇直派）
-- 总分 3-5 → **高**（朱雀方案→青龙/青蛇/玄武）
-- 总分 6-10 → **极高/高后果**（朱雀方案→青龙云端+确认）
+- 总分 3-5 → **中高/高**（青龙执行；确需研究/方案时先朱雀出方案）
+- 总分 6-10 → **极高/高后果**（青龙云端执行 + 主公确认；确需方案时先朱雀出方案）
 
 ### 第三步：通道选择
 
@@ -217,8 +217,8 @@ metadata:
 | 角色 | 允许 | 禁止 |
 |------|------|------|
 | 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；复杂任务必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套 | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证；研究/深挖/排查 |
-| 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**——**主责 = 研究/方案**，**权限 = 全权限（不限制，2026-06-15 主公第 4 次明确）**；**不主动接手任务/问题**——仅在「**主公特别指定**」或「**其他角色连续 2 次失败升级**」时**接手处理**任务/问题（**触发后**朱雀可做任何事：含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit 闭环）、**出方案** | **主动承接新派工 = 路由违规**；不触发时不主动接手处理任务/问题（含"主公让我研究 X 然后自动接着改代码"也算不主动）；研究/方案类任务中**拒绝**未经 brief 的"重做"指令 |
+| 青龙 | 中高难度/高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
+| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务复盘**——**主责 = 研究/方案**，**权限 = 研究与方案输出，无执行/提交/外部副作用权限**；主公特别指定或其他角色连续 2 次失败升级时，也只负责研究/复盘/出方案 | **承接执行 = 路由违规**；不改代码/配置，不跑脚本，不 commit，不做 SQL/迁移/凭证/删除/重启/对外发送/实盘/cron；研究/方案类任务中**拒绝**未经 brief 的"重做"指令 |
 | 玄武 | Wiki 编译/索引/健康度/入库；信息汇总 | 复杂代码、实盘、研究、审查 |
 | 白虎 | **仅排查/审查**（bug/风险/回归/脏改动/测试缺口）；已发现问题的修复可自修走 review gate | 研究方案、默认二次门禁、**直接承接新派工的执行/修复**（修复转青龙/青蛇） |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
@@ -229,10 +229,10 @@ metadata:
 |---|---|---|
 | 研究/方案/深挖/根因/可行性/排查 | **朱雀** | ❌ 青蛇/青龙/白虎 |
 | 中低难度执行（≤3 文件 / ≤80 行 diff / 简单 config 值） | **青蛇** | ❌ 白虎/朱雀 |
-| 高难度执行（≥4 文件 / 跨模块 / 高后果） | **青龙** | ❌ 白虎/青蛇 |
+| 中高/高难度执行（≥4 文件 / 跨模块 / 高后果） | **青龙** | ❌ 白虎/青蛇/朱雀 |
 | Wiki 编译/索引/健康度/信息汇总 | **玄武** | ❌ 其他 |
 | 已知 bug 修复（非新发现） | **青蛇/青龙** | ❌ 白虎（白虎只排查不接新派工） |
-| 反复错误 2 次以上任务 | **朱雀** 兜底（朱雀可自行落地 + commit 闭环，2026-06-15 起） | — |
+| 反复错误 2 次以上任务 | **朱雀** 复盘 + 重出方案；**青龙**执行落地 | ❌ 朱雀自行落地 |
 | 排查新发现 bug 后的修复 | **白虎**可自修走 review gate | — |
 
 **Pitfall — 白虎派工越界**（主公 2026-06-14 明确）："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"——白虎**只**接排查类新派工；看到"已知 bug 修复"派给白虎是错误的，应转青龙/青蛇。
@@ -312,8 +312,8 @@ test -d /Users/loyuruan/.hermes/.git && echo "~/.hermes is a git repo"
 
 - **白虎 = 仅排查/审查**；不承接"暂停 cron"、"改 profile config"、"改 gitignore"等纯执行任务。修复只发生在"review 中发现 bug"时。
 - **青蛇 = 中低难度执行**；复杂任务（多文件 / 跨模块 / 模糊需求）必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套保证质量。
-- **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-- **朱雀 = 顶级模型：权限=全权限（不限制）+ 主责=研究/方案 + 不主动接手任务/问题**（**2026-06-15 主公第 4 次明确**——朱雀能力上不限制；主责是研究/方案；仅在「**主公特别指定**」或「**其他角色连续失败 2 次升级**」两种触发条件下才接手处理；触发后朱雀可做任何事）。研究/方案/根因/2 次错误兜底 仍为主责。错误兜底是常规任务，不需要主公拍板。
+- **青龙 = 中高/高难度执行**；自修 + review gate + commit 闭环。
+- **朱雀 = 顶级模型：主责=研究/方案/根因，权限=研究与方案输出，无执行/提交/外部副作用权限**（**2026-06-15 主公重新明确**）。研究/方案/根因/2 次错误复盘仍为主责；方案落地由青龙执行。
 - **玄武 = WikiOps**；所有 wiki 编译/索引/健康度任务都应是玄武（含 cron 触发的 20:30 每日信息汇总、wiki 增量路由编译窗口等）。
 
 ## 汇报格式偏好（主公 2026-06-14 选 C "你定标准"）
@@ -338,14 +338,14 @@ test -d /Users/loyuruan/.hermes/.git && echo "~/.hermes is a git repo"
 ## 红线速查表
 
 - 【红】SQL/迁移/权限/删除/重启/对外发送/实盘 → **高后果通道**
-- 【红】跨模块重构 + 多文件交叉理解 → **方案通道**（朱雀先出方案）
+- 【红】跨模块重构 + 多文件交叉理解 → **青龙执行**；确需研究/取舍时先让朱雀出方案
 - 【红】大象自称"正在检查/执行/修复"（指向业务任务） → **串位违规**。例外：自身变更（rules/AGENTS/SOUL/skills）走 review gate + commit 不串位。
 - 【红】有任务就派**白虎**去"修复" → **串位违规**。白虎 = 仅排查/审查；发现 bug 转青龙/青蛇。
 - 【红】派**青蛇**跑研究/方案 → **串位违规**。研究 = 朱雀。
 - 【黄】中低难度直派失败/越界 → **升级方案通道**
 - 【黄】`delegate_task` 用于 >30s 任务 → **用 Kanban 替代**
 - 【黄】青蛇任务含 SQL/迁移/权限 → **禁止，升级青龙**
-- 【黄】同一执行角色同一任务**连续失败 2 次** → **朱雀错误兜底**（**2026-06-15 起朱雀可自行执行落地 + commit 闭环**，主公原话："其他角色连错两次就必须升级到朱雀兜底处理"）
+- 【黄】同一执行角色同一任务**连续失败 2 次** → **朱雀错误复盘 + 重出方案**；落地统一派青龙执行
 
 ### 角色路由细化（主公 2026-06-14 明确）
 
@@ -354,15 +354,15 @@ test -d /Users/loyuruan/.hermes/.git && echo "~/.hermes is a git repo"
 | **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
 | **白虎** | **仅排查/审查**；不承接执行/修复 | openai-codex OAuth | review dirty 改动 / 风险排查 / 验证 bug 修复 |
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
-| **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
+| **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
-| **朱雀** | **顶级模型：权限=全权限（不限制）+ 主责=研究/方案**（2026-06-15 主公第 4 次明确）：研究/方案 + 2 次错误兜底 + **不主动接手任务/问题**；**触发后**（主公特别指定 / 2 次失败升级）全权接手处理任务/问题（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit）；不触发时仅出方案 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底接手处理（仅触发后） |
+| **朱雀** | **顶级模型：主责=研究/方案，权限=研究与方案输出，无执行/提交/外部副作用权限**（2026-06-15 主公重新明确）：研究/方案 + 2 次错误复盘；不接手执行型任务 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 失败复盘 |
 
 **关键澄清**（主公多次重申，2026-06-15 进一步明确）：
 1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。例：白虎 review 仓库发现 bug → 派青蛇修。
-2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，**朱雀可自行执行落地 + commit 闭环**（2026-06-15 起）。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
+2. **错误复盘升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，随后派青龙执行落地。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
 3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
-4. **朱雀 = 顶级模型：权限=全权限（不限制）+ 主责=研究/方案 + 不主动接手任务/问题**（2026-06-15 主公第 4 次明确）。朱雀能力上**不**受任何边界限制（可做所有事），但默认只出研究/方案/根因；**不主动**接手处理任务/问题——仅在「**主公特别指定**」或「**其他角色连续失败 2 次升级**」两种触发条件下才接手处理（触发后朱雀可做任何事）。**大象不得把"普通执行型任务"或"高后果任务"默认派给朱雀**——大象派朱雀的硬前提是"已触发"。
+4. **朱雀 = 顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出，无执行/提交/外部副作用权限**（2026-06-15 主公重新明确）。主公特别指定或 2 次失败升级时，也只派朱雀研究/出方案；执行落地统一交青龙。
 
 > 📌 **规则迭代处理 playbook**（2026-06-15 朱雀 4 次迭代实战总结）：当主公对角色边界/规则做迭代式修正时，遵循 `references/rule-iteration-playbook.md` 的 **权限 × 行为 2-axis 框架** + **模糊词确认检查表** + **迭代 commit 链追踪模式**。
 > - 2-axis：权限（能力上限）和 行为（主动出手时机）是独立维度——必须分开追踪
@@ -532,7 +532,7 @@ git -C /Users/loyuruan/hermes-agent check-ignore -v /Users/loyuruan/.hermes/cron
    - **白虎 = 排查/审查**。**主公原话**："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"。**白虎不接显式修复任务**（如"派白虎改 X 配置文件"= 派白虎去执行 X = 路由违规，即使跑通也违规）。但**排查/审查过程中发现问题可顺手修 + review gate + commit**——这是"review → 修"两步合一，**不**是"派修复任务"。判定法：任务的 description 是否有"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json"等显式动词？→ 转青龙/青蛇执行。
    - **青蛇 = 中低难度执行**；复杂任务必须同时调用 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套辅助（保证任务质量）。
    - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-   - **朱雀 = 顶级模型：权限=全权限（不限制）+ 主责=研究/方案 + 不主动接手任务/问题**（**2026-06-15 主公第 4 次明确**——朱雀能力上不限制；主责是研究/方案；仅在「**主公特别指定**」或「**其他角色连续失败 2 次升级**」两种触发条件下才接手处理；触发后朱雀可做任何事）。研究/方案/根因/2 次错误兜底 仍为主责。**大象不得把"普通执行型任务"或"高后果任务"默认派给朱雀**——大象派工时必须确认"是否触发"才派朱雀。
+   - **朱雀 = 顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出，无执行/提交/外部副作用权限**（2026-06-15 主公重新明确）。主公特别指定或 2 次失败升级时，也只派朱雀研究/出方案；执行落地统一交青龙。
    - **执行任务派 baihu = 路由违规**。即使 baihu 跑通也不代表对——主公不接受"派错了但跑通了"。派工前先核对角色矩阵。
 
 17. **profile / .gitignore 范围**（主公 2026-06-14 明确）：
@@ -1207,7 +1207,8 @@ done
 
 **记忆点**：
 - provider 失败级联顺序：**青龙 429 → 白虎 OAuth → 青蛇 gemini-cli**（按"国内可访问"+"不消耗付费 API"+"复杂度适配" 三维选载体）
-- 失败 1 次 ≠ 停重试，**不同 profile 是不同载体**（不是同工具错）；连续 3 个不同 provider 全挂才升级朱雀
+- 失败 1 次 ≠ 停重试，**不同 profile 是不同载体**（不是同工具错）
+- **2 次连续失败硬规则触发条件**（关键澄清，2026-06-15 cron 跳票实战）：**同任务**（不是同角色）跨 profile 失败 2 次即升级朱雀。本会话实战 = 白虎（fail 1，给"误报"诊断无修复）+ 青龙（fail 2，opencode-go 429）= **同任务 cron 跳票失败 2 次**，按硬规则应直接升级朱雀，不沿用白虎/青龙。这跟"provider 级联 3 连失败才升级"是**不同维度**：provider 级联 = **换载体**（白虎→青蛇），是工具层；同任务失败 2 次 = **升级朱雀**，是角色层。两者不互斥（按情况先后触发）。
 - 白虎接"已知 bug 修复"需要 brief 显式标"自修 + review_gate 模式"——SOUL 边界
 
 ---
@@ -1506,7 +1507,7 @@ done
 - Turn 2 主公："朱雀是全权限"
   - **大象先 clarify 3 选项**（用 `clarify` 工具，3 个最可能语义边界）
   - 主公选 A（字面全权限） + 解释："朱雀是我们最顶级的模型，最强大的角色，所以给他全权限没有问题"
-  - 大象拆旧"高后果通道"（朱雀方案→青龙云端+主公确认）→ 朱雀直接执行所有高后果
+  - 历史旧口径曾拆旧"高后果通道"并误导为朱雀承担高后果执行；当前已废止，仍走朱雀方案 → 青龙云端 + 主公确认
   - commit `780ee92` "rules(roles): 2026-06-15 朱雀全权限"（5 files / +68/-26）
 
 **SOP（派工规则变更 = clarify 先行 + 6 文件同步 + SKILL 多视角强化）**：
@@ -1657,7 +1658,7 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 
 **场景（已陈旧，详见下方 2026-06-15 更新）**：主公选 2 升级朱雀处理失败任务（含诊断+修补）。大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` → 朱雀诊断+patch 草案完成 → 但朱雀 profile 的 CLI 工具面**无 terminal/git/code_execution** → patch 无法落地。
 
-**实战根因**：`hermes --profile zhuque --cli` 的 CLI 会话工具面受 profile 的 `disabled_toolsets` 限制。朱雀 profile 按设计不含执行工具面（研究/方案角色），因此即使触发后全权接手，也无法 shell/git 操作。
+**实战根因**：`hermes --profile zhuque --cli` 的 CLI 会话工具面受 profile 的 `disabled_toolsets` 限制。朱雀 profile 按设计不含执行工具面（研究/方案角色），当前规则下朱雀不接手执行；如需 shell/git 操作，必须派青龙执行。
 
 **修法（三选一，按推荐优先级）**：
 
@@ -1788,58 +1789,22 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 - **"再开一次会话"** 几乎总意味着**没干**——换载体，不重派同 profile
 - brief 收口清单把"禁止伪完成 + 必须有 commit hash"显式写入，让执行角色无歧义
 
-### Pitfall 42 — 朱雀"全权处理"语义边界：执行授权 ≠ profile 工具面（2026-06-15 实战）
+### Pitfall 42 — 旧朱雀执行授权口径已废止（2026-06-15 主公重新明确）
 
-**场景**：主公在 DM 触发朱雀处理（"选 3 让朱雀去修复 + commit"或类似），大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` 让朱雀直接做。**但朱雀 profile 的 `disabled_toolsets` 显式禁用 `terminal/code_execution/git/delegation/cronjob/messaging`**——朱雀只能诊断 + 输出，**不能** apply patch、跑命令、git commit。
+**新规则**：朱雀只研究、出方案、做根因复盘；无执行/提交/外部副作用权限。中高难度、高难度、跨模块、高后果任务全部由青龙执行。
 
-**根因（关键概念区分）**：
-- "朱雀全权处理"（2026-06-15 主公明确）= **执行授权**（行为边界）——朱雀触发后**不**再走"朱雀方案→青龙云端+主公确认"中转
-- "profile 工具面" = `profiles/zhuque/config.yaml` 的 `disabled_toolsets`（能力边界）——决定朱雀 CLI 实际能调的工具
-- **两者正交**：执行授权是派工路由的"行为"维度；profile 工具面是技术实现的"能力"维度
-- 朱雀触发 ≠ 朱雀有 terminal/git。**即使触发，朱雀 CLI 仍按设计不含执行工具面**
-
-**陷阱**：
-- ❌ 派朱雀"apply patch + review_gate + commit" → 卡在工具面（**重犯 Pitfall 40**）
-- ❌ 大象擅自改 `profiles/zhuque/config.yaml` 把 terminal/code_execution 移出 disabled_toolsets → 违反 SOUL "只以 config.yaml 为准" + 改角色设计（朱雀 = 研究/方案，**不**是执行）
-- ❌ "朱雀全权"理解为"朱雀有 terminal/git"——执行授权与工具面混淆
-- ❌ 派朱雀后不验证"任务是否真做了"——白虎/朱雀 CLI 伪完成识别见 **Pitfall 41**
-
-**标准处置**（按推荐度排序）：
-
-1. **拆两段派工**（推荐 / 默认）：朱雀出方案 + 出 patch 草案 → 另派有 terminal 的执行角色（白虎/青龙/青蛇）apply + review_gate + commit。**Pitfall 40 修法 #1 推广**
-2. **delegate_task**：`delegate_task(goal="...", toolsets=["terminal","file","git"])`——**当前 profile 模型接手**（不一定是朱雀级），权衡推理质量
-3. **主公明确改 profile config**（高后果/不可逆）：见下方"profile config 修改 = 元规则变更"子段
-
-**profile config 修改 = 元规则变更**（高后果不可逆）：
-
-主公"先给朱雀全工具权限"是改朱雀 profile 工具面 = 改朱雀角色设计（比"朱雀全权限"——Pitfall 35 涵盖的行为授权——更激进）。
-
-| 方案 | 影响 | 适用 |
-|---|---|---|
-| **永久**改 `profiles/zhuque/config.yaml` 移出 terminal/code_execution | 朱雀以后**所有**触发都有 terminal/git；改角色设计 | 主公明确"朱雀 = 顶级执行者" |
-| **临时**改 config + 用完改回 | 任务期间有 terminal；任务完恢复 | 主公明确"就这一次" |
-| **不**改 config，走两段派工 | 朱雀保持研究/方案角色 | 默认（推荐） |
-
-主公拍板 checklist：是否**真**要永久改朱雀角色设计？→ 同步更新 **Pitfall 40 + AGENTS.md 朱雀角色行 + rules/roles.md + profiles/zhuque/SOUL.md**（参考 **Pitfall 35** 6 文件同步 SOP）。还是临时改用完回滚？→ 大象备份原 config.yaml → 改 → 执行 → 改回。
-
-**派工 brief 必含"朱雀工具面声明"段**（避免后续主公反问"朱雀怎么没做？"）：
+旧实战中放开朱雀工具面、让朱雀承担落地和 commit 的说法均已废止。未来遇到同类需求：
 
 ```markdown
 ## 朱雀工具面预检
-- 朱雀 profile `disabled_toolsets` 含 terminal/code_execution/git/delegation/cronjob/messaging
-- 本任务"落地 + commit"需要 terminal/git → **走两段派工**（朱雀出方案 + 另派白虎/青蛇 apply）
-- 或主公明确"改 profile config" → 大象备份/改/执行/回滚 config.yaml
-- 派朱雀 CLI 模式**禁止**直接派落地任务
+- 朱雀任务只允许研究/方案/根因复盘。
+- 需要落地、commit、SQL/迁移、凭证/provider、删除/重启、对外发送、实盘、cron → 派青龙执行。
+- 2 次连续失败 → 朱雀复盘并重出方案，随后青龙执行。
+- 不通过临时/永久放开朱雀 profile 工具面来让朱雀执行。
 ```
 
-**记忆点**：
-- "全权处理" = 执行授权（行为边界）
-- "profile 工具面" = `disabled_toolsets`（能力边界）
-- 两者正交；朱雀触发 ≠ 朱雀有 terminal/git
-- 默认走 Pitfall 40 修法 1（两段派工）
-- 改 profile config = 元规则变更 = **主公明确 + 临时 vs 永久** 拍板
-
-### Operational Rule — `CODEX_REVIEW_PATHS` env var 限定 review_gate 范围（2026-06-15 实战）
+### Operational Rule — `CODEX_REVIEW_PATHS`
+ env var 限定 review_gate 范围（2026-06-15 实战）
 
 `scripts/review_gate.sh` **不**接受 `--paths` CLI flag（实测 2026-06-15 大象自己的 skill 改动走 review_gate 时踩到）。要限定 review/commit 范围必须用 env var：
 
@@ -1866,6 +1831,136 @@ CODEX_REVIEW_PATHS="skills/foo/SKILL.md scripts/bar.py" bash scripts/review_gate
 - 限定 review 范围 = `CODEX_REVIEW_PATHS` env var（不是 `--paths` flag）
 - `CODEX_REVIEW_AUTO_COMMIT_PATHS` 独立指定 commit 范围
 - 大象自审变更走 review_gate 时**必带**这两个 env var
+
+### Pitfall 43 — 派工 brief 必含 "out-of-scope 禁止" 段 + `tee 落盘` 收口模式（2026-06-15 朱雀 cron 跳票修复全程实战）
+
+**场景**：派朱雀（profile=zhuque）/ 白虎 / 青龙 / 青蛇跑任务，brief 只写"任务是什么 / 边界是什么"，**没**显式写"禁止顺手改哪些文件"。执行角色在工具面（terminal/git/code_execution）自由状态下，可能"发现"看似相关的问题并自动修——产出"out-of-scope 改动"（dirty 但与 brief 任务无关），污染 working tree 干扰收口。
+
+**实战案例（2026-06-15 派朱雀修 cron 跳票）**：
+- Brief 范围：修 `cron/jobs.json` 让两任务 last_run_at 与实际执行时间对齐
+- 朱雀实际产出 5 个文件 dirty，**仅 1 个**是 brief 范围（`cron/jobs.json`，commit `8ea9149`）：
+  - ✅ `cron/jobs.json`（brief 任务）→ commit 进
+  - ⚠️ `.gitignore`（朱雀加 `**/.env` + `**/.env.*`）→ 跟 brief 无关，但**本身合理**（防止 .env 被 commit）
+  - ⚠️ `config.yaml`（朱雀加 `deepseek-v4-pro` provider）→ 跟 brief 无关，疑似绕青龙 429 的"side fix"
+  - ⚠️ `profiles/baihu/config.yaml`（朱雀改白虎默认模型到 `deepseek-v4-pro/opencode-go`）→ 跟 brief 无关
+  - ⚠️ `skills/rainevo/gbrain/.gitignore`（朱雀删 `!.env.*.example` 例外行）→ 跟 brief 无关
+  - ⚠️ `profiles/qinglong/.env` 删除 + `skills/rainevo/gbrain/.env.testing.example` 删除（朱雀 staged 删）→ 物理文件还在，但 git 跟踪被移除
+- 朱雀最后回报："当前仍有无关 working tree dirty，我没有纳入本次提交"——**知道**是 dirty 但**未**事前问大象
+- 后果：大象必须**二次审视**每处 dirty 是否该 commit/回滚/暂留，浪费一轮澄清
+
+**陷阱**：
+- ❌ 派工 brief 不写"out-of-scope 禁止"段 → 执行角色"顺手"改其他文件 → 污染 dirty
+- ❌ 大象收到回报后逐个文件决策 → 浪费 token + 推慢
+- ❌ 执行角色"自动"删 .env 文件 / 改 profile config / 加 gitignore 规则——**这些是元规则变更**，应 STOP + 报告，不擅自动
+- ❌ 大象 brief 末尾用 `| tail -N` 截断大象侧输出（参见 Pitfall 41）——**但本次实战改用** `tee > /tmp/<name>.log` 落盘，救了一命
+
+**修法（派工 brief 模板必含 out-of-scope 禁止段）**：
+
+```markdown
+## 禁止顺手改（out-of-scope）
+
+**只**改 brief 范围内文件。其他 dirty 改动**禁止**自动 commit，发现需改时**立刻 STOP + 报告大象**：
+- ❌ 禁止改 `~/.hermes/profiles/<any>/config.yaml` / `.env`（profile 改动 = 元规则变更）
+- ❌ 禁止改 `.gitignore`（除非 brief 显式说要加规则）
+- ❌ 禁止改 `config.yaml` providers 段（除非 brief 显式要切 provider）
+- ❌ 禁止删 / 重命名 / 移动 任何文件（除非 brief 显式说）
+- ❌ 禁止顺手"修"看起来相关的其他 bug（除非 brief 显式说）
+
+如果发现需要改以上文件 → **立刻 STOP**，列"发现 X 需改，但属 out-of-scope，等大象拍板"，**不**自动改、不自动 commit。
+
+## 收口
+- 完成 brief 任务后 dirty **只**应在 brief 列出的文件范围内
+- 如果 dirty 超出 brief 范围 → **STOP + 报告大象**，不自动 commit
+```
+
+**配套修法（tee 落盘 + process log 重读替代 `| tail -N`）**：
+
+```bash
+# ❌ Pitfall 41 警告的：截断大象侧输出
+terminal(background=true, command="...hermes --profile zhuque ... 2>&1 | tail -5")
+
+# ✅ 本次实战采用：tee 落盘 + 让 hermes 完整输出 + 大象侧按需重读
+terminal(background=true, command="...hermes --profile zhuque ... 2>&1 | tee /tmp/<task>-<date>.log | tail -3",
+         notify_on_complete=true)
+# 大象侧:
+#   process(action="log", session_id=..., limit=500) 读 background stdout
+#   cat /tmp/<task>-<date>.log  读完整执行日志
+# 好处：tee 落盘让白虎/朱雀完整输出可二次审视；tail -3 仅是"快速看结论"快捷方式
+```
+
+**tee 落盘 vs 纯 process log 区别**：
+- `process(action="log")` 拿的是 background process 的 stdout 缓冲——`tail -3` 截断后前面的内容**可能**仍可读（取决于实现），但**不保证**
+- `tee /tmp/<name>.log` 强制落盘**完整**输出到独立文件——主公 ask 任何细节时大象可 `cat /tmp/<name>.log` 即时调出
+- **推荐组合**：`tee /tmp/<name>.log | tail -3` 同时落盘 + 通知里给简短结论，**两全**
+
+**反模式**：
+- ❌ 派工 brief 不写 out-of-scope 禁止段
+- ❌ 执行角色发现"看起来相关"问题就自动 fix（不论合理性）
+- ❌ 大象看到 dirty 超 brief 范围就 "未深究直接 commit 全部"
+- ❌ 派工命令用 `| tail -N` 截断（参见 Pitfall 41）
+- ❌ 大象看到"未纳入本次提交"就觉得 OK
+- ✅ brief 必含 "out-of-scope 禁止" 段
+- ✅ 执行角色发现 out-of-scope 改动 → STOP + 报告，不擅自动
+- ✅ 大象收口前用 `git status --short` 列所有 dirty，**逐个**判定归属
+- ✅ `tee /tmp/<name>.log | tail -3` 落盘 + 通知结论
+
+**记忆点**：
+- 派工 brief 必含"out-of-scope 禁止"段（元规则变更 + 文件改动清单）
+- 执行角色发现范围外问题 → STOP + 报告，不擅自动
+- 派工命令 `tee /tmp/<name>.log | tail -3` 落盘 + 通知结论（双保险）
+- 大象收口前 `git status --short` 逐个 dirty 判定归属
+- "未纳入本次提交"≠ "OK"——大象必须审视每处 dirty
+
+### Operational Rule — profile config 改动必须 clarify 3 选项（永久/临时/不改）+ 备份原 config
+
+主公 DM 指令含"改 X profile config" / "给 X 全工具权限" / "调整 X 工具面" 等——**profile config 改动 = 元规则变更**（参见 Pitfall 35），**必**先 clarify 3 选项再动手：
+
+| 选项 | 含义 | 后果 |
+|---|---|---|
+| **永久**改 config | X profile 以后**所有**触发都按新 config 走 | 改角色设计；不可逆；需同步 6 文件（AGENTS.md 朱雀行 + 2 个 SKILL.md Pitfall + rules/roles.md + profiles/<x>/SOUL.md + Pitfall 35 实战 SOP） |
+| **临时**改 config | 用完恢复原 config | 任务期间有效；任务完回滚；需备份原 config 落 `.bak-<date>` |
+| **不**改 config | 走两段派工（朱雀出方案 + 另派有 terminal 的执行角色 apply） | 保持角色设计；推荐默认 |
+
+**SOP（clarify → 备份 → 改 → 同步 → 收口）**：
+
+1. **必先 clarify 3 选项**——大象用 `clarify` 工具列 3 选项 + 推荐默认（"不 改 config"），等主公选
+2. **主公选"永久"**：走 Pitfall 35 的 6 文件同步 SOP（含 2 个 SKILL.md Pitfall 段更新 + AGENTS.md 角色行更新 + rules/roles.md 更新 + profiles/<x>/SOUL.md 更新 + memory 更新）
+3. **主公选"临时"**：
+   ```bash
+   # 1. 备份原 config
+   cp ~/.hermes/profiles/<x>/config.yaml ~/.hermes/profiles/<x>/config.yaml.bak-<date>
+   # 2. 改 config
+   patch ~/.hermes/profiles/<x>/config.yaml ...
+   # 3. 派工（用新 config 的 profile 跑）
+   # 4. 任务完恢复原 config
+   cp ~/.hermes/profiles/<x>/config.yaml.bak-<date> ~/.hermes/profiles/<x>/config.yaml
+   # 5. 验证恢复（diff 应为空）
+   diff ~/.hermes/profiles/<x>/config.yaml ~/.hermes/profiles/<x>/config.yaml.bak-<date>
+   ```
+4. **主公选"不改"**：走 Pitfall 40 修法 #1（两段派工）
+5. **所有选项都必读 Pitfall 28**（profile config 引用必先 `read_file` 复验当前值）—— memory 只缓存"复验"规则，不缓存具体值
+
+**历史案例（2026-06-15 朱雀全工具权限，当前已废止，不可复用）**：
+- 当时主公说："先给朱雀全工具权限，然后重新派朱雀"（历史口径；当前朱雀执行权限已收回）
+- 大象先列 4 个选项（永久/临时/不改/暂停），**未**直接动手
+- 主公选"永久"
+- 当时大象备份 zhuque config → 改 disabled_toolsets 精简为 4 项安全网 → 同步规则 → review_gate + commit `03df271`；当前不得按此方式恢复朱雀执行权限
+- 备份文件：`~/.hermes/profiles/zhuque/config.yaml.bak-2026-06-15`（保留供回滚）
+
+**反模式**：
+- ❌ 主公说"改 X config"→ 大象直接动手（不 clarify 3 选项）
+- ❌ 永久改完不备份原 config（回滚困难）
+- ❌ 永久改完不同步 6 文件（规则不一致）
+- ❌ 临时改完不恢复（profile 状态污染全局）
+- ❌ 临时改期间又有别的派工用同 profile（**临时 config 会被该派工继承**——污染派工结果）
+- ❌ 改 profile config 但**不**改对应 AGENTS.md / SKILL.md 角色行（**未来派工边界模糊**）
+
+**记忆点**：
+- profile config 改动 = 元规则变更，**必** clarify 3 选项（永久/临时/不改）
+- 永久：6 文件同步 SOP（Pitfall 35）
+- 临时：备份 `.bak-<date>` → 改 → 任务 → 恢复 → diff 验证
+- 不改：两段派工（默认推荐）
+- 改前 `read_file` 复验当前值（Pitfall 28）—— memory 不缓存具体值
 
 ### 新参考文件
 
