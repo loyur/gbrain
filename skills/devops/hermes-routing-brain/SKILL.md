@@ -1655,7 +1655,7 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 
 ### Pitfall 40 — 朱雀 CLI 模式缺 terminal → 执行业务需 delegate_task 或另派执行角色（2026-06-15 实战）
 
-**场景**：主公选 2 升级朱雀处理失败任务（含诊断+修补）。大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` → 朱雀诊断+patch 草案完成 → 但朱雀 profile 的 CLI 工具面**无 terminal/git/code_execution** → patch 无法落地。
+**场景（已陈旧，详见下方 2026-06-15 更新）**：主公选 2 升级朱雀处理失败任务（含诊断+修补）。大象派 `hermes --profile zhuque --cli --yolo -z "<brief>"` → 朱雀诊断+patch 草案完成 → 但朱雀 profile 的 CLI 工具面**无 terminal/git/code_execution** → patch 无法落地。
 
 **实战根因**：`hermes --profile zhuque --cli` 的 CLI 会话工具面受 profile 的 `disabled_toolsets` 限制。朱雀 profile 按设计不含执行工具面（研究/方案角色），因此即使触发后全权接手，也无法 shell/git 操作。
 
@@ -1683,10 +1683,110 @@ bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
 
 **反模式**：
 - ❌ 朱雀 CLI 诊断完后大象亲自 apply patch（违反"大象不执行业务"规则）
-- ❌ 重用朱雀 CLI 派第二次"去 apply"（仍无 terminal 工具面）
+- ❌ 重用朱雀 CLI 派第二次"去 apply"（仍无 terminal 工具面）—— **2026-06-15 后此条作废，见下方更新**
 - ❌ 不汇报结果即以为已完成（主公"完成了吗？"反问——默认静默不适用于主公在等的任务收口）
 
-**记忆点**：`hermes --profile zhuque --cli` 工具面 = 研究+输出。需要 terminal/git 的执行段另派白虎/青龙/青蛇，不给朱雀。
+**记忆点（陈旧 2026-06-15 前）**：`hermes --profile zhuque --cli` 工具面 = 研究+输出。需要 terminal/git 的执行段另派白虎/青龙/青蛇，不给朱雀。
+
+---
+
+**🔄 2026-06-15 工具面升级（主公永久拍板）**
+
+朱雀 profile `disabled_toolsets` 精简为仅保留 `messaging / computer_use / cronjob / memory` 四个安全网，其余工具（含 terminal / code_execution / delegation / browser / vision / image_gen / tts 等）全部开放。这意味着：
+
+- ✅ 单段派朱雀 `apply patch + bash -n + review_gate + commit` 合法且落地
+- ✅ 朱雀可独立跑诊断命令、读源码、写文件、做 git 操作
+- ⚠️ **拆两段仍推荐**（避免单次任务过长；保持角色分工清晰；失败易回滚）
+- ⚠️ 安全网保留：messaging/computer_use/cronjob/memory 仍禁，避免朱雀误发消息、误控桌面、误建定时任务、污染记忆库
+- ⚠️ 改动不可逆：朱雀以后任何触发都有 terminal/git，触发时需主公明确指定或按"连续 2 次失败升级"硬规则
+
+### Pitfall 41 — 派工 brief 用 `2>&1 | tail -N` 截尾 = 收不到完整证据；白虎/朱雀 CLI "伪完成" 必须用 process log 重读（2026-06-15 实战）
+
+**场景**：大象用 `terminal(background=true, notify_on_complete=true)` 派白虎/朱雀/青龙执行排查 + 修复任务，brief 末尾 shell 拼接 `2>&1 | tail -5` 限制输出长度，期待 background 完成通知里看到"简短结论"即可收口。
+
+**陷阱 1：`| tail -N` 截断证据链**
+
+- background 完成通知**只**传 stdout/stderr 的**最后 N 行**（按 shell pipe 自然截断）
+- 白虎/朱雀的"诊断 + 修复"任务输出**关键证据常在中间**（"我先看了 X，发现 Y 错在 Z，patch 试了 N 次..."），头尾往往只有"开始"和"结论"两句话
+- 大象按头尾拼凑"任务完成"——但中间证据（具体哪行代码错了 / 试了什么 fix / 是否真落地）全没
+- 实战（2026-06-15 派白虎排查 cron 跳票）：派工命令尾部加了 `| tail -5` → 通知里只看到 5 行 → 白虎的实际"我没真执行，需要再开一次会话"隐藏在通知尾部
+- 更隐蔽的：白虎/朱雀的 final response 是"诊断结论 + 自述状态"**风格**——不像青蛇/青龙有 patch diff、commit hash 等强证据
+- 大象看到"我先给你明确结论" → 误以为"白虎已诊断完毕，下一步让它执行"——**实际是白虎在请求"再开一次会话"**
+
+**陷阱 2：白虎/朱雀 CLI 模式"伪完成"（仅诊断不落地）**
+
+- 白虎 CLI 收到"排查 + 修复" brief 后，可能返回**纯诊断报告**（含"## 根因分析""## 修复建议"等段）——**不**真写文件、不跑 review_gate、不 commit
+- 标志语句：①"我先给你明确结论" ②"需要你允许我再用一次会话继续执行" ③"修法（三选一）" ④"反模式"——**没有 patch diff、没有 git diff、没有 commit hash**
+- 大象误判：把"诊断报告"当"完成态"，或被"再开一次会话"诱导立刻重派同 brief（同载体白虎可能同样伪完成）
+- 实战（2026-06-15 cron 跳票排查）：白虎的回复实际是"诊断结果 + 请求新会话"，**不是**"已修复"——但因 `| tail -5` 截断大象只见头几行的"明确结论"，险些误判
+
+**修法（大象派工收口铁律）**：
+
+1. **派工命令绝不 `| tail -N`**——让 hermes 子进程 stdout 完整进 wrapper；输出截尾由 `process(action="log")` 在大象侧按需取
+
+   ```bash
+   # ❌ 错
+   terminal(background=true, command="...hermes --profile baihu ... 2>&1 | tail -5")
+   # ✅ 对
+   terminal(background=true, command="...hermes --profile baihu ... 2>&1")
+   # 大象侧: process(action="log", session_id=..., limit=500)
+   # 收口时按 HERMES_TAIL_LINES 截最后 N 行
+   ```
+
+2. **派工后必查"实际状态变化"清单**（三件套，**不**靠白虎/朱雀自述）：
+
+   | 维度 | 验证命令 | 期望变化 |
+   |---|---|---|
+   | 文件落地 | `git -C ~/.hermes status --short` 或 `ls -la <target_file>` | 应有 M / new file |
+   | 状态字段 | `cronjob(action="list")` 重查 last_run_at / last_status | 应有变化（若任务是修 cron） |
+   | git 提交 | `git -C ~/.hermes log --oneline -5` | 应有新 commit hash |
+   | 实际效果 | 跑 fresh verification 命令（JSON 合法 / SHA 对齐 / dry-run） | 应 PASS |
+
+   **任何一项无变化 = 未完成**——**不**采纳白虎的"我已诊断"或"请再开一次会话"。
+
+3. **白虎/朱雀 CLI "伪完成"识别清单**（final response 含任一标志 → 视为未完成）：
+
+   - ❌ 含"再开一次会话" / "需要你允许" / "建议下次" 措辞
+   - ❌ final response 是"诊断报告"形态（"## 根因""## 建议"）**无** patch diff
+   - ❌ 含 A/B/C/D 选项让大象选（说明白虎自己也没拍板）
+   - ❌ 用"修复"作动词但**无**实际 write_file / patch / terminal 调用的产出证据
+   - ❌ "我先给你明确结论" / "请允许我" / "需要你确认"等请求式语气
+
+4. **白虎/朱雀要求"再开一次会话"时的正确处置**：
+
+   - ❌ 立即重派同 brief（白虎可能再伪完成，浪费 token）
+   - ❌ 立刻采纳"再开一次"（dispatcher 不支持 session resume；白虎 CLI 是新进程）
+   - ✅ 大象**先查证据**（清单第 2 项），**有变化** → 大象自己收口或派"只做 commit 收口" brief
+   - ✅ **无变化** → **不**重派白虎，换载体（青蛇/青龙），brief 必含"实际文件状态表"段（参见 Pitfall 31）**+**"禁止再返回'再开一次会话'式回复"
+   - ✅ 仍失败 2 次 → 按 SOUL.md "2 次连续失败硬规则" 升级朱雀
+
+5. **派工 brief 必含"收口自检清单"**（让执行角色不"伪完成"）：
+
+   ```markdown
+   ## 收口自检（执行后必跑 + 回报时贴结果）
+   - [ ] `git status` 是否有 dirty（M / new file）？
+   - [ ] 目标文件实际内容已更新？（`grep "<expected>" <file>` 命中）
+   - [ ] 已跑 `scripts/review_gate.sh` 并 PASS？
+   - [ ] 已有 commit hash？
+   - [ ] **禁止**返回"诊断报告"形态无 patch；**禁止**请求"再开一次会话"；**禁止**输出 A/B/C/D 让大象选（除非显式标"需主公拍板"）
+   ```
+
+**反模式**：
+- ❌ 派工命令尾部 `| tail -N` 限制输出
+- ❌ 看到白虎"诊断报告"当"完成"
+- ❌ 看到"再开一次会话"立即重派同 brief
+- ❌ 不查文件状态就相信白虎/朱雀自述
+- ✅ 派工命令完整输出 + 大象侧 process log 取证据
+- ✅ 三件套（文件 / 状态字段 / commit）验证
+- ✅ "伪完成"标志识别 → 换载体不重派同角色
+- ✅ brief 收口自检清单把"禁止伪完成"写进去
+
+**记忆点**：
+- **`| tail -N` 是派工收口最隐蔽的杀手**——大象只见头尾，证据链断
+- **白虎/朱雀 CLI 模式的"伪完成"是真实的**——它们擅长诊断 + 给方案，**不擅**直接落地（profile disabled_toolsets 决定）
+- **大象收口三件套**：git status / cron list 重查 / 实际效果验证
+- **"再开一次会话"** 几乎总意味着**没干**——换载体，不重派同 profile
+- brief 收口清单把"禁止伪完成 + 必须有 commit hash"显式写入，让执行角色无歧义
 
 ### 新参考文件
 
