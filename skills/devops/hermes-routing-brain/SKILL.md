@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.3.0
+version: 1.4.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -30,7 +30,7 @@ metadata:
 派工前先回答：
 
 1. 这是问答/澄清，还是需要执行/研究/审查/Wiki/cron？
-2. 是否命中高后果：SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron？
+2. 是否命中高后果：SQL、迁移、权限/凭证/provider、删除/清理、重启、对外发送、实盘、高后果 cron？
 3. 是否需要研究、方案、根因、技术取舍？
 4. 是否是已知修复/已知改动？是则白虎不是主路径。
 5. 同一执行角色是否同一任务连续失败 2 次？是则朱雀复盘重出方案，再交青龙执行。
@@ -40,6 +40,8 @@ metadata:
    - **不走 git** = `MacClaw/` 数据 + `wiki_manager/prompts/`
    - **走 git** = `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等所有 skill 文件
    - 模糊措辞"wiki 范畴"会被执行者扩大化（参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束）。
+9. **是否给主公 A/B/C 选型**？是则**先派朱雀给建议**（主公 2026-06-15 偏好）：朱雀出推荐方案 + 理由 → 朱雀建议回来 → 再让主公拍板。**不允许跳过朱雀给裸选项**。朱雀派工 brief 必须显式说"只给建议不执行"，朱雀不改文件、不 commit、不派执行。
+10. **派工后必跑 fresh verification 4 件套**（Pitfall 41：dispatcher `exit_code=0` ≠ 实际完成）：(a) `git log --oneline -N` 看新 commit (b) `git show <sha> --stat` 看每 commit 实际改了什么 (c) `git status --short` 看剩余 untracked/M (d) **读完整报告/log 文件**验证 dispatcher takeaway 真实（**不**信一行 takeaway）。详见下方 §"派工后 fresh verification 4 件套"。
 
 ## 角色速判
 
@@ -119,6 +121,35 @@ metadata:
 - commit hash 或未提交原因
 - 阻塞项和下一步
 ```
+
+## 主公偏好的汇报格式（2026-06-15 优化）
+
+> 解决 memory 提到但 SKILL.md 实际无此段的不一致（与 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 同期沉淀）。来源：主公 2026-06-15 明确指示"重新优化汇报格式，用简洁清晰的语言"。
+
+大象给主公的 status board / 状态汇报：
+
+1. **状态 1 行**：`N跑|N完|N阻`（无前缀、数字紧贴）
+2. **关键 ≤ 3 行**：每行 `emoji + 标题 + 关键数据`（pid / SHA / 数字），**不**展开理由/边界/路径/diff
+3. **默认静默**：被问起 / 出错 / 阻塞才发；纯问答不用
+4. **完整复盘**留给 Rainevo 结晶产物和 `reports/`
+
+**主公短回复**（"可以"/"OK"/"确认"）**不**追加新汇报。**不**展开命令 / 错误堆栈 / diff。**会**话长 + 任务状态变化时出 status board；纯问答回合**不**用。
+
+## 派工后 fresh verification 4 件套（主公授权 + Pitfall 41）
+
+> 朱雀方案默认作为执行依据落地（主公 2026-06-15 选 A）+ dispatcher `exit_code=0` ≠ 实际完成（pitfall）。**大象派工后必跑 4 件套 fresh verification**：
+
+1. `git log --oneline -N`（N=新 commit 数）—— 看 commit 列表
+2. `git show <sha> --stat` —— 看每 commit 实际改了什么（**不**是 commit message 写的）
+3. `git status --short` —— 看剩余 untracked/M（runtime 状态 / jobs.json M 属已知）
+4. **读完整报告 / log 文件** —— 验证 dispatcher 一行 takeaway 真实（pitfall: takeaway 是 LLM 生成摘要，可能漏 brief 范围外 commit）
+
+**反向反例**（2026-06-15 jobs.json 拆分青龙 B 任务）：dispatcher `exit_code=0` + 一行 takeaway "验证 git diff 不再出现 runtime 噪声"——大象 4 件套验证发现 7 commit（6 在 brief 内 + 1 个 brief 范围外 `201fe10` 顺手改 `auto_evolution_dispatcher.sh` 边界），需 flag 主公按"必先派朱雀给建议"流程决策。详见 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 12。
+
+**已知捕获的越界模式**：
+- jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题
+- dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研
+- 大筐 commit（`b961908`）—— Pitfall 11 4 件套硬约束可避免
 
 ## 按需引用
 

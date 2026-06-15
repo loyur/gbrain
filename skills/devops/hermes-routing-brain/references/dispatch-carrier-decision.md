@@ -109,9 +109,12 @@ terminal(background=true, notify_on_complete=true)：
    - `git add` 明确文件（绝不 -A / --all），每个文件列出来
    - 工作分支：main / 当前分支，按 rules/gates.md 默认走
    - 验证 4 件套：git log --oneline -N + git show <sha> --stat + git status --short + git check-ignore
+- **（5）禁止顺手改 brief 范围外 + 大象必跑派工后 4 件套 verify**（参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 12）：brief 显式列 `❌ 不动 X` 必须**逐文件 + 逐路径**；元规则强化（dispatcher 路径 / rules / SOUL）不挂靠单一派工，派独立调研；大象派工后必跑 4 件套 fresh verification 捕获越界 commit。
 ```
 
 **反向反例**（2026-06-15）：brief 只写"❌ 不动 cron/jobs.json"但没指定 commit message + 没写"每改动独立 commit" → qingshe 塞 1 个大筐 "chore(hermes): commit reviewed runtime updates" 把 4 文件混进去（locale + jobs.json runtime + SKILL.md + references/）。**正确做法**：brief 写 `commit 1: "fix(auto-evolution): set UTF-8 locale..." 单独 commit; commit 2: "chore(gitignore): cover *.bak-*" 单独 commit` + 两次 git add 都明确单文件。
+
+**追加反向反例**（2026-06-15 青龙 B 任务）：brief 列 5 commit 范围 + 显式 `❌ 不动 auto-evolution 相关`，但 qinglong 顺手 commit `201fe10 fix(auto-evolution): harden dispatcher review path contract`（改 `auto_evolution_dispatcher.sh` + 测试 +16 行）。4 件套 commit 粒度**不**足以阻止越界——必须补"❌ 不动 X 逐文件路径" + 大象 4 件套 fresh verification 捕获。详见 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 12。
 
 ## 六、Wiki compile 失败常见根因
 
@@ -132,8 +135,9 @@ terminal(background=true, notify_on_complete=true)：
 2. ✅ 任务时长预估 → 载体选对了吗？
 3. ✅ Brief 包含：错误原文 + 路径 + 工作目录 + 详细日志 + 产出 + 验证 + commit message？
 4. ✅ 难度分级明确（青蛇 / 玄武 / 青龙 / 朱雀）？
-5. ✅ "单独 commit" 写进 brief 了？——**升级为 4 件套**（见 §五）：(a) 每改动独立 commit (b) 指定 message 字符串 (c) `git add` 明确文件（不 -A）(d) verify 4 件套
+5. ✅ "单独 commit" 写进 brief 了？——**升级为 4 件套**（见 §五）：(a) 每改动独立 commit (b) 指定 message 字符串 (c) `git add` 明确文件（不 -A）(d) verify 4 件套 + **（5）禁止顺手改 brief 范围外**（Pitfall 12） + 大象 4 件套 verify
 6. ✅ 是否需要 `notify_on_complete` / `terminal(background)` 而不是 `delegate_task`？
 7. ✅ **wiki/git 范围判断**：本次改动涉及 wiki_manager/ 或 MacClaw/ 吗？走 git 还是不走？（SKILL.md / references/ 走 git；prompts/ 不走 git；MacClaw 数据不走 git。详见 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11）
+8. ✅ **必先派朱雀给建议**（SKILL.md 30 秒自检 #9）：本次要给主公 A/B/C 选型吗？是 → 派朱雀出推荐 → 朱雀建议回来 → 再让主公拍板
 
 走完才能派工。

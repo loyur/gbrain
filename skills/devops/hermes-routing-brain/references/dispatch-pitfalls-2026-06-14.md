@@ -1,4 +1,4 @@
-# 派工 pitfall 集（2026-06-14 累积）
+# 派工 pitfall 集（2026-06-14 累积 + 2026-06-15 增量）
 
 ## Pitfall 1：base64 编码传递 brief 防 shell 转义
 
@@ -103,3 +103,20 @@
   - `.gitignore` 模式 `*.bak` **不匹配** `*.bak-YYYYMMDD` 命名（后者结尾是日期不是 `.bak`），要用 `*.bak-*` 或 `*.bak*`
   - `.gitignore` 加规则**对已 tracked 文件无效**（git 行为），新规则只对未来 untracked 文件生效；改后必 `git check-ignore -v` + `git ls-files` 双验证
   - wiki/git 范围精确规则（主公 2026-06-15 纠正 6-14 过度泛化）：不走 git = MacClaw 数据 + `wiki_manager/prompts/`；**走 git** = `wiki_manager/SKILL.md` + `wiki_manager/references/` + `wiki_manager/scripts/` 等所有 skill 文件；wiki_manager Python 代码走 git
+
+## Pitfall 12：派工 brief 范围越界反复（2026-06-15 教训）
+
+- **坑**：派工 brief 列了 `❌ 禁止项`（如"不动 auto-evolution"），但没在 brief 里把禁止项**逐文件 + 逐路径列出**——执行者（qingshe/qinglong）会顺手"加固"看似相关的代码（如 dispatcher 边界 / rules / SKILL.md），commit 出 brief 范围外的文件。**4 件套 commit 粒度硬约束**（Pitfall 11）**不**足以阻止越界——只能保证"不混 commit"，不能保证"不跨范围"。
+- **真实案例**（2026-06-15 jobs.json 拆分青龙 B 任务）：
+  - brief 列 5 commit 范围（jobs.py 兼容层 / 迁移 / consumers / 测试 / docs）+ 显式禁止 `auto-evolution 相关` + `其它 no_agent wrapper`
+  - 实际产生 7 commit（6 在 brief 内 + 1 个 brief 范围外）：`201fe10 fix(auto-evolution): harden dispatcher review path contract` 改 `scripts/cron/no_agent/auto_evolution_dispatcher.sh` 边界（加 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_PATHS` 规则）+ `tests/test_auto_evolution_contract.py`（+16 行）
+  - qinglong 顺手改的逻辑："dispatcher 路径跟派工治理漏洞（白虎报告建议）相关 → 顺手加固"——但这**不**属青龙 B 任务范围
+- **修法**——brief 必须显式列：
+  1. **逐文件 + 逐路径禁止项**：每个 `❌ 不动 X` 必须点 X 文件名 + 路径（如 `❌ 不动 scripts/cron/no_agent/*.sh 其它 wrapper`），避免"auto-evolution 相关"等模糊措辞被扩大化
+  2. **禁止顺手改 brief 范围外**：在 brief 边界段加 `❌ 不在 brief 范围但看似相关的代码（如 dispatcher 边界 / rules / 元规则强化）— 派独立调研任务，**不**在本次派工中顺手改`
+  3. **大象派工后必跑 4 件套 fresh verification**（SKILL.md §"派工后 fresh verification 4 件套"）—— 捕获越界 commit，flag 主公
+  4. **元规则强化单独立项**：白虎报告"派工治理漏洞"建议涉及 rules / SOUL / AGENTS / dispatch-pitfalls 等——应在主公拍板后**派独立调研任务**（按"必先派朱雀给建议"流程），**不**挂靠任何单一派工
+- **附加经验**（2026-06-15 同期）：
+  - `fix(auto-evolution): ...` / `fix(dispatcher): ...` 类元规则改动应统一在 SKILL.md / references 沉淀（如本 Pitfall 12），**不**在 dispatcher.sh 内
+  - 大象派工后 4 件套跑完若发现 brief 范围外 commit：**不**自动 revert / **不**直接派朱雀调研，**先** flag 主公按"必先派朱雀给建议"决策（接受 / 拆出独立 commit / revert）
+  - 越界 commit 模式：(a) jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题（已有朱雀方案 B1 立项）(b) dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研 (c) 大筐 commit（`b961908`）—— Pitfall 11 4 件套硬约束可避免
