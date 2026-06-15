@@ -369,6 +369,10 @@ done < <(jq -c '.jobs[] | select(.no_agent == true)' "$JOBS_JSON")
 # ---------- E. last_status 异常 ----------
 e_total=0
 declare -a e_results_json=()
+STATUS_SOURCE="$JOBS_JSON"
+if [[ -f "$JOBS_RUNTIME" ]]; then
+  STATUS_SOURCE="$JOBS_RUNTIME"
+fi
 
 if [[ $JSON_MODE -eq 0 ]]; then
   emit_text ""
@@ -407,7 +411,7 @@ while IFS= read -r entry; do
     fi
   fi
   e_results_json+=("{\"job_id\":\"$(escape_json "$job_id")\",\"last_status\":\"$(escape_json "$last_status")\",\"last_run_at\":\"$(escape_json "$last_run_at")\",\"last_error\":\"$(escape_json "$err_short")\"}")
-done < <(jq -c '.jobs[]' "$JOBS_JSON")
+done < <(jq -c '.jobs[]' "$STATUS_SOURCE")
 
 if [[ $e_total -eq 0 && $JSON_MODE -eq 0 ]]; then
   emit_text "[ok] 无 last_status 异常的 job"
