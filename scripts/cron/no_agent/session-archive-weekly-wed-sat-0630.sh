@@ -3,7 +3,7 @@ set -euo pipefail
 
 JOB_ID='session-archive-weekly-wed-sat-0630'
 JOB_NAME='session-archive-weekly'
-COMMAND_SHA256='ea86b7f62b624120a1fe9689e523d76260a8ebfc1e0c5fc9893fec182391ad69'
+COMMAND_SHA256='b3536224134dab386f8dbba8824f48a0526406e781100ca892f3f3ecb7e7f9ee'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 export HOME="${HOME:-/Users/loyuruan}"
 export HERMES_HOME
@@ -26,9 +26,9 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/
 cd "$HERMES_HOME"
 mkdir -p logs/session_archive
 echo "preflight: shell=$SHELL HOME=$HOME HERMES_HOME=$HERMES_HOME PATH=$PATH"
-/usr/bin/env python3 --version
-/usr/bin/env python3 /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1
-/usr/bin/env python3 scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1
+/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python --version
+/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1
+/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1
 echo HERMES_CRON_OK session-archive-weekly
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"

@@ -3,7 +3,7 @@ set -uo pipefail
 
 JOB_ID='4f870ad3-cf6e-427f-b49b-37b17f24196a'
 JOB_NAME='Wiki 增量路由编译窗口 01:20'
-COMMAND_SHA256='1b8d0d0ebbb9c7bfe182a629eea0f41c1b6850221b002903c425d20a69517a3f'
+COMMAND_SHA256='edf99284f11cd38273aa55c20a97461d41557b8f0aad238ca7cc899cc057744a'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"
@@ -15,7 +15,7 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /usr/bin/env python3 scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-low-0120'
+/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && mkdir -p logs && /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/wiki_compile_router.py --domains all --tiers all --json >> logs/wiki_compile_router_cron.log 2>&1 && echo HERMES_CRON_OK wiki-compile-low-0120'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

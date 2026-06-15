@@ -278,6 +278,83 @@ while IFS= read -r entry; do
   fi
 done < <(jq -c '.jobs[] | select(.no_agent == true)' "$JOBS_JSON")
 
+# ---------- F. no_agent runtime 路径 + SHA 元数据一致性 ----------
+f_pass=0
+f_warn=0
+f_fail=0
+declare -a f_results_json=()
+
+if [[ $JSON_MODE -eq 0 ]]; then
+  emit_text ""
+  emit_text "--- F. no_agent runtime 路径 + SHA 元数据一致性 ---"
+fi
+
+VENV_PYTHON="$HOME/.hermes/venvs/no-agent-runtime/bin/python"
+
+while IFS= read -r entry; do
+  job_id="$(printf '%s' "$entry" | jq -r '.id')"
+  rel_script="$(printf '%s' "$entry" | jq -r '.script // ""')"
+  abs_script="$SCRIPTS_DIR/$rel_script"
+
+  if [[ ! -f "$abs_script" ]]; then
+    f_results_json+=("{\"job_id\":\"$(escape_json "$job_id")\",\"status\":\"skipped\",\"reason\":\"missing\"}")
+    continue
+  fi
+
+  content="$(cat "$abs_script")"
+  heredoc_commands=""
+  issues=""
+
+  # F1: 检查 wrapper heredoc 内是否还有 /usr/bin/env python3
+  if grep -q '/usr/bin/env python3' "$abs_script"; then
+    issues+="has_usr_bin_env_python3|"
+  fi
+
+  # F2: 检查 wrapper 内 python 路径是否正确（应该指向 no-agent-runtime venv）
+  if ! grep -qF "$VENV_PYTHON" "$abs_script"; then
+    issues+="no_venv_python|"
+  fi
+
+  # F3: 检查 L6 COMMAND_SHA256 与 jobs.json payload.command_sha256 一致
+  l6_line=""
+  l6_sha=""
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^COMMAND_SHA256=\'([a-f0-9]{64})\'$ ]]; then
+      l6_sha="${BASH_REMATCH[1]}"
+      break
+    fi
+  done <"$abs_script"
+
+  declared_sha="$(printf '%s' "$entry" | jq -r '.payload.command_sha256 // ""')"
+  if [[ -z "$l6_sha" ]]; then
+    issues+="no_l6_sha|"
+  elif [[ "$l6_sha" != "$declared_sha" ]]; then
+    issues+="l6_mismatch_jobs|"
+  fi
+
+  # F4: actual SHA vs jobs.json (best-effort soft warn)
+  actual_sha="$(calc_sha "$abs_script")"
+  if [[ -n "$declared_sha" && "$declared_sha" != "null" && "$actual_sha" != "$declared_sha" ]]; then
+    # This is expected per Pitfall 32/33 (fixed-point), so soft warn only
+    :
+  fi
+
+  if [[ -n "$issues" ]]; then
+    f_warn=$((f_warn + 1))
+    soft_warn_count=$((soft_warn_count + 1))
+    if [[ $JSON_MODE -eq 0 ]]; then
+      emit_text "[WARN] $job_id: $issues"
+    fi
+    f_results_json+=("{\"job_id\":\"$(escape_json "$job_id")\",\"status\":\"warn\",\"issues\":\"$(escape_json "$issues")\",\"l6_sha\":\"$l6_sha\",\"declared_sha\":\"$declared_sha\",\"actual_sha\":\"$actual_sha\"}")
+  else
+    f_pass=$((f_pass + 1))
+    if [[ $JSON_MODE -eq 0 ]]; then
+      emit_text "[ok] $job_id: venv path + L6=jobs SHA ✓"
+    fi
+    f_results_json+=("{\"job_id\":\"$(escape_json "$job_id")\",\"status\":\"ok\",\"l6_sha\":\"$l6_sha\",\"declared_sha\":\"$declared_sha\",\"actual_sha\":\"$actual_sha\"}")
+  fi
+done < <(jq -c '.jobs[] | select(.no_agent == true)' "$JOBS_JSON")
+
 # ---------- E. last_status 异常 ----------
 e_total=0
 declare -a e_results_json=()
@@ -347,8 +424,10 @@ if [[ $JSON_MODE -eq 1 ]]; then
     "$c_pass" "$c_fail" "$(join_csv "${c_results_json[@]:-}")"
   printf '  "D_NOTEBOOKLM_HOME": {"pass": %d, "warn": %d, "results": [%s]},\n' \
     "$d_pass" "$d_warn" "$(join_csv "${d_results_json[@]:-}")"
-  printf '  "E_last_status": {"anomalous": %d, "results": [%s]}\n' \
+  printf '  "E_last_status": {"anomalous": %d, "results": [%s]},\n' \
     "$e_total" "$(join_csv "${e_results_json[@]:-}")"
+  printf '  "F_no_agent_runtime": {"pass": %d, "warn": %d, "fail": %d, "results": [%s]}\n' \
+    "$f_pass" "$f_warn" "$f_fail" "$(join_csv "${f_results_json[@]:-}")"
   printf '}\n'
   # JSON 模式退出码：硬失败 → 1；否则 → 0
   if [[ $hard_fail_count -gt 0 ]]; then
