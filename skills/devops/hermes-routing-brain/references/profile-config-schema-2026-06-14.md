@@ -46,7 +46,7 @@ hermes --profile <p> fallback ls
 
 | Provider 显示名 | config.yaml provider key | 备注 |
 |---|---|---|
-| 智谱 GLM | `zai` | **不是 `glm` / `bigmodel`**；`key_env: GLM_API_KEY`；`api: open.bigmodel.cn/api/coding/paas/v4`；models: `glm-5.1`, `glm-5-turbo`, `glm-4v-flash` |
+| 智谱 GLM | `zai` | **不是 `glm` / `bigmodel`**；`key_env: GLM_API_KEY`；`api: open.bigmodel.cn/api/coding/paas/v4`；models: `glm-5.2`, `glm-4.7` |
 | 智谱 MAAS | `zhipu` / `ZHIPU_API_KEY` env | 5 个 profile 都有；与 GLM 关系待确认 |
 | OpenAI Codex OAuth | `openai-codex` | 白虎 / 朱雀用 |
 | Gemini | `google-gemini-cli` | standard-tier（2026-06-18 后 AI Pro 权益迁移 Antigravity） |

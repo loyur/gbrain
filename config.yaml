@@ -10,18 +10,12 @@ providers:
     transport: chat_completions
     default_model: glm-5.2
     models:
-      glm-5.1:
-        context_length: 200000
-        max_output_tokens: 32768
       glm-5.2:
         context_length: 1000000
         max_output_tokens: 32768
       glm-4.7:
         context_length: 200000
         max_output_tokens: 131072
-      glm-4v-flash:
-        context_length: 8192
-        max_output_tokens: 1024
   codex:
     name: codex
     api: http://127.0.0.1:8787/v1
@@ -772,18 +766,12 @@ custom_providers:
   api_mode: chat_completions
   model: glm-5.2
   models:
-    glm-5.1:
-      context_length: 200000
-      max_output_tokens: 32768
     glm-5.2:
       context_length: 1000000
       max_output_tokens: 32768
     glm-4.7:
       context_length: 200000
       max_output_tokens: 131072
-    glm-4v-flash:
-      context_length: 8192
-      max_output_tokens: 1024
 - name: codex
   base_url: https://chatgpt.com/backend-api/v1
   key_env: CODEX_API_KEY

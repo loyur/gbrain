@@ -1,17 +1,20 @@
 #!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
 """
-Zhipu GLM-4V-Flash 图像识别工具
+Zhipu GLM 调用工具
 用法: python3 scripts/zhipu_vl.py <image_path> [prompt]
 """
-import base64, json, sys, urllib.request, urllib.error
+import base64, json, os, sys, urllib.request, urllib.error
 
 IMG_PATH = "/Users/loyuruan/.hermes/ef_strip_0.jpg"
-ZHIPU_KEY = "0053abe0452e472eb4eb8626dc3f814d.xdF2c3mMG1lEi5iP"
+ZHIPU_KEY = os.environ.get("GLM_API_KEY", "").strip()
 ZHIPU_URL = "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions"
-MODEL = "glm-4v-flash"
+MODEL = os.environ.get("GLM_VL_MODEL", "glm-4.7").strip()
 
 
 def describe_image(image_path: str, prompt: str = "描述这张图片的内容，用中文回答。") -> str:
+    if not ZHIPU_KEY:
+        raise RuntimeError("GLM_API_KEY is required")
+
     with open(image_path, "rb") as f:
         img_b64 = base64.b64encode(f.read()).decode()
 
