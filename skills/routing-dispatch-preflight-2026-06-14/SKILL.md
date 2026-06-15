@@ -37,13 +37,25 @@ grep -E '^  default:|^fallback_model' /Users/loyuruan/.hermes/profiles/<p>/confi
 # 6. 目标文件 git tracking 验证（**主公指令含"改好补 review gate"时必查**，2026-06-15 实战新增）
 for f in <目标文件 1> <目标文件 2>; do
   echo "=== $f ==="
-  git -C /Users/loyuruan/hermes-agent check-ignore -v "$f" 2>&1
+  git -C /Users/loyuruan/.hermes check-ignore -v "$f" 2>&1
 done
-# 输出 "outside repository at '/Users/loyuruan/hermes-agent'" → 无 review_gate 可走（~/.hermes/ 运行时配置）
-# 输出 ".gitignore:..." → 在 hermes-agent 仓库但被 gitignore → 无 review_gate 可走
+# 输出 ".gitignore:..." → 被 gitignore（profiles/ / MacClaw / prompts/ 等）→ 无 review_gate
 # 无输出 + exit 0 → tracked → 可走 review_gate+commit
-# 错: 不查 → 派工 brief 写"走 review_gate"→ 执行 agent 找不到 git 仓库报错 → 改派
-# 详见 hermes-routing-brain §Pitfall 35
+# 输出 "fatal: not a git repository" → 不在 ~/.hermes/ 内 → 手动 commit 或跳过
+# v2 (2026-06-15): 从 hermes-agent 改为 ~/.hermes（hermes-agent 已删除）；加入 fatal 兜底
+
+# 7. hermes CLI 可用性验证（**当 dispatch 依赖 hermes --profile <p> 时必查**，2026-06-15 实战新增）
+CLI_PATH=$(command -v hermes 2>/dev/null || echo "")
+if [[ -z "$CLI_PATH" ]]; then
+  echo "❌ hermes CLI not found — profile dispatch blocked"
+  echo "   Fallback: skip profile dispatch, do work directly in current session"
+elif [[ -L "$CLI_PATH" ]] && [[ ! -e "$(readlink "$CLI_PATH")" ]]; then
+  echo "❌ hermes CLI is a broken symlink: $CLI_PATH -> $(readlink "$CLI_PATH")"
+  echo "   Fallback: skip profile dispatch, do work directly in current session"
+fi
+# 预期: 无输出 = hermes CLI 正常；❌ = dispatch 前必须 fallback
+# 实战: 2026-06-15 删了 hermes-agent 后 ~/.local/bin/hermes 指向已删除的 venv,
+#       所有 hermes --profile baihu ... 调用全断，直接接手 review 代替
 ```
 
 ## The 3-arg dispatcher invocation (copy-paste safe)
