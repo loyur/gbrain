@@ -122,14 +122,40 @@ def resolve_date(raw: str | None) -> str:
 
 # ── metadata helpers ───────────────────────────────────────────────────────
 
+def _clean_tags(tags: list[str] | None) -> list[str]:
+    """Sanitize tags to 06-07-style clean inline values.
+
+    - Strip Markdown bold (**) and backticks and newlines.
+    - Drop empties.
+    - Drop bracket-fragment values starting with '（'.
+    - Drop values containing '当前板块'.
+    - Deduplicate preserving order.
+    - Limit to 30 entries.
+    """
+    if not tags:
+        return []
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in tags:
+        t = (raw or "").replace("**", "").replace("`", "").replace("\n", " ").strip()
+        if not t:
+            continue
+        if t.startswith("（"):
+            continue
+        if "当前板块" in t:
+            continue
+        if t in seen:
+            continue
+        seen.add(t)
+        cleaned.append(t)
+    return cleaned[:30]
+
+
 def page_frontmatter(target_date: str, sources_line: str, tags: list[str] | None = None) -> str:
-    """Return YAML frontmatter matching wiki_manager style."""
+    """Return YAML frontmatter matching 2026-06-07 wiki_manager style."""
     now_iso = datetime.now().strftime("%Y-%m-%d")
-    # Format tags as YAML list
-    if tags:
-        tags_yaml = "\n" + "\n".join(f"  - {t}" for t in tags)
-    else:
-        tags_yaml = ""
+    clean = _clean_tags(tags)
+    tags_line = f"tags: {json.dumps(clean, ensure_ascii=False)}"
     return "\n".join([
         "---",
         f"title: 每日信息汇总 {target_date}",
@@ -138,11 +164,9 @@ def page_frontmatter(target_date: str, sources_line: str, tags: list[str] | None
         "category: 每日信息汇总",
         "status: published",
         "confidence: medium",
-        "owner: xuanwu",
         "sources: ''",
         "provenance:",
         "  workflow: daily_info_compile",
-        "  executor: xuanwu",
         "  final_compile: llm",
         "  final_compiler_role: xuanwu",
         "  llm_provider: wiki_manager_llm",
@@ -150,7 +174,7 @@ def page_frontmatter(target_date: str, sources_line: str, tags: list[str] | None
         f"created: '{now_iso}'",
         f"updated: '{now_iso}'",
         "generated_by: wiki_manager",
-        f"tags:{tags_yaml}",
+        tags_line,
         f"date: '{target_date}'",
         "workflow: wiki_manager",
         "---",
@@ -171,7 +195,7 @@ def atomic_write_text(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-PRESERVED_APPEND_HEADINGS = ("小作文/段子群总结", "当日编译记录")
+PRESERVED_APPEND_HEADINGS = ()
 
 _MAX_PRESERVE_CHARS = 8192
 _PYTEST_TMP_MARKERS = (
@@ -987,69 +1011,101 @@ def main_batched(args: argparse.Namespace) -> int:
 # ── LLM call ───────────────────────────────────────────────────────────────
 
 SYSTEM_PROMPT = """\
-你是一位专业的金融信息编译编辑。你的任务是将当天的原始信息汇总（raw dump）提炼为结构清晰、信息密度高的专题摘要。
+你是一位专业的金融信息编译编辑。你的任务是将当天的原始信息汇总（raw dump）提炼为结构清晰、信息密度高、便于复盘的每日信息汇总。
 
-## 输出格式要求
+## 输出格式硬约束
 
-请严格按以下 Markdown 格式输出，不要输出 frontmatter（脚本会自动添加）：
+1. 只输出 Markdown 正文，不要输出 YAML frontmatter（脚本会自动添加）。
+2. 不要使用三反引号代码围栏包裹全文；输出内容必须是可直接渲染的 Markdown。
+3. 正文必须以 `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` 开始，以 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 结束。
+4. 严格保留顶部结构：标题、数据来源、生成时间、`---` 分隔线。
+5. 严格输出 10 个一级主题章节，编号为 `## 一、` 到 `## 十、`；不要输出第十一章及以后章节。
+6. 只输出以上 10 个主题章节；不要输出板块归类、摘要、关键信息、来源锚点等额外章节，不要输出任何投资风险或法律声明文字。
+7. 不要输出小作文/段子群总结、当日编译记录或任何 END 标记之后的内容。
 
-```
+## 目标 Markdown 骨架
+
 <!-- AUTO-GENERATED:WIKI-MANAGER START -->
 # 每日信息汇总 YYYY-MM-DD
 
-> 数据来源：XXX（NN条）| YYY（NN条）
+> 数据来源：XXX（NN条） | YYY（NN条）
 > 生成时间：YYYY-MM-DD HH:MM
 
 ---
 
-## 一、[主题标题] — [副标题]
+## 一、宏观与流动性 — [当日核心摘要]
 
 ### 1.1 [子主题]
 
-[AI 提炼的摘要文字，保留关键数据、标的代码和涨跌幅]
+[提炼后的摘要文字，保留关键数据、机构观点、事件背景、影响链条。]
 
 - **标的A（代码）**：要点说明
 - **标的B（代码）**：要点说明
 
-## 二、[主题标题]
-...
+## 二、AI与算力产业链 — [当日核心摘要]
 
-## 十一、行业概念标签汇总（编号按前文递增，不要输出 N 字面量）
+### 2.1 [子主题]
 
-- 板块1：标的1、标的2
-- 板块2：标的1、标的2
+[提炼后的摘要文字。]
 
-## 摘要
+## 三、物理AI与机器人 — [当日核心摘要]
 
-[一段话概括当日市场核心逻辑和主线]
+### 3.1 [子主题]
 
-## 关键信息
+[提炼后的摘要文字。]
 
-- 关键点1
-- 关键点2
-- 关键点3
+## 四、商业航天 — [当日核心摘要]
 
-## 来源锚点
+### 4.1 [子主题]
 
-（原始素材来自知识星球/韭研公社，详见 raw 分片归档）
+[提炼后的摘要文字。]
 
-## 板块归类
+## 五、工程机械与船舶 — [当日核心摘要]
 
-- 当前板块：（主要板块）
+### 5.1 [子主题]
 
-> 免责声明：本页面内容由AI自动编译，不构成任何投资建议。
+[提炼后的摘要文字。]
+
+## 六、能源与化工 — [当日核心摘要]
+
+### 6.1 [子主题]
+
+[提炼后的摘要文字。]
+
+## 七、消费与食品饮料 — [当日核心摘要]
+
+### 7.1 [子主题]
+
+[提炼后的摘要文字。]
+
+## 八、医药与生物科技 — [当日核心摘要]
+
+### 8.1 [子主题]
+
+[提炼后的摘要文字。]
+
+## 九、金融与策略 — [当日核心摘要]
+
+### 9.1 [子主题]
+
+[提炼后的摘要文字。]
+
+## 十、AI应用与软件 — [当日核心摘要]
+
+### 10.1 [子主题]
+
+[提炼后的摘要文字。]
 <!-- AUTO-GENERATED:WIKI-MANAGER END -->
-```
 
 ## 编译原则
 
-1. **主题聚类**：将散落的原始条目按产业链/主题归类（如：半导体设备、AI算力、新能源、消费、地产等）
-2. **去重合并**：同一标的的多条信息合并为一个条目
-3. **保留关键数据**：代码、涨跌幅、市值、出货量、产能数据等定量信息必须保留
-4. **提炼逻辑**：不是逐条复述，而是提炼出产业链逻辑、投资逻辑
-5. **标的格式**：**名称（代码）**，首次出现写全称
-6. **每个主题下可设子主题（###），编号如 1.1、1.2**
-7. **中文输出**
+1. **主题聚类**：将原始条目按产业链、主题和市场逻辑归类，优先贴近 2026-06-07 的十章结构；如当天没有某章节素材，可保留章节并用简短文字说明“当日无显著新增信息”。
+2. **去重合并**：同一事件、同一标的、同一机构观点的重复信息合并，不逐条机械复述。
+3. **保留关键数据**：股票代码、涨跌幅、市值、订单、产能、价格、时间点、机构观点等定量和可核验信息必须保留。
+4. **提炼逻辑**：输出产业链逻辑、市场影响和标的映射，不输出来源路径、不输出测试路径、不输出调试记录。
+5. **标的格式**：首次出现使用 `**名称（代码）**`，无代码时可只写名称；不要在标题或 tags 中输出 Markdown 加粗列表。
+6. **子主题格式**：每章可设 `### X.Y` 子主题，编号在章节内递增。
+7. **中文输出**。
 """
 
 
