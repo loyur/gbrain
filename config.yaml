@@ -184,8 +184,6 @@ providers:
         context_length: 1048576
         max_output_tokens: 32768
 fallback_providers:
-- provider: minimax
-  model: MiniMax-M3
 - provider: deepseek
   model: deepseek-v4-flash
 credential_pool_strategies: {}
