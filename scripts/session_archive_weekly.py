@@ -176,47 +176,55 @@ def discover_candidates(args: argparse.Namespace) -> list[SessionMeta]:
     candidates: list[SessionMeta] = []
 
     for agent in args.agents:
-        sessions_json = args.agents_root / agent / "sessions" / "sessions.json"
-        if not sessions_json.exists():
-            print(f"[WARN] missing sessions index: {sessions_json}", file=sys.stderr)
-            continue
+        # Per-agent guard: a single agent's discover stage must never abort the
+        # whole batch. We already gracefully skip when the agent's sessions.json
+        # is missing or unreadable; the outer try/except catches anything else
+        # (e.g. malformed meta entries, file disappearing mid-scan, etc.).
         try:
-            data = load_json(sessions_json)
-        except (json.JSONDecodeError, OSError) as exc:
-            print(f"[WARN] failed to read {sessions_json}: {exc}", file=sys.stderr)
-            continue
+            sessions_json = args.agents_root / agent / "sessions" / "sessions.json"
+            if not sessions_json.exists():
+                print(f"[WARN] missing sessions index: {sessions_json}", file=sys.stderr)
+                continue
+            try:
+                data = load_json(sessions_json)
+            except (json.JSONDecodeError, OSError) as exc:
+                print(f"[WARN] failed to read {sessions_json}: {exc}", file=sys.stderr)
+                continue
 
-        for key, meta in iter_session_items(data):
-            status = str(meta.get("status") or "")
-            if status not in args.statuses:
-                continue
-            ended_at = meta.get("endedAt") or meta.get("updatedAt")
-            if not isinstance(ended_at, int) or ended_at > cutoff_ms:
-                continue
-            session_id = str(meta.get("sessionId") or "")
-            if not session_id:
-                continue
-            raw_session_file = meta.get("sessionFile") or str(args.agents_root / agent / "sessions" / f"{session_id}.jsonl")
-            session_file = Path(os.path.expanduser(str(raw_session_file)))
-            if session_file.name.endswith(".trajectory.jsonl") or not session_file.exists():
-                continue
-            source_hash = sha256_file(session_file)
-            if (session_id, source_hash) in processed:
-                continue
-            candidates.append(
-                SessionMeta(
-                    agent=agent,
-                    key=key,
-                    session_id=session_id,
-                    status=status,
-                    session_file=session_file,
-                    started_at_ms=meta.get("startedAt") if isinstance(meta.get("startedAt"), int) else meta.get("sessionStartedAt"),
-                    ended_at_ms=ended_at,
-                    runtime_ms=meta.get("runtimeMs") if isinstance(meta.get("runtimeMs"), int) else None,
-                    label=str(meta.get("label") or ""),
-                    source_hash=source_hash,
+            for key, meta in iter_session_items(data):
+                status = str(meta.get("status") or "")
+                if status not in args.statuses:
+                    continue
+                ended_at = meta.get("endedAt") or meta.get("updatedAt")
+                if not isinstance(ended_at, int) or ended_at > cutoff_ms:
+                    continue
+                session_id = str(meta.get("sessionId") or "")
+                if not session_id:
+                    continue
+                raw_session_file = meta.get("sessionFile") or str(args.agents_root / agent / "sessions" / f"{session_id}.jsonl")
+                session_file = Path(os.path.expanduser(str(raw_session_file)))
+                if session_file.name.endswith(".trajectory.jsonl") or not session_file.exists():
+                    continue
+                source_hash = sha256_file(session_file)
+                if (session_id, source_hash) in processed:
+                    continue
+                candidates.append(
+                    SessionMeta(
+                        agent=agent,
+                        key=key,
+                        session_id=session_id,
+                        status=status,
+                        session_file=session_file,
+                        started_at_ms=meta.get("startedAt") if isinstance(meta.get("startedAt"), int) else meta.get("sessionStartedAt"),
+                        ended_at_ms=ended_at,
+                        runtime_ms=meta.get("runtimeMs") if isinstance(meta.get("runtimeMs"), int) else None,
+                        label=str(meta.get("label") or ""),
+                        source_hash=source_hash,
+                    )
                 )
-            )
+        except Exception as exc:  # noqa: BLE001 - one bad agent must never abort the batch
+            print(f"[WARN] discover failed for agent={agent}: {exc}", file=sys.stderr)
+            continue
 
     candidates.sort(key=lambda item: (item.agent, item.ended_at_ms or 0, item.session_id))
     if args.limit:

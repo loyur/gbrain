@@ -107,10 +107,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-root", default=str(OUTPUT_ROOT), help="Output root directory")
     parser.add_argument("--chunk-size", type=int, default=8, help="Maximum rows per lossless markdown/jsonl part")
     parser.add_argument("--chunk-max-bytes", type=int, default=45000, help="Soft max bytes per markdown part")
-    parser.add_argument("--localmodel-triage", action="store_true", help="Run 27B read-only triage for Xuanwu follow-up")
-    parser.add_argument("--triage-max-items", type=int, default=25, help="Maximum items included in localmodel triage input")
-    parser.add_argument("--triage-max-tokens", type=int, default=2048, help="Max output tokens for localmodel triage")
-    parser.add_argument("--triage-timeout-seconds", type=int, default=180, help="Timeout for localmodel triage subprocess")
+    parser.add_argument("--triage", action="store_true", help="Run xunfei triage for Xuanwu follow-up (replaced localmodel-triage)")
+    parser.add_argument("--localmodel-triage", dest="triage", action="store_true", help=argparse.SUPPRESS)  # backward compat alias
+    parser.add_argument("--triage-max-items", type=int, default=25, help="Maximum items included in triage input")
+    parser.add_argument("--triage-max-tokens", type=int, default=2048, help="Max output tokens for triage")
+    parser.add_argument("--triage-timeout-seconds", type=int, default=180, help="Timeout for triage subprocess")
     return parser.parse_args()
 
 
@@ -382,7 +383,7 @@ def write_outputs(
     }
 
 
-def render_localmodel_triage_input(pack: dict[str, Any], max_items: int) -> str:
+def render_xunfei_triage_input(pack: dict[str, Any], max_items: int) -> str:
     # 压缩 top_stocks，去重并限制到前20
     seen_stocks = set()
     deduped_stocks = []
@@ -395,7 +396,7 @@ def render_localmodel_triage_input(pack: dict[str, Any], max_items: int) -> str:
             break
 
     lines = [
-        f"# Xuanwu daily localmodel triage input {pack['date']} {pack['window']}",
+        f"# Xuanwu daily triage input (xunfei) {pack['date']} {pack['window']}",
         "",
         "只做候选提取和路由建议；不要写最终 Wiki 正文。",
         "",
@@ -430,7 +431,7 @@ def render_localmodel_triage_input(pack: dict[str, Any], max_items: int) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def run_localmodel_triage(
+def run_xunfei_triage(
     pack: dict[str, Any],
     output_root: Path,
     max_items: int,
@@ -439,14 +440,14 @@ def run_localmodel_triage(
 ) -> dict[str, Any]:
     output_dir = output_root / pack["date"]
     output_dir.mkdir(parents=True, exist_ok=True)
-    input_path = output_dir / f"{pack['window']}.local27b_triage_input.md"
-    output_path = output_dir / f"{pack['window']}.local27b_triage.json"
-    input_path.write_text(render_localmodel_triage_input(pack, max_items), encoding="utf-8")
+    input_path = output_dir / f"{pack['window']}.xunfei_triage_input.md"
+    output_path = output_dir / f"{pack['window']}.xunfei_triage.json"
+    input_path.write_text(render_xunfei_triage_input(pack, max_items), encoding="utf-8")
 
     command = [
         sys.executable,
         "-m",
-        "skills.qwen27b.cli",
+        "skills.xunfei.cli",
         "--mode",
         "wiki-news",
         "--title",
@@ -489,7 +490,7 @@ def run_localmodel_triage(
             "elapsed_sec": elapsed_sec,
             "stderr_tail": ((e.stderr or "") if isinstance(e.stderr, str) else "").strip()[-1000:],
             "missing_keys": sorted(EXPECTED_TRIAGE_KEYS),
-            "parse_error": "localmodel triage timed out",
+            "parse_error": "triage timed out",
         }
     base = {
         "ok": completed.returncode == 0,
@@ -624,8 +625,8 @@ def main() -> int:
     rows = fetch_rows(start_dt, end_dt)
     pack = build_pack(rows, target_date, args.window, start_dt, end_dt)
     result = write_outputs(pack, Path(args.output_root), args.chunk_size, args.chunk_max_bytes)
-    if args.localmodel_triage:
-        result["localmodel_triage"] = run_localmodel_triage(
+    if args.triage:
+        result["xunfei_triage"] = run_xunfei_triage(
             pack,
             Path(args.output_root),
             args.triage_max_items,

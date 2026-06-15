@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的核心 skill——接收用户任务输入，输出精确的 dispatch brief（通道、角色、profile、载体、注意事项）。按 Hermes 多角色路由体系标准，涵盖语义分类、难度判定、通道选择、并行拆分、门禁闭环。
-version: 1.0.0
+version: 1.1.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -13,6 +13,38 @@ metadata:
 # Hermes Routing Brain — 大象派工决策 skill
 
 > 轻量、快加载。大象收到任何需要派工的任务时，加载本 skill 做路由决策。
+
+## ⚠️ 派工前必读 30 秒自检（主公 2026-06-14 反复纠正后固化）
+
+派工 brief 写**前**，30 秒内必答 4 问——**答不出来就停手回去分析**：
+
+| 问 | 答 → 派谁 |
+|---|---|
+| **Q1 任务类型？** | 调研/方案/深挖/根因/可行性/未来可能性/反复错误 2 次以上 → **朱雀**<br>中低执行（≤3 文件 / ≤80 行 diff / 简单 config）→ **青蛇**<br>高难执行（≥4 文件 / 跨模块 / 高后果）→ **青龙**<br>wiki 编译/索引/健康度/信息汇总 → **玄武**<br>排查/审查/review 找 bug → **白虎** |
+| **Q2 已知 bug 修复（不是新发现）？** | **青蛇/青龙**——白虎**只**排查不接新派工 |
+| **Q3 profile config.yaml / .env 改动？** | **大象自己**走 review gate（profiles/ 在 gitignore，派执行者无用） |
+| **Q4 brief 文件已 chmod 600 + ls 验证存在？** | 否则 dispatcher 报 `FileNotFoundError: brief_xxx.md` |
+
+**判定法（4 类动词 → 4 角色）**——本会话实战验证，**不**靠"上次也是这么派的"，每次重新核对：
+
+| 任务动词 | 派谁 | 典型 |
+|---|---|---|
+| 调研 / 研究 / 方案 / 深挖 / 根因 / 可行性 | **朱雀** | zcode 接入设计 / worker model 方案 / 27b wiki 路径排查 |
+| 修复 / 改 / 暂停 / 删 / 改 jobs.json / 改 gitignore | **青龙**（高难）/ **青蛇**（中低） | XUNFEI key 轮换 / cron 暂停恢复 / cron 注册 |
+| 排查 / 审查 / review / 找 bug / 验证修复 | **白虎** | review dirty 改动 / 风险排查 |
+| 编译 / 索引 / 健康度 / wiki / 重组 / 信息汇总 | **玄武** | AI wiki 重组 / 8 类固定 / finance compile |
+
+**反模式（本会话已踩，禁止重犯）**：
+
+- ❌ 派白虎跑"改 X 配置" / "暂停 Y cron" / "删 Z" / "改 jobs.json" → **白虎只排查不接新派工**（主公原话："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"）
+- ❌ 派青蛇/青龙跑"研究" / "深挖" / "根因" / "可行性" → **研究 = 朱雀**（主公原话："研究任务应该是朱雀" / "这种深挖、研究都应该是朱雀。青蛇和青龙只是执行角色"）
+- ❌ 派任何角色读 profile config 不复验就引用 → **任何引用 = 先 read_file**（Pitfall 28）
+- ❌ dispatcher 启动前 brief 文件没落盘 → **必须 write_file + chmod 600 + ls 验证**后再启 background
+- ❌ env 变量跨 background terminal 传 → 每个 `terminal(background=true)` 是独立 shell 进程，env 不跨进程
+
+**主公不接受"派错了但跑通了"**——派工前先核对角色矩阵；派错不撤回但**记录反模式**，下次避免。
+
+详见 §17a 派工路由违规实战清单（4 案例 + 判定细节）+ `references/role-routing-2026-06-14.md` 详细纪要。
 
 ## 路由决策框架（四步判定）
 
@@ -157,16 +189,86 @@ metadata:
 3. 互不依赖子任务标注可并行
 4. 全部完成后由大象汇总
 
-## 角色边界备忘录
+### 角色边界备忘录（主公 2026-06-14 反复纠正后固化）
 
 | 角色 | 允许 | 禁止 |
 |------|------|------|
-| 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；**复杂任务必须 smallcode+codegraph+understand-anything 三件套** | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证 |
+| 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；复杂任务必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套 | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证；研究/深挖/排查 |
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍；**各角色反复错误 2 次以上任务兜底** | 写代码、审核、执行、cron、commit |
-| 玄武 | **Wiki 编译/索引/健康度/入库**；wiki 相关任务都应是玄武 | 复杂代码、实盘、研究、审查 |
-| 白虎 | **仅排查/审查**；审查中**发现 bug 可直接修复 + review gate 后 commit**；**不**承接独立执行任务（如暂停 cron / 改 profile config） | 研究方案、默认二次门禁 |
+| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**各角色反复错误 2 次以上任务兜底**（主公 2026-06-14 明确提升） | 写代码、审核、执行、cron、commit |
+| 玄武 | Wiki 编译/索引/健康度/入库；信息汇总 | 复杂代码、实盘、研究、审查 |
+| 白虎 | **仅排查/审查**（bug/风险/回归/脏改动/测试缺口）；已发现问题的修复可自修走 review gate | 研究方案、默认二次门禁、**直接承接新派工的执行/修复**（修复转青龙/青蛇） |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
+
+### 派工角色判断硬规则（主公 2026-06-14 反复纠正后固化）
+
+| 任务类型 | 必须派 | 易错派（**禁**） |
+|---|---|---|
+| 研究/方案/深挖/根因/可行性/排查 | **朱雀** | ❌ 青蛇/青龙/白虎 |
+| 中低难度执行（≤3 文件 / ≤80 行 diff / 简单 config 值） | **青蛇** | ❌ 白虎/朱雀 |
+| 高难度执行（≥4 文件 / 跨模块 / 高后果） | **青龙** | ❌ 白虎/青蛇 |
+| Wiki 编译/索引/健康度/信息汇总 | **玄武** | ❌ 其他 |
+| 已知 bug 修复（非新发现） | **青蛇/青龙** | ❌ 白虎（白虎只排查不接新派工） |
+| 反复错误 2 次以上任务 | **朱雀** 兜底 | — |
+| 排查新发现 bug 后的修复 | **白虎**可自修走 review gate | — |
+
+**Pitfall — 白虎派工越界**（主公 2026-06-14 明确）："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"——白虎**只**接排查类新派工；看到"已知 bug 修复"派给白虎是错误的，应转青龙/青蛇。
+
+**Pitfall — 研究/深挖派给执行角色**（主公 2026-06-14 明确）："研究任务应该是朱雀"、"这种深挖、研究都应该是朱雀。青蛇和青龙只是执行角色"——深挖/根因/可行性/研究方案 → **朱雀**。
+
+**Pitfall — 派工 brief 第一行应对齐角色表**：派工 brief 第一行必须明确"角色=X + 任务类型=Y + 任务边界=…"对齐本表；模糊 brief 会导致执行角色越界。
+
+### 汇报格式（主公 2026-06-14 明确"你定标准"后固化）
+
+**默认极简两段式**——避免冗长表格/解释：
+
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻
+
+关键：
+- ✅ <标题>（<关键数据/原因>）
+- 🏃 <标题>（pid XXXXX）
+- ⏸ <标题>（原因）
+```
+
+**规则**：
+- 默认**静默**（按 SOUL.md"出错/阻塞/需决策/被问起才报"）
+- 仅最新 2-3 条事件（不堆历史）
+- 一行一条，不展开
+- 主公问"进度"时按此格式
+- 任务完成如派工 Brief 含"回传（默认静默）"则**不**主动回执；只在失败/阻塞/高后果时**立即报**
+
+**Pitfall — 汇报时堆历史**：每次都把过去 20 个完成项贴出来——主公已看过的不重复。汇报"最新 2-3 条"+"完成总数"即可。
+
+### 派工 Brief 文件管理硬规则
+
+**Pitfall — 派工 brief 文件不存在**（本会话踩过 ≥2 次）：派工 terminal 调用 `HERMES_BRIEF_FILE=/tmp/brief_xxx.md` 必须在**写完文件 + chmod 600 验证存在**之后再启动 background 进程；不要在**写 brief 前**就把 dispatch 终端调用发出去（会出现 `FileNotFoundError: [Errno 2] No such file or directory`）。
+
+**正确顺序**：
+1. `write_file /tmp/brief_<profile>_<task>.md`（write 工具）
+2. `terminal chmod 600 /tmp/brief_...`（同步权限）
+3. `ls -la /tmp/brief_...`（**确认存在**，chmod 600）
+4. `terminal(background=true, ...) HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_... python3 /tmp/hermes_dispatch.py`（最后启动）
+
+**Pitfall — brief 文件权限 644 默认泄露风险**：brief 含派工边界/边界凭证/任务定义，必须 `chmod 600`；仅 write 工具写入不会自动改权限（默认 umask 022 → 644）。
+
+### `.hermes` 仓库 gitignore 范畴（review/commit 必查）
+
+| 路径 | gitignore? | commit 决策 |
+|---|---|---|
+| `profiles/<p>/config.yaml` | ✅ gitignore | **不** commit（profile 改动不进 git） |
+| `profiles/<p>/.env` | ✅ gitignore | **不** commit（凭证） |
+| `skills/rainevo/memory/MacClaw/...` | ✅ gitignore（数据目录） | **不** commit（按 manifest + sha256 收口） |
+| `skills/rainevo/wiki_manager/prompts/...` | ✅ gitignore | **不** commit |
+| `bin/`（lightpanda/tirith 等本地二进制） | 已/建议 gitignore | **不** commit |
+| `config/mcporter.json` | 建议 gitignore | **不** commit |
+| `rainevo/*.md`（运行时结晶产物） | 建议 gitignore | **不** commit |
+| `cron/jobs.json`（运行时字段 last_run_at/last_status） | tracked | 可 commit；只提交结构变更，不提交运行时状态 |
+| `reports/` | 已 gitignore | **不** commit |
+
+**Pitfall — profiles/ 改动尝试 commit**：`git add profiles/<p>/config.yaml` 会被 `.gitignore` 拒绝（"Use -f if you really want to add them"），按主公 2026-06-13 明确"gitignore 的不 commit"，**不**要 `git add -f`；profile 改动只走"修改文件 + 验证"两步，**不**走 commit。
+
+**Pitfall — review_gate FAIL 误判**：review_gate.sh 有解析 bug——codex 返回 `verdict: fail` 但 codex_review_gate.sh exit code=0，导致 review_gate 误判 PASS（grep "clear" 命中了 finding 描述中的 "clear" 一词）。执行角色应**人工**判定 verdict 优先级 > 自动 review_gate 输出。
 
 ## 角色路由细化（主公 2026-06-14 明确）
 
@@ -318,6 +420,20 @@ metadata:
    - `profiles/` 整个目录在 `.gitignore`（含 `profiles/<p>/config.yaml` / `.env` / `auth.json`）——改动**不**入 commit，不走 review_gate 强校验。
    - `MacClaw` 数据目录（`skills/rainevo/memory/MacClaw/`）也在 gitignore——**不**进 review、**不**进 commit。
    - 白虎 review 只看 `.hermes/` 主仓库的 tracked 改动 + tracked-relevance untracked；gitignore 内的目录直接跳过。
+
+17a. **本会话派工路由违规实战清单（2026-06-14）——派工前自检**：
+   - **派 baihu 改 `profiles/qinglong/config.yaml`** → 用户反问"白虎是排查审查才派的" → 修：执行类任务派青龙（qinglong）。`final_response` 错误 2 次后**不**继续派 baihu（**同类工具错 ≥3 次停重试** + Pitfall 5 重派=换载体）。
+   - **派 qingshe 跑 27b wiki 违规入口排查 / final review / 27b 入口清理** → 用户反问"研究/深挖都应该是朱雀" → 修：根因分析、技术调研、跨文件交叉理解全归朱雀（**zhuque**）。
+   - **派 qingshe 跑 zsxq cron 恢复（改 4 字段）** → OK 不违规（cron 状态修复 = 中低执行），但**派 qingshe 改 profile config.yaml 的 GLM-5.1 切换** → 之前已踩坑（派 baihu 改），正确改派青龙。
+   - **派 baihu 做"恢复 zsxq-jych-attachment-ingest-1630 cron"** → 纯执行任务（改 jobs.json 4 字段），**不**应派白虎。改派青蛇（已派成功）。
+   - **判定法（自检用，4 类动词对应 4 个角色）**：
+     | 任务动词 | 派谁 |
+     |---|---|
+     | 修复 / 改 / 暂停 / 删 / 改 jobs.json / 改 gitignore | **青龙**（高难）/ **青蛇**（中低） |
+     | 排查 / 审查 / review / 找 bug | **白虎** |
+     | 调研 / 研究 / 方案 / 深挖 / 根因 | **朱雀** |
+     | 编译 / 索引 / 健康度 / wiki / 重组 | **玄武** |
+   - **不**靠"上次也是这么派的"——每次都重新核对角色矩阵，主公不接受"派错了但跑通了"。
 
 18. **派工载体速选**（`hermes -z` vs `-q` vs 派工脚本）：
    - 派工脚本用 `python3 /tmp/hermes_dispatch.py` + env `HERMES_PROFILE` + `HERMES_BRIEF_FILE`（或 `HERMES_BRIEF_B64`），脚本里**用 `-z`**（不是 `-q`）。
@@ -836,8 +952,61 @@ done
 - `references/dispatch-carrier-decision.md` — 派工载体决策树 + 时长预估 + cron 调查手册
 - `references/hermes-agent-test-env-cleanup.md` — hermes-agent 测试 env 污染的 pytest fixture 模式（home 平台 env 必须先 delenv 后 setenv）
 - `references/crystallization-4-phase-rollout-2026-06-13.md` — 4 阶段执行实录（规则→工具→审计→补漏），含 `=` boundary、unbound var、recall 精度三个具体 pitfall
-- `templates/fix_brief.md` — 修复任务 Brief 标准模板（错误原文 + 路径 + 根因 + 验证 + 单独 commit 约束）
+- `references/crystallize-fallback-for-agent-without-terminal.md` — 无 terminal 工具的 agent（如朱雀）crystallize 兜底模式（mcp_rainevo_put_page 替代 CLI）
 - `scripts/hermes_dispatch_brief.py` — 后台派工 brief dispatcher（解决跨 terminal 进程 env 不传 + brief 含 `$(...)` 反引号炸 bash 两个坑；`HERMES_BRIEF_FILE=/path` 路径传参，绕开 base64 内联）
 - `references/cross-profile-write-2026-06-14.md` — 子 profile 写 default 归属路径时的 soft guard 拦截与修法（含踩坑案例、最佳做法、安全边界）
 - `references/role-routing-2026-06-14.md` — **白虎/青蛇/青龙/朱雀精确定义**（主公 2026-06-14 两次明确，含显式修复 vs 排查顺手修判定法 + 本会话违规案例 + 派工前自检清单）
 - `references/profile-config-schema-2026-06-14.md` — **profile `config.yaml` 真实 schema**（`model.fallback_provider` 是 DEAD key；真实 fallback 在顶层 `fallback_model: {provider, model}`）+ provider 名真相源（`zai` = GLM）+ profile .env 合并顺序 + 改 model/fallback 派工 brief 完整模板
+- `references/baihu-small-repair-pitfalls-2026-06-14.md` — **白虎"小修"模式踩坑 + 派工 brief 模板**（2026-06-14 实战：B1+B2 修复 4 个越界（动 preprocess.py/runtime.py/暴露 model 参数链/撤回不干净）+ review_gate FAIL 根因 + rescue 链 + 收口任务模式 + 朱雀"研究失败根因"brief 模板）
+
+### Pitfall 31 — 派工失败后重派 brief 必含"实际文件状态"段（read_file 验证后）+ 模型迁移"幽灵 PROMPTS 依赖"模式（2026-06-14 27b wiki 修复 2 次失败实战）
+
+**场景**：派工后失败（白虎 review_gate FAIL / 青龙 429 / 任何执行失败），**重派/换派前 brief 必含"实际文件状态表"**（由大象 `read_file` 验证），不靠失败 agent 自我报告，也不靠 memory 缓存。
+
+**陷阱**：
+- 失败 agent 报告"未 commit / 撤回部分扩展"时，其"撤回后状态"可能与 disk 实际不符（撤回可能不完整、patch 可能部分应用、agent 误判"已回退"）
+- 大象直接重派同 brief → 新 agent 拿到与实际不符的"前置条件" → 再次失败，或基于错前提动手
+- 即使 brief 看起来"对的"——不验证 disk 状态就发，等于让新 agent 重新探查（浪费 token + 可能基于错误前提动手）
+
+**实战案例（2026-06-14 27b 不再参与 wiki 任务 B1+B2）**：
+- 白虎 36006 跑 B1+B2，报告"B1 commit 未产生 / B2 commit 未产生 / 报告未落盘 / 撤回部分扩展"
+- 大象 `read_file` 验证：
+  - `wiki_compile_window.py:52` = `xunfei/astron-code-latest,localmodel-local/qwen27b`（白虎未改）
+  - `daily_info_daily_cron.py:115` = `triage = [] if args.dry_run else ["--localmodel-triage"]`（白虎未改或回退）
+  - `daily_info_preprocess.py:22` = `from skills.qwen27b.runtime import PROMPTS as QWEN_PROMPTS`（隐藏 27b PROMPTS 依赖）
+  - `daily_info_preprocess.py:455` = `skills.xunfei.cli`（实际调 xunfei 模型，但 PROMPTS 来自 qwen27b——**幽灵 PROMPTS 依赖**）
+- 派青龙 38453 同 brief + 实际文件状态表 → 仍 429（青龙 provider 问题，不是 brief 问题）
+- 但 brief 已有"实际文件状态"段，省了青龙自己 read_file 探查——青龙直接按表动手即可
+
+**修法（派工 brief 模板加段）**：
+```markdown
+## 当前文件实际状态（**大象 read_file 验证后**）
+
+| 文件 | 行 | 当前值 | 验证命令 |
+|---|---|---|---|
+| `<path>` | `<line>` | `<current value>` | `read_file(path, offset, limit)` |
+| ... |
+```
+
+**注意**：
+- **不**靠失败 agent 的 final response 报告（"已回退"/"已 patch" 不可信）
+- **不**靠 memory（"上次读过这个文件" 不能假设 disk 未变）
+- 必查 3 项：①目标行当前值；② agent 提到的"已改文件"是否真改了；③"撤回文件"是否真撤了
+
+**附：模型迁移"幽灵 PROMPTS 依赖"模式**（同次会话发现）：
+
+| 现象 | 风险 | 修法 |
+|---|---|---|
+| 旧模型（27b）迁新模型（xunfei）后，PROMPTS 模板仍 `from skills.qwen27b.runtime import PROMPTS`，但执行已切 `skills.xunfei.cli` | "27b 风格 PROMPTS + xunfei 模型"——隐藏污染，新模型产出有 27b 偏置；agent/dashboard 看到的是新模型端点，不会告警 | ① 彻底迁 PROMPTS 模板到新模型 skill；② 在执行入口加"PROMPTS 来源"显式声明；③ 短期：在调用入口把 PROMPTS 切到 `skills.xunfei.runtime` 或新模型自己的 PROMPTS |
+
+**侦测法**：
+```bash
+grep -rn "from skills\.<旧model>\.runtime" ~/.hermes/scripts/ ~/.hermes/skills/ | \
+  xargs -I{} sh -c 'echo "{}" && grep -l "skills\.<新model>\.cli" $(echo "{}" | cut -d: -f1)'
+# 任何同时含旧 PROMPTS + 新执行的文件 = 幽灵依赖候选
+```
+
+**记忆点**：
+- 派工失败重派 = brief 必含"实际文件状态"段（read_file 验证后），不靠失败 agent final response
+- 模型迁移后必查 PROMPTS 来源是否仍指向旧 model skill——别只看执行 endpoint
+- "X 修好了" 不等于 provider 不 429——dispatch + verify 闭环不可省

@@ -73,9 +73,11 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 
 ## 约束
 
+- **已退役用于新任务**（2026-06-14）：新路由一律走 `skills.xunfei.cli`，不再新建 qwen27b 调用点
 - 只读：不写文件、不执行命令、不做最终决策
 - 不是 SmallCode 执行路径、不是 CodeGraph
 - 不作为玄武正式编译 fallback
+- 不作为默认推理路由或 fallback——仅维护已有调用兼容
 - Provider 名 `localmodel-local/qwen27b` 不变
 
 ## 验证步骤

@@ -61,6 +61,7 @@ class Summary:
     kept_recent_events: int
     backup_path: str
     notes: List[str]
+    skipped: bool = False
 
 
 class CompactError(RuntimeError):
@@ -445,18 +446,91 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def _skipped_summary(agent: str, sessions_dir_path: Path, notes: List[str], sid: str = "") -> Summary:
+    """Build a skipped Summary when the agent has no session file to compact.
+
+    Used when the agent's sessions directory is missing (ENOENT/OSError) or no
+    ``.jsonl`` main session file can be located. The compact run is reported as
+    a non-fatal skip so that one missing agent cannot abort the whole batch.
+    """
+    return Summary(
+        agent=agent,
+        started_at=utc_now(),
+        finished_at=utc_now(),
+        host=socket.gethostname(),
+        pid=os.getpid(),
+        session_id=sid,
+        original_events=0,
+        original_size=0,
+        compacted=False,
+        warning_only=False,
+        summary_events=0,
+        kept_recent_events=0,
+        backup_path="",
+        notes=notes,
+        skipped=True,
+    )
+
+
 def compact_agent(agent: str) -> int:
     notes: List[str] = []
-    sid = session_id(agent)
     agent_sessions_dir = sessions_dir(agent)
+
+    # Graceful skip: sessions directory itself is missing (ENONENT/OSError path).
+    # Treat as "no session for this agent" rather than letting the run abort.
+    if not agent_sessions_dir.exists():
+        detail = f"{agent} sessions dir not found: {agent_sessions_dir}"
+        notes.append(detail)
+        emit_warning(agent, agent_sessions_dir, detail)
+        summary = _skipped_summary(agent, agent_sessions_dir, notes)
+        append_run(summary)
+        print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
+        return 0
+
+    try:
+        sid = session_id(agent)
+    except CompactError as exc:
+        # session_id couldn't locate any .jsonl for this agent → skip cleanly.
+        notes.append(f"session_id lookup failed: {exc}")
+        emit_warning(agent, agent_sessions_dir, str(exc))
+        summary = _skipped_summary(agent, agent_sessions_dir, notes)
+        append_run(summary)
+        print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
+        return 0
+    except OSError as exc:
+        # Race / permissions / ENOENT-during-glob etc. → skip this agent,
+        # do not abort the whole batch.
+        notes.append(f"sessions dir access failed: {exc}")
+        emit_warning(agent, agent_sessions_dir, str(exc))
+        summary = _skipped_summary(agent, agent_sessions_dir, notes)
+        append_run(summary)
+        print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
+        return 0
+
     path = agent_sessions_dir / f"{sid}.jsonl"
     if not path.exists():
-        candidates = [p for p in agent_sessions_dir.glob("*.jsonl") if p.is_file() and not p.name.endswith(".trajectory.jsonl")]
+        try:
+            candidates = [p for p in agent_sessions_dir.glob("*.jsonl") if p.is_file() and not p.name.endswith(".trajectory.jsonl")]
+        except OSError as exc:
+            notes.append(f"sessions dir glob failed: {exc}")
+            emit_warning(agent, agent_sessions_dir, str(exc))
+            summary = _skipped_summary(agent, agent_sessions_dir, notes, sid=sid)
+            append_run(summary)
+            print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
+            return 0
         if candidates:
             path = max(candidates, key=lambda p: p.stat().st_size)
             sid = path.stem
         else:
-            raise CompactError(f"{agent} main session file not found: {path}")
+            # No main session .jsonl exists for this agent → graceful skip,
+            # record warning, return 0 so the rest of the batch can run.
+            detail = f"{agent} main session file not found: {path}"
+            notes.append(detail)
+            emit_warning(agent, path, detail)
+            summary = _skipped_summary(agent, agent_sessions_dir, notes, sid=sid)
+            append_run(summary)
+            print(json.dumps(asdict(summary), ensure_ascii=False, indent=2))
+            return 0
     try:
         if agent == "main":
             run_compact_pre_sync(notes)

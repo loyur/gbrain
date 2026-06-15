@@ -123,12 +123,13 @@ def build_command(args: argparse.Namespace) -> list[str]:
         mode = DAILY_TASK_MODES[args.task]
     else:
         mode = XUANWU_TASK_MODES[args.task]
+    # xunfei is a remote API: no local server, no --mode; pass mode as system-prompt context
     command = [
         sys.executable,
         "-m",
-        "skills.qwen27b.cli",
-        "--mode",
-        mode,
+        "skills.xunfei.cli",
+        "--system-prompt",
+        f"Task mode: {mode}. Respond in structured JSON with mode-appropriate fields.",
     ]
     if args.input_json:
         command.extend(["--input-json", args.input_json])
@@ -142,10 +143,7 @@ def build_command(args: argparse.Namespace) -> list[str]:
         command.extend(["--output", args.output])
     if args.max_tokens:
         command.extend(["--max-tokens", str(args.max_tokens)])
-    if args.no_auto_start:
-        command.append("--no-auto-start")
-    if args.keep_server:
-        command.append("--keep-server")
+    # --no-auto-start / --keep-server: not applicable for remote xunfei API
     if args.dry_run:
         command.append("--dry-run")
     return command
