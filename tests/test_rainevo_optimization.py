@@ -1459,3 +1459,173 @@ def test_check_conflicts_via_compiled_data(tmp_path: Path) -> None:
     )
 
     assert reports["conflict_count"] > 0
+
+
+# ── Regression tests for daily-info format incident 2026-06-15 ──────────────
+
+
+def test_daily_compile_record_ignores_pytest_tmp_paths_batch(tmp_path: Path) -> None:
+    """Regression: batch._append_finance_daily_compile_record must not write
+    to daily wiki when target/raw are under pytest tmp paths."""
+    import datetime
+
+    from skills.rainevo.wiki_manager.batch import _append_finance_daily_compile_record
+    from skills.rainevo.wiki_manager.core import DomainConfig
+
+    compiled_dir = tmp_path / "finance" / "compiled"
+    raw_dir = tmp_path / "finance" / "raw"
+    raw_dir.mkdir(parents=True)
+    compiled_dir.mkdir(parents=True)
+    config = DomainConfig(
+        domain="finance",
+        root_dir=tmp_path / "finance",
+        raw_dir=raw_dir,
+        compiled_dir=compiled_dir,
+        root_index=tmp_path / "finance" / "index.md",
+        root_log=tmp_path / "finance" / "log.md",
+        categories=("个股分析",),
+    )
+
+    target_path = compiled_dir / "个股分析" / "300750.SZ-宁德时代.md"
+    raw_path = raw_dir / "个股分析" / "300750.SZ-宁德时代.md"
+    target_path.parent.mkdir(parents=True)
+    raw_path.parent.mkdir(parents=True)
+    target_path.write_text("# 宁德时代\n", encoding="utf-8")
+    raw_path.write_text("# raw\n", encoding="utf-8")
+
+    _append_finance_daily_compile_record(
+        config=config,
+        target_path=target_path,
+        raw_path=raw_path,
+        category="个股分析",
+        subcategory=None,
+        title="300750.SZ-宁德时代",
+    )
+
+    day = datetime.date.today().isoformat()
+    daily_wiki = compiled_dir / "每日信息汇总" / f"{day}.md"
+    assert not daily_wiki.exists(), (
+        f"Expected no daily wiki at {daily_wiki}; "
+        f"guard should have blocked pytest tmp_path target/raw"
+    )
+
+
+def test_daily_compile_record_ignores_pytest_tmp_paths_stock_merge(tmp_path: Path) -> None:
+    """Regression: stock_merge._append_finance_daily_compile_record must not
+    write to daily wiki when target/raw_sources are under pytest tmp paths."""
+    import datetime
+
+    from skills.rainevo.wiki_manager.stock_merge import _append_finance_daily_compile_record
+    from skills.rainevo.wiki_manager.core import DomainConfig
+
+    compiled_dir = tmp_path / "finance" / "compiled"
+    raw_dir = tmp_path / "finance" / "raw"
+    raw_dir.mkdir(parents=True)
+    compiled_dir.mkdir(parents=True)
+    config = DomainConfig(
+        domain="finance",
+        root_dir=tmp_path / "finance",
+        raw_dir=raw_dir,
+        compiled_dir=compiled_dir,
+        root_index=tmp_path / "finance" / "index.md",
+        root_log=tmp_path / "finance" / "log.md",
+        categories=("个股分析",),
+    )
+
+    target_path = compiled_dir / "个股分析" / "300750.SZ-宁德时代.md"
+    target_path.parent.mkdir(parents=True)
+    target_path.write_text("# 宁德时代\n", encoding="utf-8")
+    raw_sources = [str(raw_dir / "300750.SZ-宁德时代.md")]
+
+    _append_finance_daily_compile_record(
+        config=config,
+        target_path=target_path,
+        raw_sources=raw_sources,
+        category="个股分析",
+        title="300750.SZ-宁德时代",
+    )
+
+    day = datetime.date.today().isoformat()
+    daily_wiki = compiled_dir / "每日信息汇总" / f"{day}.md"
+    assert not daily_wiki.exists(), (
+        f"Expected no daily wiki at {daily_wiki}; "
+        f"guard should have blocked pytest tmp_path target/raw_sources"
+    )
+
+
+def test_preserve_append_sections_drops_pytest_compile_record(tmp_path: Path) -> None:
+    """Regression: preserve_append_sections must drop or clean a
+    '当日编译记录' section that contains pytest/tmp markers."""
+    from skills.rainevo.wiki_manager.daily_info_compile import (
+        preserve_append_sections,
+    )
+
+    existing_wiki = (
+        "# 每日信息汇总 2026-06-15\n\n"
+        "## 当日编译记录\n\n"
+        "- `2026-06-15T08:47:00` | `个股分析` | [[个股分析/300750.SZ-宁德时代|宁德时代]]\n"
+        "  <!-- finance-compiled-daily: 个股分析/300750.SZ-宁德时代.md <- /private/var/folders/.../pytest-of-loyuruan/raw/300750.SZ-宁德时代.md -->\n"
+        "- `2026-06-15T08:47:01` | `个股分析` | [[个股分析/600519.SH-贵州茅台|贵州茅台]]\n"
+        "  <!-- finance-compiled-daily: 个股分析/600519.SH-贵州茅台.md <- raw/600519.SH-贵州茅台.md -->\n"
+    )
+    page_path = tmp_path / "2026-06-15.md"
+    page_path.write_text(existing_wiki, encoding="utf-8")
+
+    final_page = "# 每日信息汇总 2026-06-15\n\nSome new content.\n"
+
+    result = preserve_append_sections(page_path, final_page)
+
+    # The section had pollution — guard should salvage records or drop them
+    assert "pytest-of-" not in result, (
+        "Preserved section must not contain pytest markers"
+    )
+    # The clean production record (600519.SH-贵州茅台) may survive
+    assert "600519.SH-贵州茅台" in result, (
+        "Clean compile records should survive preservation"
+    )
+
+
+def test_preserve_small_essay_does_not_absorb_compile_records(tmp_path: Path) -> None:
+    """Regression: preserve_append_sections must reject a
+    '小作文/段子群总结' section that contains finance-compiled-daily markers
+    (which means _extract_h2_section absorbed compile records into it)."""
+    from skills.rainevo.wiki_manager.daily_info_compile import (
+        preserve_append_sections,
+    )
+
+    existing_wiki = (
+        "# 每日信息汇总 2026-06-15\n\n"
+        "## 小作文/段子群总结\n\n"
+        "散户观点A：看多。\n\n"
+        "<!-- finance-compiled-daily: 个股分析/300750.SZ-宁德时代.md <- raw/300750.SZ-宁德时代.md -->\n\n"
+        "散户观点B：看空。\n\n"
+        "## 当日编译记录\n\n"
+        "Some compile records.\n"
+    )
+    page_path = tmp_path / "2026-06-15.md"
+    page_path.write_text(existing_wiki, encoding="utf-8")
+
+    final_page = "# 每日信息汇总 2026-06-15\n\nClean content.\n"
+
+    result = preserve_append_sections(page_path, final_page)
+
+    # The 小作文 section contained finance-compiled-daily — entire section dropped
+    assert "小作文" not in result, (
+        "小作文/段子群总结 section with pollution must be skipped entirely"
+    )
+
+
+def test_system_prompt_no_literal_N_heading() -> None:
+    """Regression: SYSTEM_PROMPT must not contain bare literal
+    '## N、行业概念标签汇总\\n' that LLMs output verbatim as a heading."""
+    from skills.rainevo.wiki_manager.daily_info_compile import SYSTEM_PROMPT
+
+    # The old bare literal would cause LLM to output "## N、行业概念标签汇总"
+    assert "## N、行业概念标签汇总\n" not in SYSTEM_PROMPT, (
+        "SYSTEM_PROMPT must not contain bare '## N、行业概念标签汇总\\n' "
+        "— LLM outputs it verbatim"
+    )
+    # Instead the prompt should have an explicit instruction
+    assert "不要输出" in SYSTEM_PROMPT or "编号按前文递增" in SYSTEM_PROMPT, (
+        "SYSTEM_PROMPT should have explicit instruction about N placeholder"
+    )
