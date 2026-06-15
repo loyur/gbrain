@@ -195,7 +195,7 @@ metadata:
 |------|------|------|
 | 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；复杂任务必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套 | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证；研究/深挖/排查 |
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**（**2026-06-15 起可自行执行落地 + commit 闭环**） | SQL/迁移/凭证/删除/重启/对外发送/实盘等高后果外部副作用（仍走"朱雀方案→青龙云端+确认"流程）；研究/方案类任务中**拒绝**未经 brief 的"重做"指令 |
+| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**、**2026-06-15 起全权限**（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron 直接执行+主公拍板）、**commit 闭环** | 研究/方案类任务中**拒绝**未经 brief 的"重做"指令（朱雀是顶级模型，不再受"高后果不越界"限制） |
 | 玄武 | Wiki 编译/索引/健康度/入库；信息汇总 | 复杂代码、实盘、研究、审查 |
 | 白虎 | **仅排查/审查**（bug/风险/回归/脏改动/测试缺口）；已发现问题的修复可自修走 review gate | 研究方案、默认二次门禁、**直接承接新派工的执行/修复**（修复转青龙/青蛇） |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
@@ -275,7 +275,7 @@ metadata:
 - **白虎 = 仅排查/审查**；不承接"暂停 cron"、"改 profile config"、"改 gitignore"等纯执行任务。修复只发生在"review 中发现 bug"时。
 - **青蛇 = 中低难度执行**；复杂任务（多文件 / 跨模块 / 模糊需求）必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套保证质量。
 - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-- **朱雀 = 研究/方案 + 反复错误 2 次以上任务兜底 + 可执行落地**（**2026-06-15 主公进一步提升朱雀权限——可承接执行型任务和直接 commit；研究/方案/根因仍为主责**）。错误兜底是常规任务，不需要主公拍板。
+- **朱雀 = 顶级模型+全权限**（**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**——可承接所有执行型任务，含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit；高后果直接对主公拍板确认）。研究/方案/根因/2 次错误兜底 仍为主责。错误兜底是常规任务，不需要主公拍板。
 - **玄武 = WikiOps**；所有 wiki 编译/索引/健康度任务都应是玄武（含 cron 触发的 20:30 每日信息汇总、wiki 增量路由编译窗口等）。
 
 ## 汇报格式偏好（主公 2026-06-14 选 C "你定标准"）
@@ -318,13 +318,13 @@ metadata:
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
 | **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
-| **朱雀** | 研究/方案 + **2 次错误兜底 + 可执行落地**（2026-06-15 起） | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底执行落地 |
+| **朱雀** | **顶级模型=全权限**（2026-06-15）：研究/方案 + 2 次错误兜底 + 全部执行型任务（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron） + commit 闭环；高后果直接对主公拍板 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底执行落地 / 高后果直接执行 |
 
 **关键澄清**（主公多次重申，2026-06-15 进一步明确）：
 1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。例：白虎 review 仓库发现 bug → 派青蛇修。
 2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，**朱雀可自行执行落地 + commit 闭环**（2026-06-15 起）。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
 3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
-4. **朱雀不越界做高后果外部副作用**。SQL/迁移/凭证/删除/重启/对外发送/实盘等仍走"朱雀方案→青龙云端+确认"流程，不因朱雀有执行权就擅自越界。
+4. ~~**朱雀不越界做高后果外部副作用**~~（**已作废，2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**）。SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron 全部直接对朱雀派工 + 主公拍板；不再走"朱雀方案→青龙云端+确认"中转。
 
 ### 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
@@ -395,6 +395,45 @@ metadata:
    - (b) 给具体代码片段/期望改动（不留给子 agent 自己设计）
    - (c) 分阶段 + 工具调用上限（"Phase 1 ≤ 20 次调用"）
    - (d) 显式 non-goals（"不再调研，直接做"）
+   - (e) **大象超时后主动验证 work 是否 done**（2026-06-15 session-archive-weekly 实战）：worker 600s timeout **不**等于 work 丢失。timeout 是父 session 截断，子 agent 的 write/patch/terminal 调用实际可能已生效。大象不能直接重派（容易 double-apply），应**先验证再决定**：
+     1. `git status` / `git diff --stat` 看是否有 uncommitted changes
+     2. 看任务的**下游效果**（cron verify / test pass / 实际产物）—— 跑了 `hermes cron run` 验证 cron 跑通没？
+     3. 看 shared log / per-job log 是否有新写入
+     4. 只有 3 步全无新证据 → 才重派（且 brief 必须 narrow）
+   - (f) **worker timeout 但 git 有改动** → 派"只做 commit 收口" brief（明确"❌ 不要动代码 / ❌ 不要改 config / 只跑 review_gate + git commit"），**不**重派同任务。
+
+8a. **大象派工 600s timeout 后工作流（2026-06-15 实战）**：
+
+**反模式**：worker timeout → 大象立即重派同 brief → 新 agent 拿到与实际不符的"前置条件" → 重复 patch → double-apply 冲突。
+
+**正确流程**：
+1. **先静默取证**（不重派）：
+   - `git status` 看是否 dirty
+   - 读下游日志（cron shared log / 任务产物 / test output）看是否真跑通
+   - `process(action="list")` 看 background 进程是否还活
+2. **判定状态**：
+   - work done + 未 commit → 派"只 commit 收口" brief（短、明确、不动代码）
+   - work done + 已 commit → ✅ 完成
+   - work 没动 → 重派同 brief（narrow + 限定命令数）
+   - 状态不明 → 报主公决策（不擅自重派）
+3. **派 commit 收口 brief 模板**（worker 实际跑完了但没 commit 时用）：
+   ```markdown
+   ## 状态
+   上轮 worker 600s timeout 但 work 实际完成（git status 有改动 / 下游已跑通）。
+   你的任务：**只做 commit 收口**，不要再改代码。
+   ## 步骤
+   1. `cd /Users/loyuruan/.hermes && git diff --stat <files>` 确认改动
+   2. `python3 ~/.hermes/scripts/review_gate.sh <files>` 必须 PASS
+   3. `git add <files>`（**只** add 本任务文件，**不** add cron/jobs.json 或其他 worker 改的）
+   4. `git commit -m "fix(<scope>): <description>"`
+   ## 不要做
+   - 不要改代码 / 改 config / 改 schedule
+   - 不要 add 其他 worker 改的 mixed files
+   - 失败立即回报
+   ## 预期耗时 < 60s
+   ```
+
+**记忆点**：worker timeout = "需要大象复核"，**不**等于"自动重派"。先 git status + 下游效果验证，再决定 commit 收口 / 重派 / 报主公。
 9. **DONE_BLOCKED 含预存脏改动 ≠ 本任务失败** — 子 agent 若回报"门禁 FAIL 来自预先脏改动，与本任务无关"并附本任务 diff 摘要，**不自动 commit**、不重跑门禁；按 `git add <本任务文件>` 单文件路径单独 commit，或主公决策"先清理脏改动 / 暂不 commit"。**判断标准**：子 agent 是否明确分离"本任务 diff"与"预存 diff"，是否给出本任务独立 commit msg 建议。
 10. **生成产物在 .gitignore 中 → 修复不需 commit** — Wiki memory（`skills/rainevo/memory/MacClaw/`）、编译产物等按设计是 generated artifacts，已在 `.gitignore`。子 agent 修这类文件后报告"未 commit，nothing to commit 为预期"是正常 DONE，不算 BLOCKED。**派工 brief 收口指令须区分**：(i) 源码/cron 脚本修复 → 必须走 review gate + commit；(ii) generated artifact 修复 → 只跑编译/质量验证 + 门禁，不强求 commit。
 11. **cron-heal-watcher 默认派白虎** — `cron-heal-watcher`（玄武 profile）发现 bug 时按其内置模板默认建议白虎介入。大象路由时应**按难度二次分流**：(a) 简单脚本/单点 bug（编码、配置值）→ 青蛇直派更高效；(b) 需根因分析/多文件交叉理解 → 白虎；(c) 不要全盘照搬 watcher 的"合并派工"建议。
@@ -414,7 +453,7 @@ metadata:
    - **白虎 = 排查/审查**。**主公原话**："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"。**白虎不接显式修复任务**（如"派白虎改 X 配置文件"= 派白虎去执行 X = 路由违规，即使跑通也违规）。但**排查/审查过程中发现问题可顺手修 + review gate + commit**——这是"review → 修"两步合一，**不**是"派修复任务"。判定法：任务的 description 是否有"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json"等显式动词？→ 转青龙/青蛇执行。
    - **青蛇 = 中低难度执行**；复杂任务必须同时调用 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套辅助（保证任务质量）。
    - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-   - **朱雀 = 研究/方案 + 2 次错误兜底 + 可执行落地**（**2026-06-15 主公进一步提升朱雀权限——可承接执行型任务和直接 commit；研究/方案/根因仍为主责**）。错误兜底是常规任务，**不**需要主公拍板；高后果外部副作用朱雀不越界直接执行。
+   - **朱雀 = 顶级模型+全权限**（**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**——可承接所有执行型任务，含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit；高后果直接对主公拍板确认）。研究/方案/根因/2 次错误兜底 仍为主责。
    - **执行任务派 baihu = 路由违规**。即使 baihu 跑通也不代表对——主公不接受"派错了但跑通了"。派工前先核对角色矩阵。
 
 17. **profile / .gitignore 范围**（主公 2026-06-14 明确）：
