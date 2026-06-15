@@ -315,22 +315,24 @@ while IFS= read -r entry; do
     issues+="no_venv_python|"
   fi
 
-  # F3: 检查 L6 COMMAND_SHA256 与 jobs.json payload.command_sha256 一致
+  # F3: L6 is legacy/command-body metadata (A2 修正版). Record but do NOT
+  # compare against jobs.json payload.command_sha256 (which is now the
+  # actual file SHA). Matches both COMMAND_BODY_SHA256 (migrated) and
+  # COMMAND_SHA256 (legacy).
   l6_line=""
   l6_sha=""
   while IFS= read -r line; do
-    if [[ "$line" =~ ^COMMAND_SHA256=\'([a-f0-9]{64})\'$ ]]; then
-      l6_sha="${BASH_REMATCH[1]}"
+    # Match new name (COMMAND_BODY_SHA256) or old name (COMMAND_SHA256)
+    if [[ "$line" =~ ^(COMMAND_BODY_SHA256|COMMAND_SHA256)=\'([a-f0-9]{64})\'$ ]]; then
+      l6_sha="${BASH_REMATCH[2]}"
       break
     fi
   done <"$abs_script"
 
   declared_sha="$(printf '%s' "$entry" | jq -r '.payload.command_sha256 // ""')"
-  if [[ -z "$l6_sha" ]]; then
-    issues+="no_l6_sha|"
-  elif [[ "$l6_sha" != "$declared_sha" ]]; then
-    issues+="l6_mismatch_jobs|"
-  fi
+  # A2 修正版: L6 legacy metadata is NOT compared against declared_sha.
+  # Actual integrity verified by B section (hard check).
+  # Pitfall 32/33 fixed-point — no longer requires L6 = payload SHA.
 
   # F4: actual SHA vs jobs.json (best-effort soft warn)
   actual_sha="$(calc_sha "$abs_script")"
