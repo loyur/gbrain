@@ -266,9 +266,18 @@ def main() -> int:
                     "stderr_tail": "",
                     "command": ["<inline>", "_run_deepseek_audit", day],
                 })
+                # ── Audit blocking logic ──
+                # Only severity=blocking blocks delivery and sets ok=False.
+                # severity=warning is logged but does not block.
                 if not audit_pass and not args.dry_run:
-                    audit_blocked = True
-                    ok = False
+                    audit_severity = (audit_result_dict or {}).get("severity", "blocking")
+                    if audit_severity == "blocking":
+                        audit_blocked = True
+                        ok = False
+                    else:
+                        # Warning only — log and continue
+                        print(f"[daily_info_daily_cron] Audit warning (severity={audit_severity}), "
+                              f"not blocking — continuing", file=sys.stderr)
 
     # Evening window: generate daily_news_important JSON after successful compile
     if args.window == "evening" and ok and not audit_blocked:
