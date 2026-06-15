@@ -163,8 +163,10 @@ def main() -> int:
         if isinstance(append_payload, dict) and append_payload.get("raw_page_path"):
             raw_page_path = str(append_payload["raw_page_path"])
 
+    compile_skipped = False
     if ok:
         if args.dry_run and not Path(raw_page_path).exists():
+            compile_skipped = True
             results.append({
                 "name": "compile",
                 "ok": True,
@@ -217,7 +219,7 @@ def main() -> int:
             ok = compile_result["ok"]
 
         # ── Post-compile finality scan ──
-        if ok and _FINALITY_CHECK_ENABLED:
+    if ok and _FINALITY_CHECK_ENABLED and not compile_skipped:
             finality_result = _run_finality_scan(day, args.dry_run)
             results.append({
                 "name": "finality_scan",

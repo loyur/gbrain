@@ -618,6 +618,55 @@ def _check_triage_output(output_path: Path, base_ok: bool) -> dict[str, Any]:
     return result
 
 
+def run_localmodel_triage(
+    pack: dict[str, Any],
+    output_root: Path,
+    max_items: int,
+    max_tokens: int,
+    timeout_seconds: int = 180,
+) -> dict[str, Any]:
+    output_dir = output_root / pack["date"]
+    output_dir.mkdir(parents=True, exist_ok=True)
+    input_path = output_dir / f"{pack['window']}.localmodel_triage_input.md"
+    output_path = output_dir / f"{pack['window']}.localmodel_triage.json"
+    input_path.write_text(render_xunfei_triage_input(pack, max_items), encoding="utf-8")
+    command = [
+        sys.executable,
+        "scripts/localmodel_assist.py",
+        "--task",
+        "wiki-news",
+        "--file",
+        str(input_path),
+        "--output",
+        str(output_path),
+        "--max-tokens",
+        str(max_tokens),
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=WORKSPACE_ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=max(1, timeout_seconds),
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "ok": False,
+            "valid": False,
+            "timed_out": True,
+            "timeout_seconds": timeout_seconds,
+            "missing_keys": sorted(EXPECTED_TRIAGE_KEYS),
+            "parse_error": "localmodel triage timed out",
+        }
+    result = _check_triage_output(output_path, completed.returncode == 0)
+    result["timed_out"] = False
+    result["timeout_seconds"] = timeout_seconds
+    return result
+
+
 def main() -> int:
     args = parse_args()
     target_date = resolve_date(args.target_date)

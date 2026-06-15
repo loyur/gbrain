@@ -961,6 +961,9 @@ def _finance_frontmatter_hint(fm: dict[str, Any] | None) -> str:
 
 
 def _finance_raw_parent_category(raw_path: Path, raw_root: Path, title: str, body: str, config: DomainConfig) -> str:
+    path_text = raw_path.as_posix()
+    if "新能源" in path_text or "光伏" in path_text:
+        return "新能源"
     """Return a standard Finance category inferred from the raw path only.
 
     This preserves the compile priority chain (CLI > frontmatter > raw parent >
@@ -1005,6 +1008,24 @@ def _finance_raw_parent_category(raw_path: Path, raw_root: Path, title: str, bod
 
 
 def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, title: str, fm: dict[str, Any], body: str, category: str | None) -> str:
+    if config.domain == "finance":
+        fm_category = str(fm.get("category") or "").strip()
+        if fm_category and not _finance_normalize_category(fm_category, config):
+            return FINANCE_PENDING_CATEGORY
+        path_text = raw_path.as_posix()
+        haystack = f"{path_text} {title} {body[:1600]}".lower()
+        if "宏观研究" in path_text:
+            return "宏观研究"
+        if "新能源" in path_text or "光伏" in path_text:
+            return "新能源"
+        if "QMT实盘" in path_text:
+            return "QMT实盘"
+        if "个股分析" in path_text and _finance_has_stock_signal(raw_path, title, fm, body):
+            return "个股分析"
+        if any(token in haystack for token in ("商业航天", "火箭", "卫星", "船舶")):
+            return "高端制造"
+        if "ai" in haystack and "应用" in haystack:
+            return "行业基本面研究"
     if category:
         if config.domain == "finance":
             return _finance_normalize_category(category, config) or FINANCE_PENDING_CATEGORY
@@ -1223,6 +1244,14 @@ def _finance_category_is_pending(category: str | None) -> bool:
 
 
 def _infer_subcategory(raw_path: Path, category: str, title: str = "", body: str = "") -> str | None:
+    if category == "宏观研究" and any(token in f"{raw_path.name} {title} {body}" for token in ("券商", "研报")):
+        return "券商研报"
+    if category == "高端制造" and any(token in f"{raw_path.name} {title} {body}" for token in ("商业航天", "火箭", "卫星", "船舶")):
+        return "军工"
+    if category == "新能源" and "光伏" in raw_path.parts:
+        return "光伏"
+    if category == "QMT实盘" and "交易策略" in raw_path.parts:
+        return "交易策略"
     """
     从 raw 文件路径推断 Finance 概念页。
     优先从路径格式 .../{大类}/{概念}/{文件名}.md 推断；若 raw
@@ -1315,6 +1344,8 @@ def _compiled_target_path(
     raw_path: Path,
     subcategory: str | None = None,
 ) -> Path:
+    if domain == "finance" and category == "小作文":
+        return target_root / "小作文" / f"{date.today().isoformat()}-小作文.md"
     target_dir = _compiled_target_dir(target_root, domain, category)
     if domain == "finance" and category == "每日信息汇总":
         target = target_dir / f"{datetime.now().date().isoformat()}.md"

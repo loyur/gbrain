@@ -33,6 +33,17 @@ lsof /Users/loyuruan/.hermes/profiles/<p>/.env 2>&1 | wc -l
 grep -E '^  default:|^fallback_model' /Users/loyuruan/.hermes/profiles/<p>/config.yaml
 # 预期: 与 brief 任务边界一致
 # 错: 不一致 → 大象"复验 profile config" pitfall (见 routing-brain §Pitfall 28)
+
+# 6. 目标文件 git tracking 验证（**主公指令含"改好补 review gate"时必查**，2026-06-15 实战新增）
+for f in <目标文件 1> <目标文件 2>; do
+  echo "=== $f ==="
+  git -C /Users/loyuruan/hermes-agent check-ignore -v "$f" 2>&1
+done
+# 输出 "outside repository at '/Users/loyuruan/hermes-agent'" → 无 review_gate 可走（~/.hermes/ 运行时配置）
+# 输出 ".gitignore:..." → 在 hermes-agent 仓库但被 gitignore → 无 review_gate 可走
+# 无输出 + exit 0 → tracked → 可走 review_gate+commit
+# 错: 不查 → 派工 brief 写"走 review_gate"→ 执行 agent 找不到 git 仓库报错 → 改派
+# 详见 hermes-routing-brain §Pitfall 35
 ```
 
 ## The 3-arg dispatcher invocation (copy-paste safe)

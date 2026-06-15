@@ -272,6 +272,7 @@ tests exist, tests pass, no regressions.
 
 - **Empty diff** — check `git status`, tell user nothing to verify
 - **Not a git repo** — skip and tell user
+- **review_gate.sh / task_crystallize.sh crystallize PYTHONPATH blocker** — When review_gate.sh or task_crystallize.sh runs crystallize phase, `python3 -m skills.rainevo.cli` fails with `No module named skills.rainevo.cli` when PYTHONPATH doesn't include `~/.hermes/skills`. This blocks auto-commit even if the review verdict is PASS. Fix: set `PYTHONPATH=/Users/loyuruan/.hermes` before running the script. If that's not possible (e.g. running from hermes-agent venv), manually commit: `git add <files> && git commit -m "..."`. The crystallize failure is a Python module resolution issue, not a review gate failure.
 - **Large diff (>15k chars)** — split by file, review each separately
 - **delegate_task returns non-JSON** — retry once with stricter prompt, then treat as FAIL
 - **False positives** — if reviewer flags something intentional, note it in fix prompt

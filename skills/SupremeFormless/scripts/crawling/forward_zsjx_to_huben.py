@@ -102,6 +102,31 @@ def _post_via_zsxq_cli(group_id: str, text: str, *, timeout: int = 30) -> dict[s
     }
 
 
+def _upload_image_with_retry(
+    *,
+    image_path: Path,
+    target_group_id: str,
+    zsxq_cli: str,
+    text: str,
+    max_retries: int,
+    timeout: int,
+) -> dict[str, Any]:
+    """Legacy upload hook kept for Jiuyan compatibility wrappers."""
+    raise RuntimeError(
+        "file upload via zsxq-cli is not implemented in forward_zsjx_to_huben; "
+        f"path={image_path} group={target_group_id} cli={zsxq_cli} "
+        f"retries={max_retries} timeout={timeout} text={_redact_sensitive(text)}"
+    )
+
+
+def _zsxq_cli_auth_available(zsxq_cli: str) -> bool:
+    return bool(zsxq_cli and shutil.which(zsxq_cli))
+
+
+def create_topic_mcp(*, text: str, target_group_id: str) -> dict[str, Any]:
+    return _post_via_zsxq_cli(target_group_id, text)
+
+
 class BrowserFallbackUnavailable(RuntimeError):
     """浏览器发帖前置条件不满足（未登录/无权限/环境不可用），不应重试."""
     pass

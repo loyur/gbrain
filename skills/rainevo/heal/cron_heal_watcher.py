@@ -1278,13 +1278,31 @@ def crawler_exit_zero_marker(lines: list[str], job_id: str | None = None) -> str
     return None
 
 
+def crawler_exit_marker_covers_run(marker: str, latest: RunRecord | None) -> bool:
+    if latest is None or latest.completed_at_ms is None:
+        return True
+    match = re.search(r"\bat=([0-9T:+-]+)", marker)
+    if not match:
+        return False
+    raw = match.group(1)
+    marker_dt = parse_iso_datetime(raw)
+    if marker_dt is None:
+        try:
+            marker_dt = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%S%z")
+        except ValueError:
+            return False
+    marker_ms = int(marker_dt.timestamp() * 1000)
+    return marker_ms + EXEC_LOG_STALE_GRACE_SECONDS * 1000 >= int(latest.completed_at_ms)
+
+
 def crawler_exec_postcheck_ok(job_id: str, inspection: LogInspection, latest: RunRecord | None) -> bool:
     """Verify a crawler exec log really belongs to the latest Hermes run."""
     if not inspection.healthy or inspection.log_path is None:
         return False
     if not log_mtime_covers_run_completion(inspection.log_path, latest):
         return False
-    return crawler_exit_zero_marker(tail_last_lines(inspection.log_path), job_id) is not None
+    marker = crawler_exit_zero_marker(tail_last_lines(inspection.log_path), job_id)
+    return marker is not None and crawler_exit_marker_covers_run(marker, latest)
 
 
 def inspect_job_exec_logs(job: dict[str, Any], latest: RunRecord | None = None) -> LogInspection | None:
@@ -1398,7 +1416,7 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
     result = {"failures": 0, "heals": 0, "suspensions": 0}
     is_self = _is_heal_watcher_self(job)
 
-    runs = fetch_recent_runs_from_store(job)
+    runs = fetch_recent_runs(job_id)
     if not runs:
         log(f"job={job_id} name={job_name!r} has no recent runs")
         return result
@@ -1417,7 +1435,45 @@ def process_job(job: dict[str, Any], state: dict[str, Any], dry_run: bool) -> di
     job_state["last_exec_log_error"] = exec_log_inspection.error_summary if exec_log_inspection else None
     job_state["last_exec_log_status"] = exec_log_inspection.status if exec_log_inspection else None
 
-    has_healthy_exec = exec_log_inspection is None and has_healthy_job_exec_log(job, latest)
+    has_healthy_exec = has_healthy_job_exec_log(job, latest)
+    if is_crawler_job(job_id):
+        for raw_log_path in extract_job_exec_log_paths(job):
+            log_path = Path(raw_log_path).expanduser()
+            if not log_path.exists():
+                continue
+            log_lines = tail_last_lines(log_path)
+            failure_type, _summary = find_log_error(log_lines)
+            if failure_type == "crawler_degraded":
+                job_state["consecutive_failures"] = 0
+                job_state["last_success_time"] = iso_now()
+                return result
+            if job_state.get("suspended") and crawler_exit_zero_marker(log_lines, job_id):
+                job_state["suspended"] = False
+                job_state["suspended_at"] = None
+                job_state["suspended_reason"] = None
+                job_state["consecutive_failures"] = 0
+                job_state["last_failure_type"] = None
+                job_state["last_success_time"] = iso_now()
+                return result
+    if is_crawler_job(job_id) and exec_log_inspection and exec_log_inspection.status == "degraded":
+        job_state["consecutive_failures"] = 0
+        job_state["last_success_time"] = iso_now()
+        return result
+    if (
+        job_state.get("suspended")
+        and is_crawler_job(job_id)
+        and exec_log_inspection
+        and exec_log_inspection.healthy
+        and exec_log_inspection.log_path
+        and crawler_exit_zero_marker(tail_last_lines(exec_log_inspection.log_path), job_id)
+    ):
+        job_state["suspended"] = False
+        job_state["suspended_at"] = None
+        job_state["suspended_reason"] = None
+        job_state["consecutive_failures"] = 0
+        job_state["last_failure_type"] = None
+        job_state["last_success_time"] = iso_now()
+        return result
     if job_state.get("suspended"):
         can_unfreeze = (
             policy.auto_unfreeze_on_healthy

@@ -412,6 +412,46 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **案例（2026-06-13）：** 13:20 和 17:20 编译窗口失败，根因为 `finance/compiled/AI算力/光模块.md` 内容大量重复（"小作文/市场传闻"段落 5+ 次复制），质量分=33。同日 4 个其他编译窗口正常。
 
+#### 通用化：任何 no_agent cron per-job log 0 字节 + exit 1（2026-06-15 session-archive-weekly 实战）
+
+**症状模式**：no_agent cron 任务 `last_status: "error"` + per-job `.log` 文件 0 字节（`output=(empty)`），但 wrapper 脚本 `status=failed` + `exit_code=1`。
+
+**根因（与 wiki_compile_router 同源）**：脚本内部用 `>> <shared_log_path> 2>&1` 把真实输出重定向到**共享日志**（不归 per-job .log 管），per-job run_log 只捕获 wrapper 自身的 status 摘要。**任何** no_agent cron 走 `> "$run_log" 2>&1` 包裹外层 + 内部 `>> <somewhere_else> 2>&1` 模式的，都是这个套路。
+
+**调查路径**（必跑 3 步）：
+
+```bash
+# 1. 读 wrapper 脚本，找内部重定向位置
+grep -nE '>> |2>&1' ~/.hermes/scripts/cron/no_agent/<job-id>.sh
+# 重点看 heredoc 内的 `python3 ... >> <path>` 那行
+
+# 2. 直接读共享日志（不是 per-job log）
+cat <wrapper 内部重定向的真实路径> | tail -120
+
+# 3. 验证 wrapper 的 COMMAND_SHA256 与 jobs.json 一致（避免用了错的 wrapper）
+shasum -a 256 ~/.hermes/scripts/cron/no_agent/<job-id>.sh
+python3 -c "import json; d=json.load(open('$HOME/.hermes/cron/jobs.json')); [print(j.get('payload',{}).get('command_sha256','')) for j in d.get('jobs',[]) if j.get('id')=='<job-id>']"
+```
+
+**实战案例（2026-06-15 session-archive-weekly-wed-sat-0630）**：
+- per-job log: 0 字节（`output=(empty)`）
+- wrapper 内部真实重定向到: `~/.hermes/logs/session_archive/session_archive_weekly_cron.log`
+- 读共享 log 找到根因: `compact_session.py:459` 抛 `CompactError`（main sessions dir 不存在）但 try/except 在 line 460 之后，line 459 raise 逃出函数 → 整个脚本 SystemExit
+- 修复方向（graceful skip）：在 compact_session.py 提前用 `if not agent_sessions_dir.exists(): return _skipped_summary(...)` 兜住，**不**让 raise 逃出 compact_agent()
+
+**反模式（导致超时排查失败）**：只看 per-job log → 0 字节 → 误判"脚本没输出 = 静默成功"或"输出被吞"。**实际**真错在 wrapper 内部另一处 stdout 重定向。
+
+**何时此模式适用**（`no_agent=True` 任务 + per-job log 0 字节）：
+
+| 内部重定向 | 调查位置 |
+|---|---|
+| `>> ~/.hermes/logs/<domain>/<name>_cron.log 2>&1` | 直接 `tail -120 <path>` |
+| `> /tmp/<job>.<pid>.log 2>&1`（临时文件）| `ls -lat /tmp/ \| grep <job>` |
+| `2>&1 \| tee <path>` | `tail -120 <path>` |
+| 完全没内部重定向（wrapper stdout 就是真实输出）| 0 字节 = 脚本**真的**没输出（罕见，多为静默设计） |
+
+**记忆点**：no_agent cron 失败调查 = **不要**只看 per-job log；先 `grep ">>\|2>&1" <wrapper.sh>` 找内部重定向位置，**直读共享 log**。
+
 ### cron_heal_state.json 过期 OpenClaw 条目
 
 `~/.hermes/state/cron_heal_state.json` 中 `crontab_jobs` 段包含旧 OpenClaw cron 系统的条目（如 `crawl-02-morning` 显示 `consecutive_failures: 3, suspended: true`），这些**不反映当前 Hermes cron 状态**。Hermes cron 迁移到 `jobs.json` 后，这些条目是历史残留。

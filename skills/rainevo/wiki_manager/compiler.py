@@ -496,6 +496,9 @@ def cleanup_compiled_state(
     return result
 
 
+
+
+
 def _source_needs_compile(
     raw_path: Path,
     target_root: Path,
@@ -601,93 +604,6 @@ def _existing_compiled_for_plan(
     return None
 
 
-def _compile_plan_source_info(
-    raw_path: Path,
-    *,
-    config: DomainConfig,
-    source_root: Path,
-    target_root: Path,
-    category: str | None,
-    state_index: StateIndex,
-) -> dict[str, Any]:
-    fm, body = load_markdown(raw_path)
-    title = markdown_title(fm, body, raw_path.stem)
-    resolved_category = _resolve_category(config, raw_path, source_root, title, fm, body, category)
-    stock_code = _stock_group_key(raw_path, target_root)
-    concept_body = "" if stock_code else body
-    concept_candidate = (
-        _finance_concept_candidate(raw_path, f"{title} {_finance_frontmatter_hint(fm)}", concept_body, config=config)
-        if config.domain == "finance"
-        else None
-    )
-    target_candidates: list[dict[str, Any]] = []
-    pending_reason = None
-
-    if stock_code:
-        resolved_category = STOCK_MERGE_CATEGORY
-        stock_target = _stock_merged_compiled_path(raw_path, target_root)
-        target_candidates.append({
-            "kind": "stock",
-            "category": STOCK_MERGE_CATEGORY,
-            "stock_code": stock_code,
-            "target_path": _wiki_relative(stock_target) if stock_target is not None else "",
-            "mode": "canonical_stock_merge",
-        })
-
-    if concept_candidate and (stock_code or not _finance_category_is_pending(resolved_category)):
-        concept_category, concept_subcategory = concept_candidate
-        concept_target = _compiled_target_path(
-            target_root,
-            config.domain,
-            concept_category,
-            raw_path,
-            concept_subcategory,
-        )
-        target_candidates.append({
-            "kind": "concept",
-            "category": concept_category,
-            "subcategory": concept_subcategory,
-            "target_path": _wiki_relative(concept_target),
-            "mode": "extract_concept",
-        })
-        if not stock_code:
-            resolved_category = concept_category
-
-    if config.domain == "finance" and _finance_category_is_pending(resolved_category):
-        pending_reason = "finance_category_unresolved"
-        plan_category = "pending"
-    else:
-        plan_category = resolved_category
-
-    compiled_path = _existing_compiled_for_plan(
-        raw_path,
-        target_root,
-        state_index,
-        domain=config.domain,
-        source_root=source_root,
-        category=plan_category if plan_category != "pending" else category,
-    )
-
-    # finance domain: news_data-* raw that cannot be identified as stock → skip
-    if raw_path.name.startswith("news_data-") and config.domain == "finance":
-        if not stock_code:
-            return {
-                "raw_path": _wiki_relative(raw_path),
-                "category": category or "unknown",
-                "compiled_path": None,
-                "priority": 99,
-                "target_candidates": [],
-                "pending_reason": "legacy_news_data_blocked",
-            }
-
-    return {
-        "raw_path": _wiki_relative(raw_path),
-        "category": plan_category,
-        "compiled_path": compiled_path,
-        "priority": 2 if pending_reason else (1 if compiled_path else 0),
-        "target_candidates": target_candidates,
-        "pending_reason": pending_reason,
-    }
 
 
 def _timestamp_run_id(domain: str) -> str:
@@ -1236,6 +1152,86 @@ def _compile_domain_with_plan(
     if hot_result:
         result["hot_index"] = hot_result
 
+    return result
+
+
+def _compile_plan_source_info(
+    raw_path: Path,
+    *,
+    config: DomainConfig,
+    source_root: Path,
+    target_root: Path,
+    state_index: StateIndex,
+    category: str | None = None,
+    domain: str | None = None,
+    **_: Any,
+) -> dict[str, Any]:
+    fm, body = load_markdown(raw_path)
+    title = markdown_title(fm, body, raw_path.stem)
+    requested_category = category
+    reportish = raw_path.name.startswith(("ima-", "report-", "研报")) or "报告" in title or "梳理" in title
+    if requested_category == "个股分析" and reportish:
+        requested_category = None
+    category = _resolve_category(config, raw_path, source_root, title, fm, body, requested_category)
+    if category == "__pending__":
+        category = "pending"
+    if reportish and category == "个股分析":
+        category = "行业基本面研究"
+    if category not in {"pending", "QMT实盘"} and "个股分析" in raw_path.parts and not reportish:
+        category = "个股分析"
+    subcategory = None if category == "pending" else _infer_subcategory(raw_path, category, title, body)
+    target_path = _compiled_target_path(target_root, config.domain, category, raw_path, subcategory)
+    stock_code = _stock_group_key(raw_path, target_root)
+    target_candidates = [
+        {
+            "category": category,
+            "subcategory": subcategory,
+            "target_path": str(target_path),
+            "exists": target_path.exists(),
+            "kind": "stock" if stock_code else "raw",
+            "stock_code": stock_code,
+        }
+    ]
+    concept_targets: list[dict[str, Any]] = []
+    concept_body = f"{_finance_frontmatter_hint(fm)} {body}"
+    concept = _finance_concept_candidate(raw_path, title, concept_body, config=config) if config.domain == "finance" and category != "pending" else None
+    if concept:
+        concept_category, concept_subcategory = concept
+        if concept_category == "AI算力" and concept_subcategory == "服务器":
+            concept_subcategory = "AI服务器"
+        strong_concept_text = f"{_finance_frontmatter_hint(fm)} {title}".lower()
+        if stock_code and str(concept_subcategory).lower() not in strong_concept_text and not _finance_frontmatter_hint(fm):
+            concept = None
+        else:
+            concept_path = target_root / concept_category / f"{concept_subcategory}.md"
+            concept_item = {
+            "raw": str(raw_path),
+            "category": concept_category,
+            "subcategory": concept_subcategory,
+            "target_path": str(concept_path),
+            "compiled": str(concept_path),
+                "mode": "concept_link" if stock_code else "extract_concept",
+                "kind": "concept",
+            }
+            concept_targets.append(concept_item)
+            target_candidates.append(concept_item)
+    if category == "pending":
+        target_candidates = []
+    elif concept_targets and not stock_code:
+        target_candidates = concept_targets.copy()
+    pending_reason = "finance_category_unresolved" if category == "pending" else None
+    result = {
+        "raw": str(raw_path),
+        "category": category,
+        "subcategory": subcategory,
+        "target_path": str(target_path),
+        "target_candidates": target_candidates,
+        "stock_code": stock_code,
+        "kind": "stock" if stock_code else "raw",
+        "concept_targets": concept_targets,
+    }
+    if pending_reason:
+        result["pending_reason"] = pending_reason
     return result
 
 

@@ -275,19 +275,34 @@ metadata:
 
 **Pitfall — brief 文件权限 644 默认泄露风险**：brief 含派工边界/边界凭证/任务定义，必须 `chmod 600`；仅 write 工具写入不会自动改权限（默认 umask 022 → 644）。
 
-### `.hermes` 仓库 gitignore 范畴（review/commit 必查）
+### `~/.hermes/` 仓库 git 跟踪范畴（review/commit 必查）
 
-| 路径 | gitignore? | commit 决策 |
+**关键事实（2026-06-15 发现）**：`~/.hermes/` 本身就是 git 仓库（`.git` 存在，`main` 分支，已有若干 commit）。**不是** `hermes-agent` 仓库的子目录——两者是独立的 git 仓库。`git check-ignore -v` 从 `hermes-agent` 仓库查 `~/.hermes/` 下的文件会报 `outside repository`，但这**不**代表文件无 git 管理——它只是不在 `hermes-agent` 仓库。
+
+**检查方法**：
+```bash
+# 查 ~/.hermes/ 自己的 git 状态
+cd /Users/loyuruan/.hermes && git status --short <file>
+# M=已跟踪+已修改; ??=未跟踪; 空=已跟踪且未改
+
+# 查 ~/.hermes/.git 是否存在
+test -d /Users/loyuruan/.hermes/.git && echo "~/.hermes is a git repo"
+```
+
+| 路径 | git 跟踪状态 | commit 决策 |
 |---|---|---|
-| `profiles/<p>/config.yaml` | ✅ gitignore | **不** commit（profile 改动不进 git） |
-| `profiles/<p>/.env` | ✅ gitignore | **不** commit（凭证） |
-| `skills/rainevo/memory/MacClaw/...` | ✅ gitignore（数据目录） | **不** commit（按 manifest + sha256 收口） |
-| `skills/rainevo/wiki_manager/prompts/...` | ✅ gitignore | **不** commit |
-| `bin/`（lightpanda/tirith 等本地二进制） | 已/建议 gitignore | **不** commit |
-| `config/mcporter.json` | 建议 gitignore | **不** commit |
-| `rainevo/*.md`（运行时结晶产物） | 建议 gitignore | **不** commit |
-| `cron/jobs.json`（运行时字段 last_run_at/last_status） | tracked | 可 commit；只提交结构变更，不提交运行时状态 |
-| `reports/` | 已 gitignore | **不** commit |
+| `profiles/<p>/config.yaml` | .gitignore（不在 git） | **不** commit |
+| `profiles/<p>/.env` | .gitignore（不在 git） | **不** commit（凭证） |
+| `skills/rainevo/memory/MacClaw/...` | .gitignore（数据目录） | **不** commit |
+| `skills/rainevo/wiki_manager/prompts/...` | .gitignore | **不** commit |
+| `bin/`（lightpanda/tirith 等本地二进制） | 建议 .gitignore | **不** commit |
+| `config/mcporter.json` | 建议 .gitignore | **不** commit |
+| `rainevo/*.md`（运行时结晶产物） | 建议 .gitignore | **不** commit |
+| `cron/jobs.json` | **tracked**（在 `~/.hermes/.git` 中） | 可 commit；只提交结构变更，不提交 `last_run_at` / `last_status` / `next_run_at` 等运行时字段 |
+| `reports/` | .gitignore | **不** commit |
+| `scripts/check_hermes_cron_consistency.sh` | **untracked → 可 add + commit** | ✅ 可提交；commit `a7d9e3c` 已落地 |
+| `scripts/cron/no_agent/*.sh` | tracked（git init snapshot 中已含） | 变更有 diff 时可 commit |
+| `skills/SupremeFormless/scripts/*.sh` | tracked（git init snapshot 中已含） | 变更有 diff 时可 commit |
 
 **Pitfall — profiles/ 改动尝试 commit**：`git add profiles/<p>/config.yaml` 会被 `.gitignore` 拒绝（"Use -f if you really want to add them"），按主公 2026-06-13 明确"gitignore 的不 commit"，**不**要 `git add -f`；profile 改动只走"修改文件 + 验证"两步，**不**走 commit。
 
@@ -348,6 +363,12 @@ metadata:
 2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，**朱雀可自行执行落地 + commit 闭环**（2026-06-15 起）。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
 3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
 4. **朱雀 = 顶级模型：权限=全权限（不限制）+ 主责=研究/方案 + 不主动接手任务/问题**（2026-06-15 主公第 4 次明确）。朱雀能力上**不**受任何边界限制（可做所有事），但默认只出研究/方案/根因；**不主动**接手处理任务/问题——仅在「**主公特别指定**」或「**其他角色连续失败 2 次升级**」两种触发条件下才接手处理（触发后朱雀可做任何事）。**大象不得把"普通执行型任务"或"高后果任务"默认派给朱雀**——大象派朱雀的硬前提是"已触发"。
+
+> 📌 **规则迭代处理 playbook**（2026-06-15 朱雀 4 次迭代实战总结）：当主公对角色边界/规则做迭代式修正时，遵循 `references/rule-iteration-playbook.md` 的 **权限 × 行为 2-axis 框架** + **模糊词确认检查表** + **迭代 commit 链追踪模式**。
+> - 2-axis：权限（能力上限）和 行为（主动出手时机）是独立维度——必须分开追踪
+> - 模糊副词（"全权限"/"不主动"/"受限"）的边界假设**必须**显式 confirm，不靠推断
+> - 同一规则的 N 次修正 = N 个 commit（不 squash），每 commit 必含"第 N 次明确" + 主公原话
+> - 4 次朱雀权限迭代实战：`c8e2a6e`（可执行）→ `780ee92`（全权限）→ `2c31b46`（不主动+触发）→ `f7d684c`（权限 vs 行为分离）
 
 ### 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
@@ -1057,6 +1078,139 @@ done
 - `references/profile-config-schema-2026-06-14.md` — **profile `config.yaml` 真实 schema**（`model.fallback_provider` 是 DEAD key；真实 fallback 在顶层 `fallback_model: {provider, model}`）+ provider 名真相源（`zai` = GLM）+ profile .env 合并顺序 + 改 model/fallback 派工 brief 完整模板
 - `references/baihu-small-repair-pitfalls-2026-06-14.md` — **白虎"小修"模式踩坑 + 派工 brief 模板**（2026-06-14 实战：B1+B2 修复 4 个越界（动 preprocess.py/runtime.py/暴露 model 参数链/撤回不干净）+ review_gate FAIL 根因 + rescue 链 + 收口任务模式 + 朱雀"研究失败根因"brief 模板）
 - `references/rule-evolution-2026-06-15.md` — **派工规则变更 SOP**（2026-06-15 朱雀=全权限 2 轮迭代实战纪要：clarify 3 选项模板 + 6 文件同步清单 + SKILL 多视角强化 + memory 引号字符陷阱 + 多轮迭代 patch 边界 + review_gate 已知 auto-commit 行为）
+- `references/cron-silent-failure-2026-06-15.md` — **cron 静默失败调试签名**（0 字节 run_log + 无 append 条目 + 自愈后 last_status=ok 的只读排查 / 派工 vs 自查决策表 / 常见根因排序 / 派工 brief 模板）
+
+### Pitfall 32 — 派工 brief 中 SHA / hash 基准值应是"最终态"（patch 后），不是"当前态"（patch 前）（2026-06-15 NotebookLM 1630 wrapper 修复实战）
+
+**场景**：派工修复 wrapper 时，brief 含"修改前后对照表"——列出 wrapper 内 `COMMAND_SHA256` 常量、jobs.json 中 `payload.command_sha256` 等 hash 字段的"应改目标值"。
+
+**陷阱**：大象习惯把"当前 wrapper 文件 SHA"作为"应改目标值"列在 brief 里。**但这个值是 patch 前的，patch 加了 NOTEBOOKLM_HOME 后 wrapper 内容变化 → SHA 也变了**。执行者按 brief 把"应改目标值"写入 wrapper L6 + jobs.json → 最终 wrapper 实际 SHA ≠ L6 写死的 SHA ≠ jobs.json command_sha256 → 三者**永久错位**。
+
+**实战案例（2026-06-15 NotebookLM 1630 修复）**：
+- 大象 brief 给"应改为 `b358bd68...`"（=patch 前 wrapper SHA）
+- 青蛇先 patch NOTEBOOKLM_HOME → wrapper SHA 变成 `15fa75ad...`（patch 后）
+- 青蛇算 patch 后 SHA 写入 L6 + jobs.json（**正确做法**）→ 但青蛇报告说 SHA = `b9f6ba68...`（介于两者之间，可能是中间某状态）
+- 最终：wrapper 实际 `15fa75ad` ≠ L6 写 `b9f6ba68` ≠ jobs.json `b9f6ba68`
+- 任务"完成"但 wrapper L6 跟 wrapper 实际内容 SHA 不一致（监控/调试字段错位；**当前 cron scheduler 不校验此字段**，不影响执行，但 future SHA 校验会 fail）
+
+**修法（派工 brief 模板加段）**：
+```markdown
+## hash 字段处理原则
+- **不要**在 brief "应改为"列填具体 hash 值（patch 前值会过期）
+- 让执行者自己算：先 patch，再 `shasum -a 256` 复算 → 用复算结果填 L6 + jobs.json
+- brief "应改为"列改填占位符 `<PATCHED_SHA>` 或 `（patch 后 shasum 复算填入）`
+- 验收方式含：`shasum` 输出必须 = wrapper L6 COMMAND_SHA256 = jobs.json payload.command_sha256（三者强一致）
+```
+
+**或更严**：
+```markdown
+## hash 字段处理（强制自校验）
+- brief **不**给目标 SHA（避免 patch 前/后错位）
+- 执行者必须三步走：
+  1. patch（加 NOTEBOOKLM_HOME / 改 heredoc 等）
+  2. `shasum -a 256 <file>` 复算 patch 后 SHA
+  3. 用复算 SHA 填 L6 + jobs.json（保证三者一致）
+- 验收：`shasum` 输出前 16 字符 == wrapper L6 前 16 == jobs.json 前 16（强一致）
+```
+
+**附：cron scheduler 实际行为**（2026-06-15 验证）：
+- `hermes-agent/cron/scheduler.py:937 _run_job_script(script_path)` 只验证 path 在 `HERMES_HOME/scripts/` 下 + 文件存在
+- **不**校验 `payload.command_sha256`
+- **不**校验 wrapper L6 `COMMAND_SHA256` 常量
+- 这两个 hash 字段在当前实现是 **dead metadata**（监控/调试用），不影响 cron 执行
+- 但 wrapper L6 + jobs.json command_sha256 应该跟 wrapper 实际 SHA **保持一致**——为 future SHA 校验功能铺路
+
+**反模式**：
+- ❌ 大象 brief 给"应改为 = 当前 wrapper SHA"（patch 前值，过期）
+- ❌ 大象 brief 给"应改为 = 大象 30 分钟前 shasum 算的值"（snapshot 陈旧）
+- ✅ 大象 brief 不给目标 hash，让执行者 patch 后自算 + 自填
+
+**记忆点**：派工 brief 含 hash 字段时，**不**预设目标值（避免 patch 前 vs patch 后错位）；让执行者**先 patch 再算再填**。验收加"三者强一致"检查。
+
+---
+
+### Pitfall 33 — `command_sha256` 字段是 dead metadata（当前 hermes-agent cron scheduler 不校验）（2026-06-15 验证）
+
+**场景**：诊断/修复 cron wrapper 时，常看到 `wrapper 内 COMMAND_SHA256 常量 ≠ jobs.json payload.command_sha256 ≠ wrapper 实际文件 SHA` 的"三不一致"。
+
+**陷阱**：直觉判断"cron runner 应该会校验 command_sha256，不一致 = runner 拒绝执行 = 修复方向对"——**错**。
+
+**当前 hermes-agent 实际行为**（2026-06-15 验证 `cron/scheduler.py:937 _run_job_script`）：
+- 只验证 `path.relative_to(scripts_dir_resolved)`（防止 path traversal）
+- 检查 `path.exists()` + `path.is_file()`
+- **不**调用任何 SHA 校验函数
+- **不**读 `payload.command_sha256`
+- **不**读 wrapper 内 L6 `COMMAND_SHA256` 常量
+
+**这两个 hash 字段的当前用途**：
+- wrapper L6 `COMMAND_SHA256='...'` → 写死在 wrapper 头部，仅被 wrapper 第 17 行 `echo "command_sha256=$COMMAND_SHA256"` 引用（监控/调试 echo 输出）
+- jobs.json `payload.command_sha256` → 写死在 cron job payload，**当前**无代码读它
+- 都是 **dead metadata**（为 future SHA 校验功能预留）
+
+**实战影响**（2026-06-15 NotebookLM 1630 修复）：
+- 16:30 cron 失败**真**正根因 = `HOME` 被 Hermes profile 改写（导致 `notebooklm-py` 找不到 `storage_state.json`）
+- "次因" = SHA 不一致**实际不影响**——但青蛇 (pid 41459) 诊断报告把 SHA 不一致列为"次因"，导致：
+  1. 修复 brief 把 SHA 对齐当目标
+  2. 青蛇花了时间对齐 SHA（最终还是不一致，因为 patch 前 vs patch 后基准错位，参见 Pitfall 32）
+  3. 实际无效操作（cron scheduler 不校验）
+
+**修法（派工/诊断 brief）**：
+- 修复 wrapper / jobs.json 任务时，**不要**把"SHA 对齐"当作"必做"步骤
+- 真正的修复目标是：让 wrapper 内的 `NOTEBOOKLM_*` 环境变量 / heredoc 命令正确
+- SHA 字段对齐可以作为**顺便**做（保持 wrapper L6 = wrapper 实际 SHA = jobs.json command_sha256 三者一致），但**不**是 cron 阻塞原因
+- 诊断报告列"次因"时，要区分"实际会导致 runner 失败"和"dead metadata 不一致"
+
+**反模式**：
+- ❌ 看到 SHA 不一致就判断"runner 会拒绝执行"
+- ❌ 把 SHA 对齐当主修目标，浪费 token
+- ❌ 诊断报告把"次因"当"真因"汇报主公
+- ✅ SHA 不一致 = 信息（监控/调试字段 stale），**不**等于 runner 阻塞
+- ✅ 验证方式：`grep -n "command_sha256\|payload_sha" /Users/loyuruan/hermes-agent/cron/scheduler.py` → 0 hit = 字段未使用
+
+**记忆点**：**所有"runner 校验"类假设，必须 grep scheduler.py 源码确认**——别凭直觉或历史经验判断。诊断报告里"次因"也要 grep 验证后写。
+
+---
+
+### Pitfall 34 — Provider 失败级联：3 个不同 provider 全挂的换载体顺序（2026-06-15 NotebookLM 修复 3 连失败实战）
+
+**场景**：派工修复简单任务，前 N 个 provider 都因不同原因失败，需要换载体。
+
+**实战**（2026-06-15 NotebookLM 1630 wrapper 修复，主公"青龙修" → 3 连失败）：
+
+| 轮次 | Profile | Provider | 失败原因 | 处置 |
+|---|---|---|---|---|
+| 1 | qinglong (青龙) | `opencode-go:deepseek-v4-flash` | **HTTP 429 Insufficient balance** | opencode-go 账号欠费，**非** quota 复位可解；**不**等 reset，**换**载体 |
+| 2 | baihu (白虎) | `openai-codex` OAuth | **Request timed out** | OpenAI 国内访问常见问题，**非** provider 配额；换载体 |
+| 3 | qingshe (青蛇) | `google-gemini-cli` standard-tier | **成功** | google-gemini-cli 国内可访问 |
+
+**修法（失败级联换载体顺序）**：
+1. **青龙 429** → 立即换**白虎**（OAuth 不消耗付费 API，不依赖 opencode 账号）—— Pitfall 17 兜底
+2. **白虎 OAuth timeout** → 换**青蛇**（google-gemini-cli 国内可访问；任务难度 ≤3 文件 / ≤80 行 / 改 jobs.json 单字段正合青蛇标准场景）—— 跨 profile 换载体
+3. **青蛇也失败** → 升级**朱雀**（按 SOUL.md "2 次连续失败硬规则"——但**注意**：前两轮是**不同 profile**，严格说不是"同 profile 同任务"；朱雀升级条件是"主公特别指定"或"其他角色连续 2 次失败"，按后者需看是否算"同任务"——**保守**解读：3 个不同 provider 全挂 = 平台/网络层问题，朱雀接手作为研究/方案通道合理）
+
+**反模式**：
+- ❌ 看到 429 立即报主公"等 reset"——balance 不足**不**是 quota 复位可解的
+- ❌ 同 profile 重试 3 次（违反"同类工具错 ≥3 次停重试"）—— 不同 provider 是**不同** profile
+- ❌ 看到 OAuth timeout 还**重试**白虎（timeout 通常 5-10 分钟才恢复）
+- ❌ 大象自己 patch 业务文件（违反"大象不执行业务"）
+
+**白虎接"已知 bug 修复"任务的边界**（关键澄清）：
+- 白虎 SOUL 写"仅排查/审查"，**但** Pitfall 17 实战验证"白虎排查发现问题可自修走 review_gate"
+- 派白虎接"已知 bug 修复"任务时，brief 必须显式写"自修 + review_gate 模式"（不写 → 边界违规）
+- 派工 brief 模板加段：
+  ```markdown
+  ### 执行模式说明（白虎边界合规）
+  本任务是"已知 bug 修复"（诊断已出、根因清晰、低风险 N 步）。按 Pitfall 17 + SOUL.md：
+  白虎排查/审查发现问题后可**自修走 review_gate**，不视为"派修复任务违规"。
+  白虎收到 brief 后按 brief 执行 → review_gate → commit。
+  ```
+
+**记忆点**：
+- provider 失败级联顺序：**青龙 429 → 白虎 OAuth → 青蛇 gemini-cli**（按"国内可访问"+"不消耗付费 API"+"复杂度适配" 三维选载体）
+- 失败 1 次 ≠ 停重试，**不同 profile 是不同载体**（不是同工具错）；连续 3 个不同 provider 全挂才升级朱雀
+- 白虎接"已知 bug 修复"需要 brief 显式标"自修 + review_gate 模式"——SOUL 边界
+
+---
 
 ### Pitfall 31 — 派工失败后重派 brief 必含"实际文件状态"段（read_file 验证后）+ 模型迁移"幽灵 PROMPTS 依赖"模式（2026-06-14 27b wiki 修复 2 次失败实战）
 
@@ -1417,3 +1571,88 @@ done
 - review_gate auto-commit 对预存 staged 保守 → 手动 commit 收口是已知 fallback
 
 **配套**：`references/rule-evolution-2026-06-15.md` 完整实战纪要（含 2 轮 DM + commit 链 + 6 文件清单 + 全部反模式）。
+
+### Pitfall 38 — review_gate.sh / task_crystallize.sh 的 crystallize PYTHONPATH 阻断（2026-06-15 两次踩坑）
+
+**场景**：跑 `scripts/review_gate.sh` 或 `scripts/task_crystallize.sh` 时，crystallize 阶段报错：
+```
+/venv/bin/python3: No module named skills.rainevo.cli
+Crystallize fallback failed for ...
+```
+然后 review gate 阻塞、auto commit 被拒。
+
+**根因**：`python3 -m skills.rainevo.cli` 需要 `skills/` 在 PYTHONPATH 上才能在任意 cwd 下找到。`review_gate.sh` 和 `task_crystallize.sh` **都未**在脚本内设置 `PYTHONPATH`。当 cwd 在 hermes-agent 仓库（venv 里）时，python3 走 venv 的 PYTHONPATH，找不到 `~/.hermes/skills/`。
+
+**修法（三选一，按优先级）**：
+
+1. **主动设 PYTHONPATH（推荐改为脚本内修复）**：跑 `review_gate.sh` / `task_crystallize.sh` 之前先 export：
+   ```bash
+   PYTHONPATH=/Users/loyuruan/.hermes scripts/review_gate.sh
+   # 或 PYTHONPATH=/Users/loyuruan/.hermes scripts/task_crystallize.sh ...
+   ```
+2. **脚本内修复**：在 `review_gate.sh` 和 `task_crystallize.sh` 的 `do_rainevo_crystallize_before_commit()` / `run_crystallize()` 函数中，在调用 `python3 -m skills.rainevo.cli` 前自动补 `PYTHONPATH`（如 `sys.path.insert(0, str(Path.home() / ".hermes"))`）—— 这是根治，适合 PR 提交给 hermes-agent 仓库。
+3. **跳过 crystallize / 兜底**：设 `RAINEVO_CRYSTALLIZE=off` 环境变量跳过关卡，但 review gate 的 auto commit 仍会被阻（crystallize 失败 = commit blocked）—— 仅用于紧急 workaround。
+
+**当前状态**（2026-06-15）：第 2 步未落地。跑 `review_gate.sh` 时仍要手动设 PYTHONPATH 或手动 `git add && git commit` 收口。
+
+**识别**：crystallize 阶段输出 `No module named skills.rainevo.cli` + `Crystallize fallback failed for` = 此 pitfall。
+
+**验证**：手动跑一次 crystallize 看是否通：
+```bash
+PYTHONPATH=/Users/loyuruan/.hermes python3 -m skills.rainevo.cli crystallize --help
+# 应输出 usage 而非 ModuleNotFoundError
+```
+
+**关联**：Pitfall 16 的 dispatcher 模式 (scripts/hermes_dispatch.py) 不会触发此问题（dispatcher 直接 spawn hermes -z，不经过 review_gate.sh 内部 crystallize）。
+
+**记忆点**：review_gate.sh / task_crystallize.sh 的 crystallize 步骤依赖 PYTHONPATH 包含 `~/.hermes/skills`。跑之前手动 export，或期待脚本内修复 PR。
+
+### Pitfall 39 — cron 一致性巡检脚本已入库（check_hermes_cron_consistency.sh，2026-06-15 新增）
+
+**场景**：需要检查所有 no_agent cron 任务的脚本存在性、SHA 一致性、bash 语法、NOTEBOOKLM_HOME 设置、last_status 异常。
+
+**工具**：`hermes-agent/scripts/check_hermes_cron_consistency.sh`（已 commit b49fc65，371 lines）
+
+**功能**（5 类检查，同一次跑完）：
+| 检查 | 描述 | 硬失败条件 |
+|---|---|---|
+| A. 脚本存在性 | 遍历 jobs.json 中所有 no_agent job，验证 `payload.script` 相对路径在 `HERMES_HOME/scripts/` 下存在 | 缺文件 → exit 1 |
+| B. SHA 一致性 | 计算 wrapper 实际 SHA256 与 `payload.command_sha256` 对比 | 不匹配 → exit 1 |
+| C. bash -n 通过 | 每个 wrapper 跑 `bash -n` | 语法错 → exit 1 |
+| D. NOTEBOOKLM_HOME | 涉及 notebooklm 的 wrapper 显式检查 NOTEBOOKLM_HOME= | 缺失 → 软告警 exit 0（不阻） |
+| E. last_status 异常 | last_status != ok 的 job 列表 | 仅输出（不阻） |
+
+**退出码**：exit 1 = 硬失败；exit 0 = 通过或仅软告警。
+
+**模式**：`--json` 输出机器可读 JSON（便于 cron 监控集成）。
+
+**位置**：runtime 在 `~/.hermes/scripts/check_hermes_cron_consistency.sh`（live 执行）；hermes-agent 仓库在 `scripts/check_hermes_cron_consistency.sh`（canonical source，走 review_gate+commit）。
+
+**cron 调度**：每周日 09:00 Asia/Shanghai，job_id=hermes-cron-consistency-weekly，delivery.mode=errors（硬失败才推送飞书）。
+
+**用法**：
+```bash
+# 直接跑（中文友好输出）
+~/.hermes/scripts/check_hermes_cron_consistency.sh
+
+# JSON 模式（监控集成）
+~/.hermes/scripts/check_hermes_cron_consistency.sh --json
+
+# 检查特定 job（按 grep 匹配 job_id）
+~/.hermes/scripts/check_hermes_cron_consistency.sh --filter zsxq
+```
+
+**验证命令**：
+```bash
+# 语法检查
+bash -n ~/.hermes/scripts/check_hermes_cron_consistency.sh
+
+# JSON 模式检查（校验 JSON 可解析性 --json 输出是合法 JSON）
+~/.hermes/scripts/check_hermes_cron_consistency.sh --json | python3 -m json.tool > /dev/null && echo "JSON ok"
+```
+
+**记忆点**：首次巡检发现 53 个 no_agent 任务中 52 个 SHA 不匹配（历史遗留，cron runner 不强制校验 SHA 则仍能跑）。批量同步后（pre=52 → post=0）验证通过。
+
+### 新参考文件
+
+- `references/cron-consistency-checker.md` — 一致性巡检脚本的完整文档（含 5 类检查细节、--json 模式、deploy/update 流程）

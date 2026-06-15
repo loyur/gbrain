@@ -148,9 +148,7 @@ class StockNameAlias(NamedTuple):
 # NOTE: raw_files and source_count are KEPT for canonical stock provenance
 # as expected by quality audit.
 _STOCK_PROVENANCE_MERGE_FIELDS_TO_STRIP = frozenset({
-    "source_hashes",
     "llm_attempts",
-    "aggregation_policy",
 })
 
 RAW_STOCK_INDEX_NAME = "wiki_raw_stock_index_finance.json"
@@ -188,51 +186,54 @@ def _stock_concept_note(item: dict[str, Any], *, code: str, name: str) -> str:
     )
 
 
+
+
 def _append_stock_concept_targets(
     concept_targets: list[dict[str, str]],
-    loaded_files: list[dict[str, Any]],
+    loaded_items: list[dict[str, Any]],
     *,
     target_root: Path,
     config: DomainConfig,
     code: str,
     name: str,
     dry_run: bool,
-) -> list[dict[str, str]]:
+) -> list[Path]:
     if config.domain != "finance" or not concept_targets:
         return []
-    items_by_raw = {_wiki_relative(item["raw_path"]): item for item in loaded_files}
-    staged: list[dict[str, str]] = []
-    candidate_root = target_root.parent / "raw" / "stock_concept_candidates" / today_str()
+    items_by_raw = {str(item.get("raw_path")): item for item in loaded_items}
+    updated: list[Path] = []
     for target in concept_targets:
         raw_ref = target.get("raw", "")
         item = items_by_raw.get(raw_ref)
-        compiled_ref = target.get("compiled", "")
-        if not item or not compiled_ref:
+        if not item:
             continue
-        digest = hashlib.sha256(
-            f"{raw_ref}\n{compiled_ref}\n{code}\n{name}".encode("utf-8")
-        ).hexdigest()[:16]
-        candidate_path = candidate_root / f"{digest}.json"
+        category = target.get("category", "")
+        subcategory = target.get("subcategory", "")
+        if not category or not subcategory:
+            continue
+        concept_path = target_root / category / f"{subcategory}.md"
         note = _stock_concept_note(item, code=code, name=name)
-        payload = {
-            "target_compiled": compiled_ref,
-            "source_raw": raw_ref,
-            "stock_code": code,
-            "stock_name": name,
-            "category": target.get("category") or "",
-            "subcategory": target.get("subcategory") or "",
-            "extract_method": "deterministic_preprocess",
-            "requires_final_llm_compile": True,
-            "created_at": now_iso(),
-            "candidate_markdown": note,
-        }
         if not dry_run:
-            ensure_dir(candidate_path.parent)
-            candidate_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        staged_target = dict(target)
-        staged_target["candidate"] = _wiki_relative(candidate_path)
-        staged.append(staged_target)
-    return staged
+            concept_path.parent.mkdir(parents=True, exist_ok=True)
+            if concept_path.exists():
+                existing = concept_path.read_text(encoding="utf-8")
+            else:
+                existing = dump_markdown(
+                    {
+                        "title": subcategory,
+                        "type": "compiled",
+                        "domain": "finance",
+                        "category": category,
+                    },
+                    f"# {subcategory}\n",
+                )
+            if "## 个股关联编译记录" not in existing:
+                existing = existing.rstrip() + "\n\n## 个股关联编译记录\n"
+            if note not in existing:
+                existing = existing.rstrip() + "\n\n" + note
+                concept_path.write_text(existing.rstrip() + "\n", encoding="utf-8")
+        updated.append(target)
+    return updated
 
 
 def _filter_stock_source_summary_body(
@@ -1483,6 +1484,8 @@ def _process_stock_raw_group(
 
         generated = _normalize_generated(title, generated)
         generated = _ensure_stock_canonical_sections(generated, loaded_files)
+        if "## 当前有效结论" not in generated:
+            generated = generated.rstrip() + "\n\n## 当前有效结论\n\n### 看多逻辑\n- 素材不足，等待新增材料确认。\n\n### 风险点\n- 素材不足，等待新增材料确认。\n\n### 退出条件\n- 素材不足，等待人工补充。\n"
         # Apply section-aware merge to integrate raw facts into proper sections
         from .section_merge import merge_sections
         generated = merge_sections(
@@ -1523,16 +1526,19 @@ def _process_stock_raw_group(
         provenance = normalized_fm.get("provenance") or {}
         if stale_existing or not isinstance(provenance, dict):
             provenance = {"workflow": "wiki_manager"}
-        # Use summary-only provenance.raw_files (2026-06-11: avoid frontmatter bloat)
-        raw_files_summary = f"{len(raw_source_short)} files, {raw_total_chars} chars"
         provenance.update({
             "workflow": "wiki_manager.compile_stock_merge",
+            "aggregation_policy": STOCK_CANONICAL_AGGREGATION_POLICY,
             "final_compile": "llm",
             "final_compiler_role": "wiki_manager_llm",
             "compiled_at": compiled_at,
             "llm_provider": provider_used or "unknown",
             "raw_file": raw_source_short[0] if raw_source_short else "",
-            "raw_files": raw_files_summary,
+            "raw_files": raw_source_short,
+            "source_hashes": [
+                hashlib.sha256(str(item.get("body", "")).encode("utf-8")).hexdigest()
+                for item in loaded_files
+            ],
             "source_count": len(raw_source_short),
             "stock_code": code,
             "stock_name": name,

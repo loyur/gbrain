@@ -164,6 +164,8 @@ class ClassificationRules:
 
     def classify(self, text: str) -> tuple[str, str]:
         sector = _first_keyword_match(self.sectors(), text) or self.fallback_sector()
+        if "个股" in text:
+            return sector, "个股分析"
         category = _first_keyword_match(self.categories(), text)
         return sector, category
 
