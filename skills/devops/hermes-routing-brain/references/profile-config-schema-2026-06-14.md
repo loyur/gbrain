@@ -51,7 +51,7 @@ hermes --profile <p> fallback ls
 | OpenAI Codex OAuth | `openai-codex` | 白虎 / 朱雀用 |
 | Gemini | `google-gemini-cli` | standard-tier（2026-06-18 后 AI Pro 权益迁移 Antigravity） |
 | 讯飞 MAAS | `xunfei` / `XUNFEI_API_KEY` | OpenAI-compatible，`api: maas-coding-api.cn-huabei-1.xf-yun.com/v2` |
-| 联通云 | `unicom-cloud` / `UNICOM_CLOUD_API_KEY` | kimi-k2.6（1M context） |
+| Z.AI GLM | `zai` / `GLM_API_KEY` | glm-4.7（200K context） |
 | opencode-go | `opencode-go` / `OPENCODE_GO_API_KEY` | deepseek-v4-flash default |
 | Z.AI (zcode) | `zcode` | 待接入；OpenAI-compatible，`api: api.z.ai/api/coding/paas/v4` |
 

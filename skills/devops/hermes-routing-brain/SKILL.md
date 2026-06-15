@@ -157,6 +157,10 @@ metadata:
 **已知捕获的越界模式**（Pitfall 41 延伸）：
 
 - **Pitfall 42（2026-06-15 wiki 任务误派青龙）**：daily-info 中午 12:25 编译失败后，大象建议"派青龙补跑中午窗口"。主公纠正："这个属于wiki不是应该玄武补跑并按模板编译吗"。**任务语义是 Wiki 编译 → 直派玄武**，"立刻修复并补跑"是动作，**不**构成改派理由。下次大象需先判语义（AGENTS.md 玄武行），再判动作（立刻/补跑），不颠倒顺序。
+- **Pitfall 43（2026-06-15 review_gate/codex 401 收口）**：codex 后端临时 401 时，不要把基础设施问题当任务失败；用 Codex 内部 review 或显式人工 review 收口，不再启动外部 reviewer。
+- **Pitfall 44（2026-06-15 jobs.json 提交卫生）**：`json.dumps` 重写会制造 unicode 转义伪 diff；正确做法是文本级 patch、字段级对账、`git show --stat` 验证。配套脚本 `skills/devops/hermes-routing-brain/scripts/safe_jobs_json_patch.py`。
+- **Pitfall 45（2026-06-15 provider fallback 不触发）**：玄武 primary provider 失败时，fallback 可能在启动前就失效；先判基础设施，再跨 profile 或直接大象接手，不死磕同 profile。
+- **Pitfall 46（2026-06-15 notify_on_complete 不可靠）**：后台派工通知可能延迟/丢失；派工后必须自驱 4 件套，而不是等系统通知。
 - jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题
 - SKILL.md / references 越界 commit（`0f269e2`）—— brief 明确禁止但执行角色仍提交
 - dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研
@@ -189,6 +193,34 @@ metadata:
   - 任务涉及 `scripts/daily_info_*.py` / `scripts/wiki_*.py` 修复 → 玄武
 - **附加**（2026-06-15 同期）：daily-info 编译除了 venv 修复外，**模板也漂移了**（06-07 干净模板 → 06-15 16 章节 + code fence + 板块归类/免责声明/小作文/段子群/当日编译记录）。模板回退方案见 `/tmp/zhuque_daily_info_template_revert_plan.md`（朱雀出方案）+ `wiki-content-management` skill 的 `references/daily-info-template-drift-2026-06-15.md`（案例研究）。
 
+## Pitfall 43：review_gate/codex 不可用时的收口（2026-06-15 教训）
+
+- **坑**：review_gate/codex 后端可能 401、超时或不返回；这类失败是基础设施问题，不等价于任务失败。
+- **修法**：在 Codex 会话内直接做 diff review + targeted tests；必要时显式说明“未跑外部 reviewer，已用 Codex 内部 review 收口”，但不要把任务无限卡住。
+- **边界**：高风险路径仍要人工看 staged diff、`git diff --check`、相关测试和 `git show --stat` 对账；不能用“review 工具坏了”当作跳过 review 的理由。
+- **当前约定**：主公已明确要求 Codex 操作不再跑外部 review；后续以 Codex 自身 review 功能和本地验证收口。
+
+## Pitfall 44：jobs.json 提交卫生：禁用 `json.dumps` 重写（2026-06-15 教训）
+
+- **坑**：对 `cron/jobs.json` 用 `json.loads -> json.dumps` 重写，会把原本 escaped unicode 改成直接 UTF-8，制造大量伪 diff。
+- **正确工作流**：先还原 runtime 噪声，再用文本级 patch 做最小变更；用 `grep`/`json.loads` 验证目标 job 和 JSON 格式；用 `git diff --stat` 确认 diff 只有真实配置变更。
+- **提交前对账**：`git diff --cached -- cron/jobs.json` 必须只包含目标字段或目标 job 块；`next_run_at`/`last_run_at`/`updated_at` 这类 runtime 字段默认不进配置 commit，除非主公明确要求同步运行态。
+- **配套脚本**：`skills/devops/hermes-routing-brain/scripts/safe_jobs_json_patch.py` 是文本级 patch 模板；复制后改 `JOB_IDS_TO_DELETE`，不要直接把它当通用库 import。
+
+## Pitfall 45：profile primary provider 失败但 fallback 不触发（2026-06-15 教训）
+
+- **坑**：profile default provider 在启动阶段就不可用时，fallback 可能还没进入 LLM 调用链就失效，表现为 `Unknown provider`、`401 Unauthorized`、`403 Forbidden` 或 `Model not found`。
+- **修法**：派工失败先判断是不是 provider/model 基础设施；是则跨 profile 选择可用 provider，或由大象直接跑非 LLM 的 CLI/脚本任务。
+- **配置约束**：不要在业务 brief 里顺手改 profile config；provider 调整应独立 review、独立验证。
+- **本次落地**：玄武 wiki 编译链路从旧不稳定 provider 移到 `zai/glm-4.7`，并保留 `deepseek/deepseek-v4-flash` 兜底。
+
+## Pitfall 46：Background process `notify_on_complete` 通知不可靠，必须自驱 4 件套（2026-06-15 教训）
+
+- **坑**：`notify_on_complete=true` 是最佳努力通知，可能延迟或丢失；等待通知会导致误判“任务还在跑”。
+- **修法**：派工后记录 session/pid 和预期 commit 数，等待一小段时间后主动查进程、`git log`、`git show --stat --name-only`、`git status --short` 和完整报告。
+- **完成判据**：以新 commit、进程退出、报告内容和工作区状态组合判断；不信 dispatcher takeaway 的单行摘要。
+- **汇报约束**：未自驱 verify 前，不声称已完成；发现 commit 已落盘但通知未到时，直接按 4 件套结果汇报。
+
 ## 按需引用
 
 只在需要时读取：
@@ -197,7 +229,7 @@ metadata:
 |---|---|
 | 白虎边界与小修 pitfall | `references/baihu-small-repair-pitfalls-2026-06-14.md` |
 | 朱雀方案默认落地边界 | `references/zhuque-plan-direct-landing-2026-06-15.md` |
-| 派工失败历史坑 | `references/dispatch-pitfalls-2026-06-14.md` |
+| 派工失败历史坑（含 4 件套、wiki 误派、provider fallback、jobs.json 卫生、后台通知延迟） | `references/dispatch-pitfalls-2026-06-14.md` |
 | 派工载体选择细节 | `references/dispatch-carrier-decision.md` |
 | dispatcher 用法 | `references/dispatcher-usage-2026-06-14.md` |
 | 跨 profile 写文件 | `references/cross-profile-write-2026-06-14.md` |
@@ -206,3 +238,4 @@ metadata:
 | provider fallback | `references/google-gemini-provider.md` |
 | profile config schema | `references/profile-config-schema-2026-06-14.md` |
 | 历史完整展开归档 | `references/routing-brain-expanded-archive-2026-06-15.md` |
+| jobs.json 提交卫生工具（文本级 patch 模板） | `scripts/safe_jobs_json_patch.py` |

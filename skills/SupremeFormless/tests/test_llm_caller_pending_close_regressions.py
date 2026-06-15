@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import sys
 from decimal import Decimal
+from pathlib import Path
+
+WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from skills.SupremeFormless.core.llm import caller
 from skills.SupremeFormless.modules.pnl import realized_pnl
@@ -22,7 +28,7 @@ def test_call_llm_falls_back_to_xuanwu_when_mimo_circuit_is_open(monkeypatch):
             return {
                 "ok": False,
                 "content": "",
-                "error": "unicom-cloud circuit open",
+                "error": "zai circuit open",
                 "model": resolved_model,
                 "rate_limited": True,
                 "circuit_open": True,
@@ -44,7 +50,7 @@ def test_call_llm_falls_back_to_xuanwu_when_mimo_circuit_is_open(monkeypatch):
     assert calls == [caller._DEFAULT_MODEL, caller._XUANWU_FALLBACK_MODEL]
 
 
-def test_call_llm_falls_back_to_minimax_when_mimo_and_xuanwu_are_unavailable(monkeypatch):
+def test_call_llm_returns_last_error_when_default_and_xuanwu_are_unavailable(monkeypatch):
     calls: list[str] = []
 
     def fake_try_single_model(
@@ -56,18 +62,11 @@ def test_call_llm_falls_back_to_minimax_when_mimo_and_xuanwu_are_unavailable(mon
         response_format,
     ):
         calls.append(resolved_model)
-        if resolved_model in {caller._DEFAULT_MODEL, caller._XUANWU_FALLBACK_MODEL}:
-            return {
-                "ok": False,
-                "content": "",
-                "error": "URLError: connection refused",
-                "model": resolved_model,
-            }
         return {
-            "ok": True,
-            "content": "minimax fallback",
+            "ok": False,
+            "content": "",
+            "error": "URLError: connection refused",
             "model": resolved_model,
-            "retries": 0,
         }
 
     monkeypatch.setattr(caller, "_get_model", lambda: caller._DEFAULT_MODEL)
@@ -75,12 +74,12 @@ def test_call_llm_falls_back_to_minimax_when_mimo_and_xuanwu_are_unavailable(mon
 
     result = caller.call_llm("ping")
 
-    assert result["ok"] is True
-    assert result["content"] == "minimax fallback"
+    assert result["ok"] is False
+    assert result["error"] == "URLError: connection refused"
     assert calls == [
         caller._DEFAULT_MODEL,
         caller._XUANWU_FALLBACK_MODEL,
-        caller._BACKUP_MODEL,
+        "minimax/MiniMax-M3",
     ]
 
 

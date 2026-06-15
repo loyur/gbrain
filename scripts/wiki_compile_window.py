@@ -49,7 +49,7 @@ TIERS: dict[str, TierConfig] = {
     ),
     "medium": TierConfig(
         label="xunfei",
-        model_chain="xunfei/astron-code-latest,unicom-cloud/deepseek-v4-flash,deepseek/deepseek-v4-flash",
+        model_chain="xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash",
         max_jobs_per_domain=2,
         workers=1,
         batch_size=1,

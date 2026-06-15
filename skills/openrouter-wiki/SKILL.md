@@ -51,8 +51,8 @@ python3 skills/openrouter-wiki/cli.py --mode commit-summary --text "变更提交
 OpenRouter free-tier models 全部产出英文或触发 rate limits (429)。
 当前**不**用于生产 wiki compile 主路。
 讯飞 Astron Code 承担 90% 并行 tier (thinking OFF, ~2.6s/job)。
-Wiki compile 主路仍为 cloud fallback chain:
-`mimo/mimo-v2.5` -> `unicom-cloud/DeepSeek-V4-Flash` -> `minimax/MiniMax-M3`
+Wiki compile 主路为 cloud fallback chain:
+`xunfei/astron-code-latest` -> `zai/glm-4.7` -> `deepseek/deepseek-v4-flash`
 
 ## 验证步骤
 

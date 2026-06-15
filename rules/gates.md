@@ -32,12 +32,14 @@
 scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
 ```
 
+Codex 会话内的本地代码操作，默认用 Codex 内部 diff review + fresh verification 收口；不再额外跑外部 reviewer。非 Codex 载体仍可按 `scripts/review_gate.sh` 执行。
+
 实际分档与 `scripts/review_gate.sh` 保持一致：
 
 | 风险等级 | Review | 典型场景 |
 |---|---|---|
-| low | opencode review | 文档、README、注释、日志、纯格式或纯低风险配置；≤3 文件且 ≤50 行 diff |
-| medium | opencode review | 常规功能代码、脚本修复、测试补充、低后果 cron、非高风险规则/配置逻辑；未命中 low/high 时默认 medium |
+| low | Codex internal review / review_gate | 文档、README、注释、日志、纯格式或纯低风险配置；≤3 文件且 ≤50 行 diff |
+| medium | Codex internal review / review_gate | 常规功能代码、脚本修复、测试补充、低后果 cron、非高风险规则/配置逻辑；未命中 low/high 时默认 medium |
 | high | codex review | SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、实盘/交易参数、高后果 cron、跨模块重构、对外发送逻辑 |
 
 自动检测规则：
@@ -83,7 +85,7 @@ scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
 
 1. 最终 diff 只包含本任务范围。
 2. fresh verification 已在最后一次改动后执行并通过。
-3. `scripts/review_gate.sh` 已通过，或有明确、合规的绕过记录。
+3. Codex 内部 review + fresh verification 已通过；非 Codex 载体则 `scripts/review_gate.sh` 已通过，或有明确、合规的绕过记录。
 4. 需要结晶的经验已写入 Rainevo，或已记录无法结晶原因。
 
 提交主体：

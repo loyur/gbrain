@@ -694,19 +694,19 @@ Wiki 编译产物的 git 归属容易混淆：
 3. `git add .gitignore && git commit -m "chore(gitignore): exclude wiki_manager prompts" .gitignore`（只 commit gitignore，不 commit prompts 删除）
 4. D 状态保留为 `D `（unstaged），等价满足"wiki 不走 git"
 
-## ⚠️ Pitfall — 玄武重编译任务 600s 子代理 timeout 风险（kimi-k2.6 端点慢）
+## ⚠️ Pitfall — 玄武重编译任务 600s 子代理 timeout 风险（旧慢端点）
 
 **现象**：`delegate_task` 派玄武跑 `recompile.py` 经常命中 600s 父超时（实际是 `child_timeout_seconds: 1200` for xuanwu profile，但 delegate_task 默认 600s 兜底），45+ API calls 后未完成。
 
 **根因**（2026-06-14 实战）：
-- 玄武/xuanwu 当前 `model.default = kimi-k2.6 / unicom-cloud`（端点 `https://aigw-gzgy2.cucloud.cn:8443/v1`）
-- 联通云端点不稳/慢，单次 LLM 调用 30-60s
+- 当前状态（2026-06-15）：玄武/xuanwu 主模型已切到 `glm-4.7 / zai`，fallback 为 `deepseek-v4-flash / deepseek`
+- 旧大上下文端点不稳/慢，单次 LLM 调用可达 30-60s 或更久
 - 多次连续 LLM 调用 + file/terminal 操作累计 → 45 API calls 平均 13.3s/call，命中 600s
 
 **修法（派工 brief 模板）**：
 ```markdown
 ### ⚠️ Timeout 风险预案
-- 玄武 xuanwu 默认 kimi-k2.6/unicom-cloud 端点慢，600s timeout 风险高
+- 旧玄武默认大上下文端点慢，600s timeout 风险高；当前默认使用 `zai/glm-4.7`
 - **备份先于**任何 destructive action（重编译前 `cp <file> <file>.bak-<时间戳>`）
 - LLM 调用：单页 30-60s，2 页 ≈ 60-120s，加上 file/terminal 开销 ~ 200s
 - 超时后：保留 .bak 不删，让主公决定（不覆盖、不擅自合并）

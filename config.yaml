@@ -16,6 +16,9 @@ providers:
       glm-5.2:
         context_length: 1000000
         max_output_tokens: 32768
+      glm-4.7:
+        context_length: 200000
+        max_output_tokens: 131072
       glm-4v-flash:
         context_length: 8192
         max_output_tokens: 1024
@@ -126,16 +129,6 @@ providers:
       MiniMax-M3:
         context_length: 1000000
         max_output_tokens: 2048
-  unicom-cloud:
-    name: unicom-cloud
-    api: https://aigw-gzgy2.cucloud.cn:8443/v1
-    key_env: UNICOM_CLOUD_API_KEY
-    transport: chat_completions
-    default_model: kimi-k2.6
-    models:
-      kimi-k2.6:
-        context_length: 1048576
-        max_output_tokens: 32768
   xunfei:
     name: xunfei
     api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
@@ -785,6 +778,9 @@ custom_providers:
     glm-5.2:
       context_length: 1000000
       max_output_tokens: 32768
+    glm-4.7:
+      context_length: 200000
+      max_output_tokens: 131072
     glm-4v-flash:
       context_length: 8192
       max_output_tokens: 1024
@@ -842,15 +838,6 @@ custom_providers:
     MiniMax-M3:
       context_length: 1000000
       max_output_tokens: 2048
-- name: unicom-cloud
-  base_url: https://aigw-gzgy2.cucloud.cn:8443/v1
-  key_env: UNICOM_CLOUD_API_KEY
-  api_mode: chat_completions
-  model: kimi-k2.6
-  models:
-    kimi-k2.6:
-      context_length: 1048576
-      max_output_tokens: 32768
 - name: localmodel-local
   base_url: http://127.0.0.1:18085/v1
   key_env: LOCALMODEL_LOCAL_API_KEY

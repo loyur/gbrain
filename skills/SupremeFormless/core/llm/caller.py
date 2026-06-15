@@ -34,7 +34,7 @@ LOGGER = logging.getLogger("sf.llm")
 
 _DEFAULT_MODEL = "localmodel-local/qwen27b"
 _XUANWU_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
-_DEFAULT_BASE_URL = "https://aigw-gzgy2.cucloud.cn:8443/v1"
+_DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
 _HERMES_CONFIG_PATH = Path.home() / ".hermes" / "config.yaml"
 _ENV_LOADED = False
 
@@ -303,9 +303,6 @@ def _get_openai_compatible_api_key(provider: str) -> str:
     env_keys = [f"{provider.upper().replace('-', '_')}_API_KEY"]
     if provider == "opencode-go":
         env_keys.append("OPENCODE_API_KEY")
-    if provider == "unicom-cloud":
-        env_keys.insert(0, "UNICOM_API_KEY")
-
     for env_key in env_keys:
         api_key = os.environ.get(env_key, "").strip()
         if api_key:
@@ -346,7 +343,7 @@ def _get_openai_compatible_base_url(provider: str) -> str:
         return "https://opencode.ai/zen/go/v1"
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
-    if provider == "unicom-cloud":
+    if provider == "zai":
         return _DEFAULT_BASE_URL
     if provider == "deepseek":
         return "https://api.deepseek.com/v1"
@@ -401,13 +398,13 @@ def _retry_delays() -> list[float]:
 def _split_model_endpoint(model: str) -> tuple[str, str]:
     """Resolve model to (provider, model_id).
 
-    Unprefixed models are direct unicom-cloud model IDs for backward
+    Unprefixed models are direct Z.AI model IDs for backward
     compatibility. Provider-prefixed models are routed through their provider.
     """
     provider, sep, model_id = model.partition("/")
     if sep:
         return provider, model_id
-    return "unicom-cloud", model
+    return "zai", model
 
 
 def _call_openai_compatible_llm(
@@ -638,7 +635,7 @@ def get_llm_config() -> Dict[str, Any]:
 
 # P1-2：fallback chain 硬编码默认值，可被环境变量 LLM_FALLBACK_CHAIN 覆盖
 _FALLBACK_CHAINS = {
-    _DEFAULT_MODEL: [_DEFAULT_MODEL, _XUANWU_FALLBACK_MODEL],
+    _DEFAULT_MODEL: [_DEFAULT_MODEL, _XUANWU_FALLBACK_MODEL, "minimax/MiniMax-M3"],
     "opencode-go/deepseek-v4-flash": ["opencode-go/deepseek-v4-flash", _DEFAULT_MODEL],
 }
 

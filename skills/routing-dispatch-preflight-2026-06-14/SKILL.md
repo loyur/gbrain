@@ -103,12 +103,12 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 | `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set` | dispatcher exit 2 | foreground `BRIEF_B64=X` → background `HERMES_BRIEF_B64=$BRIEF_B64` 跨进程失效 | 改用 `HERMES_BRIEF_FILE=path` 模式 |
 | `hermes -q: invalid choice` | "白虎调用失败"误判为模型问题 | `-q` 不存在；正确是 `-z` | `hermes --profile <p> -z "OK"` |
 | 主公："白虎是排查审查才派的。你没有遵守角色路由规则" | 派白虎改 qingshe 配置文件 | 派工前没核对角色矩阵 | 30 秒 self-check 包含"显式动词 → 转青龙/青蛇" |
-
 ## Pitfall 30 — 大象派工前没核对角色边界，事后主公 push back
 
 **症状：** 大象派 X profile 跑任务，跑通了但主公问"为什么派 X"。
 
 **为什么大象容易错派：**
+
 - "白虎排查 + 白虎顺手修"和"白虎独立修业务"是**两条路**，看 final 输出区分不出
 - 青蛇默认承接"中低 + 三件套"，但"修复 X"如果**含 SQL / 权限 / 删除**就**不是**青蛇
 - 朱雀是研究通道，但"白虎 OAuth 失败让朱雀兜底"是**升级**而非默认
@@ -122,8 +122,29 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 5. **角色矩阵对齐**（见 hermes-routing-brain 路由决策表）
 
 **反模式**（主公已 push back 多次）：
+
 - "任务跑通了" ≠ "派对了"——主公**不接受**"派错 + 跑通"
 - "白虎能改" ≠ "白虎应该改"——白虎改是"review 过程中顺手修"，不是"派修复任务"
 - 派工 brief 里不显式说明"为什么选 X"——主公不知道派工逻辑
 
 **修法**：派工 brief 顶部加 1 行 `## 派工理由 + 1 行角色判定证据`（如 `任务含显式"修改"动词 → 青蛇/青龙；中低 ≤3 文件 → 青蛇`）。
+
+## §8 Dispatch 失败 → 30 秒诊断（2026-06-15 新增）
+
+派工后 30 秒内必看 Background process 报告的 `exit_code` + 末尾错误行。**按错误模式走不同分支**，不死磕同 profile。
+
+| 错误模式 | 含义 | 修法 |
+|---|---|---|
+| `Unknown provider '<x>'` | profile config.yaml 配的 provider 启动时不可用；**fallback 链路没跑到** | **跨 profile 切换**：选 default+fallback 都可用的 profile 直派。详见 `hermes-routing-brain` §Pitfall 45 |
+| `401 Unauthorized` / `403 Forbidden` / `quota exhausted` | API key 临时失效 / quota 满 | 同上，或**大象自己接手**（用 `default` profile 跑 `python3 -m skills.rainevo.cli ...` 直接写，不经 LLM 的任务最稳） |
+| `Model not found` / `404` | 模型名称/版本在当前 provider 不存在 | 查 `~/.hermes/profiles/<p>/config.yaml` 的 `default:` 字段，**不**靠 fallback；改 brief 显式指定可用模型 |
+| `FileNotFoundError: /tmp/brief_*.md` | brief 文件没写就派工 | `ls -la /tmp/brief_*.md` 验证；写文件 + chmod 600 后重派 |
+| `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set` | env 跨 `terminal()` 进程失效 | 改用 `HERMES_BRIEF_FILE=path` 模式（详见 §"3-arg dispatcher invocation"） |
+| `hermes -q: invalid choice` | `-q` 不存在，**正确是 `-z`** | 改用 `hermes --profile <p> --cli --yolo -z "<brief>"` |
+| dispatcher exit 0 但**未产新 commit** | brief 范围错 / task 完成"判定"和实际错 / 任务未动 | 必跑 hermes-routing-brain §"派工后 fresh verification 4 件套"（Pitfall 41）—— **不**信 takeaway 一行字 |
+| dispatcher 报告 `verdict: fail` 但 exit 0 | codex review_gate 误判 | 大象人工复核 review_gate 输出，**不**依赖 exit code（详见 dispatch-pitfalls-2026-06-14.md §Pitfall 6） |
+| review_gate `codex 401` 而任务 commit 干净 | codex 后端基础设施问题，**不**是任务错 | 用 Codex 内部 diff review + fresh verification 收口；不额外跑外部 reviewer。详见 `hermes-routing-brain` §Pitfall 43 |
+
+**关键判断**：`Unknown provider` / `401` / `quota` / `404` 类是**基础设施**，**跨 profile 切换**或**大象接手**，**不**重派同 profile。其它（brief / 模型名 / shell 用法）是**派工 bug**，修 brief 重派。
+
+**修法发源**：2026-06-15 daily_info revert 任务派玄武 → 玄武旧 provider 401 → 跨 profile 改派青龙（`zai/glm-5.2`）→ 跑通。跨 profile 切换的判定标准是"目标 profile 自身 default+fallback 都不可用"——只要**任一**可用就直接派。

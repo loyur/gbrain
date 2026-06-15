@@ -1,8 +1,8 @@
 # ~/.hermes/profiles/xuanwu/config.yaml — 仅 override
 model:
-  default: kimi-k2.6
+  default: glm-4.7
   max_tokens: 32768
-  provider: unicom-cloud
+  provider: zai
   fallback_provider: deepseek
   fallback_model: deepseek-v4-flash
 agent:

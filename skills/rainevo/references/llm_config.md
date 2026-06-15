@@ -6,8 +6,8 @@
 
 由 `skills/rainevo/core/llm_config.py` 统一管理 LLM 调用。
 
-**Provider:** mimo (cloud primary) → unicom-cloud (cloud fallback) → minimax (cloud fallback)
-**Model:** `mimo/mimo-v2.5` (主) → `unicom-cloud/DeepSeek-V4-Flash` (云端 fallback) → `minimax/MiniMax-M3` (云端兜底)
+**Provider:** xunfei (cloud primary) → zai (cloud fallback) → deepseek (cloud fallback)
+**Model:** `xunfei/astron-code-latest` (主) → `zai/glm-4.7` (云端 fallback) → `deepseek/deepseek-v4-flash` (云端兜底)
 
 本地 27B 只用于显式 preflight/simple draft，不进入玄武正式编译 fallback 链。
 

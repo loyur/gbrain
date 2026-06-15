@@ -15,7 +15,7 @@ cron-heal-watcher（job_id: `4ea7577b-fdc6-4592-9a13-91c6a80fbdcc`）每 6 小�
 
 | 步骤 | 事件 | 耗时 |
 |------|------|------|
-| 1 | `unicom-cloud/kimi-k2.6` → **429 rate limit** | 瞬时 |
+| 1 | `zai/glm-4.7` → primary model attempt | 瞬时 |
 | 2 | 回退 `zai/glm-5.1` → **401 Authentication Failed (token 过期)** | 瞬时 |
 | 3 | 回退 `deepseek/deepseek-v4-flash` → **stream stale 180s → tcp_force_close → Broken pipe** | ~3min |
 | 4 | 重试 2 次 → 同样 Broken pipe | +6min |
@@ -58,7 +58,7 @@ DeepSeek streaming 在约 27K tokens 上下文时偶发静默中断（Provider �
 
 ### 修复后 fallback 链
 
-1. `unicom-cloud/kimi-k2.6` → (429 时有)
+1. `zai/glm-4.7`
 2. **`minimax/MiniMax-M3`** ← 新的有效 fallback（1M 上下文窗口，无 stale stream 问题）
 3. `deepseek/deepseek-v4-flash`（最后兜底）
 

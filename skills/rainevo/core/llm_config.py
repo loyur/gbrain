@@ -5,7 +5,7 @@ LLM Config — Unified LLM calling interface for rainevo.
 Provides call_llm() and call_llm_str() used by wiki_manager and
 other rainevo modules.
 
-Default model chain: xunfei/astron-code-latest → unicom-cloud/deepseek-v4-flash → deepseek-v4-flash (serial fallback).
+Default model chain: xunfei/astron-code-latest → zai/glm-4.7 → deepseek/deepseek-v4-flash (serial fallback).
 
 Retry mechanism (v2):
   - call_llm() now includes transparent retry with exponential backoff + jitter.
@@ -33,7 +33,7 @@ LOGGER = logging.getLogger("llm_config")
 
 _DEFAULT_MODEL = "xunfei/astron-code-latest"
 _OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
-_UNICOM_MODEL = "unicom-cloud/deepseek-v4-flash"
+_ZAI_GLM47_MODEL = "zai/glm-4.7"
 _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
 _BASIC_COMPILE_ROUTE = "basic_compile"
 _FINAL_COMPILE_ROUTE = "final_compile"
@@ -220,8 +220,6 @@ def _get_openai_compatible_base_url(provider: str) -> str:
         return "https://opencode.ai/zen/go/v1"
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
-    if provider == "unicom-cloud":
-        return _DEFAULT_BASE_URL
     if provider == "deepseek":
         return "https://api.deepseek.com/v1"
     return ""
@@ -275,7 +273,7 @@ def _retry_delays() -> list[float]:
 def _split_model_endpoint(model: str) -> tuple[str, str]:
     """Resolve model to (provider, model_id).
 
-    Unprefixed models are direct unicom-cloud model IDs. Provider-prefixed
+    Unprefixed models are direct deepseek model IDs. Provider-prefixed
     models are routed through their provider, e.g. deepseek or minimax.
     """
     provider, sep, model_id = model.partition("/")
@@ -538,12 +536,12 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
     return list(_FALLBACK_CHAIN)
 
 
-# Fallback chain: Xunfei → Unicom Cloud → DeepSeek.
+# Fallback chain: Xunfei → GLM-4.7 → DeepSeek.
 # OpenRouter free models all produce English output — excluded from Chinese wiki compilation.
 # Do not include wiki-local here; local 27B is limited to explicit preflight/draft helpers.
 _FALLBACK_CHAIN = _env_fallback_chain() or [
     _DEFAULT_MODEL,           # xunfei/astron-code-latest (thinking OFF, ~2.6s/job)
-    _UNICOM_MODEL,            # unicom-cloud/deepseek-v4-flash
+    _ZAI_GLM47_MODEL,        # zai/glm-4.7
     _DEEPSEEK_FALLBACK_MODEL, # deepseek/deepseek-v4-flash
 ]
 

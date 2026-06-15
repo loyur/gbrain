@@ -218,22 +218,60 @@ def main() -> int:
             results.append(compile_result)
             ok = compile_result["ok"]
 
-        # ── Post-compile finality scan ──
+    # ── Post-compile finality scan ──
     if ok and _FINALITY_CHECK_ENABLED and not compile_skipped:
-            finality_result = _run_finality_scan(day, args.dry_run)
-            results.append({
-                "name": "finality_scan",
-                "ok": finality_result.get("ok", True),
-                "returncode": 0 if finality_result.get("ok", True) else 1,
-                "stdout_tail": json.dumps(finality_result, ensure_ascii=False),
-                "stderr_tail": "",
-                "command": ["<inline>", "_run_finality_scan", day],
-            })
-            if not finality_result.get("ok", True):
-                ok = False
+        finality_result = _run_finality_scan(day, args.dry_run)
+        results.append({
+            "name": "finality_scan",
+            "ok": finality_result.get("ok", True),
+            "returncode": 0 if finality_result.get("ok", True) else 1,
+            "stdout_tail": json.dumps(finality_result, ensure_ascii=False),
+            "stderr_tail": "",
+            "command": ["<inline>", "_run_finality_scan", day],
+        })
+        if not finality_result.get("ok", True):
+            ok = False
+
+    # ── DeepSeek audit (runs regardless of finality result) ──
+    audit_blocked: bool = False
+    audit_result_dict: dict[str, Any] | None = None
+    if not compile_skipped:
+        compiled_page = PAGE_ROOT / f"{day}.md"
+        if compiled_page.exists():
+            page_text = compiled_page.read_text(encoding="utf-8")
+            if page_text.strip():
+                try:
+                    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
+                    audit_result_dict = _run_deepseek_audit(day, page_text)
+                except Exception as exc:
+                    audit_result_dict = {
+                        "ok": False,
+                        "pass": False,
+                        "severity": "high",
+                        "issues": [{"code": "audit_exception", "severity": "blocking",
+                                    "message": f"Audit hook crashed: {exc}"}],
+                        "checks": {},
+                        "section_headings": [],
+                        "suggested_fix": "",
+                        "model": "unknown",
+                        "retries": 0,
+                        "error": str(exc),
+                    }
+                audit_pass = audit_result_dict.get("ok", False) and audit_result_dict.get("pass", False)
+                results.append({
+                    "name": "deepseek_audit",
+                    "ok": audit_pass,
+                    "returncode": 0 if audit_pass else 1,
+                    "stdout_tail": json.dumps(audit_result_dict, ensure_ascii=False)[-4000:],
+                    "stderr_tail": "",
+                    "command": ["<inline>", "_run_deepseek_audit", day],
+                })
+                if not audit_pass and not args.dry_run:
+                    audit_blocked = True
+                    ok = False
 
     # Evening window: generate daily_news_important JSON after successful compile
-    if args.window == "evening" and ok:
+    if args.window == "evening" and ok and not audit_blocked:
         important_script = str(WORKSPACE_ROOT / "skills" / "rainevo" / "scripts" / "daily_info_important_report.py")
         if not args.dry_run and Path(important_script).exists():
             imp_cmd = [py, important_script, "--date", day]
@@ -253,11 +291,15 @@ def main() -> int:
         "page_path": str(PAGE_ROOT / f"{day}.md"),
         "raw_page_path": raw_page_path,
         "summary_path": str(summary_path),
+        "audit_blocked": audit_blocked,
+        "audit": audit_result_dict,
         "steps": results,
         "dry_run": args.dry_run,
     }
     summary_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False))
+    if not args.dry_run and audit_blocked:
+        print("[WARN] DeepSeek audit blocked delivery, summary saved", file=sys.stderr)
     return 0 if ok else 1
 
 

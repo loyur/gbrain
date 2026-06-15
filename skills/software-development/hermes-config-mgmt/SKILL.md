@@ -1665,12 +1665,6 @@ opencode-go:
   key_env: OPENCODE_GO_API_KEY
   transport: chat_completions
   default_model: deepseek-v4-flash
-unicom-cloud:
-  name: unicom-cloud
-  api: https://aigw-gzgy2.cucloud.cn:8443/v1
-  key_env: UNICOM_CLOUD_API_KEY
-  transport: chat_completions
-  default_model: kimi-k2.6  # 1M context
 xunfei:
   name: xunfei
   api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
@@ -1700,7 +1694,7 @@ fallback_model:
 - `GLM_API_KEY`（zai）
 - `XUNFEI_API_KEY`（xunfei）
 - `OPENCODE_GO_API_KEY`（opencode-go）
-- `UNICOM_CLOUD_API_KEY`（unicom-cloud）
+- `GLM_API_KEY`（zai / glm-4.7）
 - `OPENCODE_API_KEY`（models.dev 内置注册表识别名，与 OPENCODE_GO_API_KEY 是**两个不同**的 env 变量名）
 
 ## Gitignore 规则

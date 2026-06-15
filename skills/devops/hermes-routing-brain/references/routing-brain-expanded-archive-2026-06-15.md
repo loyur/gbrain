@@ -870,13 +870,13 @@ git diff --cached profiles/<x>/.env | grep -iE "key|token|secret|password" | hea
 
 **主公原话**："下次玄武再超时了，立刻切到 failback 模型再跑一次"
 
-**触发**：派玄武（xuanwu）跑 wiki 任务（compile / recompile / index / health check / prompt 模板生成）超时。玄武 wiki LLM 调用通常 30-60s/页；超时根因通常是**默认模型端点慢或不稳**（如 2026-06-14 kimi-k2.6 / unicom-cloud 端点慢导致 6-13/6-14 重编译超时）。
+**触发**：派玄武（xuanwu）跑 wiki 任务（compile / recompile / index / health check / prompt 模板生成）超时。玄武 wiki LLM 调用通常 30-60s/页；超时根因通常是**旧默认模型端点慢或不稳**（如 2026-06-14 旧慢端点导致 6-13/6-14 重编译超时）。
 
 **默认策略**（2026-06-14 后，需 read_file 复验，参见 Pitfall 28）：
 
 | 项 | 当前值 |
 |---|---|
-| 玄武默认 | `kimi-k2.6` / `provider: unicom-cloud`（联通云，端点 `https://aigw-gzgy2.cucloud.cn:8443/v1`） |
+| 玄武默认 | `glm-4.7` / `provider: zai`（Z.AI，复用 GLM API key/base URL） |
 | 玄武 fallback | `deepseek/deepseek-v4-flash`（主公 2026-06-14 修正后；之前是 `minimax/MiniMax-M3`，但 `max_output_tokens=2048` 对 wiki 编译产物可能截断） |
 
 **兜底执行模式**：
@@ -906,7 +906,7 @@ git diff --cached profiles/<x>/.env | grep -iE "key|token|secret|password" | hea
 - fallback 重跑仍超时 → ⏸ 阻 + 报朱雀方案
 ```
 
-**教训（2026-06-14）**：玄武跑 6-13/6-14 重编译第一次超时（unicom-cloud 慢），当时玄武没自动切 fallback 而是 STOP 阻 → 大象推主公 → 主公追加"下次自动切"。**后续玄武 wiki 任务必须把这条兜底写进 brief**，避免每超时一次都走一轮"玄武→大象→主公"循环。
+**教训（2026-06-14）**：玄武跑 6-13/6-14 重编译第一次超时（旧慢端点），当时玄武没自动切 fallback 而是 STOP 阻 → 大象推主公 → 主公追加"下次自动切"。**后续玄武 wiki 任务必须把这条兜底写进 brief**，避免每超时一次都走一轮"玄武→大象→主公"循环。
 
 **dispatcher 限制（2026-06-14 现状）**：当前 dispatcher **未实现** `HERMES_MODEL_OVERRIDE` 环境变量。派工 brief 需先验证 dispatcher 是否支持；如不支持：
 - 选项 A：升级 dispatcher 支持（加 env var → 强制覆盖 model/provider flag）
@@ -963,7 +963,7 @@ git diff --cached profiles/<x>/.env | grep -iE "key|token|secret|password" | hea
 
 **本会话踩坑（2026-06-14 主公两次反问）**：
 1. 反问 1："玄武 failback 不是 deepseek/deepseek-v4-flash 吗？怎么是 minimax？"——大象引早期 turn 读过的 xuanwu config.yaml 答 minimax/MiniMax-M3；**主公记忆是修改前的目标值（deepseek-v4-flash），实际当时值已变**（青蛇 sed 替换后）
-2. 反问 2："玄武超时是因为换了联通云模型的问题吗？"——大象答"default 是 deepseek-v4-flash"；**实际** xuanwu config.yaml L3-4 是 `default: kimi-k2.6` / `provider: unicom-cloud`（联通云端点），超时根因是 unicom-cloud 慢**不是** deepseek
+2. 反问 2："玄武超时是因为换了旧慢端点的问题吗？"——大象答"default 是 deepseek-v4-flash"；**实际** xuanwu config.yaml L3-4 当时指向旧慢端点，超时根因是旧端点慢**不是** deepseek
 
 **修法（三处必读 + 复验，统一规则）**：
 1. **派工 brief 涉及** profile 模型/fallback → 先 `read_file ~/.hermes/profiles/<p>/config.yaml` 复验

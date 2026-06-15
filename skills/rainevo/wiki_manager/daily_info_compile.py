@@ -20,6 +20,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 # ── paths ──────────────────────────────────────────────────────────────────
 
@@ -1107,6 +1108,196 @@ SYSTEM_PROMPT = """\
 6. **子主题格式**：每章可设 `### X.Y` 子主题，编号在章节内递增。
 7. **中文输出**。
 """
+
+# ── DeepSeek audit hook ─────────────────────────────────────────────────────
+#
+# Called after finality_scan in the cron wrapper.  Reviews the final compiled
+# page for template drift (10‑chapter structure, forbidden sections, code
+# fences, frontmatter pollution, topic‑clustering sanity).  Returns a
+# structured dict — does NOT modify the page text, does NOT re‑write.
+
+_AUDIT_SYSTEM_PROMPT = """\
+你是 daily_info 金融 Wiki 编译产物的质量审查员，不是改写员。
+你的任务是审查给定 Markdown 是否严格符合模板和金融主题聚类要求。
+
+硬规则：
+1. 只能输出一个 JSON 对象，不能输出 Markdown、代码围栏、解释性前后缀。
+2. 不要改写原文，不要补充新事实，不要生成新的编译正文。
+3. 如果无法确定，按失败处理，并在 issues 中说明 reason。
+4. suggested_fix 只允许给"修复建议摘要"，不要输出完整修正版正文。本任务 repair_mode=false。
+5. 你必须同时检查结构硬约束和金融行业主题聚类逻辑。
+
+JSON schema：
+{
+  "pass": true/false,
+  "severity": "none" | "warning" | "blocking",
+  "issues": [
+    {
+      "code": "string",
+      "severity": "warning" | "blocking",
+      "message": "中文说明",
+      "evidence": "原文中可定位的短片段或行/标题"
+    }
+  ],
+  "checks": {
+    "has_exactly_10_h2_sections": true/false,
+    "h2_numbering_is_chinese_one_to_ten": true/false,
+    "h2_heading_format_ok": true/false,
+    "forbidden_sections_absent": true/false,
+    "no_code_fence_wrapper": true/false,
+    "frontmatter_tags_clean": true/false,
+    "frontmatter_owner_absent": true/false,
+    "no_content_after_end_marker": true/false,
+    "topic_clustering_financially_coherent": true/false
+  },
+  "section_headings": ["提取到的 ## 标题，按顺序"],
+  "suggested_fix": "简短修复建议，不超过 500 字；不要输出完整正文"
+}
+"""
+
+_AUDIT_USER_PROMPT_TEMPLATE = """\
+请审查以下 daily_info 编译产物 Markdown。
+
+目标模板硬约束：
+1. Markdown 可以包含 YAML frontmatter，但正文必须是 daily_info 编译正文。
+2. 正文必须以 <!-- AUTO-GENERATED:WIKI-MANAGER START --> 开始，并以 <!-- AUTO-GENERATED:WIKI-MANAGER END --> 结束。
+3. END marker 之后不得有任何非空内容。
+4. 正文必须有且仅有 10 个一级主题章节，且章节标题必须依次以以下前缀开头：
+   ## 一、
+   ## 二、
+   ## 三、
+   ## 四、
+   ## 五、
+   ## 六、
+   ## 七、
+   ## 八、
+   ## 九、
+   ## 十、
+5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明、小作文、段子群总结、当日编译记录。
+6. 禁止用 ``` 三反引号代码围栏包裹全文或大段正文。
+7. YAML frontmatter 中不得出现 owner 字段；tags 中不得包含 Markdown 加粗 **、反引号、换行污染或明显说明性句子。
+8. 不得出现测试路径、pytest/tmp 路径、调试记录、来源文件路径。
+9. 主题聚类必须符合金融行业逻辑：同一事件/同一标的应归入合理产业链章节；章节标题与内容不得明显错配；不得用空泛小作文替代信息摘要。
+
+判定规则：
+- 任一硬约束失败，pass=false，severity=blocking。
+- 主题聚类明显错配或大量空泛自由发挥，pass=false，severity=blocking。
+- 轻微措辞问题但不影响模板和金融逻辑，可 pass=true 且 severity=warning。
+- 你只输出 JSON，不要输出 Markdown，不要输出代码围栏。
+
+以下是待审查 Markdown：
+
+<DAILY_INFO_MARKDOWN_START>
+{page_text}
+<DAILY_INFO_MARKDOWN_END>
+"""
+
+_AUDIT_MAX_RETRIES = 3               # total attempts (including first)
+_AUDIT_BACKOFF_SECONDS = (1, 2, 0)   # exponential: 1s, 2s, then done
+
+
+def _parse_deepseek_audit_json(raw: str) -> dict[str, Any] | None:
+    """Parse DeepSeek audit JSON, tolerating optional ```json code fences."""
+    text = raw.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        # Drop opening fence (```json or just ```)
+        if lines and lines[0].strip().startswith("```"):
+            lines = lines[1:]
+        # Drop closing fence
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    try:
+        obj = json.loads(text)
+        if not isinstance(obj, dict):
+            return None
+        return obj
+    except json.JSONDecodeError:
+        return None
+
+
+def _run_deepseek_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
+    """Run DeepSeek structure audit on the final compiled page.
+
+    Returns dict with fields:
+        ok, pass, severity, issues, checks, section_headings,
+        suggested_fix, model, retries, error, raw_response
+    """
+    from skills.rainevo.core.llm_config import call_llm
+
+    system_prompt = _AUDIT_SYSTEM_PROMPT
+    user_prompt = _AUDIT_USER_PROMPT_TEMPLATE.format(page_text=compiled_page_text)
+
+    last_error: str | None = None
+    last_raw = ""
+    model_used = "deepseek/deepseek-v4-flash"
+    total_retries = 0
+
+    for attempt in range(_AUDIT_MAX_RETRIES):
+        result = call_llm(
+            prompt=user_prompt,
+            system_prompt=system_prompt,
+            max_tokens=2048,
+            temperature=0.0,
+            model="deepseek/deepseek-v4-flash",
+            route="finality",
+            timeout=120,
+        )
+        total_retries += result.get("retries", 0)
+        model_used = result.get("model", model_used)
+
+        if not result.get("ok"):
+            last_error = result.get("error", "api_error")
+            last_raw = ""
+            if attempt < _AUDIT_MAX_RETRIES - 1:
+                time.sleep(_AUDIT_BACKOFF_SECONDS[attempt])
+            continue
+
+        raw_content = result.get("content", "") or ""
+        last_raw = raw_content
+
+        parsed = _parse_deepseek_audit_json(raw_content)
+        if parsed is not None:
+            return {
+                "ok": True,
+                "pass": bool(parsed.get("pass", False)),
+                "severity": parsed.get("severity", "none"),
+                "issues": parsed.get("issues", []),
+                "checks": parsed.get("checks", {}),
+                "section_headings": parsed.get("section_headings", []),
+                "suggested_fix": parsed.get("suggested_fix", ""),
+                "model": model_used,
+                "retries": total_retries,
+                "error": None,
+                "raw_response": raw_content[-2000:],
+            }
+
+        # JSON parse failure — retry
+        last_error = "llm_parse_error"
+        if attempt < _AUDIT_MAX_RETRIES - 1:
+            time.sleep(_AUDIT_BACKOFF_SECONDS[attempt])
+
+    # All retries exhausted — fail closed
+    return {
+        "ok": False,
+        "pass": False,
+        "severity": "high",
+        "issues": [
+            {
+                "code": last_error or "audit_failed",
+                "severity": "blocking",
+                "message": f"DeepSeek audit failed after {_AUDIT_MAX_RETRIES} attempt(s): {last_error or 'unknown'}",
+            }
+        ],
+        "checks": {},
+        "section_headings": [],
+        "suggested_fix": "",
+        "model": model_used,
+        "retries": total_retries,
+        "error": last_error,
+        "raw_response": last_raw[-2000:] if last_raw else "",
+    }
 
 
 def compile_with_llm(raw_content: str, target_date: str, sources_line: str) -> str:
