@@ -65,14 +65,7 @@ RAINEVO_VERDICT="${RAINEVO_VERDICT:-pass}"
 RAINEVO_FALLBACK_RAW="${RAINEVO_FALLBACK_RAW:-1}"
 
 _review_default_paths() {
-  local staged
-  staged="$(git diff --cached --name-only 2>/dev/null | sort -u || true)"
-  if [[ -n "$staged" ]]; then
-    printf '%s\n' "$staged"
-    return 0
-  fi
-
-  git diff --name-only 2>/dev/null | sort -u || true
+  git diff --cached --name-only 2>/dev/null | sort -u || true
 }
 
 _review_pathspec_lines() {

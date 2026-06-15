@@ -17,7 +17,6 @@ review_pathspec_args() {
     fi
 
     git diff --cached --name-only 2>/dev/null | sort -u
-    git diff --name-only 2>/dev/null | sort -u
 }
 
 # ========== Review Functions ==========
