@@ -39,6 +39,10 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 - **新闻/研报/资讯分析** → 按内容主题编译到对应分类下
 - 其他类型按需判断，无需中途征询分类，直接入库
 
+## 外部文章入库工作流（wechat / web URL / docx）
+
+主公要求"爬取并入库"时，先读 `references/external-article-ingest.md`；其中记录可用工具、主题分流、docx 解析、wiki/git 边界和已知坑。不要假设 `wechat_article_to_wiki_raw.py` 存在，也不要直接调用 `WechatArticleCrawler.run()`。
+
 ## 小作文/段子入库命名规则（2026-06-13 主公纠正）
 
 **按日建文件，不按周聚合。**

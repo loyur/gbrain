@@ -18,6 +18,9 @@
 #   - exit 0: success/no_change
 #   - exit 1: error/blocked
 
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export PYTHONIOENCODING=utf-8:replace
 set -euo pipefail
 
 # --- Config ---
