@@ -36,10 +36,12 @@ metadata:
 5. 同一执行角色是否同一任务连续失败 2 次？是则朱雀复盘重出方案，再交青龙执行。
 6. 当前工具面是否有真实载体：`delegate_task`、Kanban、`hermes --profile <profile>`、`cronjob` / `hermes cron`？没有则只输出 Brief 和无法派工原因。
 7. **Brief 是否含"修复 X / 改 X / apply patch / 配置改"等显式动词？** 是则**不**派白虎，转青龙/青蛇。Provider 失败（青龙 429）也**不**构成派白虎的合法理由。
-8. **改动是否触及 wiki/git 范围边界**？如改 `wiki_manager/`、`MacClaw/`、`.gitignore`、commit 消息——brief 必须**逐文件**声明"走 git / 不走 git"判定依据：
-   - **不走 git** = `MacClaw/` 数据 + `wiki_manager/prompts/`
-   - **走 git** = `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等所有 skill 文件
-   - 模糊措辞"wiki 范畴"会被执行者扩大化（参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束）。
+8. **改动路径边界是否写清楚**？brief 必须逐项写：
+   - **允许改动路径**：本轮可以修改 / review / auto commit 的文件或目录 pathspec；尽量逐文件。
+   - **禁止改动路径**：本轮明确不能碰的文件、目录、runtime/wiki/memory/report 路径。
+   - **git 边界**：逐文件声明"走 git / 不走 git"与依据。
+   - `cron/jobs.config.json` 配置走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 若存在，只允许明确配置字段进入 git，禁止 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
+   - `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等 skill 文件走 git；`MacClaw/` 数据与 `wiki_manager/prompts/` 不走 git。
 9. **是否给主公 A/B/C 选型**？是则**先派朱雀给建议**（主公 2026-06-15 偏好）：朱雀出推荐方案 + 理由 → 朱雀建议回来 → 再让主公拍板。**不允许跳过朱雀给裸选项**。朱雀派工 brief 必须显式说"只给建议不执行"，朱雀不改文件、不 commit、不派执行。
 10. **派工后必跑 fresh verification 4 件套**（Pitfall 41：dispatcher `exit_code=0` ≠ 实际完成）：(a) `git log --oneline -N` 看新 commit (b) `git show <sha> --stat` 看每 commit 实际改了什么 (c) `git status --short` 看剩余 untracked/M (d) **读完整报告/log 文件**验证 dispatcher takeaway 真实（**不**信一行 takeaway）。详见下方 §"派工后 fresh verification 4 件套"。
 
@@ -103,12 +105,17 @@ metadata:
 - 载体：<delegate_task/Kanban/hermes --profile/cronjob/无法派工>
 
 ### 边界
+- **允许改动路径（必填）**：
+  - `<path1>`：允许原因 / 对应任务
+  - `<path2>`：允许原因 / 对应任务
+- **禁止改动路径（必填）**：
+  - `<path3>`：禁止原因（如 runtime / 朱雀审核中 / 本 brief 外 / 高后果）
+  - `<path4>`：禁止原因
 - 允许：<允许做什么>
 - 禁止：<禁止做什么>
 - 高后果：<有/无；若有，范围、回滚、证据要求>
-- **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`MacClaw` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。
-- **commit 段硬约束**（如要 commit）：**(1) 每改动独立 commit**（brief 写明 `commit 1: <msg> | commit 2: <msg>`）+ **(2) 指定 commit message 字符串**（照抄 brief，不允许 `chore:` 缩写）+ **(3) `git add` 明确文件**（绝不 `-A` / `--all`，每个文件列出）+ **(4) 大象派工后必跑 4 件套 verify**（`git log --oneline -N` + `git show <sha> --stat` + `git status --short` + `git check-ignore`）。参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束。
-
+- **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`MacClaw` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。`cron/jobs.config.json` 走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 配置字段可走 git，禁止提交 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
+- **commit 段硬约束**（如要 commit）：**(1) 每改动独立 commit**（brief 写明 `commit 1: <msg> | commit 2: <msg>`）+ **(2) 指定 commit message 字符串**（照抄 brief，不允许 `chore:` 缩写）+ **(3) `CODEX_REVIEW_PATHS` 必须逐路径列出本 commit 允许 review 的文件** + **(4) `CODEX_REVIEW_AUTO_COMMIT_PATHS` 必须逐路径列出本 commit 允许 auto commit 的文件**，默认应与 `CODEX_REVIEW_PATHS` 完全一致 + **(5) 禁止 `git add -A` / `--all` / `.` / 未解释的大范围 pathspec** + **(6) 大象派工后必跑 4 件套 + path 对账**（见下方 §"派工后 fresh verification 4 件套"）。参考 `references/dispatch-pitfalls-2026-06-14.md` Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束。
 ### 验收
 - Fresh verification：<命令或证据>
 - Review gate：执行角色按 `rules/gates.md` 跑 `scripts/review_gate.sh`
