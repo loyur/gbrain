@@ -24,8 +24,8 @@ scripts/review_gate.sh [--tier low|medium|high] [--uncommitted] [--single-review
 | 风险等级 | 审查方式 | 覆盖场景 |
 |---|---|---|
 | **低风险** (low) | 单次 opencode review（`scripts/opencode_review_gate.sh`） | 纯文本/文档/README、纯数据配置值修正、注释/日志/格式修改、新增独立轻量小工具（≤3 文件、≤50 行 diff） |
-| **中风险** (medium) | 单次 codex review（`scripts/codex_review_gate.sh`，Codex Spark） | 常规功能代码修改、测试补充、脚本修复、低后果 cron 变更、非高风险模块的规则/配置逻辑变更；≤7 文件、≤350 行 diff 或跨文件逻辑变更 |
-| **高风险** (high) | **双 review**：先 opencode + 再 codex，两次均通过才放行 | SQL/迁移/回填、权限/密钥/provider 配置、删除/清理/重启、实盘/交易参数、高后果 cron、跨模块重构、对外发送逻辑 |
+| **中风险** (medium) | 单次 opencode review（`scripts/opencode_review_gate.sh`） | 常规功能代码修改、测试补充、脚本修复、低后果 cron 变更、非高风险模块的规则/配置逻辑变更；≤7 文件、≤350 行 diff 或跨文件逻辑变更 |
+| **高风险** (high) | 单次 codex review（`scripts/codex_review_gate.sh`） | SQL/迁移/回填、权限/密钥/provider 配置、删除/清理/重启、实盘/交易参数、高后果 cron、跨模块重构、对外发送逻辑 |
 
 ### 风险等级自动检测
 
@@ -78,15 +78,14 @@ review 通过后**自动执行 `git add` + `git commit`**，不再需要执行�
 | 情况 | 后续动作 |
 |---|---|
 | low/medium review 有阻断 findings | 退回执行角色修复；重新 `scripts/review_gate.sh` |
-| high 双 review 中 opencode 阻断 | 退回修复；修复后重新 `scripts/review_gate.sh`（自动重走双 review 全流程） |
-| high 双 review 中 opencode 通过但 codex 阻断 | 退回修复；修复后重新 `scripts/review_gate.sh`（自动重走双 review 全流程） |
+| high codex review 有阻断 findings | 退回修复；修复后重新 `scripts/review_gate.sh` |
 | codex review 命令失败/输出不清/无法覆盖风险 | 大象派白虎做问题审查/风险排查，或退回补齐门禁证据 |
 | 发现 bug、行为回归、安全/数据/权限风险、遗漏关键测试、无关脏改动 | 大象派白虎做问题审查/风险排查，白虎给出 blocker、风险和建议处置路径 |
 | 只有非阻断说明项 | 执行角色在回传中说明取舍；不阻断 commit |
 
 ### 绕过机制
 
-- `--single-review`：高风险场景也只用一次 codex review（跳过 opencode 预检查）
+- `--single-review`：兼容旧调用；当前高风险默认已只用一次 codex review
 - `REVIEW_TIER=low` 或 `--tier low`：显式指定降级（高风险场景不应降级）
 - `OPENCODE_REVIEW_ENABLED=0`：跳过 opencode review
 - `CODEX_REVIEW_ENABLED=0`：跳过 codex review（仅低风险场景用 opencode 足矣）

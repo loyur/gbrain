@@ -6,8 +6,8 @@
 #
 # 三档划分:
 #   低风险 (low)    — 用 opencode review（轻量语法/安全/质量检查）
-#   中高风险 (medium) — 用 codex review（Codex Spark 深度审查）
-#   超高风险 (high)   — 双 review：先 opencode + 再 codex，两次均通过才放行
+#   中风险 (medium) — 用 opencode review（轻量语法/安全/质量检查）
+#   高风险 (high)   — 用 codex review（深度审查）
 #
 # 风险等级判定依据（执行角色在回传前填写 REVIEW_TIER 环境变量）:
 #   low:
@@ -41,7 +41,7 @@
 #   CODEX_REVIEW_PATHS      — 限定 review 的 diff/status 范围（空格分隔的 pathspec）
 #   CODEX_REVIEW_AUTO_COMMIT_MESSAGE — 自定义提交信息
 #   CODEX_REVIEW_AUTO_COMMIT_PATHS   — 自定义 staged pathspec（默认沿用 REVIEW_PATHS）
-#   HERMES_REVIEW_MODEL  — Codex review 模型（默认 gpt-5.3-codex-spark，经 baihu/openai-codex profile）
+#   HERMES_REVIEW_MODEL  — Codex review 模型（默认 gpt-5.5，经 codex provider）
 #   OPENCODE_REVIEW_ENABLED — 设为 0 可跳过 opencode review（默认 1）
 #   CODEX_REVIEW_ENABLED    — 设为 0 可跳过 codex review（默认 1）
 
@@ -85,9 +85,17 @@ _review_pathspec_array() {
   _review_pathspec_lines
 }
 
+_review_read_pathspec() {
+  pathspec=()
+  local line
+  while IFS= read -r line; do
+    pathspec+=("$line")
+  done < <(_review_pathspec_array)
+}
+
 _review_scoped_status_files() {
   local pathspec=()
-  mapfile -t pathspec < <(_review_pathspec_array)
+  _review_read_pathspec
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -97,7 +105,7 @@ _review_scoped_status_files() {
 
 _review_scoped_diff_stat() {
   local pathspec=()
-  mapfile -t pathspec < <(_review_pathspec_array)
+  _review_read_pathspec
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -107,7 +115,7 @@ _review_scoped_diff_stat() {
 
 _review_scoped_diff() {
   local pathspec=()
-  mapfile -t pathspec < <(_review_pathspec_array)
+  _review_read_pathspec
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -117,7 +125,7 @@ _review_scoped_diff() {
 
 _review_scoped_untracked() {
   local pathspec=()
-  mapfile -t pathspec < <(_review_pathspec_array)
+  _review_read_pathspec
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     return 0
   fi
@@ -127,7 +135,7 @@ _review_scoped_untracked() {
 
 _review_staged_outside_scope() {
   local pathspec=()
-  mapfile -t pathspec < <(_review_pathspec_array)
+  _review_read_pathspec
   if [[ "${#pathspec[@]}" -eq 0 ]]; then
     git diff --cached --name-only 2>/dev/null || true
     return 0
@@ -293,11 +301,11 @@ do_opencode_review() {
   return 0
 }
 
-# === Medium risk: codex review ===
+# === High risk: codex review ===
 
 do_codex_review() {
   local result=0
-  echo ">>> Codex Review (medium/high tier)..."
+  echo ">>> Codex Review (high tier)..."
 
   local output
   output=$("$SCRIPT_DIR/codex_review_gate.sh" --uncommitted 2>&1) || result=$?
@@ -489,7 +497,7 @@ main() {
   local review_pass=true
   local bypass_high_double_review=false
 
-  # Check if user wants to bypass high double review
+  # Backward compatibility: accepted, but high risk now already uses one codex review.
   for arg in "$@"; do
     if [[ "$arg" == "--single-review" ]]; then
       bypass_high_double_review=true
@@ -506,31 +514,22 @@ main() {
       fi
       ;;
     medium)
-      echo "=== Running medium-risk review (codex) ==="
+      echo "=== Running medium-risk review (opencode) ==="
+      if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
+        do_opencode_review || review_pass=false
+      else
+        echo "OpenCode review skipped (OPENCODE_REVIEW_ENABLED=0)"
+      fi
+      ;;
+    high)
+      echo "=== Running high-risk review (codex) ==="
+      if [[ "$bypass_high_double_review" == "true" ]]; then
+        echo "--single-review is a no-op: high risk already uses one codex review"
+      fi
       if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
         do_codex_review || review_pass=false
       else
         echo "Codex review skipped (CODEX_REVIEW_ENABLED=0)"
-      fi
-      ;;
-    high)
-      echo "=== Running high-risk review (dual) ==="
-      if [[ "$bypass_high_double_review" == "true" ]]; then
-        echo "Bypassing double review (--single-review)"
-        if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
-          do_codex_review || review_pass=false
-        fi
-      else
-        # First: opencode
-        if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
-          do_opencode_review || review_pass=false
-        fi
-        # Second: codex (only if opencode passed)
-        if [[ "$review_pass" == "true" ]] && [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
-          do_codex_review || review_pass=false
-        elif [[ "$review_pass" != "true" ]]; then
-          echo "Skipping codex review due to opencode failure"
-        fi
       fi
       ;;
   esac
