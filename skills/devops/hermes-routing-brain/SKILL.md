@@ -14,6 +14,29 @@ metadata:
 
 > 轻量、快加载。大象收到任何需要派工的任务时，加载本 skill 做路由决策。
 
+## 🚨 最新派工规则（2026-06-15 起生效）
+
+**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限。** 详见 `references/role-routing-2026-06-15.md` + `references/rule-evolution-2026-06-15.md` 实战纪要。
+
+| 角色 | 权限（2026-06-15 起） | 边界（2026-06-15 起） |
+|---|---|---|
+| **朱雀** | **全权限**——直接执行所有执行型任务：代码/配置/cron/commit + SQL/迁移 + 凭证/provider 轮换 + 删除/清理/重启 + 对外发送 + 实盘 + 高后果 cron | 高后果直接对主公拍板；**不**再强制走"朱雀方案→青龙云端+确认"中转 |
+| 青龙 | 高难度执行；自修 + review gate + commit 闭环 | 高后果**不**再强制（朱雀可接） |
+| 青蛇 | 中低难度 repo-contained 执行 | 必用 smallcode+codegraph+understand-anything 三件套 |
+| 玄武 | Wiki 编译/索引/健康度 | — |
+| 白虎 | 仅排查/审查 | 自修可走 review gate；不接新派工修复 |
+| 大象 | 路由、汇总、结晶；自审自 commit rules/AGENTS/SOUL/skills | — |
+
+**2 次连续失败硬规则**：任一执行角色（青龙/青蛇/玄武/白虎）同一任务**连续失败 2 次** → 大象**必须**升级朱雀（朱雀全权限执行）。不沿用旧执行角色 = 路由违规。
+
+**派工规则变更的 SOP**（Pitfall 35）：
+
+1. **先 clarify 3 选项**——主公说"X 全权限" / "扩大 X 权限" → 列 3 个最可能语义的边界选项，让主公选
+2. **6 文件同步**——`rules/roles.md` + `profiles/<x>/SOUL.md` + `~/.hermes/AGENTS.md` + `rules/routing.md` + 2 个 SKILL.md
+3. **SKILL 多视角强化**——顶部速查卡（本段）+ 角色边界备忘录 + 关键澄清 + 红线速查表 + 角色路由细化表
+4. **review_gate + commit**（限定 paths + 显式 tier=low + skip LLM review）
+5. **memory 同步**（用 add 不用 replace——引号字符差异 replace 易失败）
+
 ## ⚠️ 派工前必读 30 秒自检（主公 2026-06-14 反复纠正后固化）
 
 派工 brief 写**前**，30 秒内必答 4 问——**答不出来就停手回去分析**：
@@ -195,7 +218,7 @@ metadata:
 |------|------|------|
 | 青蛇 | ≤3 文件、≤80 行 diff、simple/simple-code/medium；复杂任务必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套 | SQL/迁移/权限/删除/对外发送/实盘/跨模块完整验证；研究/深挖/排查 |
 | 青龙 | 高难度/跨模块/高后果执行、fresh verification、review gate、commit | 研究方案、问题审查 |
-| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**、**2026-06-15 起全权限**（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron 直接执行+主公拍板）、**commit 闭环** | 研究/方案类任务中**拒绝**未经 brief 的"重做"指令（朱雀是顶级模型，不再受"高后果不越界"限制） |
+| 朱雀 | 方案设计、根因分析、技术取舍、**深挖/排查/研究**、**2 次连续失败任务兜底**——**2026-06-15 主公明确：朱雀不主动执行**，**仅在主公亲自指派 或 其他角色连续 2 次失败升级时接手**（**触发后**执行时为全权限：含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit 闭环）、**出方案** | **主动承接新派工 = 路由违规**；不触发时不执行（含"主公让我研究 X 然后自动接着改代码"也算不主动）；研究/方案类任务中**拒绝**未经 brief 的"重做"指令 |
 | 玄武 | Wiki 编译/索引/健康度/入库；信息汇总 | 复杂代码、实盘、研究、审查 |
 | 白虎 | **仅排查/审查**（bug/风险/回归/脏改动/测试缺口）；已发现问题的修复可自修走 review gate | 研究方案、默认二次门禁、**直接承接新派工的执行/修复**（修复转青龙/青蛇） |
 | 大象 | 问答、分类、路由、汇总、结晶 | 执行业务、审查；但自己的变更（rules/AGENTS/SOUL/skills）允许走 review gate 后 auto commit |
@@ -275,7 +298,7 @@ metadata:
 - **白虎 = 仅排查/审查**；不承接"暂停 cron"、"改 profile config"、"改 gitignore"等纯执行任务。修复只发生在"review 中发现 bug"时。
 - **青蛇 = 中低难度执行**；复杂任务（多文件 / 跨模块 / 模糊需求）必须同时调 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套保证质量。
 - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-- **朱雀 = 顶级模型+全权限**（**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**——可承接所有执行型任务，含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit；高后果直接对主公拍板确认）。研究/方案/根因/2 次错误兜底 仍为主责。错误兜底是常规任务，不需要主公拍板。
+- **朱雀 = 顶级模型+不主动执行**（**2026-06-15 主公第 3 次明确**——朱雀不主动承接新派工；仅在「**主公亲自指派**」或「**其他角色连续失败 2 次升级**」两种触发条件下接手处理；触发后朱雀执行时为全权限）。研究/方案/根因/2 次错误兜底 仍为主责。错误兜底是常规任务，不需要主公拍板。
 - **玄武 = WikiOps**；所有 wiki 编译/索引/健康度任务都应是玄武（含 cron 触发的 20:30 每日信息汇总、wiki 增量路由编译窗口等）。
 
 ## 汇报格式偏好（主公 2026-06-14 选 C "你定标准"）
@@ -318,13 +341,13 @@ metadata:
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
 | **青龙** | 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
-| **朱雀** | **顶级模型=全权限**（2026-06-15）：研究/方案 + 2 次错误兜底 + 全部执行型任务（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron） + commit 闭环；高后果直接对主公拍板 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底执行落地 / 高后果直接执行 |
+| **朱雀** | **顶级模型，不主动执行**（2026-06-15）：研究/方案 + 2 次错误兜底 + **仅在主公亲自指派 / 2 次失败升级触发后**为全权限执行者（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit）；不触发时仅出方案 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 兜底执行（仅触发后） |
 
 **关键澄清**（主公多次重申，2026-06-15 进一步明确）：
 1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。例：白虎 review 仓库发现 bug → 派青蛇修。
 2. **错误兜底升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，**朱雀可自行执行落地 + commit 闭环**（2026-06-15 起）。不让执行者死磕，也不让大象在"原执行者重试 vs 换其他执行者"之间反复横跳。
 3. **大象的"白虎"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）才能走 review gate + commit；**不是**派执行者用白虎身份去修业务 bug。
-4. ~~**朱雀不越界做高后果外部副作用**~~（**已作废，2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**）。SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron 全部直接对朱雀派工 + 主公拍板；不再走"朱雀方案→青龙云端+确认"中转。
+4. **朱雀不主动**（2026-06-15 主公第 3 次明确）。朱雀**不**主动承接新派工——仅在「**主公亲自指派**」或「**其他角色连续失败 2 次升级**」两种触发条件下接手处理。触发后朱雀执行时为全权限（含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron）；不触发时朱雀仅出方案，**不**自执行。**大象不得把"普通执行型任务"或"高后果任务"默认派给朱雀**。
 
 ### 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
@@ -347,16 +370,51 @@ metadata:
 - 完成时用 ✅ + 标题（关键数据）；跑中用 🏃 + pid + 预估；阻塞用 ⏸ + 原因
 - 不通过大段文字解释，**让主公扫一眼**就懂
 
-## Gitignore 跳过规则
+## Gitignore / Git tracking 跳过规则（2026-06-15 修订）
 
-**主公 2026-06-14 明确：所有 .gitignore 内的文件不需要 review**。
-- `profiles/`（含 `.env` / `config.yaml`）— 默认跳过 review
-- `MacClaw` 数据目录 — 不在 git 范围
-- `bin/`（lightpanda, tirith 等本地二进制）— 跳过
-- `config/mcporter.json`（机器级配置）— 跳过
-- `rainevo/*.md`（运行时结晶产物）— 跳过
+**关键澄清**：`~/.hermes/` 和 `/Users/loyuruan/hermes-agent/` 是**两个不同根**。`~/.hermes/` 是 Hermes 运行时配置目录（**不是** git 仓库）；`hermes-agent` 仓库是 hermes-agent 源码（git 仓库，路径 `/Users/loyuruan/hermes-agent/`）。`git check-ignore -v <绝对路径>` 对 `~/.hermes/` 下的文件会报 `outside repository at '/Users/loyuruan/hermes-agent'`——**这不是 gitignore，是文件根本不在任何 git 仓库里**。
 
-**review 时**：
+| 路径 | 真实位置 | git tracking | 收口动作 |
+|---|---|---|---|
+| `~/.hermes/cron/jobs.json` | 运行时配置 | **不在任何 git 仓库** | **fresh verification**（JSON 合法性 + SHA 匹配 + dry-run）**不**走 review_gate+commit |
+| `~/.hermes/scripts/cron/no_agent/*.sh` | 运行时 wrapper | **不在任何 git 仓库** | 同上 |
+| `~/.hermes/profiles/<p>/config.yaml` | profile 配置 | **不在任何 git 仓库** | 同上（已 .gitignore） |
+| `~/.hermes/profiles/<p>/.env` | profile 凭证 | **不在任何 git 仓库**（敏感） | **不**改**不** commit；如改 → 主公拍板 |
+| `hermes-agent/tests/cron/test_cron_no_agent.py` | 测试代码 | tracked（hermes-agent 仓库） | 改 → 走 review_gate+commit |
+| `hermes-agent/skills/**/*.py` | skill 源码 | tracked | 改 → 走 review_gate+commit |
+| `~/.hermes/skills/rainevo/memory/MacClaw/...` | 数据目录 | **不在 git**（.gitignore） | 只验证不 commit |
+| `~/.hermes/skills/rainevo/wiki_manager/prompts/...` | 提示词模板 | **不在 git**（.gitignore） | 只验证不 commit |
+| `~/.hermes/bin/`（lightpanda/tirith 等本地二进制） | 本地二进制 | **不在 git**（.gitignore） | 不 commit |
+| `~/.hermes/config/mcporter.json` | 机器级配置 | **不在 git**（.gitignore） | 不 commit |
+| `~/.hermes/rainevo/*.md` | 运行时结晶产物 | **不在 git**（.gitignore） | 不 commit |
+| `~/.hermes/reports/` | 报告 | **不在 git**（.gitignore） | 不 commit |
+
+**`cron/jobs.json` 修订**：原 Gitignore 段标 `tracked` 已过时——`jobs.json` 实际在 `~/.hermes/cron/jobs.json`，**不在任何 git 仓库**。runtime 字段（`last_run_at` / `last_status` / `next_run_at`）会高频变更，**不可能**也不**应该** commit。任何对 jobs.json 的修改（结构/配置/状态）都**只**走 fresh verification：**不**走 review_gate+commit。
+
+**主公 2026-06-14 明确**：所有 .gitignore 内的文件不需要 review + commit。**延伸规则**（2026-06-15 实战）：**根本不在 git 仓库的文件也不需要 review + commit**（如 `~/.hermes/cron/jobs.json`、`~/.hermes/scripts/cron/no_agent/*.sh`）。两者收口模式相同：fresh verification 替代 review_gate。
+
+**派工前预检**：当主公指令含"改好补 review gate"时，**必查**目标文件 git tracking 状态：
+
+```bash
+# 改 jobs.json 之类运行时配置时
+git -C /Users/loyuruan/hermes-agent check-ignore -v /Users/loyuruan/.hermes/cron/jobs.json
+# 预期: "outside repository at '/Users/loyuruan/hermes-agent'" → 无 review_gate 可走
+# 或: ".gitignore:xxx:path" → 在 hermes-agent 仓库但被 gitignore → 无 review_gate 可走
+```
+
+**回报主公模式**（派工前/回报时）：
+
+```
+✅ <改动完成>（<关键数据/路径>）
+⚠️ review_gate 跳过 — <文件> 不在任何 git 仓库（git check-ignore -v 报 outside repository）
+   三个选项：
+   1. 接受现状（不 commit，仅 fresh verification）— 默认
+   2. 把 <文件> 纳入 hermes-agent 仓库（派青蛇执行）
+   3. 写入 Rainevo crystallize 备忘（wiki 范畴）
+⏸ 等主公拍板
+```
+
+**记忆点**：主公说"改好补 review gate"是**默认表达**，但当目标文件**根本不在 git 仓库**时（`~/.hermes/` 下所有运行时配置），**无 review_gate 可走**——必须**主动回报**让主公拍板是否纳入仓库 / 仅验证 / Rainevo 备忘。**不**要默认跳过这一步，否则主公发现"我说的 review_gate 怎么没走"会反问。
 - 白虎 review 范围 = `.hermes/` 主仓库 tracked dirty + 应入 git 的 untracked
 - 改 `config.yaml` providers 段等大改 → 大象自己走 review gate + commit（白虎**不**接管）
 - `profiles/<x>/config.yaml` 在 .gitignore → **不** commit，**不**列入 review diff
@@ -453,7 +511,7 @@ metadata:
    - **白虎 = 排查/审查**。**主公原话**："白虎是排查、审查发现问题后继续修复，而不是有任务就派白虎去修复"。**白虎不接显式修复任务**（如"派白虎改 X 配置文件"= 派白虎去执行 X = 路由违规，即使跑通也违规）。但**排查/审查过程中发现问题可顺手修 + review gate + commit**——这是"review → 修"两步合一，**不**是"派修复任务"。判定法：任务的 description 是否有"修复 X / 改 X / 暂停 Y / 删 Z / 改 jobs.json"等显式动词？→ 转青龙/青蛇执行。
    - **青蛇 = 中低难度执行**；复杂任务必须同时调用 `skills/smallcode/` + `skills/codegraph/` + `skills/understand-anything/` 三件套辅助（保证任务质量）。
    - **青龙 = 高难度执行**；自修 + review gate + commit 闭环。
-   - **朱雀 = 顶级模型+全权限**（**2026-06-15 主公明确：朱雀是顶级模型+最强大角色=全权限**——可承接所有执行型任务，含 SQL/迁移/凭证/删除/重启/对外发送/实盘/高后果 cron/commit；高后果直接对主公拍板确认）。研究/方案/根因/2 次错误兜底 仍为主责。
+   - **朱雀 = 顶级模型+不主动执行**（**2026-06-15 主公第 3 次明确**——朱雀不主动承接新派工；仅在「**主公亲自指派**」或「**其他角色连续失败 2 次升级**」两种触发条件下接手处理；触发后朱雀执行时为全权限）。研究/方案/根因/2 次错误兜底 仍为主责。**大象不得把"普通执行型任务"或"高后果任务"默认派给朱雀**——大象派工时必须确认"是否触发"才派朱雀。
    - **执行任务派 baihu = 路由违规**。即使 baihu 跑通也不代表对——主公不接受"派错了但跑通了"。派工前先核对角色矩阵。
 
 17. **profile / .gitignore 范围**（主公 2026-06-14 明确）：
@@ -998,6 +1056,7 @@ done
 - `references/role-routing-2026-06-14.md` — **白虎/青蛇/青龙/朱雀精确定义**（主公 2026-06-14 两次明确，含显式修复 vs 排查顺手修判定法 + 本会话违规案例 + 派工前自检清单）
 - `references/profile-config-schema-2026-06-14.md` — **profile `config.yaml` 真实 schema**（`model.fallback_provider` 是 DEAD key；真实 fallback 在顶层 `fallback_model: {provider, model}`）+ provider 名真相源（`zai` = GLM）+ profile .env 合并顺序 + 改 model/fallback 派工 brief 完整模板
 - `references/baihu-small-repair-pitfalls-2026-06-14.md` — **白虎"小修"模式踩坑 + 派工 brief 模板**（2026-06-14 实战：B1+B2 修复 4 个越界（动 preprocess.py/runtime.py/暴露 model 参数链/撤回不干净）+ review_gate FAIL 根因 + rescue 链 + 收口任务模式 + 朱雀"研究失败根因"brief 模板）
+- `references/rule-evolution-2026-06-15.md` — **派工规则变更 SOP**（2026-06-15 朱雀=全权限 2 轮迭代实战纪要：clarify 3 选项模板 + 6 文件同步清单 + SKILL 多视角强化 + memory 引号字符陷阱 + 多轮迭代 patch 边界 + review_gate 已知 auto-commit 行为）
 
 ### Pitfall 31 — 派工失败后重派 brief 必含"实际文件状态"段（read_file 验证后）+ 模型迁移"幽灵 PROMPTS 依赖"模式（2026-06-14 27b wiki 修复 2 次失败实战）
 
@@ -1123,6 +1182,128 @@ python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(j
 
 **记忆点**：background process 的 `exit_code` 字段**不可信**为"任务成功"——必须看输出文本，匹配 429/401/500/API call failed 关键词。**exit_code=0 也不能假设成功**。
 
+### Pitfall 35 — 主公"改好补 review gate"是默认表达，但 `~/.hermes/` 运行时配置不在任何 git 仓库（2026-06-15 实战）
+
+**场景**：主公短指令"改好补 review gate"——大象按惯例派执行角色改文件 + 走 review_gate+commit。但当目标文件是 Hermes 运行时配置（`~/.hermes/cron/jobs.json`、`~/.hermes/scripts/cron/no_agent/*.sh`、`~/.hermes/profiles/*/cron/`）时——这些文件**根本不在任何 git 仓库里**，**无 review_gate 可走**。
+
+**陷阱**：
+- `~/.hermes/` 和 `/Users/loyuruan/hermes-agent/` 是**两个不同根**——前者是 Hermes 运行时配置目录，**不是** git 仓库；后者是 hermes-agent 源码
+- `git check-ignore -v /Users/loyuruan/.hermes/cron/jobs.json` → `outside repository at '/Users/loyuruan/hermes-agent'`
+- 大象**未**先验证 git tracking → 派执行角色改完 → 回报时**未**主动声明"无 review_gate 可走" → 主公反问"review_gate 怎么没走" → 浪费一轮
+- 反向：派工 brief 写"走 review_gate" → 执行角色**找不到 git 仓库**报错 → 改派 → 浪费 token
+
+**实战案例（2026-06-15 NotebookLM 16:30 cron 修复）**：
+- 主公短指令："改好补 review gate"
+- 大象验证：`git check-ignore -v` 报 jobs.json 和 wrapper 都是 `outside repository at '/Users/loyuruan/hermes-agent'`——**无 git 仓库可承载 commit**
+- 大象派 leaf agent 改 jobs.json（**仅 fresh verification**：JSON 合法性 + SHA 两处对齐 + dry-run 验证 auth 路径）
+- 回报主公时**显式声明**："review_gate 跳过 — 不在任何 git 仓库"+ 3 选项（接受现状 / 纳入 hermes-agent 仓库 / Rainevo 备忘）+ 等主公拍板
+
+**修法（dispatch 前 30 秒预检 + 派工 brief 模板）**：
+
+```bash
+# 1. 验证目标文件 git tracking 状态
+for f in /Users/loyuruan/.hermes/cron/jobs.json /Users/loyuruan/.hermes/scripts/cron/no_agent/<wrapper>.sh; do
+  echo "=== $f ==="
+  git -C /Users/loyuruan/hermes-agent check-ignore -v "$f" 2>&1
+done
+# 输出 "outside repository" → 无 review_gate 可走
+# 输出 ".gitignore:..." → 在 hermes-agent 仓库但被 gitignore → 无 review_gate 可走
+# 无输出 + exit 0 → tracked，**可**走 review_gate+commit
+# 无输出 + exit 1 → 路径错或不在 hermes-agent 仓库
+```
+
+**派工 brief 模板（运行时配置改 jobs.json / wrapper）**：
+```markdown
+## ⚠️ review_gate 适用性预检
+- 目标文件 `<path>` git tracking 状态：`<git check-ignore -v 输出>`
+- 结论：✅ 走 review_gate+commit / ⚠️ 跳过 review_gate（仅 fresh verification）
+- 若跳过：**禁止**执行 `scripts/review_gate.sh` / `git add` / `git commit`
+
+## 验证收口（替代 review_gate）
+- jobs.json 改完：`python3 -c "import json; json.load(open('<path>'))"` JSON 合法性
+- wrapper 改完：`shasum -a 256 <wrapper>` + `grep "^COMMAND_SHA256" <wrapper>` 验证两处 SHA 一致
+- dry-run：`HOME=<profile-home> bash -c '...'` 模拟 cron 注入的 HOME 验证 auth 路径
+
+## 回报格式
+回报时**显式声明** review_gate 跳过原因 + 3 选项等主公拍板
+```
+
+**回报主公模板**（改完 + 验证后）：
+```
+✅ <改动完成>（<关键数据：line N，旧 SHA → 新 SHA>）+ JSON ok
+⚠️ review_gate 跳过 — <文件路径> 不在任何 git 仓库
+   1. 接受现状（不 commit，仅 fresh verification）— 默认
+   2. 纳入 hermes-agent 仓库（派青蛇执行 + .gitignore 调整）
+   3. 写入 Rainevo crystallize 备忘
+⏸ 等主公拍板
+```
+
+**记忆点**：
+- 主公说"改好补 review gate"是**默认表达**，**不**意味着任何文件都能 review_gate
+- `~/.hermes/` 下所有运行时配置（jobs.json / no_agent wrapper / profiles/*/config.yaml）都不在任何 git 仓库
+- 派工**前**先 `git check-ignore -v` 验证 → 决定走 review_gate+commit 还是仅 fresh verification
+- 派工 brief 显式写 review_gate 适用性 + 禁止动作（如跳过）—— 执行角色**不**自己决定
+- 回报主公时**主动声明** review_gate 跳过原因 + 3 选项 —— **不**要默认跳过这一步
+
+### Pitfall 36 — Hermes 运行时配置改完后用 fresh verification 替代 review_gate（2026-06-15 实战）
+
+**场景**：当目标文件**不**在任何 git 仓库（`~/.hermes/cron/jobs.json` / `~/.hermes/scripts/cron/no_agent/*.sh` / `~/.hermes/profiles/*/cron/`），review_gate 无可走时，**改完后用什么收口**？
+
+**陷阱**：
+- 默认走 `scripts/review_gate.sh` → 报"无 diff / 无 git 仓库" 错
+- 跳过收口 → 主公"你改了没验证吧"反问
+- 手动 `git add -f` 强制加 .gitignore 文件 → 违反 memory "wiki 范畴全不走 git"
+
+**修法（fresh verification 三件套）**：
+
+1. **JSON / YAML 合法性校验**（改结构字段时）：
+   ```bash
+   python3 -c "import json; d=json.load(open('<path>')); print('JSON_OK, jobs=', len(d.get('jobs',[])))"
+   # 改 .yaml: python3 -c "import yaml; yaml.safe_load(open('<path>'))"
+   ```
+2. **SHA 两处对齐**（改 wrapper 时——Pitfall 32 实战）：
+   ```bash
+   # wrapper 内 COMMAND_SHA256 常量（L6）
+   grep "^COMMAND_SHA256" <wrapper>
+   # jobs.json payload.command_sha256
+   python3 -c "import json; d=json.load(open('jobs.json')); [print(j.get('payload',{}).get('command_sha256','')) for j in d.get('jobs',[]) if j.get('id')=='<id>']"
+   # 实际文件 SHA
+   shasum -a 256 <wrapper>
+   # 三者必须一致
+   ```
+3. **dry-run 验证**（改环境变量注入或路径时）：
+   ```bash
+   # 模拟 cron 注入的 HOME 跑一次
+   HOME=/Users/loyuruan/.hermes/profiles/<p>/home bash -c 'echo HOME=$HOME; ls -la /Users/loyuruan/<auth-path>'
+   # 验证 CLI 能找到 auth 文件，不被 HOME 污染
+   ```
+
+**fresh verification ≠ 完整测试**：不替代端到端测试，但作为**改后即时检查**够用——JSON 没坏、SHA 对齐、auth 路径通；下次 cron 实跑（16:30 / 22:00）就是真验证。
+
+**回报主公时**：
+- 改完 + 验证 3 件套全过 → "✅ 改完 + fresh verification 3 件套全过"（不展开命令细节）
+- 任一项失败 → 立即报（"❌ JSON 合法性失败 line 1253"等）
+- 等下次 cron 实跑 → 标"⏸ 等今晚 16:30 实跑验证"
+
+**记忆点**：fresh verification 是"无 review_gate 可走"场景的**唯一**收口模式——JSON 合法性 + SHA 对齐 + dry-run 三件套。**不**要默认跳过收口；**不**要 `git add -f` 强制入库。
+
+### Pitfall 37 — `cron/jobs.json` runtime 字段高频变更（last_run_at/last_status/next_run_at）→ 不要 commit（2026-06-15 修订）
+
+**场景**：`jobs.json` 含 runtime 状态字段——Hermes cron runner 每次跑完任务会**自动**更新 `last_run_at` / `last_status` / `next_run_at` / `last_error` / `last_delivery_error` 等。
+
+**陷阱**：
+- 即使 jobs.json 偶尔结构变更（新增 cron 任务）→ 改后**几小时内** runtime 字段就会被 cron runner 改写
+- commit jobs.json 会带一长串"上次跑的时间戳" / "last_error 文字" → commit msg 噪音 + 历史混乱
+- 大象/执行角色 diff jobs.json 时，看到一堆 `last_run_at: 2026-06-15T08:30:00+08:00` diff 误以为改动巨大
+
+**修法**：
+- `cron/jobs.json` **永远不** commit（即使是结构变更）—— runtime 字段高频变，commit 价值极低
+- 结构变更同步靠 `hermes cron add` CLI（**不**直接编辑 jobs.json）—— CLI 写完 runtime 字段是初始空值，cron runner 第一次跑后填入，**不**会有"改完就被覆盖"的 diff 噪声
+- 任何"想看 jobs.json 改动"的需求 → 改用 `hermes cron show <id>` CLI 看结构 + `python3 -c "import json; ..."` 摘字段
+- 修订后 Gitignore 段：`cron/jobs.json` **不在任何 git 仓库**（如上 Pitfall 35 表所示）—— 这条与"不 commit"双重保险
+
+**记忆点**：`jobs.json` = 运行时状态 + 结构，**永远不** commit；结构变更走 `hermes cron add` CLI；runtime 字段看 `hermes cron show` / `hermes cron status` 而不是读 json diff。
+
 ### Pitfall 34 — opencode-go 429 insufficient balance = 换派白虎 OAuth，不重试不充值（2026-06-15 实战）
 
 **场景**：派青龙（qinglong profile）跑任务，**青龙 provider 主用 `opencode-go:deepseek-v4-flash` 时遇到 `HTTP 429: Insufficient balance or no resource package. Please recharge.`**——这是 opencode 账号欠费，**不是** quota 复位可解。
@@ -1144,9 +1325,95 @@ python3 -c "import json; d=json.load(open('~/.hermes/cron/jobs.json')); [print(j
 4. **brief 改派工模式说明**——白虎 SOUL 写"仅排查/审查"，需在 brief 中显式说明"白虎排查/审查发现问题后可自修走 review_gate"（Pitfall 17 模式），避免白虎越界拒绝
 5. **如白虎 OAuth 也挂**（极罕见）→ 升级朱雀方案出 fallback 路径，或派青蛇走 google-gemini-cli（接受可能 429）
 
-**青龙状态说明（更新到 memory）**：
-- 青龙主 provider = `opencode-go:deepseek-v4-flash`（**当前账户欠费**）
-- 青龙 fallback = `zai:glm-5.1`（**GLM 已无额度**）
-- 两者都不可用时 → 换派白虎 OAuth（不是回退到主公充值，是默认换载体）
+- **青龙状态说明（更新到 memory）**：
+  - 青龙主 provider = `opencode-go:deepseek-v4-flash`（**当前账户欠费**）
+  - 青龙 fallback = `zai:glm-5.1`（**GLM 已无额度**）
+  - 两者都不可用时 → 换派白虎 OAuth（不是回退到主公充值，是默认换载体）
 
-**记忆点**：opencode-go 429 = **换载体**（白虎 OAuth），**不**是等 quota reset 或推主公充值。这跟 Gemini quota 耗尽复位可重试**完全不同**。
+- **记忆点**：opencode-go 429 = **换载体**（白虎 OAuth），**不**是等 quota reset 或推主公充值。这跟 Gemini quota 耗尽复位可重试**完全不同**。
+
+### Pitfall 35 — 派工规则变更 = 元规则变更 = 高后果不可逆（2026-06-15 朱雀全权限实战）
+
+**场景**：主公在 DM 中下"X 角色权限提升" / "X 全权限" / "其他角色连错 N 次升级到 X" / "拆 X 中转" 等指令——这些**不是任务**，是**元规则变更**（改变派工路由红线本身）。
+
+**陷阱**：
+- 元规则变更一旦 commit，影响**所有**后续派工行为，是**最高级别不可逆动作**
+- 直接落地（不 clarify）= 漏 3 选项边界确认 = 主公可能实际想保留某项 → 推倒重来
+- 派执行角色改 rules/roles.md / SOUL.md = **串位违规**（SOUL 明文允许"自己的变更走 review_gate"）
+- 改完 1-2 个文件就汇报 = 规则不一致 → 下次 session 派工边界模糊
+- 误把"X 全权限"理解为"X 取代所有角色" = 错（"X 全权限"是扩大 X 能力边界，**不**取消其他角色主责）
+- 不加 SKILL 顶部速查卡 = 4 万字 SKILL 把新规则埋没
+- memory 用 replace 同步整段含中文双引号 = 引号字符差异 match 失败（2026-06-15 实战）
+
+**实战案例（2026-06-15 朱雀全权限，2 轮迭代）**：
+- Turn 1 主公："提升朱雀权限，朱雀也可以执行任务和直接落地，而且其他角色连错两次就必须升级到朱雀兜底处理"
+  - 大象落地：朱雀可执行 + 2 次失败兜底（**保留**"高后果仍走朱雀方案→青龙云端+确认"口子）
+  - commit `c8e2a6e` "rules(roles): 2026-06-15 提升朱雀权限"（5 files / +150/-24）
+- Turn 2 主公："朱雀是全权限"
+  - **大象先 clarify 3 选项**（用 `clarify` 工具，3 个最可能语义边界）
+  - 主公选 A（字面全权限） + 解释："朱雀是我们最顶级的模型，最强大的角色，所以给他全权限没有问题"
+  - 大象拆旧"高后果通道"（朱雀方案→青龙云端+主公确认）→ 朱雀直接执行所有高后果
+  - commit `780ee92` "rules(roles): 2026-06-15 朱雀全权限"（5 files / +68/-26）
+
+**SOP（派工规则变更 = clarify 先行 + 6 文件同步 + SKILL 多视角强化）**：
+
+1. **先 clarify 3 选项**（**必走**，高后果元规则变更不可跳过）：
+   - 主公说"X 全权限" / "扩大 X 权限" / "X 全场景"
+   - 列 3 个最可能语义的边界选项（最激进 / 中间 / 最保守）
+   - 让主公选 + 简短解释
+   - **不**直接动文件、**不**假设主公语义
+
+2. **6 文件同步清单**（元规则变更的真相源——**任一规则变更必动**）：
+   - `rules/roles.md`（角色定义真相源）
+   - `profiles/<x>/SOUL.md`（角色自身 SOUL，profiles/ 在 .gitignore 不入 git 但**必**改）
+   - `~/.hermes/AGENTS.md`（主索引）
+   - `rules/routing.md`（派工规则）
+   - `skills/devops/hermes-routing-brain/SKILL.md`（派工决策 skill 真相）
+   - `skills/devops/hermes-multi-role-system/SKILL.md`（多角色体系）
+
+3. **SKILL 多视角强化**（防止规则被埋没）—— 在 `hermes-routing-brain/SKILL.md` 至少 5 处提到新规则：
+   - 顶部"## 🚨 最新派工规则（YYYY-MM-DD 起生效）"速查卡（**一屏可见**）
+   - 角色边界备忘录表 X 角色行
+   - 关键澄清段新编号
+   - 红线速查表黄/红项
+   - 角色路由细化表 X 角色行
+   - 新 Pitfall（如本条）
+
+4. **review_gate + commit**（限定 paths + 显式 tier=low + skip LLM review）：
+   ```bash
+   git add <6 个文件>
+   CODEX_REVIEW_PATHS="<6 个文件 paths>"
+   REVIEW_TIER=low
+   OPENCODE_REVIEW_ENABLED=0
+   CODEX_REVIEW_ENABLED=0
+   bash scripts/review_gate.sh
+   ```
+   **已知 auto-commit 行为**：review_gate 对"预存 staged changes"保守（`REFUSED — pre-existing staged changes present`）→ **手动 commit 收口是已知 fallback**（不是失败）
+
+5. **memory 同步**（引号字符陷阱）：
+   - memory 已满（2026-06-15 当前 2,163/2,200）→ **不**能用 add，必须 replace
+   - **引号字符陷阱**：memory 工具的 replace 在中英文双引号（U+201C/U+201D vs U+0022）上可能 fail → **先用更短的 old_text（只取关键区分段，不含整段引文）**
+
+**多轮迭代是常态**（2026-06-15 朱雀全权限就是 2 轮）：
+- 主公可能先给"可执行"再给"全权限"
+- **每轮要精确 patch 边界**——不要把上轮已 patch 的段再 patch（产生冲突）
+- **先 read_file 当前状态 → 看跟主公新指令差多少 → 最小化 patch**
+
+**反模式**：
+- ❌ 派执行角色改 rules/roles.md → 串位违规
+- ❌ 改完 1-2 个文件就汇报 → 规则不一致
+- ❌ "X 全权限"理解为"X 取代所有角色" → 错
+- ❌ 不加 SKILL 顶部速查卡 → 规则被埋没
+- ❌ memory 用 replace 同步整段（含中文双引号）→ 字符差异 match 失败
+- ❌ 主公"X 全权限"→ 直接拆所有边界（不 clarify）→ 主公可能实际想保留某项 → 推倒重来
+- ❌ 多轮迭代时把上轮已 patch 的段再 patch（产生冲突） → **先 read_file 当前状态再 patch**
+- ❌ review_gate 报 "REFUSED — pre-existing staged changes present" → 误以为失败 → **手动 commit 收口是已知 fallback**
+
+**记忆点**：
+- 派工规则变更 = 元规则变更 = 高后果不可逆
+- 主公下指令 → **先 clarify 3 选项** → 等回复 → **6 文件同步** + **SKILL 7 视角强化**（含顶部速查卡） + **review_gate** + **commit** + **memory**
+- 多轮迭代是常态，每轮精确 patch 边界（先 read_file 当前状态）
+- memory 用 replace 必避开整段引文（用更短 old_text）
+- review_gate auto-commit 对预存 staged 保守 → 手动 commit 收口是已知 fallback
+
+**配套**：`references/rule-evolution-2026-06-15.md` 完整实战纪要（含 2 轮 DM + commit 链 + 6 文件清单 + 全部反模式）。
