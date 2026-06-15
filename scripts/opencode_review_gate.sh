@@ -7,6 +7,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REVIEW_OUTPUT=""
 EXIT_CODE=0
+CODEX_REVIEW_PATHS="${CODEX_REVIEW_PATHS:-}"
+
+review_pathspec_args() {
+    if [[ -n "$CODEX_REVIEW_PATHS" ]]; then
+        # Existing callers pass pathspecs as a whitespace-separated list.
+        printf '%s\n' $CODEX_REVIEW_PATHS
+        return 0
+    fi
+
+    git diff --cached --name-only 2>/dev/null | sort -u
+    git diff --name-only 2>/dev/null | sort -u
+}
 
 # ========== Review Functions ==========
 
@@ -207,8 +219,8 @@ check_documentation() {
 # ========== Main ==========
 
 main() {
-  local changed_files
-  changed_files=$(git status --porcelain=v1 2>/dev/null | sed -n 's/^.. //p' | sort -u || true)
+    local changed_files
+    changed_files=$(review_pathspec_args | sort -u || true)
   
   if [[ -z "$changed_files" ]]; then
     echo "No changes detected to review."

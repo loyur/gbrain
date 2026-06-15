@@ -53,6 +53,8 @@ GIT_ROOT="$(git -C "$WORKSPACE" rev-parse --show-toplevel 2>/dev/null || printf 
 
 # Defaults
 CODEX_REVIEW_AUTO_COMMIT="${CODEX_REVIEW_AUTO_COMMIT:-1}"
+CODEX_REVIEW_PATHS="${CODEX_REVIEW_PATHS:-}"
+CODEX_REVIEW_AUTO_COMMIT_PATHS="${CODEX_REVIEW_AUTO_COMMIT_PATHS:-}"
 OPENCODE_REVIEW_ENABLED="${OPENCODE_REVIEW_ENABLED:-1}"
 CODEX_REVIEW_ENABLED="${CODEX_REVIEW_ENABLED:-1}"
 RAINEVO_CRYSTALLIZE="${RAINEVO_CRYSTALLIZE:-required}"
@@ -61,6 +63,101 @@ RAINEVO_DOMAIN="${RAINEVO_DOMAIN:-infra}"
 RAINEVO_CONCLUSIONS="${RAINEVO_CONCLUSIONS:-}"
 RAINEVO_VERDICT="${RAINEVO_VERDICT:-pass}"
 RAINEVO_FALLBACK_RAW="${RAINEVO_FALLBACK_RAW:-1}"
+
+_review_default_paths() {
+  local staged
+  staged="$(git diff --cached --name-only 2>/dev/null | sort -u || true)"
+  if [[ -n "$staged" ]]; then
+    printf '%s\n' "$staged"
+    return 0
+  fi
+
+  git diff --name-only 2>/dev/null | sort -u || true
+}
+
+_review_pathspec_lines() {
+  if [[ -n "$CODEX_REVIEW_PATHS" ]]; then
+    printf '%s\n' $CODEX_REVIEW_PATHS
+    return 0
+  fi
+
+  _review_default_paths
+}
+
+_review_pathspec_string() {
+  _review_pathspec_lines | paste -sd ' ' -
+}
+
+_review_pathspec_array() {
+  local __target="$1"
+  local -n __pathspec_ref="$__target"
+  mapfile -t __pathspec_ref < <(_review_pathspec_lines)
+}
+
+_review_scoped_status_files() {
+  local pathspec=()
+  _review_pathspec_array pathspec
+  if [[ "${#pathspec[@]}" -eq 0 ]]; then
+    return 0
+  fi
+
+  git status --porcelain=v1 2>/dev/null -- "${pathspec[@]}" | sed -n 's/^.. //p' | sort -u
+}
+
+_review_scoped_diff_stat() {
+  local pathspec=()
+  _review_pathspec_array pathspec
+  if [[ "${#pathspec[@]}" -eq 0 ]]; then
+    return 0
+  fi
+
+  git diff --stat HEAD 2>/dev/null -- "${pathspec[@]}"
+}
+
+_review_scoped_diff() {
+  local pathspec=()
+  _review_pathspec_array pathspec
+  if [[ "${#pathspec[@]}" -eq 0 ]]; then
+    return 0
+  fi
+
+  git diff HEAD -- "${pathspec[@]}" 2>/dev/null || true
+}
+
+_review_scoped_untracked() {
+  local pathspec=()
+  _review_pathspec_array pathspec
+  if [[ "${#pathspec[@]}" -eq 0 ]]; then
+    return 0
+  fi
+
+  git status --porcelain=v1 2>/dev/null -- "${pathspec[@]}" | grep '^??' || true
+}
+
+_review_staged_outside_scope() {
+  local pathspec=()
+  _review_pathspec_array pathspec
+  if [[ "${#pathspec[@]}" -eq 0 ]]; then
+    git diff --cached --name-only 2>/dev/null || true
+    return 0
+  fi
+
+  local all_staged scoped_staged
+  all_staged="$(git diff --cached --name-only 2>/dev/null | sort -u || true)"
+  scoped_staged="$(git diff --cached --name-only -- "${pathspec[@]}" 2>/dev/null | sort -u || true)"
+  comm -23 <(printf '%s\n' "$all_staged" | sort -u) <(printf '%s\n' "$scoped_staged" | sort -u) | sed '/^$/d'
+}
+
+_review_export_default_paths() {
+  if [[ -z "$CODEX_REVIEW_PATHS" ]]; then
+    CODEX_REVIEW_PATHS="$(_review_pathspec_string)"
+    export CODEX_REVIEW_PATHS
+  fi
+  if [[ -z "$CODEX_REVIEW_AUTO_COMMIT_PATHS" ]]; then
+    CODEX_REVIEW_AUTO_COMMIT_PATHS="$CODEX_REVIEW_PATHS"
+    export CODEX_REVIEW_AUTO_COMMIT_PATHS
+  fi
+}
 
 # === Detect tier ===
 
@@ -72,11 +169,11 @@ detect_tier() {
   fi
 
   local changed_files
-  changed_files=$(git status --porcelain=v1 2>/dev/null | sed -n 's/^.. //p' | sort -u)
+  changed_files=$(_review_scoped_status_files)
   local file_count
   file_count=$(echo "$changed_files" | grep -c . || true)
   local diff_lines
-  diff_lines=$(git diff --stat HEAD 2>/dev/null | tail -1 | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+' || echo 0)
+  diff_lines=$(_review_scoped_diff_stat | tail -1 | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+' || echo 0)
 
   # High-risk patterns
   local high_risk=false
@@ -100,7 +197,7 @@ detect_tier() {
 
   # Also check diff content for high-risk patterns
   local diff_content
-  diff_content=$(git diff HEAD -- 2>/dev/null || true)
+  diff_content=$(_review_scoped_diff)
   if echo "$diff_content" | grep -qiE '(DROP\s+TABLE|TRUNCATE|DELETE\s+FROM|ALTER\s+TABLE.*DROP)'; then
     high_risk=true
   fi
@@ -161,9 +258,11 @@ detect_tier() {
 }
 
 TERM="${TERM:-}"
+_review_export_default_paths
 TIER=$(detect_tier)
 echo "=== Review Gate ==="
 echo "Tier: $TIER"
+echo "Review paths: ${CODEX_REVIEW_PATHS:-<none>}"
 echo "Auto commit: $CODEX_REVIEW_AUTO_COMMIT"
 echo ""
 
@@ -235,7 +334,7 @@ do_codex_review() {
 # === Rainevo crystallize (pre-auto commit) ===
 
 _rainevo_changed_files() {
-  git status --porcelain=v1 2>/dev/null | sed -n 's/^.. //p' | sort -u
+  _review_scoped_status_files
 }
 
 _rainevo_changed_file_count() {
@@ -342,7 +441,7 @@ do_auto_commit() {
 
   # Check for untracked files — refuse
   local untracked
-  untracked="$(git status --porcelain=v1 2>/dev/null | grep '^??' || true)"
+  untracked="$(_review_scoped_untracked)"
   if [[ -n "$untracked" ]]; then
     echo "Auto commit: REFUSED — untracked files present (review diff doesn't cover untracked content)"
     echo "$untracked" | sed 's/^/  /'
@@ -351,9 +450,9 @@ do_auto_commit() {
 
   # Check pre-staged changes — refuse
   local preexisting_staged
-  preexisting_staged="$(git diff --cached --name-only 2>/dev/null || true)"
+  preexisting_staged="$(_review_staged_outside_scope)"
   if [[ -n "$preexisting_staged" ]]; then
-    echo "Auto commit: REFUSED — pre-existing staged changes present"
+    echo "Auto commit: REFUSED — staged changes outside review paths present"
     echo "$preexisting_staged" | sed 's/^/  /'
     return 1
   fi
@@ -369,10 +468,11 @@ do_auto_commit() {
   fi
 
   if [[ ${#commit_pathspec[@]} -eq 0 ]]; then
-    git add -A
-  else
-    git add "${commit_pathspec[@]}"
+    echo "Auto commit: REFUSED — no review paths resolved"
+    return 1
   fi
+
+  git add "${commit_pathspec[@]}"
 
   if git diff --cached --quiet --exit-code; then
     echo "Auto commit: nothing to commit"
