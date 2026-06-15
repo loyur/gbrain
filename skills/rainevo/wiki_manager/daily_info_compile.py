@@ -99,9 +99,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--raw-page-root", default=None)
     p.add_argument("--raw-page-path", default=None)
     p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--no-xunfei", action="store_true", help="Skip Xunfei difficulty routing, use default model")
-    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: Xunfei → OpenRouter fallback chain)")
-    p.add_argument("--hard-model", default="deepseek/deepseek-v4-flash", help="Model for hard shards (only 玄武 Xuanwu handles high difficulty)")
+    p.add_argument("--no-routing", action="store_true", help="Skip difficulty routing, use default model")
+    p.add_argument("--no-xunfei", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: xunfei/astron-code-latest)")
+    p.add_argument("--medium-model", default=None, help="Model for medium shards (default: zai/glm-4.7)")
+    p.add_argument("--hard-model", default="deepseek/deepseek-v4-flash", help="Model for hard shards")
     # batched mode arguments
     p.add_argument("--batch-mode", choices=["source-map-reduce"], default=None,
                    help="Enable batched compile by source key")
@@ -1024,10 +1026,9 @@ SYSTEM_PROMPT = """\
 2. 不要使用三反引号代码围栏包裹全文；输出内容必须是可直接渲染的 Markdown。
 3. 正文必须以 `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` 开始，以 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 结束。
 4. 严格保留顶部结构：标题、数据来源、生成时间、`---` 分隔线。
-5. 必须严格输出 10 个一级主题章节，编号为 `## 一、` 到 `## 十、`；不允许少于 10 个章节，不允许输出第十一章及以后章节。
-6. 只输出以上 10 个主题章节；不要输出板块归类、摘要、关键信息、来源锚点等额外章节，不要输出任何投资风险或法律声明文字。
+5. 根据当天原始素材实际覆盖的主题内容输出合理数量的主题章节，每章用 `## 一、` `## 二、` `## 三、` ... 编号（中文数字顺序）。最少不强制，最多不超过 12 个章节。切勿输出第十三个及以后章节。
+6. 只输出主题章节；不要输出板块归类、摘要、关键信息、来源锚点等额外章节，不要输出任何投资风险或法律声明文字。
 7. 不要输出小作文/段子群总结、当日编译记录或任何 END 标记之后的内容。
-8. 如果当天某章节完全无对应素材，保留该章节标题并在正文写"当日无显著新增信息"，不得跳过或删除该章节。
 
 ## 子章节编号规则
 
@@ -1110,7 +1111,7 @@ SYSTEM_PROMPT = """\
 
 ## 编译原则
 
-1. **主题聚类**：将原始条目按第六、AI与算力产业链主题归类到10个一级章节之一，不允许出现第十一个一级章节。如当天没有某章节素材，可保留章节并用简短文字说明"当日无显著新增信息"。
+1. **主题聚类**：将原始条目按产业链和市场逻辑归类到合理数量的一级章节。根据当天素材实际覆盖的主题灵活决定章节数量和标题，不能生造不存在的主题。章节标题合并同类、去重，确保每个章节有实质内容。
 2. **主题聚类映射规则**：原始信息必须根据其产业属性归入对应的章节。参考映射（注意这是指导性不是穷举）：
    - 宏观政策、央行、利率、汇率、PMI、CPI/PPI、GDP、财政政策 → ## 一、宏观与流动性
    - 英伟达、GPU、算力租赁、光模块、PCB、HBM、液冷、AI芯片、大模型训练 → ## 二、AI与算力产业链
@@ -1184,17 +1185,7 @@ _AUDIT_USER_PROMPT_TEMPLATE = """\
 1. Markdown 可以包含 YAML frontmatter，但正文必须是 daily_info 编译正文。
 2. 正文必须以 <!-- AUTO-GENERATED:WIKI-MANAGER START --> 开始，并以 <!-- AUTO-GENERATED:WIKI-MANAGER END --> 结束。
 3. END marker 之后不得有任何非空内容。
-4. 正文必须有且仅有 10 个一级主题章节，且章节标题必须依次以以下前缀开头：
-   ## 一、
-   ## 二、
-   ## 三、
-   ## 四、
-   ## 五、
-   ## 六、
-   ## 七、
-   ## 八、
-   ## 九、
-   ## 十、
+4. 一级主题章节标题必须使用中文数字编号（`## 一、` `## 二、` `## 三、` ...），编号需顺序递增且无重复。
 5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明、小作文、段子群总结、当日编译记录。
 6. 禁止用 ``` 三反引号代码围栏包裹全文或大段正文。
 7. YAML frontmatter 中不得出现 owner 字段；tags 中不得包含 Markdown 加粗 **、反引号、换行污染或明显说明性句子。
@@ -1202,7 +1193,6 @@ _AUDIT_USER_PROMPT_TEMPLATE = """\
 9. 主题聚类必须符合金融行业逻辑：同一事件/同一标的应归入合理产业链章节；章节标题与内容不得明显错配；不得用空泛小作文替代信息摘要。
 
 判定规则：
-- 章节不足10个 → pass=false，severity=blocking。
 - 子节编号溢出（Y>=10） → pass=true，severity=warning（仅日志不截停）。
 - 子节编号格式非 `X.Y` → pass=true，severity=warning（仅日志不截停）。
 - 出现额外一级章节 / 禁止章节 → pass=true，severity=warning（仅日志不截停）。
