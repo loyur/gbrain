@@ -1,9 +1,9 @@
 ---
 name: hermes-self-rules-mutation
 description: 修改 Hermes 自己的元规则（rules/AGENTS/SOUL/SKILL/profile SOUL）时的工作流——跨文件同步清单 + review_gate 行为 + 手动 commit fallback + 验证。适用场景：主公修改派工规则、角色权限、流程红线、SOP 演化。**触发**：派工任务涉及修改 ~/.hermes/AGENTS.md / rules/*.md / profiles/<x>/SOUL.md / skills/devops/hermes-routing-brain 或 hermes-multi-role-system SKILL.md。
-version: 1.0.0
+version: 1.1.0
 author: 大象
-platforms: [linux, macos]
+platforms: [linux, macos] 
 metadata:
   hermes:
     tags: [hermes, rules, mutation, self-config, workflow, governance]
@@ -187,15 +187,78 @@ patch 工具如报 "file was modified since you last read it (external edit or u
 
 修法：直接继续 patch，**不要**重新 read_file（会浪费 token 且打乱 patch 顺序）。
 
+### P9 — 仓库有遗留 M 时必须 path 对账（2026-06-16 实战）
+
+**坑**：仓库经常有**不属于本次任务**的遗留 modified（cron/jobs.json runtime 噪声、其他 cron 失败修复、其他 skill 升级等）+ untracked 文件。如果 review_gate 不限定 pathspec，可能顺手把这些 commit 进去——即使你的 patch 只动了 2 个文件。
+
+**症状**：commit message 看起来对，但 `git show --name-only` 列出 7 个文件（2 是你的 + 5 是别人的）；或 untracked 文件被静默吞进 commit。
+
+**实战背景**（2026-06-16 四级路由落地）：git status 有 5 个其他任务遗留 M + 1 个 ??，大象本次 patch 只动了 2 个文件。review_gate 用以下限定模式，path 对账 0 漂移：
+
+```bash
+cd ~/.hermes && \
+  REVIEW_TIER=medium \
+  CODEX_REVIEW_ENABLED=0 OPENCODE_REVIEW_ENABLED=1 \
+  CODEX_REVIEW_PATHS="AGENTS.md skills/devops/hermes-routing-brain/SKILL.md" \
+  CODEX_REVIEW_AUTO_COMMIT_PATHS="$CODEX_REVIEW_PATHS" \
+  CODEX_REVIEW_AUTO_COMMIT_MESSAGE="feat(routing): 任务难度三档改四级（L1-L4）" \
+  bash scripts/review_gate.sh --tier medium --uncommitted
+```
+
+**修法**：
+1. **永远显式 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS`**——即使仓库看起来干净也设（防御性）
+2. commit 后**必跑 4 件套**（从 `routing-brain/SKILL.md` §"派工后 fresh verification 4 件套"借来）：
+   - `git log --oneline -1` 看新 commit
+   - `git show <sha> --name-only --format=` 看实际改了啥
+   - `git status --short` 看剩余
+   - **path 对账**：声明要改的文件清单 vs `git show --name-only` 实际清单——必须**完全相等**，否则 `BLOCKED`
+3. 别人的遗留 M **不要**顺手 commit——按既定规则留给对应任务负责人；如有必要 flag 主公
+
+### P10 — 列落地点清单的格式：N 改点 + 待确认边界（2026-06-16 实战）
+
+**坑**：主公给规则变更指令时，大象如果直接开干，可能漏改跨文件同步点，或误解主公语义。**如果直接 patch**，主公拍板后才发现改错位置或边界不对——commit + revert 浪费 token。
+
+**修法**：主公给指令后，**patch 前**先发一个"落地点清单"给主公确认。格式模板：
+
+```markdown
+落地前还有 N 个边界需要主公拍板，避免改完跑偏：
+
+**待落地清单**
+
+| # | 文件 | 段 | 改动 |
+|---|---|---|---|
+| 1 | `<path1>` | `<section>` | <一句话改动> |
+| 2 | `<path2>` | `<section>` | <一句话改动> |
+... |
+
+**待确认边界**（如有）
+
+1. **<边界 1 名称>**：<主公原话/默认理解>
+   - 默认按此理解，除非主公另指。
+2. **<边界 2 名称>**：<判定条件/触发列表>
+
+主公回"OK/按此执行"我立刻派单落地（改完后走 review_gate + commit）。
+```
+
+**要点**：
+- 待落地清单用 markdown 表格列出**每个文件 + 段 + 一句话改动**，主公一眼看完
+- 待确认边界放最后，**默认假设**写明（如"默认按此理解"），让主公只需说"OK"或纠偏 1 句
+- 主公"OK/按此执行"就落地，**不**再追问——避免 4 次反转
+
+**实战背景**（2026-06-16 四级路由）：大象列了 5 改点 + 2 待确认边界（"青龙调用 claude"语义 + L4 触发门槛），主公 1 字"Ok"放行，整个变更一次落地 0 反转。
+
 ## 验证清单
 
 - [ ] 主公语义先 confirm（高后果不可逆/有歧义时 1 题反问）
 - [ ] 列跨文件清单（5-6 个文件）
+- [ ] 列落地点清单（表格 + 待确认边界，默认假设写明）
 - [ ] 改后 grep 旧版本关键短语 0 匹配
 - [ ] profiles/<x>/SOUL.md 改了但**不**入 commit（.gitignore）
+- [ ] review_gate 用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 pathspec
 - [ ] review_gate 跑过（review pass + crystallize 完成）
 - [ ] auto commit 阻塞 → 手动 commit + `git log -1` 验真
 - [ ] reflog 无 reset（如有立即重 commit）
+- [ ] **4 件套 path 对账**（声明改动文件 = `git show --name-only` 实际清单）
 - [ ] 汇报用两段式极简
 
 ## 引用资料
