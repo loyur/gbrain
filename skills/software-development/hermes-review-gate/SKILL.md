@@ -26,14 +26,16 @@ metadata:
 
 | 风险 | Reviewer | 判断依据 |
 |---|---|---|
-| **高风险** | **codex** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
+| **高风险** | **GLM-5.2 (zcode Coding Plan) 主路径 + codex 兜底** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
 | **其余一律** | **opencode** | 不满足上述条件的全部走 opencode review |
+
+> GLM-5.2 通过 `scripts/glm_review.sh` 直调 Z.AI Coding Plan（Anthropic 兼容 API），GLM 不可用时降级到 codex。
 
 显式指定：
 ```bash
-bash scripts/review_gate.sh --tier high    # 强制走 codex
-bash scripts/review_gate.sh --tier medium  # 不走 codex（openccode）
-bash scripts/review_gate.sh --tier low     # 不走 codex（openccode）
+bash scripts/review_gate.sh --tier high    # 强制走 GLM-5.2 → codex 兜底
+bash scripts/review_gate.sh --tier medium  # 不走 GLM/codex（opencode）
+bash scripts/review_gate.sh --tier low     # 不走 GLM/codex（opencode）
 ```
 
 ---
@@ -159,6 +161,10 @@ python3 -m skills.rainevo.cli crystallize --task "xxx" --verdict pass --domain i
 python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm
 python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
 ```
+
+## ZCode / GLM-5.2 集成
+
+GLM-5.2（通过 Z.AI Coding Plan）已验证可作为 code review 引擎，支持 Anthropic 兼容 API 直调。详见 `references/zcode-glm-code-review-integration-2026-06-16.md`。
 
 ## 不使用 auto-commit 的替代流程
 
