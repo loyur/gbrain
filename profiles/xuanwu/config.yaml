@@ -1,8 +1,8 @@
 # ~/.hermes/profiles/xuanwu/config.yaml — 仅 override
 model:
-  default: deepseek-v4-flash
+  default: glm-4.7
   max_tokens: 32768
-  provider: deepseek
+  provider: zai
   fallback_provider: deepseek
   fallback_model: deepseek-v4-flash
 agent:
