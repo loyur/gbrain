@@ -127,6 +127,17 @@ if [ -n "$QINGSHE_OUTPUT" ]; then
     TARGET_SUMMARY=$(echo "$QINGSHE_OUTPUT" | head -5 | tr '\n' ' ')
 fi
 
+# --- Translate qingshe output for wiki ---
+TRANSLATED_SUMMARY=""
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    TRANSLATED_SUMMARY=$(hermes --profile baihu --cli --yolo \
+        -z "Translate the following auto-evolution run summary to Chinese. Keep technical terms (commit hash, verification commands, review gate) intact. Output only the Chinese translation, no prefix.
+
+Input:
+${QINGSHE_OUTPUT}" \
+        2>/dev/null || echo "")
+fi
+
 # --- Write wiki record ---
 log "Writing wiki record to ${WIKI_FILE}..."
 cat > "$WIKI_FILE" << WIKI_END
@@ -146,7 +157,11 @@ cat > "$WIKI_FILE" << WIKI_END
 - rounds:
   - single: dispatcher → qingshe → outcome=${OUTCOME}
 - lessons: dispatcher no_agent pattern in use since 2026-06-15
-- follow_up_risks: none
+|- follow_up_risks: none
+
+## 中文摘要
+
+${TRANSLATED_SUMMARY:-（翻译步骤未执行）}
 WIKI_END
 
 log "Wiki record written."
