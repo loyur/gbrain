@@ -3,8 +3,8 @@ name: auto-evolution
 version: 0.1.0
 description: |
   Daily auto-evolution workflow using Zhuque for research,
-  autoresearch for bounded experiments, local 12B/27B model tiers by risk
-  level, and the unified review gate before landing.
+  autoresearch for bounded experiments, the local 27B model tier,
+  and the unified review gate before landing.
 triggers:
   - "自动进化"
   - "auto evolution"
@@ -23,7 +23,7 @@ mutating: true
 
 - Run once per day through cron task `自动进化任务`.
 - Main session prepares Brief and summary; does not modify business files.
-- Zhuque owns daily research brief: evidence, scope, risk, difficulty, metrics, verification design. Dispatches to 12B tier (medium-low risk) or 27B tier (medium-high risk).
+- Zhuque owns daily research brief: evidence, scope, risk, difficulty, metrics, verification design. Dispatches to the 27B tier for execution (青蛇 runs 27B only since 2026-06-16).
 - Excluded: provider/keys/permissions, live trading, destructive cleanup, system crontab, restart, migration.
 - Every landing needs fresh verification and unified gate `scripts/review_gate.sh --uncommitted`. Medium-high risk uses `REVIEW_TIER=high`.
 - Every research or optimization run must write one AI wiki experience record (success, failure, blocked, or no-change). For multi-round runs, keep one run-level record with a short summary for each round. All wiki, knowledge base, memory, and runtime record files are no-git records — no wiki commit, rollback, or gate handling.
@@ -197,8 +197,9 @@ After source gate:
 
 ## Model Tiers
 
-- 12B (`gemma4-12b-sidecar`): medium-low risk optimization candidates, log triage, bounded evals, smoke tests.
-- 27B (`xuanwu-qwen36-27b-mtp`): medium-high risk planning, validation design, review prescan, bounded execution; `smallcode-qwen36-27b-mtp` only via `scripts/smallcode_local_exec.py`.
+Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，只使用 27B 模型):
+
+- 27B (`qwen27b`, endpoint `http://127.0.0.1:18085/v1`): all optimization candidates, log triage, bounded evals, smoke tests, medium-high risk planning, validation design, review prescan, bounded execution. `smallcode_local_exec.py` `simple` / `simple-code` / `medium` tiers all route to 27B now.
 - Local model output is advisory until patch loop applies allowlisted diff, reruns baseline, and passes unified gate. High-consequence work excluded from daily loop.
 
 ## Patch Loop
@@ -206,7 +207,7 @@ After source gate:
 1. Name the allowed source files before any write.
 2. Snapshot those files or record exact preimage hashes.
 3. Run the baseline or repro and append the metric.
-4. Use the selected 12B or 27B tier to produce one candidate hypothesis.
+4. Use the 27B tier to produce one candidate hypothesis.
 5. Apply one small patch only.
 6. Rerun the same eval or regression check.
 7. **Structured evaluation (see §Structured Evaluation).** Judge the candidate in three stages, not by a single eyeballed number:
@@ -269,7 +270,7 @@ Write to `reports/agent_artifacts/<date>/trace_<NN>.json`:
   "mode": "daily_cron",
   "target": "<path or workflow>",
   "risk_tier": "medium-low",
-  "model_tier": "12B",
+  "model_tier": "27B",
   "baseline": {
     "metric": "<metric name or repro id>",
     "value": 0,

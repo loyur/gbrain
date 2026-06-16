@@ -59,15 +59,15 @@ class TierConfig:
 
 TIER_CONFIG = {
     "simple": TierConfig(
-        model=SMALLCODE_12B_MODEL,
-        endpoint=DEFAULT_12B_MTP_ENDPOINT,
+        model=SMALLCODE_27B_MODEL,
+        endpoint=DEFAULT_27B_ENDPOINT,
         timeout=300,
         max_files=2,
         max_diff_lines=80,
     ),
     "simple-code": TierConfig(
-        model=SMALLCODE_12B_MODEL,
-        endpoint=DEFAULT_12B_MTP_ENDPOINT,
+        model=SMALLCODE_27B_MODEL,
+        endpoint=DEFAULT_27B_ENDPOINT,
         timeout=300,
         max_files=2,
         max_diff_lines=80,

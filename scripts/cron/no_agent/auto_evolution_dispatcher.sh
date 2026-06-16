@@ -74,7 +74,7 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 
 ## 边界
 - 禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab
-- 中低风险走 12B(autoresearch)，中高风险走 27B(autoresearch)
+- 青蛇只使用 27B 模型（2026-06-16 主公明确，不再使用 12B）；中低/中高风险统一走 27B(autoresearch)
 - 落地门禁：先设置 CODEX_REVIEW_PATHS 为本轮允许 source/core_md 文件；CODEX_REVIEW_AUTO_COMMIT_PATHS 必须与 CODEX_REVIEW_PATHS 完全一致；再跑 fresh verification + scripts/review_gate.sh；中高风险加 REVIEW_TIER=high
 - 禁止把 wiki/knowledge/memory/runtime record 文件放入 CODEX_REVIEW_PATHS 或 CODEX_REVIEW_AUTO_COMMIT_PATHS
 - 如涉及 cron/jobs.json，只允许明确配置字段；禁止带 next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state
