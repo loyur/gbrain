@@ -25,6 +25,16 @@ cron 报 `last_error="Script timed out after Xs"` 但 `logs/cron/no_agent/<job>_
 - 派工：**先朱雀出方案 + 同步派青龙 fire-fight 调高 timeout**（双轨）；结构根治需改 `~/hermes-agent/cron/scheduler.py`（start_new_session + killpg）并给 NousResearch 提 PR。
 - 完整诊断流程、修复双轨、env 陷阱（`FORWARD_DRAIN_ALL=1` 是 no-op）、派工分类详见 `references/cron-no_agent-subprocess-orphan-pgrp.md`。
 
+## health check 把 fallback 不可用判为硬红线（exit 78 类）
+
+cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 `[xxx_health_check] FAILED — N issue(s): - <某检查项>` —— **先怀疑红线过严而非该项本身**。判定准则：业务脚本内 grep `primary` / `fallback` / `HTTP API` 注释；若检查项对应能力是 fallback / 降级路径（如 CDP、浏览器、legacy、可选 external tool）而非主路径唯一依赖，把该项从 `errors+=` 降级为 `printf '%s\n' "WARN: ..." >&2` 软警告。保留 `HUBEN_SKIP_*` 类 env opt-out 兼容口。
+
+- 派工：L2 → 青龙直派修复；典型 fix diff = 单文件 5-10 行（删除 `errors+=(...)`、加 `printf` + 注释）。小改动小风险。
+- 跨 profile 副本同步：`~/.hermes/profiles/<x>/skills/...` 的 dev 副本常含同一脚本（如 `run_forward_zsjx.sh`），其路径/venv/模型可能与默认不同（`workspace/` vs `skills/`、`.venv/bin/python` vs `venvs/hermes-runtime/bin/python`、`openclaw-smallcode-qwen36-27b-mtp` vs `qwen27b`），**只动注释**，不动行为差异字段。
+- 跨 profile patch 需 `cross_profile=true` 显式开启 soft guard 绕过；`profiles/**` 在 `.gitignore:44` gitignored，跨 profile 编辑不会被 git 跟踪。
+- review_gate 处理：预存 uncommitted 改动在场时，用 `CODEX_REVIEW_PATHS="<本次改动文件>"` 精确 scope review + auto-commit，避免误把别人未提交修改一起 commit。
+- 完整诊断流程、修复模板、跨 profile 同步陷阱、review_gate scope 命令、worked example 详见 `references/cron-fallback-vs-mainpath-health-check.md`。
+
 ## 必读证据
 
 ```bash
