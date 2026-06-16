@@ -17,6 +17,15 @@ description: 当需要在玄武(xuanwu)角色下执行 Hermes cron 健康巡检�
 
 朱雀不执行落地、不提交、不做外部副作用。青龙处理高后果项（权限/凭证/provider、SQL/迁移、删除/清理、重启、实盘或对外发送）时必须先 BLOCKED 并说明所需确认。
 
+## no_agent 工作目录陷阱：相对路径解析失败（高频 bug class）
+
+no_agent cron runner 执行脚本时 **cwd = 脚本所在目录**（`~/.hermes/scripts/cron/no_agent/`），**不是** `~/.hermes/`。因此 wrapper 内用相对路径 `python3 scripts/crawlers/foo.py` 会解析到错误目录，报 `[Errno 2] No such file or directory`。
+
+- 诊断：日志尾部 `can't open file '.../scripts/cron/no_agent/scripts/...'` 即命中。
+- 修复：`python3` 前加 `cd "$HERMES_HOME"`。
+- 预防：创建新 no_agent wrapper 时第一条业务命令前必须 `cd "$HERMES_HOME"`。
+- 完整诊断流程、修复模板、批量检查命令详见 `references/cron-no_agent-relative-path-pitfall.md`。
+
 ## no_agent 嵌套子进程超时（高频 bug class）
 
 cron 报 `last_error="Script timed out after Xs"` 但 `logs/cron/no_agent/<job>_<stamp>.log` 内容显示 `HERMES_CRON_EXIT rc=0` + 业务成功 JSON → **几乎确定是 `subprocess.run` 不杀进程组的孤儿 pgrp**（wrapper 死，zsh/Python 持 fd 续写 run_log）。这是 hermes-agent 上游设计缺陷，影响任何含嵌套子进程的 no_agent 任务。
