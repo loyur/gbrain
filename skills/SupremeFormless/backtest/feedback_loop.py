@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """闭环进化：评分→回望→反馈→优化。
 
-统一收口各评分、QMT 策略、调池规则与形态选股的只读回望验证。
+统一收口各评分、调池规则与形态选股的只读回望验证。
 本模块只生成验证结果和优化建议，不直接修改评分参数或实盘策略参数。
 """
 
@@ -14,21 +14,6 @@ from datetime import datetime
 from typing import Any
 
 MODULE_VALIDATORS: dict[str, tuple[str, str, str]] = {
-    "qmt_buy": (
-        "QMT 买入策略",
-        "skills.SupremeFormless.qmt.strategies.buy_strategy",
-        "validate_buy_signals",
-    ),
-    "qmt_stop": (
-        "QMT 止盈止损策略",
-        "skills.SupremeFormless.qmt.strategies.stop_loss_profit",
-        "sweep_stop_loss_params",
-    ),
-    "qmt_capital": (
-        "QMT 资金管理策略",
-        "skills.SupremeFormless.qmt.strategies.capital_management",
-        "validate_position_sizing",
-    ),
     "scoring_four": (
         "三维评分",
         "skills.SupremeFormless.scoring.three_dimension.batch_scoring",

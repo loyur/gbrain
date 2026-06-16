@@ -32,10 +32,6 @@ from skills.SupremeFormless.modules.operations.stop_loss_config import (
     load_stop_loss_config,
     write_stop_loss_config,
 )
-try:
-    from skills.SupremeFormless.qmt.qmt_snapshot import calculate_cash_from_trade_records
-except ImportError:  # 模拟盘(qmt)模块已退役，见 references/sim-trading-retired
-    calculate_cash_from_trade_records = None  # type: ignore[assignment]
 
 END_DATE = date.today()
 START_DATE = END_DATE - timedelta(days=90)
@@ -166,10 +162,7 @@ def _calc_simulated_return_pct(row: dict[str, Any]) -> float | None:
 
 
 def _evaluate_stop_param_candidates(lots_df, price_df, holdings_df, current_params: dict[str, float]) -> list[dict[str, Any]]:
-    try:
-        from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy
-    except ImportError:  # 模拟盘(qmt)模块已退役
-        return []
+    from skills.SupremeFormless.backtest.strategies.stop_loss_profit import StopLossProfitStrategy
 
     if lots_df.empty or price_df.empty:
         return []
@@ -866,12 +859,10 @@ def run():
     except Exception as e:
         lines += ["## 1. 评分验证策略", f"- ❌ 分析失败: {e}", ""]
 
-    # --- 2. QMT买入策略 ---
+    # --- 2. 买入策略复盘 ---
     try:
-        from skills.SupremeFormless.qmt.strategies.buy_strategy import BuyStrategy
-        from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy
+        from skills.SupremeFormless.backtest.strategies.stop_loss_profit import StopLossProfitStrategy
 
-        buy = BuyStrategy()
         stop = StopLossProfitStrategy()
 
         with _connect_db() as conn:
@@ -882,7 +873,7 @@ def run():
 
         analysis_df = _analyze_buy_lots(lots_df, price_df, holdings_df, stop)
 
-        lines += ["", "## 2. QMT买入策略"]
+        lines += ["", "## 2. 买入策略复盘"]
         if analysis_df.empty:
             lines += ["- 近90天无可分析的真实买入流水", "", "**结论**: ⚠️ 当前窗口内无样本，无法验证买入效果"]
         else:
@@ -895,7 +886,6 @@ def run():
 
             lines += [
                 f"- 真实买入样本: {len(analysis_df)} 笔 / {unique_codes} 只股票",
-                f"- 策略门槛: 趋势分 > {buy.trend_score_min}，盈亏分 > {buy.pnl_score_min}，bias_pct ≤ {buy.bias_pct_max}%",
                 f"- 已平仓 / 仍持有: {closed_count} / {open_count}",
             ]
 
@@ -924,18 +914,16 @@ def run():
                 verdict = "⚠️ 买入样本短期收益一般，需要继续优化选股和入场节奏"
             lines.append(f"\n**结论**: {verdict}")
     except Exception as e:
-        lines += ["", "## 2. QMT买入策略", f"- ❌ 分析失败: {e}", ""]
+        lines += ["", "## 2. 买入策略复盘", f"- ❌ 分析失败: {e}", ""]
         analysis_df = pd.DataFrame()
         holdings_df = pd.DataFrame()
         cash_amount = 0.0
 
     # --- 3. 止盈止损 + 资金管理 ---
     try:
-        from skills.SupremeFormless.qmt.strategies.capital_management import CapitalManagement, ENV_POSITION_FACTORS
-        from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy
+        from skills.SupremeFormless.backtest.strategies.stop_loss_profit import StopLossProfitStrategy
 
         stop = StopLossProfitStrategy()
-        cap = CapitalManagement()
 
         with _connect_db() as conn:
             lines += ["", "## 3. 止盈止损 + 资金管理"]
@@ -969,49 +957,17 @@ def run():
                 sweep_candidates = _evaluate_stop_param_candidates(lots_df, price_df, holdings_df, current_params)
                 lines += _render_stop_param_sweep_section(sweep_candidates)
 
-            # 实盘股票池（sf.live_trading_pool）— 模拟盘已退役，表不存在则跳过
-            live_holdings_df = pd.DataFrame()
-            live_cash = 0.0
-            if _table_exists(conn, "sf", "live_trading_pool"):
-                with conn.cursor(row_factory=dict_row) as cur:
-                    cur.execute("""
-                        SELECT ts_code, name, filled_shares, cost_price, current_price
-                        FROM sf.live_trading_pool
-                        WHERE status = 'holding' AND COALESCE(filled_shares, 0) > 0
-                    """)
-                    live_rows = cur.fetchall()
-                live_holdings_df = pd.DataFrame(live_rows) if live_rows else pd.DataFrame()
+            lines += [
+                "",
+                "### 资金管理快照",
+                "- 模拟盘(sf.live_trading_pool)已退役（2026-06-16），资金管理快照不再生成；持仓账户口径见 portfolio 模块。",
+            ]
 
-                if calculate_cash_from_trade_records is not None:
-                    live_cash = calculate_cash_from_trade_records(conn)
-
-        holdings_count = len(live_holdings_df) if not live_holdings_df.empty else 0
-        positions_value = 0.0
-        max_single_pct = 0.0
-        lh = live_holdings_df.copy() if holdings_count > 0 else pd.DataFrame()
-        if holdings_count > 0:
-            lh["market_value"] = pd.to_numeric(lh["filled_shares"], errors="coerce").fillna(0) * pd.to_numeric(lh["current_price"], errors="coerce").fillna(0)
-            positions_value = float(lh["market_value"].sum())
-        total_asset = positions_value + live_cash
-        if holdings_count > 0 and total_asset > 0:
-            max_single_pct = float((lh["market_value"] / total_asset).max() * 100)
-        cash_pct = (live_cash / total_asset * 100) if total_asset > 0 else 0.0
-
-        lines += [
-            "",
-            "### 资金管理快照（实盘股票池）",
-            f"- 当前持仓: {holdings_count} / {cap.max_holdings} 只，现金占比 {_fmt_pct(cash_pct, 1)}",
-            f"- 最大单股占比: {_fmt_pct(max_single_pct, 1)}（策略上限 {cap.max_single_pct * 100:.0f}%）",
-            f"- 市场环境仓位系数: strong={ENV_POSITION_FACTORS.get('strong', 1.0)*100:.0f}% / neutral={ENV_POSITION_FACTORS.get('neutral', 0.7)*100:.0f}% / weak={ENV_POSITION_FACTORS.get('weak', 0.0)*100:.0f}%",
-        ]
-
-        if max_single_pct > cap.max_single_pct * 100 + 1e-9:
-            verdict = "⚠️ 当前实盘快照的单股集中度明显高于策略上限，资金管理仍需收敛"
-        elif analysis_df.empty:
-            verdict = "⚠️ 缺少历史买入样本，止盈止损只能看当前参数与仓位快照"
-        else:
-            verdict = "✅ 止盈止损规则已形成可量化触发统计，资金管理框架可继续跟踪"
-        lines.append(f"\n**结论**: {verdict}")
+            if analysis_df.empty:
+                verdict = "⚠️ 缺少历史买入样本，止盈止损只能看当前参数"
+            else:
+                verdict = "✅ 止盈止损规则已形成可量化触发统计，资金管理框架可继续跟踪"
+            lines.append(f"\n**结论**: {verdict}")
     except Exception as e:
         import traceback
         lines += ["", "## 3. 止盈止损 + 资金管理", f"- ❌ 分析失败: {e}", ""]

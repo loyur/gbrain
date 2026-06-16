@@ -497,18 +497,14 @@ def get_portfolio_stocks(limit: int = None):
 
 
 def get_live_pool_stocks(limit: int = None):
-    """读取实盘池当前持仓，兼容表不存在、旧表名与重复行。"""
+    """读取实盘池当前持仓，兼容表不存在与重复行。"""
     conn = psycopg.connect(DB_URL)
     try:
-        schema, table = "sf", "live_trading_pool"
+        schema, table = "public", "pool_live"
         if not _table_exists(conn, schema, table):
-            if _table_exists(conn, "public", "pool_live"):
-                schema, table = "public", "pool_live"
-                print("   ℹ️ sf.live_trading_pool 不存在，降级读取 public.pool_live")
-            else:
-                print("   ⏭️ 实盘池表不存在，跳过实盘池评分")
-                conn.rollback()
-                return []
+            print("   ⏭️ public.pool_live 不存在，跳过实盘池评分")
+            conn.rollback()
+            return []
 
         columns = _fetch_columns(conn, schema, table)
         if "ts_code" not in columns:

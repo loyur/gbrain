@@ -34,10 +34,6 @@ from skills.SupremeFormless.core.settings import get_db_url
 from skills.SupremeFormless.data.sync.tasks.holding_price_sync import _fetch_latest_close_map, _needs_latest_close_fallback
 from skills.SupremeFormless.data.sync.tasks.realtime_price import fetch_realtime_price_values
 from skills.SupremeFormless.portfolio.cash_balance import read_cash_breakdown
-try:  # 模拟盘(qmt)模块已退役，保留 import 容错
-    from skills.SupremeFormless.qmt.qmt_snapshot import get_cash_from_db
-except ImportError:
-    get_cash_from_db = None  # type: ignore[assignment]
 
 
 def load_env_file(path: Path) -> None:
@@ -184,17 +180,7 @@ def fetch_holdings(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], floa
         )
         rows = [dict(row) for row in cur.fetchall()]
         cash_breakdown = _fetch_cash_breakdown_from_db(conn)
-        try:
-            if get_cash_from_db is None:
-                raise RuntimeError('qmt 模块已退役')
-            cash_amount = float(get_cash_from_db())
-            cash_breakdown['own_cash'] = max(cash_amount, 0.0)
-            if cash_amount < 0:
-                cash_breakdown['margin_used'] = max(float(cash_breakdown.get('margin_used') or 0.0), abs(cash_amount))
-            cash_breakdown['net_cash'] = float(cash_breakdown.get('own_cash') or 0.0) - float(cash_breakdown.get('margin_used') or 0.0)
-        except Exception as exc:
-            log(f'[chicang-night-review][warn] SSH 获取 QMT 现金失败，回退 portfolio_cash_balance: {exc}')
-            cash_amount = float(cash_breakdown.get('own_cash') or 0.0)
+        cash_amount = float(cash_breakdown.get('own_cash') or 0.0)
 
     codes = [normalize_ts_code(row.get('ts_code')) for row in rows if normalize_ts_code(row.get('ts_code'))]
     latest_price_map = fetch_latest_price_map(conn, codes)

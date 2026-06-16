@@ -16,7 +16,6 @@ REQUIRED_MODULES = {
     "monitor": {"requires_skill": True, "requires_init": True},
     "portfolio": {"requires_skill": True, "requires_init": True},
     "portfolio_pool": {"requires_skill": True, "requires_init": True},
-    "qmt": {"requires_skill": True, "requires_init": True},
     "scoring": {"requires_skill": True, "requires_init": True},
     "scripts": {"requires_skill": True, "requires_init": True},
     "sentiment": {"requires_skill": True, "requires_init": True},

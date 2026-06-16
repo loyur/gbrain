@@ -1,6 +1,6 @@
 ---
 name: supremeformless
-description: 当需要处理 A 股数据采集、市场/新闻情绪、三维/趋势/PnL 评分、股票池、持仓账务、模拟盘、交易计划、回测、复盘或交易经验分析时使用;中文名大象无形。
+description: 当需要处理 A 股数据采集、市场/新闻情绪、三维/趋势/PnL 评分、股票池、持仓账务、回测、复盘或交易经验分析时使用;中文名大象无形。
 triggers:
   - "supremeformless"
   - "大象无形"
@@ -74,9 +74,8 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
   - report: 回望报告生成
   - score_calculator: verified_score 加权计算
 
-- **门禁系统**（qmt/strategies/score_gate.py）
-  - 基于 verified_score 的模拟盘买入门禁
-  - 阈值可配置（默认 6.0/10，环境变量 SF_VERIFIED_SCORE_GATE）
+- **门禁系统**
+  - 模拟盘买入门禁随 QMT 模块退役移除（2026-06-16），verified_score 仍作为回望评分产出保留
 
 - **自闭环**（scripts/hindsight_s73_cron.py）
   - 收盘后自动执行补回测/重新校准任务（16:30）
@@ -103,7 +102,8 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
 
 - `portfolio_pool`:主公账户记账与仓位面更新。
 - `portfolio`:组合归因、现金与资产快照。
-- `qmt`:模拟盘持仓与资金管理(不直接在 `modules` 中做交易动作)。
+
+> 模拟盘(`qmt`)模块已于 2026-06-16 退役，持仓与资金管理统一走 `portfolio_pool` / `portfolio`。
 
 ### 运维与触发层
 
@@ -113,13 +113,12 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
 
 ### 报告归属
 
-- `qmt`:承载模拟盘链路的午盘复盘与盘后复盘,入口为 `qmt/scripts/midday_plan.py` 与 `qmt/scripts/daily_market_review.py`。
 - `sentiment`:承载融合报告,入口为 `sentiment/evening_report_fused.py`。
 
 ### 使用规则
 
-- 领域规则/策略计算写在 `modules`、`scoring`、`qmt`/`portfolio*` 等目标领域,不在脚本中重复实现。
-- 任何敏感动作(模拟委托/参数修改)只允许在对应领域模块入口处理,脚本与监控层只做触发/编排。
+- 领域规则/策略计算写在 `modules`、`scoring`、`portfolio*` 等目标领域,不在脚本中重复实现。
+- 任何敏感动作(账务写入/参数修改)只允许在对应领域模块入口处理,脚本与监控层只做触发/编排。
 - 同一任务优先选择一个主模块,不跨越 3 个以上子系统;需要跨模块时先列出数据边界。
 
 ## 评分当前口径
@@ -130,7 +129,7 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
 
 ## 全局铁律
 
-1. 单一股票体系(QMT 实盘已下线,2026-05-21):主公持仓账户使用 `public.portfolio_holding` / `public.stock_trades`;旧 `sf.live_trading_pool` 仅作为本地模拟盘保留。两套概念不再并行。
+1. 单一股票体系(QMT 实盘已下线,2026-05-21;模拟盘 2026-06-16 退役):主公持仓账户使用 `public.portfolio_holding` / `public.stock_trades`;旧 `sf` schema 模拟盘表已删除,详见 `references/sim-trading-retired.md`。
 2. 人工账务写入禁止手写 raw SQL,必须通过 `scripts/record_trade.py` 或明确允许的回填脚本。
 3. 股票代码必须带交易所后缀:`XXXXXX.SH` / `XXXXXX.SZ` / `XXXXXX.BJ`。
 4. 持仓表现价必须使用实时行情 API,不得用成本价、昨收价或历史价冒充实时价。
@@ -169,7 +168,7 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 
 - 根目录:`/Users/loyuruan/.hermes/skills/SupremeFormless`
 - Database:`supremeformless`(PostgreSQL `127.0.0.1:5432`)
-- Schema:`public` 为主公持仓/评分/新闻表;`sf` 为旧实盘/模拟盘表
+- Schema:`public` 为主公持仓/评分/新闻表;`sf` schema 模拟盘表已于 2026-06-16 删除
 - DB URL:优先读取 `skills/SupremeFormless/.env`,回退 `core/settings.py`
 - Python:`/Users/loyuruan/.hermes/venvs/SupremeFormless/venv/bin/python`(通过 symlink 仍可由原路径 `skills/SupremeFormless/venv/bin/python` 访问)
 - LLM:统一通过 `skills.SupremeFormless.core.llm.caller`,不要在业务模块重复实现调用链;正式输出模型链为 `mimo/mimo-v2.5` 优先,`localmodel-local/qwen27b` 本地 llama.cpp fallback,`minimax/MiniMax-M3` 兜底。本地 `crawler-8b` 已归档(2026-06-14),内容爬虫预处理改用 `qwen27b`(2026-06-16 起 12B 已下线)。
@@ -394,7 +393,6 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 | 成本、carry、已了结盈亏、费率 | `references/accounting_rules.md` |
 | 买卖记录、账务写入、幂等、回填 | `references/trade_ops.md` |
 | no_chase commit 与追高清仓归因 | `references/no_chase.md` |
-| QMT API、Windows 约束、模拟委托 | `references/qmt_api.md` |
 
 ## 交割单分流
 
@@ -407,10 +405,9 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 
 ## Check
 
-- [ ] 已确认主公持仓账户 or 模拟盘账户。
+- [ ] 已确认主公持仓账户口径。
 - [ ] 已选择最小模块，未把无关模块载入上下文。
 - [ ] 涉及交易前已验证代码后缀、余额、持仓、价格和风控边界。
-- [ ] 涉及 QMT 前已确认任务边界，且不在未授权场景下操作。
 - [ ] 涉及评分/报告前已确认数据新鲜度和实时行情来源。
 - [ ] 涉及账务写入时没有绕过 `record_trade.py`。
 - [ ] 每次修改模块化结构(新增/删除模块目录、`SKILL.md`、`__init__.py`、`modules/*/SKILL.md`)后,需先执行 `python scripts/check_supremeformless_structure.py` 再继续下一步。
@@ -436,7 +433,6 @@ SupremeFormless/
   modules/        # 可复用策略/运维原子能力(news/pnl/operations/strategies/xingxuan)
   portfolio/      # 组合归因与资产快照
   portfolio_pool/ # 主公账务与交易记录
-  qmt/            # 模拟盘持仓与资金管理
   backtest/       # 回测与参数有效性验证
   analysis/       # 决策日志/差距复盘
     stock_report/   #   个股专业投研报告（P0）

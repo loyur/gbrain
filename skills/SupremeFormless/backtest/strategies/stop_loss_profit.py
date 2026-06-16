@@ -22,17 +22,6 @@ class StopLossProfitStrategy(BacktestStrategy):
         self.hard_stop_pct = hard_stop_pct
         self.trail_activate_pct = trail_activate_pct
         self.trail_drawdown_pct = trail_drawdown_pct
-        self._real_strategy = None
-        try:
-            from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy as RealStrategy
-
-            self._real_strategy = RealStrategy(
-                hard_stop_pct=hard_stop_pct,
-                trail_activate_pct=trail_activate_pct,
-                trail_drawdown_pct=trail_drawdown_pct,
-            )
-        except ImportError:
-            self._real_strategy = None
 
     def get_name(self) -> str:
         return "StopLossProfitStrategy"
@@ -49,21 +38,6 @@ class StopLossProfitStrategy(BacktestStrategy):
             }
             for symbol, payload in state["positions"].items()
         ]
-        if self._real_strategy is not None:
-            try:
-                raw_signals = self._real_strategy.generate_sell_signals(positions)
-                return [
-                    {
-                        "action": "sell",
-                        "symbol": item.get("symbol") or item.get("ts_code"),
-                        "shares": int(item.get("shares") or 0),
-                        "reason": item.get("reason", "stop loss/profit"),
-                    }
-                    for item in raw_signals
-                    if item.get("symbol") or item.get("ts_code")
-                ]
-            except Exception:
-                pass
 
         signals = []
         for position in positions:

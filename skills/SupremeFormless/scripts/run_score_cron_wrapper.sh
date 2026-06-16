@@ -101,9 +101,7 @@ else
   log "❌ 评分调池执行失败，退出码: ${RC}"
 fi
 
-log "⏱️  promote_recommend_to_live 开始"
-"$PYTHON_BIN" -m scoring.pool.promote_recommend_to_live >> "$LOG" 2>&1 || log "⚠️ promote 执行异常（非阻断）"
-log "⏱️  promote_recommend_to_live 完成"
+# promote_recommend_to_live 已随模拟盘(sf.live_trading_pool)退役移除（2026-06-16）
 
 echo "✅ 执行完成，退出码: ${RC}"
 exit ${RC}

@@ -30,7 +30,7 @@ class MCPContext:
     """Runtime hooks used by tools and tests.
 
     Production callers normally leave providers unset, in which case tools use
-    the existing SupremeFormless DB/QMT modules. Tests can inject providers
+    the existing SupremeFormless DB modules. Tests can inject providers
     without opening network or database connections.
     """
 
@@ -38,8 +38,6 @@ class MCPContext:
     db_connect: Callable[[], Any] | None = None
     research_search_provider: Callable[[JSONDict], list[Mapping[str, Any]]] | None = None
     research_fetch_provider: Callable[[str], Mapping[str, Any] | None] | None = None
-    qmt_position_provider: Callable[[str, str | None, int | None], list[Mapping[str, Any]]] | None = None
-    qmt_cash_provider: Callable[[str], float] | None = None
 
 
 STANDARD_ENVELOPE_SCHEMA: JSONDict = {

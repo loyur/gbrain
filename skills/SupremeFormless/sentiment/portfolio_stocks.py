@@ -105,20 +105,6 @@ def _load_from_db(*, include_recommended: bool = False) -> list[PortfolioStock]:
                 # 表可能不存在；由调用方决定是否 fallback。
                 pass
 
-            try:
-                cur.execute(
-                    """
-                    SELECT ts_code, name
-                    FROM sf.live_trading_pool
-                    WHERE COALESCE(filled_shares, 0) > 0
-                    ORDER BY ts_code
-                    """
-                )
-                for row in cur.fetchall():
-                    _merge_stock(stocks, row.get("ts_code"), row.get("name"), "live")
-            except Exception:
-                pass
-
             if include_recommended:
                 try:
                     cur.execute(

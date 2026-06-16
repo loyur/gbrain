@@ -62,9 +62,6 @@ def test_mcp_registry_contains_p0_tools():
         "research.report.search",
         "research.report.fetch",
         "db.query",
-        "portfolio.position.get",
-        "qmt.cash.get",
-        "market.quote.get",
     }.issubset(names)
 
 
@@ -86,17 +83,6 @@ def test_mcp_tools_are_callable_with_injected_readonly_sources():
     ctx = MCPContext(
         research_search_provider=lambda payload: [report_row],
         research_fetch_provider=lambda doc_id: report_row if doc_id == "emr:test" else None,
-        qmt_position_provider=lambda source, status, limit: [
-            {
-                "ts_code": "000001.SZ",
-                "name": "Ping An Bank",
-                "shares": 100,
-                "cost_price": 10.0,
-                "current_price": 11.2,
-                "updated_at": "2026-05-19T18:00:00+08:00",
-            }
-        ],
-        qmt_cash_provider=lambda source: 12345.67,
     )
 
     search = call_tool("research.report.search", {"query": "Test", "limit": 1}, ctx)
@@ -105,15 +91,6 @@ def test_mcp_tools_are_callable_with_injected_readonly_sources():
 
     fetch = call_tool("research.report.fetch", {"doc_id": "emr:test"}, ctx)
     assert fetch["data"][0]["content"].startswith("A long enough")
-
-    positions = call_tool("portfolio.position.get", {"limit": 1}, ctx)
-    assert positions["data"][0]["ts_code"] == "000001.SZ"
-
-    quotes = call_tool("market.quote.get", {"symbols": ["000001.SZ"]}, ctx)
-    assert quotes["data"][0]["price"] == 11.2
-
-    cash = call_tool("qmt.cash.get", {}, ctx)
-    assert cash["data"]["cash"] == 12345.67
 
 
 def test_db_query_rejects_non_readonly_sql_before_connection():
@@ -171,11 +148,6 @@ def test_db_query_wraps_existing_large_limit_with_outer_cap():
     assert "SET LOCAL statement_timeout = 5000" in capture["executed_sqls"]
 
 
-def test_schema_validation_rejects_invalid_enum_source():
-    response = call_tool("qmt.cash.get", {"source": "invalid_source"})
-    assert response["error"]["code"] == "INVALID_ARGUMENT"
-
-
 if __name__ == "__main__":
     test_mcp_registry_contains_p0_tools()
     test_mcp_tools_are_callable_with_injected_readonly_sources()
@@ -185,5 +157,4 @@ if __name__ == "__main__":
     test_db_query_allows_unqualified_table_only_as_public_schema()
     test_db_query_env_whitelist_unqualified_names_are_public_only()
     test_db_query_wraps_existing_large_limit_with_outer_cap()
-    test_schema_validation_rejects_invalid_enum_source()
     print("mcp smoke ok")

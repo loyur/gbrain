@@ -47,8 +47,6 @@ def render_daily_report(data: DailyFusedReportData) -> str:
         parts.append(_render_sentiment_section(data))
     if data.portfolio:
         parts.append(_render_portfolio_section(data))
-    if data.sim_trade:
-        parts.append(_render_sim_trade_section(data))
     if data.news:
         parts.append(_render_news_section(data))
 
@@ -95,12 +93,6 @@ def _render_executive_summary(data: DailyFusedReportData) -> str:
     top_sectors = data.sector.get("top", [])[:3] if isinstance(data.sector, dict) else []
     top_names = ", ".join(s.get("name", s.get("sector", "?")) for s in top_sectors) if top_sectors else "无"
 
-    pnl_pct = data.sim_trade.get("total_pnl_pct", 0)
-    asset = data.sim_trade.get("total_asset", 0)
-
-    sim = data.sim_trade
-    pos_count = len(sim.get("positions", []))
-
     # --- warnings ---
     warnings = data.meta.get("warnings", [])
     importants = data.news.get("important_news", [])
@@ -111,14 +103,6 @@ def _render_executive_summary(data: DailyFusedReportData) -> str:
         f"**热点板块**: {top_names}",
         "",
     ]
-
-    if asset:
-        pnl_fmt = f"{pnl_pct:+.2f}%" if isinstance(pnl_pct, (int, float)) and pnl_pct != 0 else "N/A"
-        summary_lines.append(f"**模拟盘**: 总资产 ¥{asset:,.2f}、{pos_count} 个持仓、浮动盈亏 {pnl_fmt}")
-    else:
-        summary_lines.append("**模拟盘**: 暂无数据")
-
-    summary_lines.append("")
 
     if importants:
         summary_lines.append(f"**重要消息**: {len(importants)} 条（见消息板块）")
@@ -140,7 +124,6 @@ def _format_source_names(source_names: list[str]) -> str:
         "sector": "行业板块",
         "sentiment": "情绪",
         "portfolio_risk": "实盘风险",
-        "sim_trade": "模拟盘",
         "news": "新闻",
         "shadow_signals": "影子信号",
         "stock_pool": "形态选股池",
@@ -364,67 +347,6 @@ def _build_st_risk_table(st_risks: list[dict]) -> str:
         items_str = ", ".join(items) if items else "-"
         lines.append(f"| {code} | {level} | {items_str} |")
     return "\n".join(lines)
-
-
-def _render_sim_trade_section(data: DailyFusedReportData) -> str:
-    tpl = _load_template("sim_trade_section.md")
-    sim = data.sim_trade or {}
-
-    cash = sim.get("cash", 0)
-    mv = sim.get("market_value", 0)
-    asset = sim.get("total_asset", 0)
-    pnl = sim.get("total_pnl", 0)
-    pnl_pct = sim.get("total_pnl_pct", 0)
-
-    account_lines = [
-        f"- 总资产: ¥{asset:,.2f} | 现金: ¥{cash:,.2f} | 持仓市值: ¥{mv:,.2f}",
-        f"- 浮动盈亏: ¥{pnl:+,.2f} ({pnl_pct:+.2f}%)",
-    ]
-
-    # equity curve sparkline (text)
-    curve = sim.get("equity_curve", [])
-    if curve:
-        assets = [d.get("total_asset", 0) for d in curve if isinstance(d, dict)]
-        if assets:
-            account_lines.append(f"- 近{len(assets)}日净值参考（可用）")
-
-    account_summary = "\n".join(account_lines)
-
-    # today trades table
-    trades = sim.get("today_trades", [])
-    if trades:
-        trade_lines = ["| 时间 | 标的 | 方向 | 数量 | 价格 | 金额 |",
-                       "|---|---|---|---|---|---|"]
-        for t in trades:
-            trade_lines.append(
-                f"| {t.get('time','')} | {t.get('name','')}({t.get('ts_code','')}) | "
-                f"{t.get('direction','')} | {t.get('quantity',0)} | {t.get('price',0)} | "
-                f"{t.get('amount',0)} |"
-            )
-        today_trades_table = "\n".join(trade_lines)
-    else:
-        today_trades_table = "_今日无交易_"
-
-    # positions table
-    positions = sim.get("positions", [])
-    if positions:
-        pos_lines = ["| 标的 | 持仓量 | 成本 | 现价 | 市值 | 盈亏 | 盈亏% |",
-                     "|---|---|---|---|---|---|---|"]
-        for p in positions:
-            pos_lines.append(
-                f"| {p.get('name','')}({p.get('ts_code','')}) | {p.get('shares',0)} | "
-                f"{p.get('cost_price',0)} | {p.get('current_price',0)} | "
-                f"{p.get('market_value',0):,.2f} | {p.get('pnl',0):+,.2f} | "
-                f"{p.get('pnl_pct',0):+.2f}% |"
-            )
-        positions_table = "\n".join(pos_lines)
-    else:
-        positions_table = "_无持仓数据_"
-
-    return _fill(tpl,
-        **{"sim_trade.account_summary": account_summary,
-           "sim_trade.today_trades_table": today_trades_table,
-           "sim_trade.positions_table": positions_table})
 
 
 def _render_news_section(data: DailyFusedReportData) -> str:

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""QMT 买入策略轻量适配。"""
+"""买入策略轻量适配。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from ..core.base_strategy import BacktestStrategy
 
 
 class BuyStrategyAdapter(BacktestStrategy):
-    """兼容真实 QMT 买入策略，失败时回退到简化评分逻辑。"""
+    """基于评分的简化买入策略。"""
 
     def __init__(
         self,
@@ -22,14 +22,6 @@ class BuyStrategyAdapter(BacktestStrategy):
         self.market_provider = market_provider or self._default_market
         self.max_candidates = max_candidates
         self.allocation_pct = allocation_pct
-        self._real_strategy = None
-
-        try:
-            from skills.SupremeFormless.qmt.strategies.buy_strategy import BuyStrategy
-
-            self._real_strategy = BuyStrategy()
-        except ImportError:
-            self._real_strategy = None
 
     def get_name(self) -> str:
         return "BuyStrategyAdapter"
@@ -37,41 +29,6 @@ class BuyStrategyAdapter(BacktestStrategy):
     def generate_signals(self, trade_date: str, state: dict[str, Any]) -> list[dict[str, Any]]:
         candidates = self.candidate_provider(trade_date, state) or []
         market_data = self.market_provider(trade_date, state) or {}
-        positions = [
-            {
-                "ts_code": symbol,
-                "shares": payload["shares"],
-                "current_price": payload["last_price"],
-            }
-            for symbol, payload in state["positions"].items()
-        ]
-        if self._real_strategy is not None:
-            try:
-                raw_signals = self._real_strategy.generate_buy_signals(
-                    market_data=market_data,
-                    pool_stocks=candidates,
-                    current_positions=positions,
-                    available_cash=float(state["cash"]),
-                )
-                normalized = []
-                for item in raw_signals:
-                    symbol = item.get("symbol") or item.get("ts_code")
-                    if not symbol:
-                        continue
-                    normalized.append(
-                        {
-                            "action": "buy",
-                            "symbol": symbol,
-                            "shares": int(item.get("shares") or 0),
-                            "target_value": float(item.get("cost") or 0.0),
-                            "reason": item.get("reason", "qmt buy strategy"),
-                        }
-                    )
-                if normalized:
-                    return normalized
-            except Exception:
-                pass
-
         return self._fallback_signals(trade_date, state, candidates, market_data)
 
     def _fallback_signals(

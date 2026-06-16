@@ -28,7 +28,6 @@ class DailyFusedReportData:
     sector: dict[str, Any] = field(default_factory=dict)
     sentiment: dict[str, Any] = field(default_factory=dict)
     portfolio: dict[str, Any] = field(default_factory=dict)
-    sim_trade: dict[str, Any] = field(default_factory=dict)
     news: dict[str, Any] = field(default_factory=dict)
     signals: dict[str, Any] = field(default_factory=dict)
     stock_pool: list[dict[str, Any]] = field(default_factory=list)
@@ -120,14 +119,6 @@ def fetch_daily_fused_data(
     )
     data.portfolio = portfolio_data or {}
 
-    sim_data = _safe_call(
-        meta["source_status"],
-        "sim_trade",
-        _fetch_sim_trade,
-        trade_date,
-    )
-    data.sim_trade = sim_data or {}
-
     news_data = _safe_call(
         meta["source_status"],
         "news",
@@ -164,7 +155,6 @@ def fetch_daily_fused_data(
         "stock_reports",
         _fetch_stock_reports,
         data.portfolio,
-        data.sim_trade,
         data.signals,
     )
     data.stock_reports = stock_reports_data or []
@@ -231,7 +221,6 @@ def _build_status_summary(
 def _build_content_status(data: DailyFusedReportData) -> dict[str, dict[str, Any]]:
     """Track whether each successful adapter produced reportable content."""
     news_counts = data.news.get("counts", {}) if isinstance(data.news, dict) else {}
-    sim = data.sim_trade if isinstance(data.sim_trade, dict) else {}
     portfolio_risk = data.portfolio.get("risk", {}) if isinstance(data.portfolio, dict) else {}
     portfolio_alloc = data.portfolio.get("allocation", {}) if isinstance(data.portfolio, dict) else {}
 
@@ -254,15 +243,6 @@ def _build_content_status(data: DailyFusedReportData) -> dict[str, dict[str, Any
                 or portfolio_risk.get("sector_concentration")
                 or portfolio_alloc.get("warnings")
                 or portfolio_alloc.get("suggestions")
-            ),
-        },
-        "sim_trade": {
-            "has_content": bool(
-                sim.get("positions")
-                or sim.get("today_trades")
-                or sim.get("equity_curve")
-                or sim.get("total_asset")
-                or sim.get("cash")
             ),
         },
         "news": {
@@ -544,101 +524,6 @@ def _extract_holding_codes(risk: dict[str, Any]) -> list[str]:
     return codes
 
 
-def _fetch_sim_trade(trade_date: date) -> dict[str, Any]:
-    """Fetch simulated trading positions and today's trades."""
-    result: dict[str, Any] = {
-        "positions": [],
-        "today_trades": [],
-        "cash": 0.0,
-        "market_value": 0.0,
-        "total_asset": 0.0,
-        "total_pnl": 0.0,
-        "total_pnl_pct": 0.0,
-        "equity_curve": [],
-    }
-
-    try:
-        from skills.SupremeFormless.qmt import QMTSimTrader
-
-        trader = QMTSimTrader(dry_run=True)
-        positions = trader.query_positions() or []
-        result["cash"] = float(trader.query_cash() or 0)
-
-        total_mv = 0.0
-        total_pnl = 0.0
-        total_cost = 0.0
-        pos_list: list[dict[str, Any]] = []
-
-        for pos in positions:
-            shares = float(getattr(pos, "shares", getattr(pos, "quantity", 0)) or 0)
-            cost_price = float(getattr(pos, "cost_price", 0) or 0)
-            current_price = float(getattr(pos, "current_price", 0) or 0)
-            pnl = (current_price - cost_price) * shares if all([shares, cost_price, current_price]) else 0
-
-            pos_list.append(
-                {
-                    "ts_code": getattr(pos, "ts_code", ""),
-                    "name": getattr(pos, "name", ""),
-                    "shares": int(shares),
-                    "cost_price": round(cost_price, 3),
-                    "current_price": round(current_price, 3),
-                    "pnl": round(pnl, 2),
-                    "pnl_pct": round((current_price / cost_price - 1) * 100, 2) if cost_price else 0,
-                    "market_value": round(shares * current_price, 2),
-                }
-            )
-            total_mv += shares * current_price
-            total_pnl += pnl
-            total_cost += shares * cost_price
-
-        result["positions"] = pos_list
-        result["market_value"] = round(total_mv, 2)
-        result["total_asset"] = round(result["cash"] + total_mv, 2)
-        result["total_pnl"] = round(total_pnl, 2)
-        result["total_pnl_pct"] = round((total_pnl / total_cost * 100), 2) if total_cost else 0
-
-        # today's trades — try sf.trade_records
-        try:
-            from skills.SupremeFormless.qmt import sf_trade_records
-
-            today_records = sf_trade_records().get(trade_date.isoformat(), [])
-            trades: list[dict[str, Any]] = []
-            for tr in today_records:
-                trades.append(
-                    {
-                        "time": getattr(tr, "trade_time", ""),
-                        "ts_code": getattr(tr, "ts_code", ""),
-                        "name": getattr(tr, "name", ""),
-                        "direction": getattr(tr, "trade_type", ""),
-                        "quantity": getattr(tr, "quantity", 0),
-                        "price": getattr(tr, "price", 0),
-                        "amount": round(
-                            float(getattr(tr, "quantity", 0) or 0)
-                            * float(getattr(tr, "price", 0) or 0),
-                            2,
-                        ),
-                    }
-                )
-            result["today_trades"] = trades
-        except Exception as exc:
-            logger.debug("sf.trade_records read failed: %s", exc)
-
-        # equity curve — try sf.sim_equity_daily if available
-        try:
-            from skills.SupremeFormless.qmt import sf_equity_daily
-
-            curve = sf_equity_daily()
-            if isinstance(curve, list):
-                result["equity_curve"] = curve[-30:]  # last 30 days
-        except Exception:
-            pass
-
-    except Exception as exc:
-        logger.warning("sim_trade adapter failed: %s", exc, exc_info=True)
-
-    return result
-
-
 def _fetch_news(trade_date: date) -> dict[str, Any]:
     """Fetch today's major news and stock-related kuaixun hits (read-only)."""
     result: dict[str, Any] = {
@@ -883,7 +768,6 @@ def _fetch_recommended_pool(trade_date: date) -> list[dict[str, Any]]:
 
 def _fetch_stock_reports(
     portfolio: dict[str, Any],
-    sim_trade: dict[str, Any],
     signals: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Generate stock report summaries for holdings and top pool stocks."""
@@ -895,12 +779,6 @@ def _fetch_stock_reports(
     # from portfolio holdings
     for code in _extract_holding_codes(portfolio.get("risk", {})):
         codes.add(code)
-
-    # from sim_trade positions
-    for pos in sim_trade.get("positions", []) or []:
-        code = pos.get("ts_code", "")
-        if code:
-            codes.add(code)
 
     # Cap to 10 to keep runtime reasonable
     codes_list = list(codes)[:10]

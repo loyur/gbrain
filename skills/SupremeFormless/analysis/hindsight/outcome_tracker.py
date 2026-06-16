@@ -1,6 +1,6 @@
 """实际 outcome 追踪。
 
-从 sf.live_trading_pool、public.stock_trades 补齐成交与持仓结果，
+从 public.stock_trades 补齐成交与持仓结果，
 并尽量复用 stock_position_cycles / pnl_score 现有结果，不重复建设 PnL 计算链路。
 """
 
@@ -228,60 +228,8 @@ def _fetch_trade_history(conn: psycopg.Connection, ts_code: str) -> list[dict[st
 
 
 def _fetch_live_position(conn: psycopg.Connection, ts_code: str) -> dict[str, Any] | None:
-    if not _table_exists(conn, "sf", "live_trading_pool"):
-        return None
-    columns = _fetch_columns(conn, "sf", "live_trading_pool")
-    wanted = [
-        "id",
-        "ts_code",
-        "name",
-        "status",
-        "cost_price",
-        "current_price",
-        "filled_shares",
-        "intent_shares",
-        "intent_price",
-        "peak_price",
-        "trailing_stop_price",
-        "signal_source",
-        "updated_at",
-    ]
-    select_clause = ", ".join(
-        f"{column} AS {column}" if column in columns else f"NULL AS {column}" for column in wanted
-    )
-    order_parts: list[str] = []
-    if "updated_at" in columns:
-        order_parts.append("updated_at DESC NULLS LAST")
-    if "id" in columns:
-        order_parts.append("id DESC NULLS LAST")
-    order_clause = ", ".join(order_parts) or "ts_code"
-
-    query = f"""
-        SELECT {select_clause}
-        FROM sf.live_trading_pool
-        WHERE split_part(ts_code, '.', 1) = %s
-        ORDER BY {order_clause}
-        LIMIT 1
-    """
-    with conn.cursor() as cur:
-        cur.execute(query, (_base_code(ts_code),))
-        row = cur.fetchone()
-    if not row:
-        return None
-    return {
-        "ts_code": _normalize_ts_code(row.get("ts_code") or ts_code),
-        "name": str(row.get("name") or ""),
-        "position_status": str(row.get("status") or "unknown"),
-        "cost_price": _safe_float(row.get("cost_price")),
-        "current_price": _safe_float(row.get("current_price")),
-        "filled_shares": _safe_int(row.get("filled_shares")),
-        "intent_shares": _safe_int(row.get("intent_shares")),
-        "intent_price": _safe_float(row.get("intent_price")),
-        "peak_price": _safe_float(row.get("peak_price")),
-        "trailing_stop_price": _safe_float(row.get("trailing_stop_price")),
-        "signal_source": str(row.get("signal_source") or ""),
-        "updated_at": row.get("updated_at"),
-    }
+    """模拟盘(sf.live_trading_pool)已退役(2026-06-16)，不再有模拟盘持仓数据。"""
+    return None
 
 
 def _build_cycle_payload(

@@ -24,12 +24,6 @@ try:
 except ModuleNotFoundError:
     strategies = None  # type: ignore[assignment]
 
-# 模拟盘(qmt)模块已退役（2026-06-16），见 references/sim-trading-retired
-qmt = None  # type: ignore[assignment]
-QMTTrader = None  # type: ignore[assignment]
-sync_qmt_positions = None  # type: ignore[assignment]
-sync_qmt_cash = None  # type: ignore[assignment]
-
 __all__ = [
     "NewsAIScorer",
     "news",

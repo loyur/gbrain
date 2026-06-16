@@ -26,16 +26,6 @@ class CapitalManagementStrategy(BacktestStrategy):
         self.env_position_factors = env_position_factors or {"strong": 1.0, "neutral": 0.6, "weak": 0.0}
         self.single_position_limit = single_position_limit
         self.max_holdings = max_holdings
-        self._real_strategy = None
-        try:
-            from skills.SupremeFormless.qmt.strategies.capital_management import CapitalManagement
-
-            self._real_strategy = CapitalManagement(
-                max_single_pct=single_position_limit,
-                max_holdings=max_holdings,
-            )
-        except ImportError:
-            self._real_strategy = None
 
     def get_name(self) -> str:
         return "CapitalManagementStrategy"
@@ -65,40 +55,6 @@ class CapitalManagementStrategy(BacktestStrategy):
 
         available_cash = float(state["cash"])
         total_asset = float(state["portfolio_value"])
-        if self._real_strategy is not None:
-            try:
-                sized = self._real_strategy.calculate_position_sizes(
-                    buy_signals=base_buy_signals,
-                    available_cash=available_cash,
-                    current_positions=[
-                        {
-                            "ts_code": symbol,
-                            "shares": payload["shares"],
-                            "current_price": payload["last_price"],
-                        }
-                        for symbol, payload in positions.items()
-                    ],
-                    account_state={
-                        "total_asset": total_asset,
-                        "cash": available_cash,
-                        "positions_value": total_asset - available_cash,
-                        "holding_count": len(positions),
-                    },
-                    market_environment=market_environment,
-                )
-                return [
-                    {
-                        "action": "buy",
-                        "symbol": item.get("symbol") or item.get("ts_code"),
-                        "shares": int(item.get("shares") or 0),
-                        "target_value": float(item.get("cost") or 0.0),
-                        "reason": item.get("reason", "capital management"),
-                    }
-                    for item in sized
-                    if item.get("symbol") or item.get("ts_code")
-                ]
-            except Exception:
-                pass
 
         env_factor = float(self.env_position_factors.get(market_environment, 0.0))
         if env_factor <= 0:
