@@ -38,7 +38,7 @@
 # 环境变量:
 #   REVIEW_TIER            — 显式指定风险等级 (low|medium|high)，覆盖自动检测
 #   CODEX_REVIEW_AUTO_COMMIT — 设为 1 启用自动提交（默认开启）
-#   CODEX_REVIEW_PATHS      — 限定 review 的 diff/status 范围（空格分隔的 pathspec）
+#   CODEX_REVIEW_PATHS      — 限定 review 的 diff/status 范围（空格或逗号分隔的 pathspec，推荐用逗号）
 #   CODEX_REVIEW_AUTO_COMMIT_MESSAGE — 自定义提交信息
 #   CODEX_REVIEW_AUTO_COMMIT_PATHS   — 自定义 staged pathspec（默认沿用 REVIEW_PATHS）
 #   HERMES_REVIEW_MODEL  — Codex review 模型（默认 gpt-5.5，经 codex provider）
@@ -70,7 +70,9 @@ _review_default_paths() {
 
 _review_pathspec_lines() {
   if [[ -n "$CODEX_REVIEW_PATHS" ]]; then
-    printf '%s\n' $CODEX_REVIEW_PATHS
+    # Normalize comma-separated to space-separated for bash word-splitting
+    local normalized="${CODEX_REVIEW_PATHS//,/ }"
+    printf '%s\n' $normalized
     return 0
   fi
 
