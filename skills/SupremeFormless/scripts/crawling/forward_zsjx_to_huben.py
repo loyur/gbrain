@@ -162,7 +162,7 @@ class BrowserSession:
     ):
         self._target_group_id = target_group_id
         self._timeout = timeout
-        self._cdp_url = cdp_url or os.environ.get("FORWARD_BROWSER_CDP_URL", "http://127.0.0.1:9223")
+        self._cdp_url = cdp_url or os.environ.get("FORWARD_BROWSER_CDP_URL", "http://127.0.0.1:9230")
         self._profile_dir = profile_dir or _resolve_browser_profile_dir()
         self._headless = headless
         self._playwright: Any = None
@@ -1562,6 +1562,76 @@ def publish_zsxq_record_api(
     return topic_id
 
 
+def _publish_zsxq_api_with_retry(
+    conn: Any,
+    rec: ZsxqForwardRecord,
+    text: str,
+    *,
+    target_group_id: str,
+    rl: HubenRateLimiter,
+) -> str:
+    """对 publish_zsxq_record_api 加进程内重试 + 幂等查询。
+
+    - 仅对 BrowserFallbackError（瞬时：429/网络/内部错误）重试；
+    - BrowserFallbackUnavailable（致命：401/403/token 过期）立即上抛；
+    - 每次重试前先幂等查询（最近 120s 是否已有相同内容），命中则视为上次已发成功，
+      mark_zsxq_forwarded + record_post 后返回，避免重复发帖。
+
+    Returns: topic_id（新发成功或幂等命中）.
+    Raises: BrowserFallbackUnavailable（致命，不重试）；BrowserFallbackError（重试耗尽）.
+    """
+    max_retries = int(os.environ.get("FORWARD_API_MAX_RETRIES", "2"))
+    base_delay = float(os.environ.get("FORWARD_API_RETRY_BASE_DELAY", "5"))
+
+    last_exc: BrowserFallbackError | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            return publish_zsxq_record_api(
+                conn, rec, text,
+                target_group_id=target_group_id,
+                rl=rl,
+            )
+        except BrowserFallbackUnavailable:
+            # 致命错误：token 过期/无权限，立即上抛，不重试
+            raise
+        except BrowserFallbackError as exc:
+            last_exc = exc
+            if attempt >= max_retries:
+                logger.warning(
+                    "ZSXQ API 瞬时错误重试耗尽 db_id=%s msg_id=%s attempts=%d error=%s",
+                    rec.db_id, rec.msg_id, attempt + 1, _redact_sensitive(exc),
+                )
+                break
+            # 重试前幂等查询：上次请求可能已发成功只是响应丢失
+            idempotent_topic_id = _lookup_latest_huben_topic_id(
+                text,
+                target_group_id=target_group_id,
+                timeout=10,
+                created_after_ts=time.time() - 120,
+            )
+            if idempotent_topic_id:
+                mark_zsxq_forwarded(
+                    conn, rec.db_id, idempotent_topic_id,
+                    target_group_id=target_group_id,
+                )
+                conn.commit()
+                rl.record_post(source="zsxq")
+                logger.info(
+                    "ZSXQ API 重试前幂等命中（上次已发成功） db_id=%s msg_id=%s topic_id=%s",
+                    rec.db_id, rec.msg_id, idempotent_topic_id,
+                )
+                return idempotent_topic_id
+            delay = base_delay * (2 ** attempt)
+            logger.warning(
+                "ZSXQ API 瞬时错误，第 %d/%d 次重试前等待 %.1fs db_id=%s error=%s",
+                attempt + 1, max_retries, delay, rec.db_id, _redact_sensitive(exc),
+            )
+            time.sleep(delay)
+
+    assert last_exc is not None  # 重试耗尽，必有最后一次异常
+    raise last_exc
+
+
 def publish_zsxq_record_browser(
     conn: Any,
     rec: ZsxqForwardRecord,
@@ -1758,10 +1828,12 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
                         )
                         break
 
-                # ---- Priority 1: HTTP API posting ----
+                # ---- Priority 1: HTTP API posting (with in-process retry) ----
+                # 浏览器 fallback 路径已退役（CDP 常驻不再维护），run_forward_zsjx.sh 默认
+                # ZSXQ_API_ONLY=1，下方 BrowserFallbackError 仅在非 api_only 时才会走浏览器。
                 if api_available and not api_fatal:
                     try:
-                        publish_zsxq_record_api(
+                        _publish_zsxq_api_with_retry(
                             conn, rec, text,
                             target_group_id=args.target_group_id,
                             rl=rl,

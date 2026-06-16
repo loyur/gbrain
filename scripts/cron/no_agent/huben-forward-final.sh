@@ -19,6 +19,8 @@ echo "[$(date -Iseconds)] starting huben-forward-final (timeout 12600s)" > "$run
 
 # Preflight health check — use absolute path so it works regardless of
 # HERMES_HOME pointing to a profile subdirectory (observed qinglong).
+# CDP 常驻已退役（API 直发为主路径），跳过 CDP 端口检查。
+export HUBEN_SKIP_CDP_CHECK="${HUBEN_SKIP_CDP_CHECK:-1}"
 source "/Users/loyuruan/.hermes/scripts/cron/lib/huben_health_check.sh"
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'

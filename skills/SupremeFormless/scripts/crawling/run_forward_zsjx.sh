@@ -14,8 +14,24 @@ export FORWARD_ENABLE_27B_CLEANUP="${FORWARD_ENABLE_27B_CLEANUP:-1}"
 export SF_CRAWLER_CLEANUP_27B_MODEL="${SF_CRAWLER_CLEANUP_27B_MODEL:-qwen27b}"
 export SF_CRAWLER_CLEANUP_27B_TIMEOUT="${SF_CRAWLER_CLEANUP_27B_TIMEOUT:-45}"
 
-# ── CDP 通道：连接主公常驻浏览器（固定 9230 端口）──
-# 用户手动启动：chrome --remote-debugging-port=9230 --user-data-dir=.../fixed-login
+# ── API 直发优先：禁用浏览器 fallback，杜绝 Playwright/CDP 启动开销与超时 ──
+# 浏览器路径已退役（CDP 常驻不再维护）；回滚设 ZSXQ_API_ONLY=0 即恢复旧行为。
+export ZSXQ_API_ONLY="${ZSXQ_API_ONLY:-1}"
+# 瞬时错误（429/网络/内部错误）进程内指数退避重试：5s, 10s
+export FORWARD_API_MAX_RETRIES="${FORWARD_API_MAX_RETRIES:-2}"
+export FORWARD_API_RETRY_BASE_DELAY="${FORWARD_API_RETRY_BASE_DELAY:-5}"
+
+# ── CDP 通道：连接常驻 Chrome（动态端口，从 state 文件读取）──
+# 优先级: FORWARD_BROWSER_CDP_URL 环境变量 > state/huben_chrome_port > 默认 9230
+if [[ -z "${FORWARD_BROWSER_CDP_URL:-}" ]]; then
+  state_file="${HERMES_HOME:-$HOME/.hermes}/state/huben_chrome_port"
+  if [[ -f "$state_file" ]]; then
+    cdp_port="$(cat "$state_file" 2>/dev/null | tr -d '[:space:]')"
+    if [[ -n "$cdp_port" ]]; then
+      export FORWARD_BROWSER_CDP_URL="http://127.0.0.1:${cdp_port}"
+    fi
+  fi
+fi
 export FORWARD_BROWSER_CDP_URL="${FORWARD_BROWSER_CDP_URL:-http://127.0.0.1:9230}"
 
 # ── 超时配置（从环境变量读取，默认 0=禁用）──

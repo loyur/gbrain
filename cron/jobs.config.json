@@ -880,7 +880,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/huben-forward-regular.sh without LLM.",
-        "command_sha256": "ccb4a8e3c0301b6080a521f410347c03e51850bbfc0d663d07fdcac86a84d6f5",
+        "command_sha256": "66777d84b3dce78d3f182934cdfee87757eddc68ec6afb77781a0ca7fc70e63a",
         "timeoutSeconds": 3600
       },
       "delivery": {
@@ -912,7 +912,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/huben-forward-final.sh without LLM.",
-        "command_sha256": "b928e9cbf4a3a0d5e1220aa4a8b372f16c341ab3da25a75f7033eaf7b9bfa84d",
+        "command_sha256": "df3e38eb0d9e1dc6ad13e4b91f0589bcba5c4466623e1c252b4583a7f1b7401c",
         "timeoutSeconds": 14400
       },
       "delivery": {
