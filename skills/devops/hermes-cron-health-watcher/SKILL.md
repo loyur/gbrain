@@ -83,6 +83,18 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 
 ### 5. 避免假阳性
 
+### 6. 识别 no_agent 相对路径陷阱
+
+症状：`exit_code=2`，error log 显示路径中重复 `scripts/cron/no_agent/`（例：`can't open file '.../scripts/cron/no_agent/scripts/crawlers/xxx.py'`）。
+
+根因：cron no_agent runner 的 cwd 在 `scripts/cron/no_agent/`，脚本中的 `python3 scripts/crawlers/xxx.py` 相对路径解析错位。
+
+修复：`cd "$HERMES_HOME" && python3 ...`。
+
+补跑验证：手动执行 wrapper → exit 0 + log 输出 `{"ok": true, ...}`。
+
+详见 `references/no-agent-path-pitfall.md`。
+
 对 crawl 类任务先按 schedule 判断是否应运行，跳过周末/未到触发窗口造成的假阳性。
 
 ## 派工前去重检查
