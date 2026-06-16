@@ -14,14 +14,22 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-final.XXXXXX.sh")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# Early output to prevent 0-byte diagnostic stalls
+echo "[$(date -Iseconds)] starting huben-forward-final (timeout 12600s)" > "$run_log"
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab; LOG=/Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log; FORWARD_DRAIN_ALL=1 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh > "$LOG" 2>&1; RC=$?; echo "转发日志: $LOG"; echo "---最后20行---"; tail -20 "$LOG" 2>/dev/null | head -20; echo "---"; echo "HERMES_CRON_EXIT huben-forward-final rc=$RC"; exit $RC'
+/bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab; LOG=/Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log; FORWARD_DRAIN_ALL=1 FORWARD_SOFT_TIMEOUT=9000 FORWARD_HARD_TIMEOUT=12600 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh > "$LOG" 2>&1; RC=$?; echo "转发日志: $LOG"; echo "---最后20行---"; tail -20 "$LOG" 2>/dev/null | head -20; echo "---"; echo "HERMES_CRON_EXIT huben-forward-final rc=$RC"; exit $RC'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
 started_at="$(date -Iseconds)"
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
+if command -v gtimeout >/dev/null 2>&1; then
+  gtimeout --kill-after=60 12600 /bin/bash "$cmd_file" >"$run_log" 2>&1
+else
+  echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
+  /bin/bash "$cmd_file" >"$run_log" 2>&1
+fi
 rc=$?
 elapsed=$((SECONDS - start))
 
