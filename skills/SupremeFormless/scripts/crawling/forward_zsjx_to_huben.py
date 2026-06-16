@@ -1552,8 +1552,9 @@ def publish_zsxq_record_api(
             raise BrowserFallbackError("api_response_missing_topic_id")
 
     # --- Mark forwarded ---
-    mark_zsxq_forwarded(conn, rec.db_id, topic_id, target_group_id=target_group_id)
-    conn.commit()
+    _mark_forwarded_with_reconnect(
+        conn, rec.db_id, topic_id, target_group_id=target_group_id,
+    )
     rl.record_post(source="zsxq")
     logger.info(
         "ZSXQ API 转发成功 db_id=%s msg_id=%s topic_id=%s group=%s",
@@ -1610,11 +1611,10 @@ def _publish_zsxq_api_with_retry(
                 created_after_ts=time.time() - 120,
             )
             if idempotent_topic_id:
-                mark_zsxq_forwarded(
+                _mark_forwarded_with_reconnect(
                     conn, rec.db_id, idempotent_topic_id,
                     target_group_id=target_group_id,
                 )
-                conn.commit()
                 rl.record_post(source="zsxq")
                 logger.info(
                     "ZSXQ API 重试前幂等命中（上次已发成功） db_id=%s msg_id=%s topic_id=%s",
@@ -2141,6 +2141,43 @@ def mark_zsxq_forwarded(conn: Any, record_id: int, topic_id: str, *, target_grou
         )
 
 
+def _mark_forwarded_with_reconnect(
+    conn: Any,
+    record_id: int,
+    topic_id: str,
+    *,
+    target_group_id: str,
+) -> bool:
+    """对 mark_zsxq_forwarded 加断连重试，断连时新建短连接执行并 commit。
+
+    Returns: True=主 conn 提交成功；False=断连重试成功但走的是新建短连接。
+    Raises: psycopg.Error（重试后仍失败）.
+    """
+    import psycopg
+
+    try:
+        mark_zsxq_forwarded(conn, record_id, topic_id, target_group_id=target_group_id)
+        conn.commit()
+        return True
+    except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
+        msg = str(exc).lower()
+        if "closed the connection" not in msg and not conn.closed:
+            raise
+        logger.warning(
+            "mark_forwarded 遭遇 DB 断连，新建短连接重试 db_id=%s topic_id=%s err=%s",
+            record_id, topic_id, _redact_sensitive(exc),
+        )
+        try:
+            conn.close()
+        except Exception:
+            pass
+        # 新建短连接执行 mark + commit，不动调用方持有的原 conn
+        with psycopg.connect(get_db_url()) as fresh_conn:
+            mark_zsxq_forwarded(fresh_conn, record_id, topic_id, target_group_id=target_group_id)
+            fresh_conn.commit()
+        return False
+
+
 def mark_zsxq_forward_failed(conn: Any, record_id: int, error: str) -> None:
     """Record a forwarding failure, incrementing the attempt counter."""
     with conn.cursor() as cur:
@@ -2480,7 +2517,20 @@ def main() -> int:
     if args.skip_zsxq:
         summary["zsxq"] = {"status": "skipped"}
     else:
-        summary["zsxq"] = forward_zsxq(args)
+        import psycopg
+        try:
+            summary["zsxq"] = forward_zsxq(args)
+        except (psycopg.OperationalError, psycopg.InterfaceError) as exc:
+            # DB 断连的兜底：标记 partial_failure，cron rc=0 让其余 round 自然消化
+            logger.error(
+                "forward_zsxq 抛 DB 断连异常，标记 partial_failure err=%s",
+                _redact_sensitive(exc),
+            )
+            summary["zsxq"] = {
+                "status": "partial_failure",
+                "error": "db_connection_closed",
+                "error_detail": _redact_sensitive(exc),
+            }
 
     statuses = [
         item.get("status")
