@@ -10,7 +10,8 @@ mkdir -p "$LOG_DIR"
 
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/huben-forward-final_${stamp}.log"
-cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-final.XXXXXX.sh")"
+# macOS mktemp requires X's at end of template; .sh suffix breaks randomization
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-final.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
