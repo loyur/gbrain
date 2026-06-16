@@ -17,8 +17,9 @@ trap cleanup EXIT
 # Early output to prevent 0-byte diagnostic stalls
 echo "[$(date -Iseconds)] starting huben-forward-regular (timeout 3000s)" > "$run_log"
 
-# Preflight health check
-source "$HERMES_HOME/scripts/cron/lib/huben_health_check.sh"
+# Preflight health check — use absolute path so it works regardless of
+# HERMES_HOME pointing to a profile subdirectory (observed qinglong).
+source "/Users/loyuruan/.hermes/scripts/cron/lib/huben_health_check.sh"
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc "set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log"
