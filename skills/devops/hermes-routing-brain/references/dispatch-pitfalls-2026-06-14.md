@@ -147,23 +147,22 @@
 - 越界 commit 大多是并行 dispatcher 合法派工，不默认 flag 越界 = 违规
 - 派朱雀 brief 必填"前置条件假设与处置"段（CDP / env / 凭证 / 进程）
 - 派工后发现阻塞项给 A/B/C 前必须先派朱雀给建议
-- `git show --stat --name-only` 是 path 对账的硬性工具，不是 commit message
+- `git show --stat --name-only` 是 path 对账的硬性工具，不是 commit message\n- **CDP 9223 阻塞项后续解决**（2026-06-16 13:08）：端口改为 9230，连接主公常驻浏览器。`run_forward_zsjx.sh` 已持久化 `FORWARD_BROWSER_CDP_URL=http://127.0.0.1:9230`。详见 `references/huben-cdp-browser-channel-2026-06-16.md`。
 - **后续动作**（主公未拍板前）：
 - 7 huben-forward commit 按 DONE 收口（主体任务干净）
 - 越界 3 commit 接受（白虎合法派工）+ 留线索（无需 revert）
 - CDP 9223 阻塞项 → 待主公拍板（选项已给，但大象**违反**了"先朱雀后选项"——补救方案：派朱雀补 brief，5-10 分钟出推荐）
 
-## Pitfall 41：派工后 fresh verification 4 件套（主公 2026-06-15 授权）
+## Pitfall 41：派工后 fresh verification 2 件套（主公 2026-06-15 授权 + 2026-06-16 精简）
 
 - **坑**：`hermes --profile <p> --cli --yolo -z <brief>` 返回 `exit_code=0` ≠ 实际完成。dispatcher 的一行 takeaway 是 LLM 生成的摘要，可能漏 brief 范围外 commit。
 - **症状**：以为派工成功，git 实际有 brief 范围外 commit；或 commit message 跟 brief 不一致。
-- **修法**——派工后必跑 4 件套：
-  1. `git log --oneline -N`（N=预期新 commit 数）—— 看 commit 列表
-  2. `git show <sha> --stat --name-only` —— 看每 commit 实际改了什么（**不**是 commit message 写的）
-  3. `git status --short` —— 看剩余 untracked/M
-  4. **读完整报告 / log 文件** —— 验证 dispatcher takeaway 真实（**不**信一行 takeaway）
-  5. **path 对账**：对照 brief "允许改动路径 / 禁止改动路径"，对每个新 commit 列 `actual_changed_files` / `outside_allowed` / `hit_forbidden`。任一 commit 差集/交集非空 → 标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`。
+- **修法**——派工后必跑 2 件套（2026-06-16 主公精简"看角色汇报就行"）：
+  1. **件套 1：角色汇报**（执行角色回传，0 秒）—— commit hash + 主题 + 文件数 + tier + verdict
+  2. **件套 2：path 抽查**（大象跑，~10 秒，**唯一不能砍**）—— `git show <sha> --name-only --format=` × N commits + 对账 brief 允许/禁止路径，列 `actual_changed_files` / `outside_allowed` / `hit_forbidden`；任一 commit 差集/交集非空 → 标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`
+- **精简背景**（2026-06-16）：原 4 件套的 a/b/c/d 项（git log / show / status / 读报告）由"角色汇报"覆盖——执行角色回传时已包含这些信息；只保留 path 抽查作为越界 commit 防御
 - **已知模式**：(a) jobs.json runtime 字段被 commit (`24403ef`) (b) SKILL.md / references 越界 commit (`0f269e2`) (c) dispatcher 路径 / rules 改动挂靠无关派工 (`201fe10`) (d) 大筐 commit (`b961908`)。
+- **配套**：SKILL.md v1.8.0 §"派工后 fresh verification 2 件套" + Pitfall 41（精简版）已同步。
 
 ## Pitfall 42：wiki 任务误派青龙（2026-06-15 教训）
 

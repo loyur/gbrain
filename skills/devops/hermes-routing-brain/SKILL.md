@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.8.0
+version: 1.9.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -31,7 +31,7 @@ metadata:
 
 1. 这是问答/澄清，还是需要执行/研究/审查/Wiki/cron？
 2. 是否命中高后果：SQL、迁移、权限/凭证/provider、删除/清理、重启、对外发送、实盘、高后果 cron？
-3. 是否需要研究、方案、根因、技术取舍？
+3. 是否需要研究、方案、根因、技术取舍？→ 是则立即派朱雀（大象不做分析，即使是"快速评估"语气）
 4. 是否是已知修复/已知改动？是则白虎不是主路径。
 5. 同一执行角色是否同一任务连续失败 2 次？是则朱雀复盘重出方案，再交青龙执行。
 6. 当前工具面是否有真实载体：`delegate_task`、Kanban、`hermes --profile <profile>`、`cronjob` / `hermes cron`？没有则只输出 Brief 和无法派工原因。
@@ -44,6 +44,16 @@ metadata:
    - `wiki_manager/SKILL.md` / `references/` / `scripts/` / `*.py` 等 skill 文件走 git；`MacClaw/` 数据与 `wiki_manager/prompts/` 不走 git。
 9. **是否需要 A/B/C 选型**？是则先派朱雀给推荐方案 + 理由；朱雀方案回来后默认按 `rules/routing.md` 落地。只有方案歧义、元规则变更或与已 commit 规则冲突时再问主公。朱雀派工 brief 必须显式说"只给建议不执行"，朱雀不改文件、不 commit、不派执行。
 10. **派工后必跑 fresh verification 2 件套**（Pitfall 41 主公 2026-06-16 精简：dispatcher `exit_code=0` ≠ 实际完成）：**(1) 角色汇报**（执行角色回传 commit hash + 主题 + 文件数 + tier + verdict，覆盖原 git log/show/status/读报告 4 项）+ **(2) path 抽查**（大象跑 `git show <sha> --name-only --format=` × N commits + 对账 brief 允许/禁止路径——**唯一不能砍的越界 commit 防御**）。详见下方 §"派工后 fresh verification 2 件套"。
+11. **收口是否必跑 Rainevo crystallize**？按 `rules/gates.md` 第 102 行，**以下条件满足任一即必跑**（**不是"异步后处理无需 commit"**——是 commit 前的硬步骤，详见 Pitfall 53）：
+    - 跨会话可复用经验 / 稳定修复模式 / 运行踩坑
+    - 调度规则 / 权限/路径/provider 决策
+    - 失败复盘 / 重要技术取舍 / 高后果操作边界
+    - 规则/AGENTS/SOUL/skills 元规则变更
+    - 本次任务包含新发现（pitfall / 模式 / 教训）
+    - 命令：`python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-with-note> --conclusions "<最多 5 条>" --domain <supremeformless|process|infra>`
+    - domain 选择：交易/选股/回测 → `supremeformless`；流程/pitfall/方案 → `process`；基础设施/路径/cron → `infra`
+    - verdict `pass-with-note` 用于失败/阻塞/未完全闭环任务（conclusions 写清失败阶段 + 证据 + 下一步）
+    - **完整 fusion 管道**（Pitfall 54）：crystallize → `fusion_write.py auto_confirm`（claim→confirmed，**无 LLM 成本**）→ `fusion_write.py retry_pending`（confirmed→processed，可能调 LLM）。三步缺一不可，否则 pending 队列堆积 → recall 搜不到近期结论。
 
 ## 角色速判
 
@@ -148,7 +158,12 @@ L4 朱雀场景（仅特难）：
 ### 验收
 - Fresh verification：<命令或证据>
 - Review gate：执行角色按 `rules/gates.md` 跑 `scripts/review_gate.sh`
-- 结晶/commit：按 `rules/gates.md` 收口
+- **结晶（满足 gates.md 第 102 行任一条件即必跑，详见 Pitfall 53；本任务满足哪些条件须在 brief 显式列出）**：
+  - 命令：`python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-with-note> --conclusions "<最多 5 条>" --domain <supremeformless|process|infra>`
+  - domain：交易/选股/回测 → `supremeformless`；流程/pitfall/方案 → `process`；基础设施/路径/cron → `infra`
+  - 后续：crystallize 后执行角色跑 `fusion_write.py auto_confirm` + `retry_pending`（Pitfall 54，否则 pending 堆积 → recall 搜不到）
+  - brief 中必须显式写"本任务满足 crystallize 触发条件：<列 1-3 条>"，让执行角色和大象都不会漏
+- commit：按 `rules/gates.md` 收口
 
 ### 回传
 - changed files / diff 摘要
@@ -224,9 +239,9 @@ L4 朱雀场景（仅特难）：
   - 任务涉及 `scripts/daily_info_*.py` / `scripts/wiki_*.py` 修复 → 玄武
 - **附加**（2026-06-15 同期）：daily-info 编译除了 venv 修复外，**模板也漂移了**（06-07 干净模板 → 06-15 16 章节 + code fence + 板块归类/免责声明/小作文/段子群/当日编译记录）。模板回退方案见 `/tmp/zhuque_daily_info_template_revert_plan.md`（朱雀出方案）+ `wiki-content-management` skill 的 `references/daily-info-template-drift-2026-06-15.md`（案例研究）。
 
-## Pitfall 47：cron 失败通知 → 不分析 → 立即派工（2026-06-15 教训）
+## Pitfall 47：cron 失败通知 → 不分析 → 立即派工 + 修完必须补跑验证（2026-06-15 + 2026-06-16 强化）
 
-- **坑**：cron job 在对话中报失败（output 含 exit_code、日志路径）→ 大象开始详细分析脚本内容、配置、日志→堆长篇分析。主公纠正：\"你不应该自己处理，应该派青龙或朱雀\"。
+- **坑**：cron job 在对话中报失败（output 含 exit_code、日志路径）→ 大象开始详细分析脚本内容、配置、日志→堆长篇分析。主公纠正：\"你不应该自己处理，应该派青龙或朱雀\"。此外，主公 2026-06-16 明确：“每日信息汇总和虎贲发帖 2 个任务修复完都要补跑一次”——**只修不验不算完成**。
 - **纠正**：**收到 cron 失败通知时，大象不做根因分析**。直接按语义路由立即派工：
   - Wiki 编译/cron 失败 → 玄武（补跑）
   - 代码执行/配置/脚本失败 → 青龙（排查+修复+补跑）
@@ -237,6 +252,7 @@ L4 朱雀场景（仅特难）：
   2. 立即按语义路由派工（不分析堆栈、不读完整日志、不给诊断结论）
   3. 派工 Brief 中给执行角色指向日志路径（`log=<path>`），让执行角色自己排查
   4. 摘要汇报主公：`⚠️ <cron名>失败 → 已派<角色>排查+补跑`
+  5. **执行角色修完后必须补跑验证**（青龙 v2 实战：daily_info + huben-forward 修完各补跑 1 次，回传产出路径/帖子统计）。**修法必须包含"修复 + 补跑 + 回传证据"三步缺一不可，只修不验不算完成**
 - **不分派的分析**：大象不输出\"失败原因是...\"、\"根因是...\"、\"建议修复...\"。这些是朱雀/青龙的任务。
 - **例外**：明显的基础设施问题（provider 401、磁盘满、git 仓库损坏）→ 大象直接报主公\"基础设施问题，非业务逻辑，需人工处理\"，**不**派执行角色。
 
@@ -381,6 +397,7 @@ L4 朱雀场景（仅特难）：
 
 - **坑**：派工完成后大象发现阻塞项（如 CDP 9223 未监听），直接给主公 A/B/C/D 选项处理。**违反主公 2026-06-15 偏好"给选项前必先派朱雀给建议"**。
 - **真实案例**（2026-06-16 huben-forward 实战）：派青龙完成后发现 CDP 9223 阻塞 6-17 09:00 → 大象直接给 A/B/C/D 4 选项（启动 CDP / 加 env / 改代码 / 暂不收口）→ 违反"先朱雀后选项"。
+- **后续解决**（2026-06-16 13:08）：主公直接打开浏览器（--remote-debugging-port=9230），指令"做持久化"→ 改 `run_forward_zsjx.sh` 设 `FORWARD_BROWSER_CDP_URL=http://127.0.0.1:9230`。**主公已决策时不派朱雀**，详见 `references/huben-cdp-browser-channel-2026-06-16.md`。
 - **纠正**：**任何阻塞项需要主公选 A/B/C 时，先派朱雀给推荐方案**。即使是"运维动作"（启动端口 / 加 env var / 改代码 / 加 wrapper）也派朱雀——因为：
   - 朱雀可以判断"这是运维还是治理"（CDP 9223 是外部启还是 forward 脚本自启？）
   - 避免大象越界（不知道 CDP 是谁启的、forward 脚本是否自启就给选项 = 不专业）
@@ -410,6 +427,129 @@ L4 朱雀场景（仅特难）：
   ```
 - **反例**（huben-forward）：派朱雀 brief 只问"根因+方案"，没问"CDP 9223 不在听怎么办 / 凭证过期怎么办 / 进程不在怎么办"等**前置条件假设处置**。导致派青龙后才发现 → 大象直接给 A/B/C → 违反"先朱雀后选项"。
 - **修法（补救）**：发现阻塞项后立即派朱雀补 brief，brief 包含"前置条件 + 主公偏好背景 + 已有方案选项"。朱雀 5-10 分钟出推荐 → 大象再给主公。
+- **例外**：主公直接指令（"用 X"/"做持久化"）→ 直做，不派朱雀。
+
+## Pitfall 52：白虎 dispatcher 默认 repo 错配 → commit 落到 NousResearch 上游（2026-06-16 实战）
+
+- **坑**：`hermes_dispatch_brief.py` 用 subprocess 跑 `hermes --profile <p> --cli --yolo -z <brief>`，dispatcher 进程**没有强制 cwd**——白虎的 LLM 接收 brief 后，如果 brief 没显式写 `cd /Users/loyuruan/.hermes`，白虎会按**默认 cwd** 操作，而默认 cwd 可能是 `/Users/loyuruan/hermes-agent`（NousResearch 上游仓库，**绝对不能 commit**）。
+- **症状**：
+  - 白虎报告"任务完成 + commit hash `abc123`"
+  - 大象 2 件套 path 抽查：`git show <sha> --name-only` 在 `~/.hermes` 仓库**找不到**这个 hash
+  - 白虎报告里写 "repo=/Users/loyuruan/hermes-agent"
+  - 实际改动落到了 NousResearch 上游仓库（**高风险**：污染上游）
+- **真实案例**（2026-06-16 17:50 加 .gitignore 行）：
+  - 白虎 v3.1 dispatcher 跑完报告 commit `24e9caa` ✅
+  - 大象 2 件套 `git show 24e9caa` 报 "fatal: bad object"
+  - 实际 `~/.hermes/.gitignore` 完全没改
+  - commit 落到了 `~/hermes-agent/`（白虎 dispatcher 默认 cwd）
+- **修法**——派白虎到 `~/.hermes` 时 brief **必须**显式写 `cd /Users/loyuran/.hermes`：
+  ```markdown
+  1. **cd /Users/loyuran/.hermes**（**强制**，不是默认 home）
+  2. ...
+  ```
+- **大象 2 件套 path 抽查是这道防御的唯一保险**：
+  - 件套 1：白虎角色汇报（commit hash + 主题 + tier + verdict）
+  - 件套 2：`git show <sha> --name-only --format=` 在 `~/.hermes` 仓库**实际验证**——bad object 立即 flag
+- **反例信号**（命中其中任一就要警觉 dispatcher 错配）：
+  - 白虎报告里出现 "repo=/Users/loyuran/hermes-agent" 或 "/Users/loyuran" 之外的路径
+  - `git show <sha>` 报 "fatal: bad object"
+  - 白虎报告的 hash 在 `~/.hermes` git log 找不到
+  - 实际 `.gitignore` / SKILL.md 等文件**没改动**但白虎报"已 commit"
+- **可推广到所有 profile**：派**任何 profile**（青龙/玄武/朱雀）跑 `~/.hermes` 仓库改动时，brief 都应显式 `cd /Users/loyuran/.hermes`——dispatcher 默认 cwd 不可信。
+
+## Pitfall 53：crystallize 不是"异步后处理无需 commit"——是执行闭环硬步骤（2026-06-16 实战）
+
+- **坑**：大象在收口汇报里写"🟡 不主动触发 Rainevo crystallize（异步后处理，无需 commit）"——**错的**。`rules/gates.md` 第 102 行明确："**以下任务收口前必须尝试 Rainevo crystallize**：跨会话可复用经验、稳定修复模式、运行踩坑、调度规则、权限/路径/provider 决策、失败复盘、重要技术取舍、高后果操作边界、规则/AGENTS/SOUL/skills 元规则变更"。
+- **症状**：
+  - 大象收口时只跑 review_gate + commit，不跑 crystallize
+  - 把 crystallize 当"可选后处理"或"异步非阻塞"
+  - 实际是 commit 之前必须跑的硬步骤
+- **修法**——大象收口流程：
+  1. **fresh verification**（执行角色跑）→ `scripts/review_gate.sh`（执行角色跑）→ **`cli crystallize` 写 Rainevo**（**大象派执行角色跑**）→ commit（执行角色跑）
+  2. crystallize 命令：`python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-with-note> --conclusions "<最多 5 条原子结论>" --domain <supremeformless|process|infra>`
+  3. domain 选择：交易/选股/回测 → `supremeformless`；流程/pitfall/方案 → `process`；基础设施/路径/cron → `infra`
+  4. **verdict pass-with-note 用于失败/阻塞/未完全闭环任务**——conclusions 写清失败阶段 + 证据 + 下一步
+  5. **conclusions 必须含**：commit hash（如有）+ verification/review 证据 + 执行角色/载体
+  6. Rainevo 临时不可用时 fail-open，但回传必须写明未结晶原因
+- **触发条件**（满足任一即必须跑）：
+  - 跨会话可复用经验 / 稳定修复模式 / 运行踩坑
+  - 调度规则 / 权限/路径/provider 决策
+  - 失败复盘 / 重要技术取舍 / 高后果操作边界
+  - 规则/AGENTS/SOUL/skills 元规则变更
+  - 本次任务包含新发现（pitfall / 模式 / 教训）
+- **反例信号**（命中任一就要警觉）：
+  - 大象收口汇报里出现"不主动触发 crystallize"/"异步后处理"/"无需 commit"
+  - 任务有 commit 但 `~/.hermes/state/rainevo/pending_fusion_write.jsonl` 没增长
+  - pending queue 状态卡在 `claim`（= 也没跑 auto_confirm）
+  - 大象给主公的汇报里 commit hash 存在但 Rainevo 搜不到对应结论
+- **实战背景**（2026-06-16 hermes-agent 4-commit cleanup 收口）：大象收口说"🟡 不主动触发 Rainevo crystallize"——主公追问"Rainevo crystallize 这个没修好吗？"才发现 gates.md 102 行明确 crystallize 是收口闭环硬步骤。补救：crystallize → auto_confirm → retry_pending 三步全跑通，pending 8 → 0。
+- **与 Pitfall 50 的对比**：Pitfall 50 = "白虎全链路自驱实施"（实施阶段）；本 Pitfall = "大象收口必须包含 crystallize"（收口阶段）——两者覆盖派工全周期。
+
+## Pitfall 54：Rainevo fusion 管道（auto_confirm + retry_pending）无定时调度，pending 队列堆积（2026-06-16 实战）
+
+- **坑**：`cli crystallize` 只写 `pending_fusion_write.jsonl`（status=`claim`），需要再跑两步：
+  1. `python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm` — 本地升级 `claim → confirmed`（**纯本地校验，无 LLM 成本**）
+  2. `python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending` — 实际融合 `confirmed → processed`（可能调 LLM）
+- **现状**（2026-06-16 调研）：
+  - `auto_confirm` / `retry_pending` **没有 cron 调度**（grep `cron/jobs.json` 零结果）
+  - 唯一相关 cron `fusion-memory-l1-reindex` (`55 23 * * *`) 只跑 `memory_l1_search.py --reindex`（**重建 L1 索引**，不处理 pending）
+  - 后果：pending 队列长期堆积（实战看到 8 条 status=claim，retry=0）
+  - 历史 `processed_fusion_write.jsonl` 1118 条是早期手动触发遗留，无定时维护
+- **症状**：
+  - `pending_fusion_write.jsonl` 持续增长（`wc -l` 越来越大）
+  - `processed_fusion_write.jsonl` 长期不增长
+  - `python3 -m skills.rainevo.cli recall "<query>"` 召回不到近期结论（pending 没融合就搜不到）
+  - 主公问"crystallize 没修好吗"——实际是 fusion 管道缺调度
+- **修法**——结构性修复（建议主公拍板后派青龙落地）：
+  1. **新增 `cron/no_agent/fusion-pending-drain.sh` 脚本**（no_agent=true，不调 LLM）：
+     ```bash
+     #!/usr/bin/env bash
+     set -uo pipefail
+     HERMES_HOME="${HERMES_HOME:-/Users/loyuran/.hermes}"
+     PY="$HERMES_HOME/venvs/hermes-runtime/bin/python"
+     $PY $HERMES_HOME/skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm
+     $PY $HERMES_HOME/skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
+     ```
+  2. **新增 Hermes cron** `fusion-pending-drain`（schedule `*/30 * * * *`，每 30 分钟）：
+     - 改 `~/.hermes/cron/jobs.json`
+     - 字段：id / agentId=xuanwu / payload.kind=noAgentScript / script 指向 wrapper
+     - 走 review_gate + commit（按 Pitfall 48 主题拆 commit）
+  3. **验收**：`pending_fusion_write.jsonl` 定期清空 + `processed_fusion_write.jsonl` 持续增长
+- **临时手动跑**（cron 没加前的兜底，大象发现 pending 堆积时）：
+  ```bash
+  python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm
+  python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
+  python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py status  # 验证
+  ```
+- **反例信号**（命中任一就要警觉 fusion 缺调度）：
+  - `pending_fusion_write.jsonl` wc -l > 0 且 retry=min=max=0
+  - `processed_fusion_write.jsonl` 长期没增长
+  - 主公召回某结论时 recall 不到
+  - crystallize 输出 `"ok": true` 但 recall 搜不到对应 atom
+- **状态机参考**（CLAIM-CONFIRM 门禁）：
+  - `claim` — 刚 crystallize，待 auto_confirm 升级
+  - `confirmed` — 已升级，待 retry_pending 融合
+  - `completed` — 已融合，写入 processed
+  - `rejected` — 校验失败，丢弃
+  - `awaiting_confirmation` — retry_pending 内部状态（still_pending）
+- **与 Pitfall 53 的关系**：Pitfall 53 是"必须 crystallize"（写 pending）；本 Pitfall 是"crystallize 之后必须有人 drain"（融合）——两者构成完整闭环，缺一不可。
+
+## Pitfall 55：研究/评估/分析任务，大象直接分析而不派朱雀（2026-06-16 实战）
+
+- **坑**：主公问"研究这两个（ICR + PerfCodeBench）能否提升青蛇的执行力"→ 大象直接 `web_extract` 两个链接 + 自己开始分析 → 主公纠正：**"研究任务应该朱雀把"**。大象在"快速响应"和"正确路由"之间选择了前者，跳过了"先问自己：这是研究还是问答"这道自检。
+- **症状**：
+  - 主公发"研究 X..."/"评估 Y...能否..."/"分析...和...的区别"
+  - 大象秒开 `web_extract` / `web_search` 自己分析
+  - 跳过 30 秒自检 #3 —— 回答了"是否需要研究？=是"但没执行"→派朱雀"的后续动作
+- **修法**——任何"研究 X / 评估 Y / 分析 Z"类指令，大象的行为顺序：
+  1. **先判语义**：属于研究/评估/方案/技术取舍（不是简单问答）→ 立即派朱雀
+  2. **即使是"快速评估一下"语气**，如果本质是研究/分析，仍派朱雀。大象不做以下动作：`web_extract` 论文、`web_search` 项目资料、阅读文档原文、自己写分析初稿
+  3. **派朱雀前只做**：确认任务属于研究/分析类 → 按 Brief 模板派朱雀（可附已拉取的上文作为 context，但不再继续读材料）
+- **反例信号**（命中其中任一就要警觉，立即停止分析并改派朱雀）：
+  - "研究这两个..."/"评估一下...能否..."/"分析...和...的区别"/"比较...和..."/"看看...是否可以..."
+  - 大象已经自己在拉 `web_extract` / `web_search` + 开始写分析结论
+  - "快速评估一下"后缀（语气词不改变语义类别）
+- **实战背景**（2026-06-16 16:40）：主公发"https:...，研究这两个能否提升青蛇的执行力"→ 大象 `web_extract` 了两个链接+开始比对→主公一句"研究任务应该朱雀把"纠正。正确流程应是：识别为研究/评估任务 → 立即派朱雀 → 朱雀出推荐方案+选项 → 主公拍板 → 大象派执行角色落地。本 session 后续的朱雀→主公→青蛇全链路即按此正确流程完成。
 
 ## 按需引用
 
@@ -430,3 +570,7 @@ L4 朱雀场景（仅特难）：
 | profile config schema | `references/profile-config-schema-2026-06-14.md` |
 | 历史完整展开归档 | `references/routing-brain-expanded-archive-2026-06-15.md` |
 | jobs.json 提交卫生工具（文本级 patch 模板） | `scripts/safe_jobs_json_patch.py` |
+| Rainevo crystallize 完整流程（crystallize + auto_confirm + retry_pending 状态机 + fusion 管道缺调度修复） | `references/rainevo-crystallize-pipeline-2026-06-16.md` |
+| gitignore `**` 否定模式父目录约束（`/profiles/**` 阻止 negate 生效的正确写法） | `references/gitignore-negation-parent-directory-constraint.md` |
+| qingshe-self-check 轻量门禁落地案例（朱雀→主公→青蛇全链路） | `references/qingshe-self-check-implementation-2026-06-16.md` |
+| huben-forward CDP 浏览器通道模式（端口 9230 + 连接常驻浏览器/主公指令可绕过"先朱雀后选项"） | `references/huben-cdp-browser-channel-2026-06-16.md` |
