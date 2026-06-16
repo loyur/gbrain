@@ -14,6 +14,8 @@ run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
 
 start=$SECONDS
 cd "$HERMES_HOME"
+# 路径自检：避免 cd 偏移或脚本缺失时静默退出（2026-06-16 12:10 故障根因）
+[ -f scripts/crawlers/retail_sentiment_a_share.py ] || { echo "缺少爬虫脚本: scripts/crawlers/retail_sentiment_a_share.py"; exit 2; }
 PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/retail_sentiment_a_share.py --window evening >"$run_log" 2>&1
 rc=$?
 
