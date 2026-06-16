@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.6.0
+version: 1.7.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -261,10 +261,66 @@ L4 朱雀场景（仅特难）：
 
 ## Pitfall 46：Background process `notify_on_complete` 通知不可靠，必须自驱 4 件套（2026-06-15 教训）
 
-- **坑**：`notify_on_complete=true` 是最佳努力通知，可能延迟或丢失；等待通知会导致误判“任务还在跑”。
+- **坑**：`notify_on_complete=true` 是最佳努力通知，可能延迟或丢失；等待通知会导致误判"任务还在跑"。
 - **修法**：派工后记录 session/pid 和预期 commit 数，等待一小段时间后主动查进程、`git log`、`git show --stat --name-only`、`git status --short` 和完整报告。
 - **完成判据**：以新 commit、进程退出、报告内容和工作区状态组合判断；不信 dispatcher takeaway 的单行摘要。
 - **汇报约束**：未自驱 verify 前，不声称已完成；发现 commit 已落盘但通知未到时，直接按 4 件套结果汇报。
+
+## Pitfall 48：仓库遗留 M + runtime 噪声 → 白虎一并审查 + 白虎自驱按主题拆 commit（2026-06-16 实战）
+
+- **坑**：日常操作中仓库经常累积 N 个主题的遗留 modified + 1 个 `cron/jobs.json` runtime 噪声 + 一些 untracked。一次性大筐 commit 会让 commit message 模糊、review 范围失控；按主题逐个 patch 又会发现每个主题需要独立的 review_gate pathspec + 独立的 review 跑批。
+- **症状**——派工前的 git status 长这样：
+
+  ```
+   M cron/jobs.json                              ← runtime 噪声，不 commit
+   M skills/X/SKILL.md                          ← 主题 A
+   M skills/X/references/foo.md                 ← 主题 A
+   M skills/Y/SKILL.md                          ← 主题 B
+   M skills/Y/references/bar.md                 ← 主题 B
+   M skills/Z/SKILL.md                          ← 主题 C
+  ?? skills/X/references/baz.md                 ← 主题 A 新增
+  ?? skills/X/references/qux.md                 ← 主题 A 新增
+  ```
+
+- **实战背景**（2026-06-16 四级路由落地后）：git status 6 处 M + 2 个 ??，分 3 主题（cron-health-watcher / wiki-content-management / hermes-self-rules-mutation）+ 1 个 cron/jobs.json runtime 噪声（diff 仅 `next_run_at`/`last_run_at` 时间戳）。主公指令"让白虎一并审查，pass 就补提交"。
+- **修法——按顺序 5 步**（**白虎自驱闭环，不转大象**）：
+  1. **预分类**（大象派工前）：用 `git diff --stat <dir>` 看每个 M 的主题归属；用 `git diff cron/jobs.json | head -50` 确认是否只是 runtime 字段（`next_run_at` / `last_run_at` / `last_status` / `last_error` / `state`），按 memory 铁律排除——**不 commit**
+  2. **派白虎一并审查**（大象派工）：1 个 Brief 涵盖 N 主题（不是 N 个 Brief），白虎给 N 主题各独立 verdict（PASS / FAIL / WARN）。白虎审查 = 内容质量人工审查（是否安全可提交、潜在风险、是否符合 skill 规范）；review_gate = 语法/安全自动审查；两者**不**重复，是互补
+  3. **白虎自驱按主题拆 N commit + 白虎跑 review_gate + 白虎 commit**（**关键：白虎审查范围内白虎自己 commit，**不**转大象**——见 `rules/gates.md` 第 80+95+96 行）：每个 commit 独立 `git add <files>` + 独立 `CODEX_REVIEW_PATHS` 限定 + 独立 `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 + 独立 review_gate 跑批 + 独立 4 件套 path 对账
+  4. **runtime 噪声永远不 commit**：让它保持 M 状态（每次 cron runner 写入会自动刷新），下次再遇到同状态是已知现象
+  5. **白虎向大象汇报**（白虎→大象→主公）：每 commit 一行 emoji（hash + 主题 + 文件数 + 风险 tier），白虎 WARN 不阻塞但要明确列出（白虎在 §"白虎越界"段也写过类似教训）；大象收到汇报后**只做 4 件套 + path 对账验证 + 状态行汇报主公**，**不**重新跑 review_gate（已由白虎跑过）
+- **关键纪律**：
+  - **白虎审查 ≠ review_gate**：前者人审内容质量，后者机审语法/质量/安全
+  - **白虎审查范围内白虎自驱 commit 闭环**（gates.md 第 80+95 行）；**大象不提交业务改动**（gates.md 第 96 行铁律）——**不**转大象 commit
+  - 大象元规则变更（AGENTS.md / rules/*.md / skills/devops/hermes-routing-brain SKILL.md）→ 大象按 gates.md 第 96 行可收口 commit
+  - 每个主题的 pathspec 必须显式指定（**禁止 `git add -A`**——会顺手把 cron/jobs.json runtime 噪声 commit）
+  - review_gate 必须用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` **同时**限定（缺一不可）
+  - 每个 commit 后必跑 4 件套 + path 对账（声明文件 = `git show --name-only` 实际清单，零漂移）
+  - tier 选择：A/B 主题大多 low（纯文档增量），C 类 meta-rule 用 medium
+- **反例信号**（命中其中任一就要警觉）：
+  - 主公说"一并审查"或"pass 就补提交"——隐含 N 主题拆 commit
+  - `cron/jobs.json` 在 M 列表——先 diff 确认只是 runtime 字段
+  - untracked 文件 > 0——白虎审查时确认每个 ?? 是哪个主题的
+  - 多主题共用同一文件——必须先拆文件归属再派白虎（罕见但可能）
+- **实战 commit 链**（2026-06-16 收口，**违规示范**）：`7c228f6` cron-health-watcher / `155a9b8` wiki-content-management / `751f770` hermes-self-rules-mutation——3 commit **由大象违规跑 review_gate + commit**（违反 gates.md 第 96 行"大象不提交业务改动"）。**正确流程**：白虎审查完白虎自己跑 review_gate + commit；大象只验证 4 件套 + 状态行汇报主公。**主公 2026-06-16 16:05 明确纠错**。
+
+## Pitfall 49：白虎审查范围内白虎自驱 commit 闭环，大象不转 commit 业务改动（2026-06-16 实战）
+
+- **坑**：`rules/gates.md` 第 80+95 行已经写明白虎在审查范围内可 commit；第 96 行明确"大象不提交业务改动；仅在自身 rules/AGENTS/SOUL/skills 元规则变更且门禁通过时可收口提交"。但实操惯性让大象在"白虎审查 PASS → 大象跑 review_gate → 大象 commit"模式里多转一道——既违反 gates.md 第 96 行（业务改动不应大象 commit），也浪费一道派工。
+- **症状**：
+  - 大象在白虎审查完后再跑一遍 `git add` + `scripts/review_gate.sh` + `git log` 4 件套
+  - 大象 commit message 是其他角色 skill 改动（如 `feat(skills): cron-health-watcher ...`），但 author=大象 profile
+  - 主公追问"白虎不是可以自行直接补 commit 吗"
+- **修法**：
+  - **白虎审查范围内低风险改动 → 白虎自驱**：白虎跑 review_gate（CODEX_REVIEW_PATHS + CODEX_REVIEW_AUTO_COMMIT_PATHS 限定）→ 白虎 commit → 白虎跑 4 件套 → 白虎向大象回传
+  - **大象元规则变更（AGENTS.md / rules/*.md / skills/devops/hermes-routing-brain SKILL.md / SOUL.md）→ 大象按 gates.md 第 96 行可收口 commit**
+  - **大象收到白虎 commit 回传后**：4 件套 + path 对账验证（防御性）+ 状态行汇报主公；**不**重跑 review_gate（已由白虎跑过）、**不** amend / reword 白虎 commit
+- **反例信号**（命中任一就要警觉）：
+  - 白虎 verdict=pass 后大象自己跑 `git add` + `scripts/review_gate.sh` + commit —— 业务改动违规
+  - commit message 用 `feat(skills):` / `fix(skills):` 等非大象自身 skill 前缀，但 author 仍是大象 —— 应改派白虎 commit
+  - "白虎审查+大象 commit"作为默认模式——必须改派白虎自驱
+- **实战背景**（2026-06-16 16:05）：主公在白虎一并审查 3 主题遗留改动 PASS 后，纠正"白虎不是可以自行直接补 commit 吗，不需要再转回大象"。当时大象已违规 commit 了 `7c228f6` / `155a9b8` / `751f770` 三个 commit，未 revert（已落盘）；但更新 Pitfall 48 + 本 Pitfall 49 强化规则，避免后续重复违规。
+- **与 Pitfall 42 的对比**：Pitfall 42（wiki 任务误派青龙）是**改派方向**；本 Pitfall 是**commit 主体归属**——两者都是大象违反 gates.md 的不同切面。
 
 ## 按需引用
 
