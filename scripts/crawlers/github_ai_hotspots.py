@@ -18,7 +18,7 @@ from typing import Any
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/ai"
 RAW_ROOT = WIKI_ROOT / "raw/09-AI热点与信息"
-COMPILED_ROOT = WIKI_ROOT / "compiled/09-AI热点与信息"
+COMPILED_ROOT = WIKI_ROOT / "compiled/AI热点与信息"
 
 
 @dataclass(frozen=True)

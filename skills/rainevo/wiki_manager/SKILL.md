@@ -483,7 +483,7 @@ $any_missing || echo "ALL COVERED"
 
 **现象**：源目录（散目录）与目标目录（固定分类）有同名 .md 冲突时，子代理 / 大象容易按文件 mtime 选「源更新更准 → 覆盖目标」。
 
-**反例（2026-06-14）**：`ai/compiled/记忆系统/2026-W24-...md`（mtime 6/14）vs `04-记忆系统与知识库/2026-W24-...md`（mtime 6/10）。表面看源「更新更准」，但实质源是错路径残留（manifest.target_path 仍写 `ai/compiled/记忆系统/`），是编译流水线 target_path 配置 bug 的临时输出，**不能覆盖**目标目录正确路径的历史。
+**反例（2026-06-14，历史编号迁移前）**：同名文件同时出现在旧编号目录和新无编号目录时，不能只按 mtime 覆盖；必须检查 `manifest.target_path` 是否指向 `config/wiki_classification.yaml` 的当前 `domain_categories.ai` 板块。错路径输出只能保留为 `__legacy` 或回源重编，不能覆盖当前正确目录的历史。
 
 **正确做法（冲突时核对清单）**：
 
@@ -495,13 +495,13 @@ for f in <冲突源文件>; do
   [ -f "${f}.manifest.json" ] && cat "${f}.manifest.json"
 done
 
-# 2. 检查 manifest.target_path 是否符合 9 类固定结构
+# 2. 检查 manifest.target_path 是否符合当前 domain_categories.ai 固定板块
 grep -h "target_path" <散目录>/.*.manifest.json
-# 若指向 `ai/compiled/<散目录名>/` 而非 9 类目录 → 错路径残留
+# 若指向 `ai/compiled/<散目录名>/` 而非当前 AI 板块 → 错路径残留
 ```
 
 **判断优先级**：
-1. `target_path` 符合 `ai_directory_policy.md` 9 类固定结构的一方优先保留
+1. `target_path` 符合 `config/wiki_classification.yaml` 当前 AI 板块的一方优先保留
 2. `target_path` 指向历史散目录 = 错路径残留（流水线 bug），即使 mtime 更新，也不应覆盖正确路径
 3. 同份 raw 的两次编译（sources / raw_files 完全相同）+ `target_path` 错 = 错路径残留，保留 manifest 作为 bug 证据
 4. mtime 是文件系统写入时间，**不是「内容质量」指标**

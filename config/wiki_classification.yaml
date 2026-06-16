@@ -31,15 +31,16 @@ categories:
 
 domain_categories:
   ai:
-    - 01-AI技术与模型
-    - 02-Agent与自动化系统
-    - 03-AI工程与工具链
-    - 04-记忆系统与知识库
-    - 05-AI产品与应用
-    - 06-AI基础设施
-    - 07-治理安全与评测
-    - 08-Agent运行经验
-    - 09-AI热点与信息
+    - AI技术与模型
+    - Agent与自动化系统
+    - AI工程与工具链
+    - 记忆系统
+    - AI产品与应用
+    - AI基础设施
+    - 治理安全与评测
+    - Agent运行经验
+    - AI热点与信息
+    - 自动进化
   finance:
     - AI算力
     - 个股分析
@@ -57,15 +58,16 @@ domain_categories:
 
 category_rules:
   ai:
-    01-AI技术与模型: [模型, LLM, 多模态, Transformer, 推理技术, 训练方法, benchmark, 论文, 架构]
-    02-Agent与自动化系统: [agent, Agent, 自动化, 工作流, 调度, 工具调用, 多智能体, orchestration]
-    03-AI工程与工具链: [SDK, API, CLI, 工具链, 工程, 测试, 部署, 开发工具]
-    04-记忆系统与知识库: [记忆, 知识库, RAG, 检索, 索引, wiki, recall, embedding]
-    05-AI产品与应用: [产品, 应用, 场景, 用户, 体验, copilot, app]
-    06-AI基础设施: [基础设施, 算力, GPU, 推理服务, 训练平台, serving, 集群, 存储]
-    07-治理安全与评测: [治理, 安全, 评测, 红队, 合规, 风险, guardrail, benchmark]
-    08-Agent运行经验: [运行经验, 派工, 门禁, review gate, crystallize, cron, 超时, retry]
-    09-AI热点与信息: [热点, 信息, 新闻, 发布, GitHub, 趋势, 资讯, 更新]
+    AI技术与模型: [模型, LLM, 多模态, Transformer, 推理技术, 训练方法, benchmark, 论文, 架构]
+    Agent与自动化系统: [agent, Agent, 自动化, 工作流, 调度, 工具调用, 多智能体, orchestration]
+    AI工程与工具链: [SDK, API, CLI, 工具链, 工程, 测试, 部署, 开发工具]
+    记忆系统: [记忆, 知识库, RAG, 检索, 索引, wiki, recall, embedding]
+    AI产品与应用: [产品, 应用, 场景, 用户, 体验, copilot, app]
+    AI基础设施: [基础设施, 算力, GPU, 推理服务, 训练平台, serving, 集群, 存储]
+    治理安全与评测: [治理, 安全, 评测, 红队, 合规, 风险, guardrail, benchmark]
+    Agent运行经验: [运行经验, 派工, 门禁, review gate, crystallize, cron, 超时, retry]
+    AI热点与信息: [热点, 信息, 新闻, 发布, GitHub, 趋势, 资讯, 更新]
+    自动进化: [自动进化, 自进化, self-evolution, evolution, 自我改进, 反馈闭环, 学习闭环]
 
   finance:
     AI算力: [算力, 光模块, 光通信, CPO, HBM, GPU, AI服务器, 数据中心, 半导体, 芯片, PCB, 液冷]
