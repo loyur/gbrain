@@ -13,6 +13,7 @@ import re
 import hashlib
 import secrets
 import shutil
+import signal
 import sys
 import time
 import uuid as uuid_mod
@@ -42,6 +43,9 @@ TARGET_GROUP_NAME = "虎贲中郎将"
 ZSXQ_COOKIE_PATH = Path.home() / ".config" / "zsxq_cookies.json"
 
 logger = logging.getLogger("zsjx_forward")
+
+# Process-wide start timestamp; set in main() for soft/hard timeout accounting
+_RUN_START_TS: float = 0.0
 
 
 class ContentRejectedError(RuntimeError):
@@ -1695,6 +1699,19 @@ def forward_zsxq(args: argparse.Namespace) -> dict[str, Any]:
 
         try:
             for idx, rec in enumerate(records, start=1):
+                # Soft timeout check — gracefully stop if time budget exceeded
+                soft_timeout = getattr(args, "soft_timeout", 0) or 0
+                if soft_timeout > 0 and _RUN_START_TS > 0:
+                    elapsed = time.time() - _RUN_START_TS
+                    if elapsed > soft_timeout:
+                        logger.warning(
+                            "ZSXQ soft timeout reached (%ds > %ds), breaking; %d records deferred to next run",
+                            int(elapsed), soft_timeout, len(records) - idx + 1,
+                        )
+                        summary["status"] = "soft_timeout"
+                        summary["deferred_to_next_run"] = len(records) - idx + 1
+                        break
+
                 # Determine skip reasons from DB content
                 ext = json.loads(rec.extended_fields) if rec.extended_fields else {}
                 media_type = ext.get("zsxq", {}).get("media_type", "")
@@ -2329,12 +2346,38 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed-only", action="store_true",
                         help="Legacy seed-only mode (no longer used by ZSXQ DB queue mode)")
     parser.add_argument("--pretty", action="store_true")
+    parser.add_argument(
+        "--soft-timeout",
+        type=int,
+        default=int(os.environ.get("FORWARD_SOFT_TIMEOUT", "0")),
+        help="Soft timeout in seconds; if exceeded, stop forwarding gracefully and defer remaining records (default: 0=disabled)",
+    )
+    parser.add_argument(
+        "--hard-timeout",
+        type=int,
+        default=int(os.environ.get("FORWARD_HARD_TIMEOUT", "0")),
+        help="Hard timeout in seconds; SIGALRM fires to force-exit with code 124 (default: 0=disabled)",
+    )
     return parser
 
 
 def main() -> int:
+    global _RUN_START_TS
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
     args = build_parser().parse_args()
+
+    _RUN_START_TS = time.time()
+
+    # Hard timeout: SIGALRM fires to force-exit with code 124 (gtimeout-compatible)
+    if args.hard_timeout and args.hard_timeout > 0:
+        def _hard_kill(signum, frame):
+            elapsed = int(time.time() - _RUN_START_TS)
+            logger.error("HARD TIMEOUT reached (%ds >= %ds), forcing exit 124", elapsed, args.hard_timeout)
+            raise SystemExit(124)
+        signal.signal(signal.SIGALRM, _hard_kill)
+        signal.alarm(args.hard_timeout)
+        logger.info("Hard timeout armed: %ds (SIGALRM)", args.hard_timeout)
+
     if args.source_group_id is None:
         args.source_group_id = list(SOURCE_GROUP_IDS)
     if args.jiuyan_limit is None:
@@ -2381,9 +2424,15 @@ def main() -> int:
         summary["status"] = "failure"
     elif any(status == "partial_failure" for status in statuses):
         summary["status"] = "partial_failure"
+    elif any(status == "soft_timeout" for status in statuses):
+        summary["status"] = "partial_failure"
+
+    # Cancel pending SIGALRM — forwarding completed within budget
+    signal.alarm(0)
 
     # Attach rate limiter summary
     summary["rate_state"] = get_rate_limiter().state_summary()
+    summary["elapsed_seconds"] = int(time.time() - _RUN_START_TS)
 
     print(json.dumps(summary, ensure_ascii=False, indent=2 if args.pretty else None))
     return 0 if summary["status"] in {"success", "partial_failure"} else 1
