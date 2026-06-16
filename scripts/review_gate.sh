@@ -360,11 +360,61 @@ do_opencode_review() {
   return 0
 }
 
-# === High risk: codex review ===
+# === High risk: GLM-5.2 review (primary) + codex (fallback) ===
+
+do_glm_review() {
+  local result=0
+  echo ">>> GLM-5.2 Review (high tier, primary)..."
+
+  local output
+  # Build pathspec for glm_review.sh from CODEX_REVIEW_PATHS
+  local glm_paths="${CODEX_REVIEW_PATHS:-${CODEX_REVIEW_AUTO_COMMIT_PATHS:-}}"
+  if [[ -z "$glm_paths" ]]; then
+    # Fall back to staged file list
+    glm_paths="$(git diff --cached --name-only 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
+  fi
+
+  if [[ -z "$glm_paths" ]]; then
+    echo "GLM Review: no paths to review"
+    return 1
+  fi
+
+  output=$("$SCRIPT_DIR/glm_review.sh" --paths "$glm_paths" 2>&1) || result=$?
+
+  echo "$output"
+  echo ""
+
+  if [[ "$result" -ne 0 ]]; then
+    echo "GLM-5.2 Review: FAILED (exit code $result)"
+    return 1
+  fi
+
+  # Check the verdict in the last JSON line
+  local last_json
+  last_json="$(printf '%s\n' "$output" | grep -E '^\s*\{.*"verdict"' | tail -1)"
+  if [[ -z "$last_json" ]]; then
+    echo "GLM-5.2 Review: FAILED (no verdict JSON in output)"
+    return 1
+  fi
+
+  local verdict
+  verdict="$(printf '%s' "$last_json" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('verdict',''))" 2>/dev/null || true)"
+
+  case "$verdict" in
+    PASS|PASS_WITH_NOTE)
+      echo "GLM-5.2 Review: PASSED ($verdict)"
+      return 0
+      ;;
+    *)
+      echo "GLM-5.2 Review: FAILED ($verdict)"
+      return 1
+      ;;
+  esac
+}
 
 do_codex_review() {
   local result=0
-  echo ">>> Codex Review (high tier)..."
+  echo ">>> Codex Review (high tier, fallback)..."
 
   local output
   output=$("$SCRIPT_DIR/codex_review_gate.sh" --uncommitted 2>&1) || result=$?
@@ -585,14 +635,21 @@ main() {
       fi
       ;;
     high)
-      echo "=== Running high-risk review (codex) ==="
+      echo "=== Running high-risk review (GLM-5.2 + codex fallback) ==="
       if [[ "$bypass_high_double_review" == "true" ]]; then
         echo "--single-review is a no-op: high risk already uses one codex review"
       fi
+      # Try GLM-5.2 first, fall back to codex
+      local glm_pass=false
       if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
-        do_codex_review || review_pass=false
+        do_glm_review && glm_pass=true || glm_pass=false
+        if [[ "$glm_pass" == "false" ]]; then
+          echo "GLM-5.2 failed, falling back to codex..."
+          do_codex_review || review_pass=false
+        fi
       else
         echo "Codex review skipped (CODEX_REVIEW_ENABLED=0)"
+        do_glm_review || review_pass=false
       fi
       ;;
   esac
