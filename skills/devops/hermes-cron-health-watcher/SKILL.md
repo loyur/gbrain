@@ -1,5 +1,7 @@
+---
 name: hermes-cron-health-watcher
 description: 当需要在玄武(xuanwu)角色下执行 Hermes cron 健康巡检和自愈派工时使用。覆盖读取 jobs.json/heal_state、识别需修复项、按 SILENT/异常规则输出报告、避免重复派工已修复问题。修复链路固定为青龙执行；青龙失败后朱雀研究方案；再交青龙按方案落地。
+---
 
 # Hermes Cron Health Watcher
 
@@ -14,6 +16,14 @@ description: 当需要在玄武(xuanwu)角色下执行 Hermes cron 健康巡检�
 3. 朱雀产出方案后，再派青龙按方案落地修复、fresh verification、review gate 和 commit。
 
 朱雀不执行落地、不提交、不做外部副作用。青龙处理高后果项（权限/凭证/provider、SQL/迁移、删除/清理、重启、实盘或对外发送）时必须先 BLOCKED 并说明所需确认。
+
+## no_agent 嵌套子进程超时（高频 bug class）
+
+cron 报 `last_error="Script timed out after Xs"` 但 `logs/cron/no_agent/<job>_<stamp>.log` 内容显示 `HERMES_CRON_EXIT rc=0` + 业务成功 JSON → **几乎确定是 `subprocess.run` 不杀进程组的孤儿 pgrp**（wrapper 死，zsh/Python 持 fd 续写 run_log）。这是 hermes-agent 上游设计缺陷，影响任何含嵌套子进程的 no_agent 任务。
+
+- 诊断：BSD `stat -f "%SB" "%Sm"` 对比 run_log 的 birth vs mtime；若 mtime ≫ birth 即 orphan pgrp 续写。
+- 派工：**先朱雀出方案 + 同步派青龙 fire-fight 调高 timeout**（双轨）；结构根治需改 `~/hermes-agent/cron/scheduler.py`（start_new_session + killpg）并给 NousResearch 提 PR。
+- 完整诊断流程、修复双轨、env 陷阱（`FORWARD_DRAIN_ALL=1` 是 no-op）、派工分类详见 `references/cron-no_agent-subprocess-orphan-pgrp.md`。
 
 ## 必读证据
 
@@ -61,13 +71,22 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 对每个候选异常必查：
 
 ```bash
-git -C /Users/loyuruan/.hermes log --oneline -10 -- <script-path>
+# 1. 用 --all 才能看到其它分支上的 fix(self-heal) commit
+git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <wrapper-script-path>
+# 2. 如果 wrapper 调用了共享脚本（如 run_tushare_group.sh），也要查共享脚本的 log
+git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <shared-script-path>
 rg -A20 '"<job-id>":' /Users/loyuruan/.hermes/state/cron_heal_state.json
 ls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat
 git -C /Users/loyuruan/.hermes status --short
 ```
 
-如果脚本已在自愈轮 `fix(self-heal)` commit、`consecutive_failures=0`、`suspended=false` 且未到下次调度窗口，写“等待下次调度窗口验证”，不重复派工。
+判定（按优先级）：
+
+1. 共享脚本已 `fix(tushare)/fix(self-heal)` commit + `jobs.consecutive_failures=0` + 未到下次窗口 → 写"等下次调度窗口验证"
+2. wrapper 已 `fix(self-heal)` commit + 同上 → 等验证
+3. 无针对性 commit + 单次失败 + 未到下次窗口 + 无高后果风险 → 等下次窗口（不派工）
+4. 无针对性 commit + 涉及 provider/凭证/高后果 → 升级朱雀研究，不要盲修
+5. 共享脚本只修了**根因类**（如 UTF-8 byte-drop）但未对应当前 job 错误（venv/超时/LLM 鉴权）→ 不算"已修"，按实际错误判定
 
 `cron/jobs.json` 被 delivery/runner 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。
 
@@ -112,4 +131,22 @@ hermes --profile qinglong --cli --yolo -z "<Brief with zhuque plan>"
 
 - 无异常时输出 **[SILENT]** 且仅此一行。
 - 有异常时输出简短 Markdown：总体状态、异常表、证据、青龙修复状态、朱雀方案状态、review gate/commit 状态。
-- 未能确认实际修复成功时，不要写“已修复”；写“已派青龙/等待青龙回传/已升级朱雀研究/等待方案落地/等待下轮验证/需确认”。
+- 未能确认实际修复成功时，不要写"已修复"；写"已派青龙/等待青龙回传/已升级朱雀研究/等待方案落地/等待下轮验证/需确认"。
+
+## Watcher 在 cron 上下文的行为约定
+
+cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z <brief>` 派青龙，走"落 Brief + 报告"路径：
+
+1. 把派工 Brief 写成 `~/.hermes/cron/output/cron-heal-watcher/brief_<job-id>_<topic>.md`（参考 `templates/qinglong-brief.md`）
+2. 报告里写"待主公确认的派工建议"，指明 brief 路径
+3. **不**直接 `terminal(background=true, ...)` 触发青龙——避免：
+   - 同一 job 在下个 6h watcher 周期被重复派工（`cron_heal_state.json` 的 `consecutive_failures` 滞后于真实 commit，可能没更新）
+   - notify 不可靠（参考 `hermes-routing-brain` Pitfall 46）导致主公看不到结果
+   - watcher 自身 900s timeout 撞上青龙长任务
+4. 角色描述说"派青龙"在 cron 上下文的具体实现 = 落 Brief + 报告，由主公或下一周期 watcher 走 `terminal background=true` 实际派
+
+**例外**：watcher 在主公主动对话（main session）中被触发时，按角色描述直接 `hermes --profile qinglong --cli --yolo -z <brief>` 派工。
+
+## 编码错误字节级诊断（bash 3.2 + 中文标点）
+
+看到 cron wrapper output md 报 `'utf-8' codec can't decode byte 0xbc/0xef/0xe6 ... invalid start byte` 时，**先查 macOS bash 版本**（`bash --version`），3.2.x 命中 0xEF 吞掉模式。诊断流程、字节级取证、修复模式与案例研究见 `references/cron-encoding-utf8-byte-drops.md`。**修复必须 dry-run 验证**——加花括号不一定根治，用 `python3 -c "open(log,'rb').read().decode('utf-8')"` 显式解码一次确认无 traceback。**共因多 job 时合并派工**（`run_tushare_group.sh` 是 `f3287833` + `tushare-ths-member-weekly` 共用脚本，根因在 line 187 时只修一次即同时根治）。
