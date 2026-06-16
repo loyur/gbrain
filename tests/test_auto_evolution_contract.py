@@ -90,3 +90,42 @@ def test_auto_evolution_dispatcher_prompt_carries_review_path_contract() -> None
     ]
     missing = [phrase for phrase in required if phrase not in text]
     assert not missing, f"dispatcher prompt missing auto-evolution gate terms: {missing}"
+
+
+def test_auto_evolution_skill_defines_structured_evaluation_and_trace() -> None:
+    """The skill must codify the three-stage evaluation and the trace schema,
+    grounded in Anthropic skill-creator (quick_validate/grader/comparator) and
+    Meta-Harness (arXiv 2603.28052: full trace > summary)."""
+    skill = ROOT / "skills" / "local-imports" / "auto-evolution" / "SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+
+    required_sections = [
+        "## Structured Evaluation",
+        "## Execution Trace Capture",
+        "quick_validate",
+        "grader",
+        "comparator",
+        "trace_<NN>.json",
+        "raw_output_log",
+        "Meta-Harness",
+        "2603.28052",
+    ]
+    missing = [phrase for phrase in required_sections if phrase not in text]
+    assert not missing, f"auto-evolution SKILL.md missing evaluation/trace terms: {missing}"
+
+
+def test_auto_evolution_dispatcher_captures_full_trace() -> None:
+    """The dispatcher must persist qingshe's full stdout untruncated and emit a
+    trace_dir pointer — never a head-only summary. Static contract check."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+
+    # raw log must be written untruncated from the full output
+    assert "RAW_LOG=" in text
+    assert 'printf \'%s\\n\' "$QINGSHE_OUTPUT" > "$RAW_LOG"' in text
+    # wiki record must point at the trace rather than inlining a summary
+    assert "trace_dir:" in text
+    assert "raw_log:" in text
+    # the next run's brief must be told to read recent traces (proposer memory)
+    assert "trace_*.json" in text
+    assert "quick_validate" in text and "grader" in text and "comparator" in text

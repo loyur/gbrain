@@ -98,6 +98,7 @@ Preflight help checks:
 ## Daily Flow
 
 1. Pick one target only.
+   - **Before picking, read recent traces.** A proposer that sees past candidates' full traces proposes better next targets than one reading only scores (Meta-Harness, arXiv 2603.28052). Read the most recent 3 days' `reports/agent_artifacts/<date>/trace_*.json` and the `raw_output_log` they point at — look for the stage that failed last time (a `quick_validate` miss means the skill never triggered; a `grader` miss means a required field dropped; a `comparator` loss means a candidate that scored but regressed). The next target should address the most recent unresolved failure mode, not redo a green path.
 2. On even Asia/Shanghai dates, choose an optimization target from frequent or high-cost daily workflows.
 3. On odd Asia/Shanghai dates, choose a bugfix target from failures, review findings, cron errors, or repeated manual corrections.
 4. **Confirm execution tools are available.** At minimum one of: `delegate_task`, `terminal`/bash, `cronjob`, or Kanban dispatcher. If none of these tools exist in the current session, switch to **write-only mode**: produce the Brief, write the wiki record as `blocked`, and skip all execution steps (5–7). Do not guess at a fix or fabricate a dispatch.
@@ -133,6 +134,7 @@ Required fields:
 
 - target and risk tier
 - run mode: `daily_cron`, `manual_single`, or `manual_multi_round`
+- **trace_dir** — path to `reports/agent_artifacts/<date>/` holding this run's `trace_*.json`. The wiki record points to traces; it does not inline them. A reader needing the root cause opens the trace, not the wiki.
 - per-round summaries for every round attempted in the run
 - final outcome: success, failure, blocked, or no_change
 - changed source or core Markdown files
@@ -148,6 +150,7 @@ Template:
 - mode: <daily_cron|manual_single|manual_multi_round>
 - target: <path or workflow>
 - risk_tier: <low|medium-low|medium-high>
+- trace_dir: <reports/agent_artifacts/<date>/ holding trace_*.json, or none>
 - outcome: <success|failure|blocked|no_change>
 - source_changes/commits: <paths + hashes, or none>
 - no_commit_reason: <reason or none>
@@ -206,11 +209,95 @@ After source gate:
 4. Use the selected 12B or 27B tier to produce one candidate hypothesis.
 5. Apply one small patch only.
 6. Rerun the same eval or regression check.
-7. Keep the patch only when metrics improve or the repro is fixed.
-8. Restore the snapshot and record discard when the candidate fails.
-9. Run fresh verification plus `scripts/review_gate.sh --uncommitted` before git landing. For medium-high risk, set `REVIEW_TIER=high` so the unified gate performs double review.
+7. **Structured evaluation (see §Structured Evaluation).** Judge the candidate in three stages, not by a single eyeballed number:
+   - `quick_validate` — did the skill trigger? does the output carry required format/fields?
+   - `grader` — does the output satisfy the target's rule checks (contains/regex/section_present/max_chars/tool_called...)?
+   - `comparator` — is the candidate strictly better than the baseline on the same metric/repro?
+   - Record which stage decided, and why, in the trace (§Execution Trace Capture). The stage that decided is the lesson the next run reads.
+8. Keep the patch only when `comparator` decision is `keep` (metric strictly improves or repro fixed).
+9. Restore the snapshot and record discard when any stage fails — write the trace with `decision: restore` and the failing stage's detail. The discard trace is as valuable as the keep trace; do not skip it.
+10. **Write the round's trace** to `reports/agent_artifacts/<date>/trace_<NN>.json` before moving to the gate. No round is complete without a trace file.
+11. Run fresh verification plus `scripts/review_gate.sh --uncommitted` before git landing. For medium-high risk, set `REVIEW_TIER=high` so the unified gate performs double review.
 
 Task notes live under `ai/autoresearch/tasks/`. Runtime artifacts go under `run/autoresearch/` or `reports/agent_artifacts/`.
+
+## Structured Evaluation
+
+Every candidate patch is judged in three stages before it can land. This replaces the ad-hoc "rerun the same command, eyeball whether the number got better" pattern: the three stages are explicit, repeatable, and leave a record the next run can learn from.
+
+| Stage | Question it answers | Fail action |
+|---|---|---|
+| `quick_validate` | Did the skill trigger? Does the output carry the required format/fields? | Discard candidate, no patch applied |
+| `grader` | Does the output satisfy the target's rule checks? | Discard candidate |
+| `comparator` | Is the candidate strictly better than the baseline on the same metric/repro? | Restore snapshot, record discard |
+
+Why three stages and not one score: a single pass/fail number cannot tell the next run *why* a candidate failed — whether it never triggered (`quick_validate`), triggered but missed a required field (`grader`), or triggered and scored well yet regressed versus baseline (`comparator`). The stage that failed is the lesson, and it goes into the trace.
+
+### grader rule vocabulary
+
+Reuse the SkillOpt rule vocabulary so future convergence with gbrain's `skill-optimizer` stays cheap — share the vocabulary, do not import gbrain:
+
+- `contains` — output must include a literal string
+- `regex` — output must match a pattern
+- `section_present` — a named heading/section must appear
+- `max_chars` — output length ceiling
+- `min_citations` — minimum source/reference count (for research-shaped targets)
+- `tool_called` / `tool_not_called` — a specific tool was / was not invoked
+
+Rule checks are deterministic and free. If the target's quality is about sequencing, privacy, or refusal boundaries, hand-add an `llm` judge during brief construction — but default to rules to keep the daily loop bounded.
+
+### comparator
+
+The comparator runs the candidate and the baseline on the **same** metric or repro script and records the delta. Keep the candidate only when the delta is strictly positive (metric improves) or the repro is fixed. A flat or ambiguous delta restores the snapshot — the daily loop never lands a speculative improvement.
+
+This is a lightweight form of SkillOpt's `median-of-3 + epsilon=0.05` gate. The full SkillOpt gate (with train/sel/test split) lives in gbrain's `skill-optimizer` and stays untouched; the daily loop uses a single-shot or at-most-3-shot delta, not the full split, to keep cost and latency bounded.
+
+## Execution Trace Capture
+
+Every candidate round writes one trace file. The trace — not the wiki summary — is the source of truth for what happened in a run.
+
+This follows Meta-Harness (arXiv 2603.28052): a proposer with full access to past candidates' **source + scores + execution traces** improves far more than one given only scores or summaries. Summaries compress too aggressively and lose the root cause of every failure. In Hermes terms: the wiki record is the index, the trace is the memory the next run reads.
+
+### Trace schema
+
+Write to `reports/agent_artifacts/<date>/trace_<NN>.json`:
+
+```json
+{
+  "run_date": "2026-06-16",
+  "round": "01",
+  "mode": "daily_cron",
+  "target": "<path or workflow>",
+  "risk_tier": "medium-low",
+  "model_tier": "12B",
+  "baseline": {
+    "metric": "<metric name or repro id>",
+    "value": 0,
+    "command": "<exact baseline command>"
+  },
+  "candidate": {
+    "diff_summary": "<one-line description of the patch>",
+    "files": ["<allowed source path>"],
+    "preimage_hashes": {"<path>": "<sha>"}
+  },
+  "evaluation": {
+    "quick_validate": {"verdict": "pass", "detail": "<what triggered / what was missing>"},
+    "grader": {"verdict": "pass", "checks": [{"op": "contains", "arg": "...", "passed": true}]},
+    "comparator": {"baseline_value": 0, "candidate_value": 0, "delta": 0, "decision": "keep"}
+  },
+  "decision": "keep",
+  "commit_hash": "<sha or none>",
+  "no_commit_reason": "<reason or none>",
+  "raw_output_log": "<sibling .log path holding the candidate's full stdout, or none>"
+}
+```
+
+### Trace rules
+
+- One trace file per round, one trace_dir per run. The run's wiki record points to the directory, never inlines the traces.
+- The candidate's full stdout goes into a sibling `.log` (or `evaluation.detail`), not just the first few lines. Truncating the execution output to a head-only summary is the exact "compression too aggressively" failure Meta-Harness warns against — it throws away the root cause every future run needs.
+- Trace files are `runtime_artifact` (no-git). They are the proposer's memory across days, not source evidence.
+- Keep traces indefinitely for now; do not auto-clean. Traces are cheap disk, and early deletion breaks the cross-run memory that is the whole point.
 
 ## Medium-High Acceptance
 
@@ -242,3 +329,6 @@ Discard candidate (outcome `failure`) when verification inconclusive, metric fla
 - **Unverified write-only records** — In tool-gap fallback, still verify with any read-only tools available (for example `read_file`) that the Brief, daily record, and index were written. If readback is unavailable, say so explicitly in both final report and wiki record instead of implying full verification.
 - **Dispatching without execution tools** — If `delegate_task`, `terminal`, `cronjob`, and Kanban are all unavailable, set outcome `blocked`, list missing tools, write wiki. See `references/2026-06-13-tool-gap-fallback.md`.
 - **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — Wiki records MUST land under the `.hermes` runtime-memory root (gitignored), NOT under the `hermes-agent` source-repo root. The relative form `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` is interpreted from the **`.hermes` root** (i.e. absolute `~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md`). Reading it as relative to `hermes-agent/` puts the file in the source repo, where it is NOT gitignored and will be picked up as a source change (see 2026-06-11 and 2026-06-12 records committed in `3d36729`, violating this skill's own "wiki records are no-git" rule). In report/record content prefer the absolute `~/.hermes/...` form to remove the dual-root ambiguity. If the file-writing tool requires relative paths, anchor them to `~/.hermes`, not the source repo.
+- **Compressing the execution trace to a score/summary** — Truncating a candidate's `raw_output_log` to the first few lines, or storing only the final score/outcome in the trace, is the exact failure Meta-Harness (arXiv 2603.28052) warns against. A proposer reading only summaries cannot recover the root cause of past failures and underperforms one with full trace access. Always write the full stdout to the sibling `.log` and keep `evaluation.detail` concrete; the wiki record points to the trace, it does not replace it.
+- **Judging a candidate by a single eyeballed number** — "Reran the command, the number looked better" is not evaluation. Every candidate must pass the three stages (quick_validate → grader → comparator); the stage that failed is the lesson the next run reads. A flat or ambiguous delta restores the snapshot — the daily loop never lands a speculative improvement.
+- **Skipping the trace for a discard** — A restored/discarded candidate without a trace is a lost lesson. Write `trace_<NN>.json` with `decision: restore` and the failing stage's detail even when the patch was thrown away; the discard traces are what stops the next run from proposing the same dead end.

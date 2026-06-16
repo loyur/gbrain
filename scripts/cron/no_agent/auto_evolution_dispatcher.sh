@@ -53,17 +53,24 @@ ensure_dir "$WIKI_DIR"
 ensure_dir "$BRIEF_DIR"
 
 # --- Build brief prompt ---
+# Meta-Harness (arXiv 2603.28052): a proposer that reads past candidates' full
+# traces proposes better next targets than one reading only scores/summaries.
+# Inject "read recent 3 days of trace_*.json" into the brief so qingshe picks a
+# target informed by the most recent failure mode, not a green path.
 BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 你是青蛇(qingshe)。今天 ${TODAY} 是${MODE}。
 
 ## 任务
 按 auto-evolution 合约执行今日自动进化：
 1. 读 skills/local-imports/auto-evolution/SKILL.md（或等价路径）
-2. ${MODE}：偶数日选优化目标，奇数日选修错目标
-3. 执行一个安全目标（source/core_md 范围）
-4. fresh verification + scripts/review_gate.sh
-5. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md
-6. 更新 index.md
+2. **先回看最近 3 天的 trace**：读 reports/agent_artifacts/<昨日>/trace_*.json 及往前 2 天（若存在）。看每条 trace 的 evaluation 段——哪个 stage 失败（quick_validate=没触发 / grader=缺字段 / comparator=退步）。今日目标应针对最近一个未解决的失败模式，不重复已 green 的路径。
+3. ${MODE}：偶数日选优化目标，奇数日选修错目标
+4. 执行一个安全目标（source/core_md 范围）
+5. 每个候选走三段评测（quick_validate → grader → comparator），失败 stage 写进 trace
+6. fresh verification + scripts/review_gate.sh
+7. **每轮写 trace** 到 reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
+8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
+9. 更新 index.md
 
 ## 边界
 - 禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab
@@ -82,6 +89,8 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 将最终结果写入 stdout，包含：
 - 终态（DONE/DONE_WITH_CONCERNS/BLOCKED/NO_CHANGE）
 - 目标摘要
+- 三段评测结果（quick_validate/grader/comparator 各自 verdict）
+- trace 文件路径（reports/agent_artifacts/${TODAY}/trace_<NN>.json）
 - 验证结果
 - commit hash 或 no_commit_reason"
 
@@ -108,6 +117,15 @@ OUTCOME="no_change"
 COMMIT_HASH=""
 NO_COMMIT_REASON=""
 TARGET_SUMMARY=""
+TRACE_DIR="${BRIEF_DIR}"
+RAW_LOG="${BRIEF_DIR}/qingshe_raw.log"
+
+# Always persist the full qingshe stdout as the raw trace log, untruncated.
+# Meta-Harness (arXiv 2603.28052): full execution trace is the proposer's memory;
+# a head-only summary loses the root cause every future run needs.
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    printf '%s\n' "$QINGSHE_OUTPUT" > "$RAW_LOG"
+fi
 
 if [ -n "$QINGSHE_OUTPUT" ]; then
     # Extract outcome from output
@@ -146,6 +164,8 @@ cat > "$WIKI_FILE" << WIKI_END
 - mode: daily_cron
 - target: ${TARGET_SUMMARY:-auto-evolution dispatcher run}
 - risk_tier: medium-low
+- trace_dir: ${TRACE_DIR}
+- raw_log: ${RAW_LOG}
 - outcome: ${OUTCOME}
 - source_changes: ${COMMIT_HASH:+see commit ${COMMIT_HASH}}${COMMIT_HASH:-none}
 - source_commits: ${COMMIT_HASH:-none}
@@ -153,6 +173,7 @@ cat > "$WIKI_FILE" << WIKI_END
 - verification:
   - dispatcher launched qingshe profile: exit_code=${QINGSHE_EXIT}
   - qingshe output captured: $([ ${#QINGSHE_OUTPUT} -gt 0 ] && echo "yes" || echo "empty")
+  - full stdout persisted to raw_log (untruncated): $([ -s "$RAW_LOG" ] && echo "yes" || echo "no")
 - source_gate: ${COMMIT_HASH:+passed (commit ${COMMIT_HASH})}${COMMIT_HASH:-not run or no source change}
 - rounds:
   - single: dispatcher → qingshe → outcome=${OUTCOME}
@@ -200,6 +221,8 @@ ${QINGSHE_OUTPUT}
 - Mode: ${MODE}
 - Outcome: ${OUTCOME}
 - Commit: ${COMMIT_HASH:-none}
+- Trace dir: ${TRACE_DIR}
+- Raw log: ${RAW_LOG}
 BRIEF_END
 fi
 
@@ -213,6 +236,8 @@ if [ -n "$NO_COMMIT_REASON" ] && [ "$OUTCOME" != "success" ]; then
     echo "No commit reason: ${NO_COMMIT_REASON}"
 fi
 echo ""
+echo "Trace dir: ${TRACE_DIR}"
+echo "Raw log: ${RAW_LOG}"
 echo "Wiki: ${WIKI_FILE}"
 echo "Brief: ${BRIEF_FILE}"
 echo "Log: ${QINGSHE_LOG}"
