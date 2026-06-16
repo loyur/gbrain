@@ -119,3 +119,62 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 - [ ] 指令路径是 `scripts/record_trade.py`，且记录了 source trade id / 幂等信息。
 - [ ] 成本、carry、买回规则有对应 accounting 规则来源。
 - [ ] 同一笔交易在重试情况下不会重复记账。
+
+---
+
+## 主公指令触发器：「持仓操作：」
+
+主公消息以「持仓操作：」开头（如 "持仓操作：2026-06-16，15.271 卖出 领益智造 113600股"）= 标准化买入/卖出/清仓录入触发器。处理流程：
+
+1. **格式解析**：`日期 + 价格 + 动作（买/卖）+ 股票名 + 股数`（可选 notes）
+2. **代码转换**：用股票名查 ts_code（如 领益智造 = 002600.SZ）—— **必须用 6 位纯代码 + canonical `--ts-code` 参数传入**，**禁止**只传 6 位代码让脚本自动加后缀（见下方 Pitfall 1）
+3. **必须走 canonical 脚本**（`skills/SupremeFormless/scripts/record_trade.py --ts-code ...`），**禁止**直接 Python+psycopg 改 `portfolio_holding` / `stock_trades` / `portfolio_cash_balance`（见下方 Pitfall 2）
+4. **T+0 处理**：15:00 前卖出后买回同股，走脚本内置 T+0 逻辑——cost = 旧 cost + (买价 - 卖价)，脚本自动查 closed 旧持仓 + INSERT 新 active；**不**需要大象手工干预 portfolio_holding 状态
+5. **memory 铁律**："cost_price 是基础成本不做T覆盖；清仓股票从 holding 清理"
+
+---
+
+## Pitfalls
+
+### Pitfall 1 — record_trade.py 有 2 个版本，必须用 canonical（2026-06-16 实战）
+
+**坑**：`~/.hermes/scripts/record_trade.py`（旧版，约 Jun 11）和 `skills/SupremeFormless/scripts/record_trade.py`（canonical，参数化）**并存**。旧版用**位置参数 + 自动加 `.SZ`/`.SH`**（line 171：`ts_code = f"{code}.SZ" if code.startswith('00') or code.startswith('30') else f"{code}.SH"`）；canonical 用 `--ts-code` 完整传入。
+
+**真实事故**（2026-06-16 大象违规）：
+- 大象调 `~/.hermes/scripts/record_trade.py sell 002600.SZ 领益智造 113600 15.271 "清仓"`
+- 旧脚本 line 171 把 `002600.SZ` 当作 code，再加 `.SZ` → `ts_code='002600.SZ.SZ'`
+- 查 `portfolio_holding WHERE ts_code='002600.SZ.SZ'` 找不到 → 报"无可卖持仓，仅记录交易"
+- **stock_trades 写入错条**（ts_code='002600.SZ.SZ'），但 portfolio_holding 状态未更新
+- 大象被迫用 Python+psycopg DELETE 错条 + 直接 UPDATE portfolio_holding 状态 → **违反 skill 自身的"禁止临时手工改库"规则**
+
+**修法**——大象/agent 录入交易时：
+1. **永远用 canonical**：`skills/SupremeFormless/scripts/record_trade.py --ts-code 002600.SZ --name 领益智造 --action sell --shares 113600 --price 15.271 --trade-time "2026-06-16"`
+2. **不要**用 `~/.hermes/scripts/record_trade.py`（旧脚本位置参数风格 + 自动加 .SZ bug）
+3. **如果错用了旧脚本**：立刻 `DELETE FROM public.stock_trades WHERE ts_code LIKE '%.SZ.SZ' OR ts_code LIKE '%.SH.SH'`（删除错条）+ 用 canonical 重跑
+4. **保留 `~/.hermes/scripts/record_trade.py` 的存在**（主公可能用它的旧风格触发），但**大象/agent 默认走 canonical**
+
+### Pitfall 2 — 大象/agent 禁止直接改账务表（`portfolio_holding` / `stock_trades` / `portfolio_cash_balance`）
+
+**坑**：canonical `record_trade.py` 出 bug / 不支持新场景时，大象/agent **不能**直接用 Python+psycopg `INSERT` / `UPDATE` / `DELETE` 账务表——即使结果"看起来对"。
+
+**症状**：
+- 大象直接 UPDATE `portfolio_holding.status='active'` 撤销清仓标记，绕过 T+0 逻辑 → 后续 buy 走"加仓"分支（不是 T+0 继承），shares 翻倍
+- 大象直接 DELETE 错条 → 失去 append-only 的交易审计链
+- 大象直接 INSERT 一条手工账务 → 与 `stock_operation_log` 不一致 → 报表对不上
+
+**修法**：
+1. **永远通过 `record_trade.py` 写入**——脚本会自动维护 `stock_operation_log` + `portfolio_cash_balance` 一致性
+2. **如果脚本出 bug** → 派青龙/朱雀修脚本，**不**大象自己 workaround
+3. **如果必须手工改**（如紧急回填历史成交）→ 派独立 backfill 任务 + 显式 commit message + 触发主公确认
+4. **核验**：session 结束前 `git log --oneline -- 'scripts/record_trade.py'` 确认脚本未被 inline 修改
+
+### Pitfall 3 — record_trade.py 删除/修复错条：用 canonical 重跑，不用 Python+psycopg 手动
+
+**坑**：当大象误用错版脚本生成了错条（如 `002600.SZ.SZ`），**修法**不是用 Python+psycopg 手动 DELETE + UPDATE，而是：
+
+**修法**：
+1. 用 canonical 脚本重跑同一条交易（自动覆盖/对齐状态）
+2. 如果脚本做不到（如 ts_code 错到无法匹配任何记录），才用 Python+psycopg DELETE 错条 + INSERT 正确条，**显式标注** "错条清理"
+3. 删完立即 git log 检查无未提交改动（账务操作不该留 git 痕迹——除非改了 `record_trade.py` 脚本本身）
+
+
