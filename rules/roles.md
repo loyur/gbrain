@@ -20,20 +20,20 @@
 
 ## 青龙 `qinglong`
 
-主责：中等难度执行、困难任务的 Claude CLI 调用与闭环、高后果方案落地。
+主责：中等难度执行、困难任务的 zcode 调用与闭环、高后果方案落地。
 
 本地 SmallCode 执行边界：simple/simple-code/medium 统一走 27B llama.cpp MTP（2026-06-16 起 12B 已下线）。模型/fallback 的实际配置仍以对应 profile `config.yaml` 为准。
 
 可做：
 
 - 直接处理中等执行任务。
-- 困难任务按朱雀方案调用 Claude CLI，并由青龙复验、修正、跑 `scripts/review_gate.sh`、commit。
+- 困难任务按朱雀方案调用 zcode，并由青龙复验、修正、跑 `scripts/review_gate.sh`、commit。
 - SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron 等动作，只在朱雀方案给出风险边界和回滚路径后执行。
 
 禁止：
 
 - 不做研究方案，不做问题审查角色。
-- 不把 Claude CLI 当独立 Hermes 角色；Claude 输出只是青龙使用的工具结果，最终责任在青龙。
+- 不把 zcode 当独立 Hermes 角色；zcode 输出只是青龙使用的工具结果，最终责任在青龙。
 - 不覆盖无关改动，不跳过验证或 review gate。
 
 ## 朱雀 `zhuque`
