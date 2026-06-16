@@ -2,6 +2,7 @@
 model:
   default: qwen27b
   max_tokens: 32768
+  context_length: 131072
   provider: custom
   base_url: http://127.0.0.1:18085/v1
   api_key: placeholder
