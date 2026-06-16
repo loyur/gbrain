@@ -1,0 +1,9 @@
+#!/bin/bash
+# Auto-restore executable bit on crawler scripts after checkout
+set -u
+CHANGED_FILES=$(git diff-tree -r --name-only --no-commit-id "$3" "$1" 2>/dev/null || true)
+if echo "$CHANGED_FILES" | grep -q "^skills/SupremeFormless/scripts/crawling/"; then
+    for f in skills/SupremeFormless/scripts/crawling/*.sh; do
+        [ -f "$f" -a ! -x "$f" ] && chmod +x "$f" && echo "git-hook: restored +x on $f"
+    done
+fi
