@@ -62,7 +62,7 @@ metadata:
 | 问答、澄清、分类、汇总 | 大象 `main` | 直接答 |
 | L1 简单难度 repo-contained 执行 | 青蛇 `qingshe` | 直派 |
 | L2 中等执行 | 青龙 `qinglong` | 直派执行 |
-| L3 困难执行（青龙调用 Claude 模型/CLI） | 青龙 `qinglong` | 执行 |
+| L3 困难执行（青龙调用 zcode/高级模型 CLI） | 青龙 `qinglong` | 执行 |
 | L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案 |
 | Wiki 提炼、编译、索引、健康度、入库 | 玄武 `xuanwu` | 直派 |
 | 问题审查、风险排查、疑难验证 | 白虎 `baihu` | 审查 |
@@ -82,13 +82,13 @@ metadata:
 | diff 行数 | <=80 | 81-350 | 351-800 | >800 |
 | 跨模块 | 否 | 单模块 | 2-3 模块 | 多模块 / 跨 profile |
 | 风险 | 无 Red 项 | 中等风险 | 命中 Red 项（可逆） | 高后果 / 不可逆 / 2 次失败 |
-| 验证 | 单命令 | 多命令 | 完整验证 + Claude 复核 | 朱雀方案 + 人工 review |
+| 验证 | 单命令 | 多命令 | 完整验证 + 高级模型复核 | 朱雀方案 + 人工 review |
 
 分流：
 
 - **L1 简单**：青蛇直派；Wiki 类派玄武。
-- **L2 中等**：青龙直派执行，**不派朱雀、不调 Claude**（青龙默认模型即可）。
-- **L3 困难**：青龙直派执行，**必须调用 Claude 模型/CLI**（Claude Code CLI / claude sonnet/opus）做主力推理；按 `rules/routing.md` 高后果通道和 `rules/gates.md` 收口。**不派朱雀**——除非命中 L4 触发条件。
+- **L2 中等**：青龙直派执行，**不派朱雀、不调 zcode**（青龙默认模型即可）。
+- **L3 困难**：青龙直派执行，**必须调用高级模型/CLI 做主力推理**（如 zcode/GLM-5.2 等）；按 `rules/routing.md` 高后果通道和 `rules/gates.md` 收口。**不派朱雀**——除非命中 L4 触发条件。
 - **L4 特难**：先派朱雀出方案（朱雀不改文件、不 commit、不派执行），朱雀方案默认按 `rules/routing.md` 直接落地（主公 2026-06-15 选 A，例外：方案歧义 / 元规则变更 / 与已 commit 规则冲突）；落地由青龙执行，按 `rules/gates.md` 收口。
 
 ### 朱雀介入门槛（主公 2026-06-15 + 2026-06-16 四级路由）
@@ -104,8 +104,8 @@ L1 / L2 / L3 直派清单（不派朱雀）：
 | 测试适配/修复 | L1/L2 | 青蛇/青龙直派 | 无需方案研究 |
 | 配置微调、cron 参数调整 | L1 | 青蛇/青龙直派 | 低后果 |
 | 主公明确说"直接做"的任务 | 按难度 | 直派 | 主公已决策 |
-| 多模块重构、跨 profile、351-800 行 diff | L3 | 青龙 + Claude | 需 Claude 深度推理 |
-| 困难执行但根因/技术取舍已明确 | L3 | 青龙 + Claude | 已知但需 Claude 协助 |
+| 多模块重构、跨 profile、351-800 行 diff | L3 | 青龙 + zcode/高级 CLI | 需 zcode 深度推理 |
+| 困难执行但根因/技术取舍已明确 | L3 | 青龙 + zcode/高级 CLI | 已知但需高级模型协助 |
 
 L4 朱雀场景（仅特难）：
 
@@ -574,3 +574,4 @@ L4 朱雀场景（仅特难）：
 | gitignore `**` 否定模式父目录约束（`/profiles/**` 阻止 negate 生效的正确写法） | `references/gitignore-negation-parent-directory-constraint.md` |
 | qingshe-self-check 轻量门禁落地案例（朱雀→主公→青蛇全链路） | `references/qingshe-self-check-implementation-2026-06-16.md` |
 | huben-forward CDP 浏览器通道模式（端口 9230 + 连接常驻浏览器/主公指令可绕过"先朱雀后选项"） | `references/huben-cdp-browser-channel-2026-06-16.md` |
+| review_gate.sh auto-commit pathspec 修复（逗号转空格 normalization + 正确工作流 + 验证信号） | `references/review-gate-auto-commit-pathspec-2026-06-16.md` |
