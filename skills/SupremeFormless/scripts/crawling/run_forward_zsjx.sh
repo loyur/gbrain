@@ -14,6 +14,10 @@ export FORWARD_ENABLE_27B_CLEANUP="${FORWARD_ENABLE_27B_CLEANUP:-1}"
 export SF_CRAWLER_CLEANUP_27B_MODEL="${SF_CRAWLER_CLEANUP_27B_MODEL:-qwen27b}"
 export SF_CRAWLER_CLEANUP_27B_TIMEOUT="${SF_CRAWLER_CLEANUP_27B_TIMEOUT:-45}"
 
+# ── CDP 通道：连接主公常驻浏览器（固定 9230 端口）──
+# 用户手动启动：chrome --remote-debugging-port=9230 --user-data-dir=.../fixed-login
+export FORWARD_BROWSER_CDP_URL="${FORWARD_BROWSER_CDP_URL:-http://127.0.0.1:9230}"
+
 # ── 超时配置（从环境变量读取，默认 0=禁用）──
 SOFT_TIMEOUT="${FORWARD_SOFT_TIMEOUT:-0}"
 HARD_TIMEOUT="${FORWARD_HARD_TIMEOUT:-0}"
