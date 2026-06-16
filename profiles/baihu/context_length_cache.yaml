@@ -1,3 +1,0 @@
-context_lengths:
-  gpt-5.3-codex-spark@https://chatgpt.com/backend-api/codex: 128000
-  gpt-5.3-codex-spark@https://chatgpt.com/backend-api/codex/: 128000

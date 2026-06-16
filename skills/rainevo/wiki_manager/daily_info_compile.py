@@ -658,7 +658,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
         f"{text}"
     )
 
-    model_label = model or "deepseek/deepseek-v4-flash"
+    model_label = model or "xunfei/astron-code-latest"
     print(f"[daily_info_compile] Compiling shard {shard.batch_name}/{shard.source_key}/{shard.shard_no} "
           f"({len(shard.items)} items, {len(text)} chars) model={model_label}", file=sys.stderr)
 
@@ -1037,7 +1037,7 @@ SYSTEM_PROMPT = """\
 4. 严格保留顶部结构：标题、数据来源、生成时间、`---` 分隔线。
 5. 根据当天原始素材实际覆盖的主题内容输出合理数量的主题章节，每章用 `## 一、` `## 二、` `## 三、` ... 编号（中文数字顺序）。最少不强制，最多不超过 12 个章节。切勿输出第十三个及以后章节。
 6. 只输出主题章节；不要输出板块归类、摘要、关键信息、来源锚点等额外章节，不要输出任何投资风险或法律声明文字。
-7. 不要输出 END 标记之后的内容。如果原始素材有「小作文/段子群总结」「当日编译记录」等直接引用，可以保留作为附注章节，不强制删除。
+7. 不要输出小作文/段子群总结、当日编译记录或任何 END 标记之后的内容。
 
 ## 子章节编号规则
 
@@ -1195,7 +1195,7 @@ _AUDIT_USER_PROMPT_TEMPLATE = """\
 2. 正文必须以 <!-- AUTO-GENERATED:WIKI-MANAGER START --> 开始，并以 <!-- AUTO-GENERATED:WIKI-MANAGER END --> 结束。
 3. END marker 之后不得有任何非空内容。
 4. 一级主题章节标题必须使用中文数字编号（`## 一、` `## 二、` `## 三、` ...），编号需顺序递增且无重复。
-5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明。
+5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明、小作文、段子群总结、当日编译记录。
 6. 禁止用 ``` 三反引号代码围栏包裹全文或大段正文。
 7. YAML frontmatter 中不得出现 owner 字段；tags 中不得包含 Markdown 加粗 **、反引号、换行污染或明显说明性句子。
 8. 不得出现测试路径、pytest/tmp 路径、调试记录、来源文件路径。

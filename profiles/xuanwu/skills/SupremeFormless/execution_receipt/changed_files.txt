@@ -1,1 +1,0 @@
-skills/SupremeFormless/db/migrations/20260522_create_hindsight_schema.sql

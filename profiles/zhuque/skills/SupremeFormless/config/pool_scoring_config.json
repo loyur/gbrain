@@ -1,7 +1,0 @@
-{
-  "market_sentiment_filter": {
-    "enabled": true,
-    "sentiment_threshold": 50,
-    "promote_total_threshold_when_low": 85
-  }
-}
