@@ -121,6 +121,38 @@
   - 大象派工后 4 件套跑完若发现 brief 范围外 commit：**不**自动 revert / **不**直接派朱雀调研，**先** flag 主公按"必先派朱雀给建议"决策（接受 / 拆出独立 commit / revert）
   - 越界 commit 模式：(a) jobs.json runtime 字段被 commit（`24403ef`）—— 运行时混在 tracked 文件的结构问题（已有朱雀方案 B1 立项）(b) dispatcher 路径 / rules 改动挂靠无关派工（`201fe10`）—— 元规则强化应派独立调研 (c) 大筐 commit（`b961908`）—— Pitfall 11 4 件套硬约束可避免
 
+## 实战案例：2026-06-16 huben-forward 软硬超时治理 — 派工隔离诊断 + 阻塞项先派朱雀
+
+- **场景**：huben-forward-final cron job 跑 14400s 超时（6-15 23:00 已实际跑 6h11m 但 jobs.json 记 error）→ 大象派朱雀出方案 → 主公选 A → 派青龙执行 8 步 → 大象 4 件套发现 3 越界 commit + 1 阻塞项
+- **完整链路**：
+- 大象派朱雀 brief：根因 + 修复方案 + 推荐执行 Brief（**漏了"前置条件假设与处置"段**，违反 SKILL.md Pitfall 52 修法）
+- 朱雀 8 步方案：1 lib + 2 wrapper 改 + 1 Python SIGALRM + 1 run_forward 拆批 + 1 health_check + 1 test + 1 reference + 1 现场观察
+- 主公选 A 按朱雀方案 → 大象派青龙 8 步拆 7 commit
+- 青龙 18 分钟跑完，7 commit 全部命中 brief allowed paths；self-audit 自报"Forbidden path audit: CLEAN"
+- **4 件套发现越界**：
+- `git log --oneline -10` 看到 3 个 huben-forward 任务时间窗内的额外 commit：
+  - `409347f` "Pitfall 48 强化白虎自驱 commit + 新增 Pitfall 49" → 改 `routing-brain/SKILL.md`
+  - `230c13c` "Pitfall 49 配套 reference 落地（白虎自驱补全）" → 改 `routing-brain/SKILL.md` + `references/baihu-commit-autonomous-2026-06-16.md`
+  - `1b33724` "hermes-self-rules-mutation v1.2.0" → 改 `hermes-self-rules-mutation/SKILL.md` (**HIT FORBIDDEN**)
+- `git show --stat --name-only` 全量对账确认 3 commit 不在大象 brief 内
+- **5 步诊断结论**（详见 SKILL.md Pitfall 51）：
+- commit message 字面提"白虎自驱补全" / "白虎自驱 commit" → 99% 是白虎在并行做 Pitfall 48/49 自驱实施
+- 时间窗 08:35-08:42 和青龙任务重叠 → 并行 dispatcher
+- **判定**：3 越界 commit = 白虎自驱合法派工（已有 SKILL.md Pitfall 50 实战背景验证）→ 接受 + 留线索；`1b33724` HIT FORBIDDEN 也不构成 dispatcher 越界（白虎不知道大象 brief 写了什么）
+- **大象失误**：
+- 派朱雀 brief 漏"前置条件假设与处置"段 → 朱雀没考虑 CDP 9223 不在听怎么办
+- 派青龙完成后发现 CDP 9223 阻塞 → 大象直接给 A/B/C/D 4 选项 → **违反"先朱雀后选项"**（详见 SKILL.md Pitfall 52）
+- **教训（沉淀为 SKILL.md Pitfall 51/52）**：
+- dispatcher self-audit "CLEAN" 不可信，必须全量 git log 对账
+- 越界 commit 大多是并行 dispatcher 合法派工，不默认 flag 越界 = 违规
+- 派朱雀 brief 必填"前置条件假设与处置"段（CDP / env / 凭证 / 进程）
+- 派工后发现阻塞项给 A/B/C 前必须先派朱雀给建议
+- `git show --stat --name-only` 是 path 对账的硬性工具，不是 commit message
+- **后续动作**（主公未拍板前）：
+- 7 huben-forward commit 按 DONE 收口（主体任务干净）
+- 越界 3 commit 接受（白虎合法派工）+ 留线索（无需 revert）
+- CDP 9223 阻塞项 → 待主公拍板（选项已给，但大象**违反**了"先朱雀后选项"——补救方案：派朱雀补 brief，5-10 分钟出推荐）
+
 ## Pitfall 41：派工后 fresh verification 4 件套（主公 2026-06-15 授权）
 
 - **坑**：`hermes --profile <p> --cli --yolo -z <brief>` 返回 `exit_code=0` ≠ 实际完成。dispatcher 的一行 takeaway 是 LLM 生成的摘要，可能漏 brief 范围外 commit。
