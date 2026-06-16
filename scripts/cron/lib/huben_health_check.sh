@@ -40,10 +40,13 @@ _huben_health_check() {
     fi
   fi
 
-  # 3. CDP 端口 9223 在听（浏览器 fallback 需要）
+  # 3. CDP 端口 9223 在听（浏览器 fallback 需要）— 软警告
+  # 主路径是 HTTP API（zsxq-cli），浏览器/CDP 仅作 fallback；
+  # fallback 不可用不应 fail 主路径，仅记一条 WARN 到 stderr。
+  # 仍可通过 HUBEN_SKIP_CDP_CHECK=1 静默该警告。
   if [[ -z "${HUBEN_SKIP_CDP_CHECK:-}" ]]; then
     if ! lsof -i :9223 >/dev/null 2>&1; then
-      errors+=("CDP 端口 9223 未监听（浏览器 fallback 可能不可用）")
+      printf '%s\n' "[huben_health_check] WARN: CDP 端口 9223 未监听（浏览器 fallback 可能不可用；HTTP API 主路径不受影响）" >&2
     fi
   fi
 

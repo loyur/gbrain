@@ -50,7 +50,7 @@ except Exception:
   fi
 fi
 
-# 发帖任务：纯浏览器模式，增量全发。
+# 发帖任务：主路径 HTTP API（zsxq-cli 转发），浏览器/CDP 仅作 fallback；增量全发。
 ARGS=(
   --post-delay-seconds "${FORWARD_ZSXQ_DELAY_SECONDS:-5}"
   --post-delay-jitter-seconds "0"
