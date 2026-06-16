@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.9.0
+version: 1.11.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -54,6 +54,7 @@ metadata:
     - domain 选择：交易/选股/回测 → `supremeformless`；流程/pitfall/方案 → `process`；基础设施/路径/cron → `infra`
     - verdict `pass-with-note` 用于失败/阻塞/未完全闭环任务（conclusions 写清失败阶段 + 证据 + 下一步）
     - **完整 fusion 管道**（Pitfall 54）：crystallize → `fusion_write.py auto_confirm`（claim→confirmed，**无 LLM 成本**）→ `fusion_write.py retry_pending`（confirmed→processed，可能调 LLM）。三步缺一不可，否则 pending 队列堆积 → recall 搜不到近期结论。
+12. **派工前是否校验过目标 profile 的实际 config？memory 可能漂移**（Pitfall 56）：在派工 brief 写"派 <profile>"之前，**必 `cat ~/.hermes/profiles/<p>/config.yaml`** 校验 `model.default / model.provider / model.fallback_provider / agent.disabled_toolsets`。memory 可能在 model 迁移后过期（实战：6-11 玄武已切 `zai/glm-4.7`+`deepseek-v4-flash` 兜底，旧 memory 仍写"unicom-cloud 不可用→wiki 改派 qinglong" → 大象按过期 memory 错派 qinglong 跑 wiki 编译）。校验不通过 → 大象自己收口（如果非 LLM）或派朱雀出方案（如果需要决策）或改派其它 profile（如果有可用 profile）。**禁止凭过期 memory 派工**。
 
 ## 角色速判
 
@@ -241,7 +242,7 @@ L4 朱雀场景（仅特难）：
 
 ## Pitfall 47：cron 失败通知 → 不分析 → 立即派工 + 修完必须补跑验证（2026-06-15 + 2026-06-16 强化）
 
-- **坑**：cron job 在对话中报失败（output 含 exit_code、日志路径）→ 大象开始详细分析脚本内容、配置、日志→堆长篇分析。主公纠正：\"你不应该自己处理，应该派青龙或朱雀\"。此外，主公 2026-06-16 明确：“每日信息汇总和虎贲发帖 2 个任务修复完都要补跑一次”——**只修不验不算完成**。
+- **坑**：cron job 在对话中报失败（output 含 exit_code、日志路径）→ 大象开始详细分析脚本内容、配置、日志→堆长篇分析。主公纠正：\"你不应该自己处理，应该派青龙或朱雀\"。此外，主公 2026-06-16 明确："每日信息汇总和虎贲发帖 2 个任务修复完都要补跑一次"——**只修不验不算完成**。
 - **纠正**：**收到 cron 失败通知时，大象不做根因分析**。直接按语义路由立即派工：
   - Wiki 编译/cron 失败 → 玄武（补跑）
   - 代码执行/配置/脚本失败 → 青龙（排查+修复+补跑）
@@ -259,8 +260,8 @@ L4 朱雀场景（仅特难）：
 ## Pitfall 43：review_gate/codex 不可用时的收口（2026-06-15 教训）
 
 - **坑**：review_gate/codex 后端可能 401、超时或不返回；这类失败是基础设施问题，不等价于任务失败。
-- **修法**：在 Codex 会话内直接做 diff review + targeted tests；必要时显式说明“未跑外部 reviewer，已用 Codex 内部 review 收口”，但不要把任务无限卡住。
-- **边界**：高风险路径仍要人工看 staged diff、`git diff --check`、相关测试和 `git show --stat` 对账；不能用“review 工具坏了”当作跳过 review 的理由。
+- **修法**：在 Codex 会话内直接做 diff review + targeted tests；必要时显式说明"未跑外部 reviewer，已用 Codex 内部 review 收口"，但不要把任务无限卡住。
+- **边界**：高风险路径仍要人工看 staged diff、`git diff --check`、相关测试和 `git show --stat` 对账；不能用"review 工具坏了"当作跳过 review 的理由。
 - **当前约定**：主公已明确要求 Codex 操作不再跑外部 review；后续以 Codex 自身 review 功能和本地验证收口。
 
 ## Pitfall 44：jobs.json 提交卫生：禁用 `json.dumps` 重写（2026-06-15 教训）
@@ -355,7 +356,7 @@ L4 朱雀场景（仅特难）：
   4. **白虎可拆多 commit**（**首次实战**：auto_evolution 中文翻译 2a2115b 主 commit + 4e9932e 自检自修 follow-up）——白虎实施 + 自检发现笔误 + 自驱修复，体现白虎"自检自修"能力
   5. **白虎现场决策权**：白虎可在报告推荐范围内现场决策（model / 路径细节），不需再问大象或主公（白虎报告"推荐 deepseek"实际 commit 用 `--profile baihu` → 不算违规，profile 委托比指定 model 更稳）
   6. **大象只做**：2 件套 + path 对账（防御性）+ 状态行汇报主公；**不**重跑 review_gate、**不**amend 白虎 commit、**不**commit 业务改动
-- **反例信号**（命中任一就要警觉）：
+- **反例信号**（命中其中任一就要警觉）：
   - 白虎给 diff 草案后大象派青龙/青蛇重做 → 应白虎自驱实施（节省派工 + 保留白虎现场判断）
   - 白虎实施 commit 后大象重跑 review_gate → 浪费（白虎已跑过）
   - 白虎报告"用 model X"实际 commit 用 model Y → 不算违规，白虎现场决策权（profile 委托 / fallback 切换）
@@ -393,7 +394,6 @@ L4 朱雀场景（仅特难）：
   - 越界 commit 大多是合法派工（白虎/青龙/玄武在并行执行各自任务），**不**默认 flag 越界 = 违规
   - flag 主公时给"3 事实 + 1 选项"：越界 commit 列表（SHA / 路径 / 时间）/ 归属判断 / 是否命中 forbidden / 接受 vs revert
 - **反例信号**（命中其中任一就要警觉）：
-  
 
 - **坑**：派工完成后大象发现阻塞项（如 CDP 9223 未监听），直接给主公 A/B/C/D 选项处理。**违反主公 2026-06-15 偏好"给选项前必先派朱雀给建议"**。
 - **真实案例**（2026-06-16 huben-forward 实战）：派青龙完成后发现 CDP 9223 阻塞 6-17 09:00 → 大象直接给 A/B/C/D 4 选项（启动 CDP / 加 env / 改代码 / 暂不收口）→ 违反"先朱雀后选项"。
@@ -431,11 +431,11 @@ L4 朱雀场景（仅特难）：
 
 ## Pitfall 52：白虎 dispatcher 默认 repo 错配 → commit 落到 NousResearch 上游（2026-06-16 实战）
 
-- **坑**：`hermes_dispatch_brief.py` 用 subprocess 跑 `hermes --profile <p> --cli --yolo -z <brief>`，dispatcher 进程**没有强制 cwd**——白虎的 LLM 接收 brief 后，如果 brief 没显式写 `cd /Users/loyuruan/.hermes`，白虎会按**默认 cwd** 操作，而默认 cwd 可能是 `/Users/loyuruan/hermes-agent`（NousResearch 上游仓库，**绝对不能 commit**）。
+- **坑**：`hermes_dispatch_brief.py` 用 subprocess 跑 `hermes --profile <p> --cli --yolo -z <brief>`，dispatcher 进程**没有强制 cwd**——白虎的 LLM 接收 brief 后，如果 brief 没显式写 `cd /Users/loyuran/.hermes`，白虎会按**默认 cwd** 操作，而默认 cwd 可能是 `/Users/loyuran/hermes-agent`（NousResearch 上游仓库，**绝对不能 commit**）。
 - **症状**：
   - 白虎报告"任务完成 + commit hash `abc123`"
   - 大象 2 件套 path 抽查：`git show <sha> --name-only` 在 `~/.hermes` 仓库**找不到**这个 hash
-  - 白虎报告里写 "repo=/Users/loyuruan/hermes-agent"
+  - 白虎报告里写 "repo=/Users/loyuran/hermes-agent"
   - 实际改动落到了 NousResearch 上游仓库（**高风险**：污染上游）
 - **真实案例**（2026-06-16 17:50 加 .gitignore 行）：
   - 白虎 v3.1 dispatcher 跑完报告 commit `24e9caa` ✅
@@ -521,7 +521,7 @@ L4 朱雀场景（仅特难）：
   python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
   python3 ~/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py status  # 验证
   ```
-- **反例信号**（命中任一就要警觉 fusion 缺调度）：
+- **反例信号**（命中其中任一就要警觉 fusion 缺调度）：
   - `pending_fusion_write.jsonl` wc -l > 0 且 retry=min=max=0
   - `processed_fusion_write.jsonl` 长期没增长
   - 主公召回某结论时 recall 不到
@@ -551,6 +551,49 @@ L4 朱雀场景（仅特难）：
   - "快速评估一下"后缀（语气词不改变语义类别）
 - **实战背景**（2026-06-16 16:40）：主公发"https:...，研究这两个能否提升青蛇的执行力"→ 大象 `web_extract` 了两个链接+开始比对→主公一句"研究任务应该朱雀把"纠正。正确流程应是：识别为研究/评估任务 → 立即派朱雀 → 朱雀出推荐方案+选项 → 主公拍板 → 大象派执行角色落地。本 session 后续的朱雀→主公→青蛇全链路即按此正确流程完成。
 
+## Pitfall 56：派工前必校验 profile 实际 config，禁凭过期 memory（2026-06-16 实战）
+
+- **坑**：大象按 memory 铁律"玄武 unicom-cloud 不可用→wiki 改派 qinglong"派 qinglong 跑 Haystack 文章 wiki 编译（Wiki 编译/索引 → 玄武范畴）。主公纠正："玄武模型不是改了吗？" → 查 `config.yaml` 发现 6-11 已切 `zai/glm-4.7`+`deepseek-v4-flash` 兜底，memory 停留在 6-15 故障记录上。**玄武一直是 wiki 编译的语义主体**——Pitfall 42（wiki 误派青龙）就是同源问题，区别在于本次是"凭过期 memory 误派"而非"按动作误派"。
+- **症状**：
+  - 大象在派工 brief 里直接写"派 qinglong"（或其它 profile），未先 `cat ~/.hermes/profiles/<p>/config.yaml`
+  - memory 里有 `<profile> 不可用 / 故障 / 已切`等历史记录，但 actual config 已变更
+  - 派工 brief 写错 profile → 错路派工 → 主公纠正 → 重派 → 浪费派工 + 浪费 subagent 资源
+- **修法——派工前校验 3 步**：
+  1. **派工 brief 写"派 <profile>"之前**：先 `cat ~/.hermes/profiles/<p>/config.yaml` 看 `model.default / model.provider / model.fallback_provider / agent.disabled_toolsets`
+  2. **对比 AGENTS.md 角色表**：派工的角色是否与"任务语义所属角色"一致？（Wiki 编译/索引/健康度 → 玄武；中等执行 → 青龙；研究/方案 → 朱雀……）
+  3. **memory 漂移信号命中**（如下）→ 立即按 actual config 派工，禁止凭 memory 派工
+- **memory 漂移信号**（命中其中任一就要警觉）：
+  - memory 里写"<profile> 不可用 / 故障 / 已切" 超过 7 天没刷新
+  - 涉及 model/provider/fallback 的 memory 表述与任何 `config.yaml` 不一致
+  - 主公提到"X 改了" / "X 不是改了吗" → 立即 `cat config.yaml` 校验
+  - 同 profile 之前派工失败过，但错误类别是 `Unknown provider` / `401` / `Model not found` → 可能是 model 迁移了
+- **修法——brief 模板加段**（派工 brief 必加）：
+  ```markdown
+  ### 目标 profile config 校验
+  - `cat ~/.hermes/profiles/<p>/config.yaml` 输出关键字段：
+    - model.default: <X>
+    - model.provider: <Y>
+    - model.fallback_provider: <Z> / model.fallback_model: <W>
+    - agent.disabled_toolsets: [...]
+  - 校验结论：<profile 当前可用/不可用，理由>
+  - memory 漂移检查：<memory 表述与 actual config 是否一致>
+  ```
+- **实战背景**（2026-06-16 Haystack wiki 编译）：
+  - 大象凭 memory 派 qinglong 跑 wiki 编译（memory："unicom-cloud 不可用 → wiki 改派 qinglong"）
+  - 主公纠正"玄武模型不是改了吗"
+  - 查 `config.yaml`：玄武当前 `model.default=glm-4.7 / provider=zai / fallback=deepseek-v4-flash`（6-11 切）
+  - 错路导致：subagent 多跑 1 次 + 主公额外纠正回合 + memory 漂移未被及时发现
+  - 正确流程：派工前 `cat config.yaml` → 玄武当前可用 → 直派玄武
+- **与 Pitfall 42 的对比**：
+  - Pitfall 42 = "wiki 任务误派青龙"（**改派方向**错——按动作而不是语义派）
+  - Pitfall 56 = "派工前没校验 profile config"（**派工前**漏校验——凭过期 memory）
+  - 两者都是"玄武语义主体错路"，Pitfall 42 是按动作误派，Pitfall 56 是凭记忆误派
+- **与 Pitfall 45 的对比**：
+  - Pitfall 45 = "profile primary provider 失败但 fallback 不触发"（**派工后**遇到 provider 不可用）
+  - Pitfall 56 = "派工前**主动**校验 profile config"（派工前**主动**校验）
+  - 两者互补：Pitfall 45 是被动修法，Pitfall 56 是主动防御
+- **不更新 memory 即可**（如 memory 漂移信号命中）→ 派工 brief 里写明"memory 漂移检查：<理由>"，派工后 crystallize 时写"profile config 漂移"作为新发现 → 派朱雀或大象更新 memory
+
 ## 按需引用
 
 只在需要时读取：
@@ -573,5 +616,10 @@ L4 朱雀场景（仅特难）：
 | Rainevo crystallize 完整流程（crystallize + auto_confirm + retry_pending 状态机 + fusion 管道缺调度修复） | `references/rainevo-crystallize-pipeline-2026-06-16.md` |
 | gitignore `**` 否定模式父目录约束（`/profiles/**` 阻止 negate 生效的正确写法） | `references/gitignore-negation-parent-directory-constraint.md` |
 | qingshe-self-check 轻量门禁落地案例（朱雀→主公→青蛇全链路） | `references/qingshe-self-check-implementation-2026-06-16.md` |
+| memory 管理教训：memory tool replace 整条替换陷阱 / 仅 verified 事实写 memory / 大改派朱雀方案 | `references/memory-management-patterns-2026-06-16.md` |
 | huben-forward CDP 浏览器通道模式（端口 9230 + 连接常驻浏览器/主公指令可绕过"先朱雀后选项"） | `references/huben-cdp-browser-channel-2026-06-16.md` |
 | review_gate.sh auto-commit pathspec 修复（逗号转空格 normalization + 正确工作流 + 验证信号） | `references/review-gate-auto-commit-pathspec-2026-06-16.md` |
+| 子代理多 commit 任务被 max_iterations 截断 → 大象接手收口（2026-06-16 实战 x2，1-2 commit 派子代理，3+ 拆批或自己收） | `references/subagent-multi-commit-interruption-2026-06-16.md` |
+| 派工前 profile config 校验（必 cat `~/.hermes/profiles/<p>/config.yaml`，禁凭过期 memory）+ 实战案例（6-16 错派 qinglong 跑 wiki 编译） | `references/dispatch-profile-freshness-check-2026-06-16.md` |
+| 派工中玄武 deepseek override 实战 2（`--provider`/`--model` 必须配对 / fallback 不自动级联）+ smoke test 验证模板 | `references/dispatch-profile-freshness-check-2026-06-16.md` §实战 2 |
+| 代庖朱雀小决策模式（已知方案 + 3 选 1 + 主公已接受过代庖 + 非元规则 → 大象自标"朱雀建议"标签）+ 3 次实战接受 | `references/zhuque-deputy-small-decisions-2026-06-16.md` |
