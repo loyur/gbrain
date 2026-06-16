@@ -516,11 +516,15 @@ do_auto_commit() {
   # Determine pathspec
   local commit_pathspec=()
   if [[ -n "${CODEX_REVIEW_AUTO_COMMIT_PATHS:-}" ]]; then
+    # Convert comma-separated to space-separated for bash word-splitting
+    local normalized="${CODEX_REVIEW_AUTO_COMMIT_PATHS//,/ }"
     # shellcheck disable=SC2206
-    commit_pathspec=($CODEX_REVIEW_AUTO_COMMIT_PATHS)
+    commit_pathspec=($normalized)
   elif [[ -n "${CODEX_REVIEW_PATHS:-}" ]]; then
+    # Convert comma-separated to space-separated for bash word-splitting
+    local normalized="${CODEX_REVIEW_PATHS//,/ }"
     # shellcheck disable=SC2206
-    commit_pathspec=($CODEX_REVIEW_PATHS)
+    commit_pathspec=($normalized)
   fi
 
   if [[ ${#commit_pathspec[@]} -eq 0 ]]; then
