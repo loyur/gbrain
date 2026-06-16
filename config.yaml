@@ -224,6 +224,7 @@ terminal:
   cwd: .
   timeout: 14400
   env_passthrough: []
+  home_mode: auto
   shell_init_files: []
   auto_source_bashrc: true
   docker_image: nikolaik/python-nodejs:python3.11-nodejs20
@@ -399,6 +400,13 @@ auxiliary:
     api_key: ''
     timeout: 600
     extra_body: {}
+  monitor:
+    provider: auto
+    model: ''
+    base_url: ''
+    api_key: ''
+    timeout: 60
+    extra_body: {}
 display:
   compact: false
   personality: ''
@@ -419,8 +427,10 @@ display:
   final_response_markdown: strip
   persistent_output: true
   persistent_output_max_lines: 200
+  persist_prompts: true
   inline_diffs: true
   file_mutation_verifier: true
+  credits_notices: true
   turn_completion_explainer: true
   show_cost: false
   skin: default
@@ -606,6 +616,8 @@ telegram:
   reactions: false
   channel_prompts: {}
   allowed_chats: ''
+  extra:
+    rich_messages: false
 mattermost:
   require_mention: true
   free_response_channels: ''
@@ -622,24 +634,25 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
-- overwrite project env/config via redirection
-- macOS system operations (xattr, launchctl)
-- overwrite system file via redirection
-- shell command via -c/-lc flag
-- network fetch/download (crawlers, API calls)
-- stop/restart hermes gateway (kills running agents)
-- stop/restart system service
-- kill hermes/gateway process (self-termination)
-- script execution via heredoc
 - process management (bg processes, subprocess launch)
-- python script execution (skills/rainevo/scripts/*)
-- script execution via -e/-c flag
-- delete in root path
-- shell command execution via subprocess
-- file read/write operations (cron scripts, compiled pages)
 - git operations (add, commit, push, pull)
-- in-place edit of Hermes config/env
+- delete in root path
+- script execution via -e/-c flag
+- stop/restart system service
+- overwrite project env/config via redirection
+- python script execution (skills/rainevo/scripts/*)
+- shell command execution via subprocess
+- kill hermes/gateway process (self-termination)
+- stop/restart hermes gateway (kills running agents)
 - execute_code
+- overwrite system file via redirection
+- recursive delete
+- file read/write operations (cron scripts, compiled pages)
+- network fetch/download (crawlers, API calls)
+- script execution via heredoc
+- shell command via -c/-lc flag
+- macOS system operations (xattr, launchctl)
+- in-place edit of Hermes config/env
 quick_commands: {}
 hooks: {}
 hooks_auto_accept: false
@@ -760,16 +773,18 @@ mcp_servers:
       Authorization: Bearer ${GLM_API_KEY}
     connect_timeout: 30
     timeout: 120
-mcp_servers_disabled_for_performance:
   glm-zread:
     url: https://open.bigmodel.cn/api/mcp/zread/mcp
     headers:
       Authorization: Bearer ${GLM_API_KEY}
+    connect_timeout: 30
+    timeout: 180
+mcp_servers_disabled_for_performance:
   glm-vision:
     command: npx
     args:
-      - -y
-      - '@z_ai/mcp-server@latest'
+    - -y
+    - '@z_ai/mcp-server@latest'
     env:
       Z_AI_API_KEY: ${GLM_API_KEY}
       Z_AI_MODE: ZHIPU
