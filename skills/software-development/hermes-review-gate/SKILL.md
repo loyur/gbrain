@@ -1,0 +1,188 @@
+---
+name: hermes-review-gate
+description: Hermes review_gate.sh 工作流——tier 路由（低中→opencode，高→codex）+ 自动 commit。
+version: 1.0.0
+author: 大象
+platforms: [linux, macos]
+metadata:
+  hermes:
+    tags: [hermes, review, code-review, gate, auto-commit]
+    related_skills: [requesting-code-review, github-code-review]
+---
+
+# Hermes Review Gate 工作流
+
+> `scripts/review_gate.sh` 是 Hermes 统一审查门禁入口。本 skill 覆盖 tier 路由、env var 配置、auto-commit 启用和常见 pitfall。
+
+## 何时使用
+
+- 任何代码/配置/规则/SQL 改动 commit 前
+- 大象派工 Brief 的"验收"段指定跑 review_gate 时
+- 用户说"review后commit"、"review"、"门禁通过后提交"
+
+## Tier 路由（自动检测 + 显式覆盖）
+
+| Tier | 自动检测条件 | Reviewer | 典型场景 |
+|---|---|---|---|
+| `low` | 所有变更属文档/纯配置/注释；≤3文件 ≤50行diff | opencode | 文档、README、注释、日志、纯低风险配置 |
+| `medium` | 不满足 low 且未命中 high | opencode | 常规功能代码、脚本修复、测试补充、低后果 cron |
+| `high` | 命中 `.sql`/`migrations/`/`.env`/`secrets`/`credentials`/`provider`/`cron/jobs.json`/交易/实盘/订单/持仓/删除清理/重启/破坏性SQL | codex | SQL、权限/凭据/provider、删除/清理、重启、实盘、高后果 cron、跨模块重构 |
+
+显式指定 Tier：
+```bash
+bash scripts/review_gate.sh --tier low    # low 跳过 codex
+bash scripts/review_gate.sh --tier medium # medium 跳过 codex
+bash scripts/review_gate.sh --tier high   # high 走 codex
+```
+
+---
+
+## 核心工作流：review PASS → auto-commit
+
+### Step 1 — 确认改动已 stage
+
+```bash
+cd ~/.hermes
+git add <files>    # 准确指定，禁止 git add -A / --all / .
+```
+
+> **auto-commit 只在 staged 改动上操作**。如果 `git diff --cached` 为空，auto-commit 报 `nothing to commit`。
+>
+> 未 stage 的改动（working tree changes）**不**参与 auto-commit。如果是全量改动，用 `git add <files>` 显式指定，**不用** `--uncommitted` flag（`--uncommitted` 只让 review 看到未 staged diff，不参与 auto-commit）。
+
+### Step 2 — 设置 env vars
+
+```bash
+# 必填：逗号分隔的 pathspec，限定 review + auto-commit 范围
+CODEX_REVIEW_PATHS="path/to/file1.py,path/to/file2.md"
+
+# 可选：自定义 commit message（不设则 fallback 到默认）
+CODEX_REVIEW_AUTO_COMMIT_MESSAGE="feat(xxx): <简短描述>"
+
+# 可选：显式指定 auto-commit pathspec（默认沿用 REVIEW_PATHS）
+CODEX_REVIEW_AUTO_COMMIT_PATHS="path/to/file1.py,path/to/file2.md"
+```
+
+> **pathsopec 格式**：支持**逗号分隔**（推荐）和**空格分隔**两种格式。`review_gate.sh` 内部会将逗号转空格后传给 git。
+>
+> ```
+> CODEX_REVIEW_PATHS="a.py,b.py"   # ✅ 推荐
+> CODEX_REVIEW_PATHS="a.py b.py"   # ✅ 也兼容
+> ```
+
+### Step 3 — 跑 review_gate
+
+```bash
+CODEX_REVIEW_PATHS="..." \
+CODEX_REVIEW_AUTO_COMMIT_MESSAGE="..." \
+bash scripts/review_gate.sh --tier <low|medium|high>
+```
+
+输出关键行解读：
+```
+=== Review Gate ===
+Tier: low                  ← 当前 tier
+Review paths: a.py,b.py    ← 限定路径
+Auto commit: 1             ← auto-commit 已开启
+
+OpenCode Review: PASSED    ← review 结果
+=== Review Verdict ===
+Verdict: PASS              ← 门禁 verdict
+...
+Auto commit: done (abc123) ← ✅ 自动 commit 成功！
+```
+
+### Step 4 — 验证 commit 落盘
+
+```bash
+git log --oneline -3
+git show --name-only --format="%h %s" HEAD  # path 抽查
+```
+
+## 关键环境变量一览
+
+| 变量 | 必填 | 说明 |
+|---|---|---|
+| `CODEX_REVIEW_PATHS` | ✅ | 逗号分隔 pathspec，限定 review 和 auto-commit 范围 |
+| `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` | ❌ | 自定义 commit message（不设则 fallback 到默认） |
+| `CODEX_REVIEW_AUTO_COMMIT_PATHS` | ❌ | 自定义 auto-commit pathspec（默认沿用 REVIEW_PATHS） |
+| `CODEX_REVIEW_AUTO_COMMIT` | ❌ | `1`=开启（默认）/ `0`=关闭 |
+| `REVIEW_TIER` | ❌ | 覆盖自动 tier 检测 |
+| `OPENCODE_REVIEW_ENABLED` | ❌ | `1`=开启（默认）/ `0`=跳过 |
+| `CODEX_REVIEW_ENABLED` | ❌ | `1`=开启（默认）/ `0`=跳过（high tier 强制 codex） |
+| `RAINEVO_TASK` | ❌ | crystallize 任务名（不设则 auto 生成） |
+| `RAINEVO_CONCLUSIONS` | ❌ | crystallize 结论（不设则 auto 生成） |
+
+## Auto-commit 受阻排查
+
+### "Auto commit: REFUSED — untracked files present"
+
+**原因**：工作区存在 untracked 文件，review 不覆盖 untracked 内容。
+
+**处理**：确认 untracked 文件是否相关：
+- 若是本轮改动文件：`git add <file>` 后重跑
+- 若是无关文件（如 profile runtime 产物）：确认它们被 `.gitignore` 排除；如果已被排除仍报错，检查是否被其他 gitignore 规则遗漏
+
+### "Auto commit: REFUSED — staged changes outside review paths present"
+
+**原因**：`git diff --cached` 包含不在 `CODEX_REVIEW_PATHS` 指定范围内的已 stage 文件。
+
+**处理**：确认是否漏加了 pathspec。若某文件需一起 commit，加到 `CODEX_REVIEW_PATHS` 中；若不应 commit，`git reset <file>` 取消 stage。
+
+### "Auto commit: nothing to commit"
+
+**原因**：`git diff --cached` 为空——工作区没有已 stage 的改动（或已 commit）。
+
+**处理**：确认 `git add` 已执行。
+
+### "Auto commit: done (xxx)" — 但 commit message 不是预期的
+
+**原因**：`CODEX_REVIEW_AUTO_COMMIT_MESSAGE` 未设置，fallback 到默认 commit message（`"chore: apply reviewed changes"`）。
+
+**处理**：务必设置 `CODEX_REVIEW_AUTO_COMMIT_MESSAGE="feat(xxx): xxx"`。
+
+### "Auto commit: FAILED (git commit error)"
+
+**原因**：git commit 自身失败（如 pre-commit hook 拒绝、文件锁定等）。
+
+**处理**：看 stderr 输出确认 git 错误；手动 `git commit` 并排查 hook 问题。
+
+## 与 crystallize 的关系
+
+review_gate 内部会自动跑 Rainevo crystallize（如果 `RAINEVO_CRYSTALLIZE=required`（默认））。若 crystallize 失败（如 `ModuleNotFoundError: No module named 'skills.rainevo'`），**不**阻塞 review verdict——review verdict 已独立输出 PASS，crystallize 失败只影响记忆沉淀，不影响 commit。
+
+若 crystallize 失败：
+```bash
+# 补跑结晶
+python3 -m skills.rainevo.cli crystallize --task "xxx" --verdict pass --domain infra
+python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm
+python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
+```
+
+## 不使用 auto-commit 的替代流程
+
+如果 review_gate 环境有问题（如 PYTHONPATH 问题导致 crystallize 阻塞 auto-commit），或需要多文件分别 stage：
+
+```bash
+# 1. 手动 stage
+git add <file1> <file2>
+
+# 2. 只跑 review（不 commit）
+bash scripts/review_gate.sh --tier medium
+
+# 3. 确认 verdict=PASS 后手动 commit
+git commit -m "feat(xxx): xxx"
+```
+
+## Pitfalls
+
+### pathspec 逗号格式已修复（2026-06-16）
+之前 `CODEX_REVIEW_PATHS="a.py,b.py"` 会导致 auto-commit REFUSED（git 不识别逗号分隔 pathspec）。已通过 `review_gate.sh` 内部 `"${VAR//,/ }"` 归一化修复。现在两种格式都支持。
+
+### 工作区遗留 M 文件
+如果 `git status` 显示非本任务的 M 文件，auto-commit 可能因 `untracked` 或 `staged outside scope` 而拒绝。正确做法：
+1. 用 `CODEX_REVIEW_PATHS` 显式 scope 到本任务文件
+2. 遗留 M 文件**不**用 `git add -A` 带进去
+
+### --uncommitted 不自动 scope
+`--uncommitted` flag 让 review 看到未 staged 的 diff，但**不**参与 auto-commit。auto-commit 只操作 `git diff --cached` 的内容。如需 auto-commit，**必须先 `git add`**。
