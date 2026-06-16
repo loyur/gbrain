@@ -256,3 +256,39 @@ LLM 编译产物的"LLM 自由发挥"风险无法靠 prompt 硬约束完全消�
 6. 青龙走 review gate + auto commit
 
 **关键纪律**：双 LLM 审查不是"系统更稳"的口号，而是**对单 LLM 自由发挥风险的工程化防御**。任何走 LLM 编译的链路（不仅是 daily_info），如果涉及"模板必须严格"或"结构必须合规"的诉求，都应考虑这套模式。
+
+### ⚠️ 2026-06-15 事后纠正：审计从 blocking 改为 informational-only（2026-06-15 确认不完整）
+
+主公 2026-06-15 明确指示：**"不要固定要多少个章节，这是不对的，修改审计"**。实际落地发现：
+
+1. **章节数量不应强制** — 当天素材覆盖多少主题就输出多少章节，不应因为不足 10 个就 blocking
+2. **DeepSeek 审计模型自行判 blocking** — 即使 audit prompt 将所有规则设为 severity=warning，模型仍可能基于自身判断返回 severity=blocking
+3. **最终方案：审计完全 informational-only** — `daily_info_daily_cron.py` 中 audit 不设置 audit_blocked=True，不设置 ok=False，仅打日志记录发现
+
+落地改动（commit 7fee0dd）：
+- `daily_info_daily_cron.py`：审计逻辑改为 `print("[daily_info_daily_cron] Audit found issues ... not blocking -- delivery continues")`，不阻塞
+- `daily_info_compile.py` SYSTEM_PROMPT：去掉"必须严格输出10个"，改为"根据当天素材覆盖的主题输出合理数量的主题章节，最多不超过12个"
+- `daily_info_compile.py` audit prompt：去掉"章节不足10个→blocking"规则；所有规则降为 severity=warning
+
+- **这意味着选项 D（审查失败阻塞 deliver）不再适用。** 如果后续需要恢复 blocking，必须另建独立的、不依赖 LLM 判断的确定性规则（如 min_sections / max_sections 配置化检查），而不是让 audit LLM 判断是否 blocking。
+
+#### Informational-only 模式的未完成缺陷：returncode 传播
+
+2026-06-15 实测确认：虽然 audit 逻辑改为了不阻塞的 informational-only，但 `_run_deepseek_audit` 内联函数仍然返回 `"ok": false, "returncode": 1`。`daily_info_daily_cron.py` 的步骤执行器将该 returncode 传播到整体脚本出口。因此：
+
+- 审计不再阻塞 deliver（飞书消息正常发送）
+- **但 cron job 仍以 `exit code 1` 失败**（Hermes cron 引擎将 returncode != 0 视为任务失败，发送 `⚠️ Cron job failed` 通知）
+- 主公看到的是"cron 失败"通知，但实际编排已成功、页面已写入
+
+**需要修复**：审计步骤的 wrapper 应在 informational-only 模式下显式将 returncode 设为 0，即使 deepseek 返回 `pass=false`。改动点在 `daily_info_daily_cron.py` 的 `_run_deepseek_audit` 外部包装逻辑中。
+
+### 🚧 未完成：路由三档化（2026-06-15 主公确认仍不正确）
+
+`classify_shards_difficulty()`（daily_info_compile.py 第598-640行）仍然只有两档（前10% hardest→DeepSeek，其余→讯飞）。主公在 2026-06-15 晚编译失败排查中明确询问"你有按这个路由设置吗"，确认**三档路由（简单→讯飞 / 中等→glm-4.7 / 困难→deepseek）尚未实际 rewrite**。
+
+当前两档 vs 要求的差异：
+- **简单→讯飞**：90% shards 正确 ✅
+- **中等→glm-4.7**：❌ 完全缺失 —— glm-4.7 仅作为 xunfei 失败后的 fallback，不作为独立路由目标
+- **困难→deepseek**：⚠️ 仅 top 10% 最难的 shards 走 deepseek，且 final reduce 硬编码 `zai/glm-4.7` 而非 deepseek
+
+需要后续派青龙补上 `classify_shards_difficulty()` 的 rewrite（三档分值切割 + medium_model 参数 + args 扩展）。

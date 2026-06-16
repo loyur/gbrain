@@ -64,11 +64,12 @@ _FALLBACK_CHAIN = _env_fallback_chain() or [
 def reduce_final_batches():
     result = call_llm_str(
         prompt=..., system_prompt=SYSTEM_PROMPT,
-        max_tokens=8192,  # model=无传参 → 用 fallback chain
+        max_tokens=8192,
+        model="zai/glm-4.7",  # 硬编码 glm-4.7，不走 fallback chain
     )
 ```
 
-无 model 参数 → 同样走 `_FALLBACK_CHAIN`（讯飞→glm→deepseek）。不分档。
+⚠️ **硬编码 `zai/glm-4.7`**，不走 fallback chain。这是为"平衡质量与成本"有意为之（注释原文），但主公期望困难任务走 deepseek。
 
 ### DeepSeek audit 路由
 
@@ -86,8 +87,9 @@ def _run_deepseek_audit():
 |---|---|---|
 | 简单→讯飞 | ✅ 90% shards 首选讯飞 | 一致 |
 | 中等→glm-4.7 | ❌ glm-4.7 只在 fallback 位，非主动路由 | glm-4.7 没有被 **主动分配** 给中等难度 shard |
-| 困难→deepseek | ✅ 10% 最难 shards 走 deepseek | 一致 |
-| Final reduce 分档 | ❌ 不分档 → 讯飞→glm→deepseek fallback chain | 不是按难度分的 |
+| 困难→deepseek | ⚠️ 仅 10% 最难 shards 走 deepseek；**final reduce 硬编码 glm-4.7 而非 deepseek** | final reduce 应当用 deepseek |
+| Final reduce 分档 | ❌ 硬编码 `zai/glm-4.7`（第 780 行），不走 fallback chain 也不分档 | 用户期望困难任务用 deepseek |
+| glm-4.7 可用性 | ⚠️ 2026-06-15 evening 实测 `HTTP 401`（API key 失效） | 即使路由正确，glm-4.7 当前也无法调用 |
 
 **核心问题**：`classify_shards_difficulty()` 只产 2 种 assignment（`parallel` / `high`），没有第 3 种 `"medium"` tier。glm-4.7 仅在 `_FALLBACK_CHAIN` 中作为讯飞失联时的降级，从未作为**主动的中等难度模型**被调度。
 
@@ -101,12 +103,14 @@ def _run_deepseek_audit():
 4. 主循环分发逻辑新增 medium 分支
 5. Final reduce 也可考虑按难度路由，而不仅依赖 fallback
 
-## 本次上下文（2026-06-15 evening）
+## 本次上下文（2026-06-15 evening ～ 2026-06-15 晚间补跑）
 
 - Cron job `97ed15dc-c3c7-4617-84ed-433c7228e8aa`（每日信息汇总-20:30）以 exit_code=1 失败
 - 失败原因**不是**编译脚本崩溃，而是：
   1. `finality_scan` 拦截（H2 仅 6 个，非 10）
   2. `deepseek_audit` 也拦截（模板不达标）
 - 编译步骤本身成功（生成了 6 个章节的内容）
-- 主公追问路由设置 → 发现只有 2 档 gap
-- **结论**：先修路由还是先修 prompt/模板，由主公决定
+- 主公追问路由设置 → 确认只有 2 档 gap（中等档完全缺失，final reduce 硬编码 glm-4.7）
+- **glm-4.7 返回 HTTP 401**：API key 失效，即使路由正确也无法调用
+- **audit informational-only 未完成**：虽然不阻塞 deliver，但 `returncode=1` 传播到 cron 出口，导致 Hermes cron 引擎发送"cron 失败"通知
+- **结论**：路由三档化 + audit returncode 修复 + glm-4.7 凭证恢复，三项才能让晚间 cron 稳定运行
