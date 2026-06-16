@@ -259,7 +259,7 @@ def extract_description_from_body(body: str) -> str:
 def is_auto_evolution_skill(path: str, fm: dict) -> bool:
     """Return True for the auto-evolution contract skill only."""
     normalized = str(path).replace("\\", "/")
-    return normalized.endswith("skills/auto-evolution/SKILL.md") or fm.get("name") == "auto-evolution"
+    return normalized.endswith("skills/local-imports/auto-evolution/SKILL.md") or fm.get("name") == "auto-evolution"
 
 def has_negation_marker(text: str) -> bool:
     lower = text.lower()

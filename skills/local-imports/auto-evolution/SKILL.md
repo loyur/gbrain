@@ -62,7 +62,7 @@ Classify paths before source writes and before running the gate. If the classifi
 | Class | Examples | Gate and commit handling |
 |---|---|---|
 | `source` | `scripts/*.py`, package code, tests, config that controls executable behavior | Include in `CODEX_REVIEW_PATHS` and `CODEX_REVIEW_AUTO_COMMIT_PATHS`; commit in the outer source repository after the unified gate passes |
-| `core_md` | `skills/auto-evolution/SKILL.md`, `rules/*.md`, `AGENTS.md`, `MEMORY.md`, workflow contracts | Include in `CODEX_REVIEW_PATHS` and `CODEX_REVIEW_AUTO_COMMIT_PATHS`; commit in the outer source repository after the unified gate passes |
+| `core_md` | `skills/local-imports/auto-evolution/SKILL.md`, `rules/*.md`, `AGENTS.md`, `MEMORY.md`, workflow contracts | Include in `CODEX_REVIEW_PATHS` and `CODEX_REVIEW_AUTO_COMMIT_PATHS`; commit in the outer source repository after the unified gate passes |
 | `wiki_record` | `skills/rainevo/memory/**`, `ai/compiled/**`, generated knowledge pages, run notes, memory indexes | Write the record, report the path, and leave it uncommitted; do not include it in source gate or auto-commit env vars |
 | `runtime_artifact` | `run/autoresearch/**`, `reports/agent_artifacts/**`, captured metrics, temporary snapshots | Leave outside source commits unless a separate core workflow explicitly promotes an artifact into source |
 
@@ -120,7 +120,7 @@ For manual multi-round optimization requests, treat each round as a separate sou
 Before starting the next round:
 
 1. Confirm the previous round has a captured outcome, verification or gate result, and source commit hash or no-commit reason for the final run record.
-2. Confirm target source paths are clean with a path-limited status such as `git status --short -- skills/auto-evolution/SKILL.md`.
+2. Confirm target source paths are clean with a path-limited status such as `git status --short -- skills/local-imports/auto-evolution/SKILL.md`.
 3. Confirm the AI wiki record paths to update: `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` and `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/index.md`.
 4. Carry forward the previous round's source commit hash when one exists, plus the short summary and any lesson or residual risk for the final run record.
 
