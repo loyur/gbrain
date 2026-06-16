@@ -20,19 +20,20 @@ metadata:
 - 大象派工 Brief 的"验收"段指定跑 review_gate 时
 - 用户说"review后commit"、"review"、"门禁通过后提交"
 
-## Tier 路由（自动检测 + 显式覆盖）
+## Tier 路由
 
-| Tier | 自动检测条件 | Reviewer | 典型场景 |
-|---|---|---|---|
-| `low` | 所有变更属文档/纯配置/注释；≤3文件 ≤50行diff | opencode | 文档、README、注释、日志、纯低风险配置 |
-| `medium` | 不满足 low 且未命中 high | opencode | 常规功能代码、脚本修复、测试补充、低后果 cron |
-| `high` | 命中 `.sql`/`migrations/`/`.env`/`secrets`/`credentials`/`provider`/`cron/jobs.json`/交易/实盘/订单/持仓/删除清理/重启/破坏性SQL | codex | SQL、权限/凭据/provider、删除/清理、重启、实盘、高后果 cron、跨模块重构 |
+**两档制**（2026-06-16 主公拍板）：
 
-显式指定 Tier：
+| 风险 | Reviewer | 判断依据 |
+|---|---|---|
+| **高风险** | **codex** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
+| **其余一律** | **opencode** | 不满足上述条件的全部走 opencode review |
+
+显式指定：
 ```bash
-bash scripts/review_gate.sh --tier low    # low 跳过 codex
-bash scripts/review_gate.sh --tier medium # medium 跳过 codex
-bash scripts/review_gate.sh --tier high   # high 走 codex
+bash scripts/review_gate.sh --tier high    # 强制走 codex
+bash scripts/review_gate.sh --tier medium  # 不走 codex（openccode）
+bash scripts/review_gate.sh --tier low     # 不走 codex（openccode）
 ```
 
 ---

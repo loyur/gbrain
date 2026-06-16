@@ -31,7 +31,7 @@
 **"review" 语义**：主公或系统说"review"、门禁通过后提交"，走 hermes-review-gate 工作流：
 `git add <files>` → 设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` → 跑 `scripts/review_gate.sh` → PASS → **auto-commit**。
 
-tier 路由（低中→opencode，高→codex）、auto-commit env var 配置和受阻排查全部见 `hermes-review-gate` skill。
+**高风险→codex，其余一律 opencode**。详细规则见 `hermes-review-gate` skill。
 
 统一入口：
 
