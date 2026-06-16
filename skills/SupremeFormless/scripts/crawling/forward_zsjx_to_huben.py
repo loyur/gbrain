@@ -1314,17 +1314,12 @@ def build_zsxq_db_forward_text(
 ) -> str:
     stock_codes = _json_string_list(rec.stock_codes)
     stock_names = _json_string_list(rec.stock_names)
-    title = strip_stock_tags(
-        clean_zsxq_db_text(rec.title),
-        stock_codes=stock_codes,
-        stock_names=stock_names,
-    )
     content = strip_stock_tags(
         clean_zsxq_db_text(rec.content),
         stock_codes=stock_codes,
         stock_names=stock_names,
     )
-    text = build_plain_forward_text(title, content, max_chars=None)
+    text = content.strip() if content else ""
     text, cleanup_meta = clean_text_for_forwarding(
         text,
         source_name=f"zsxq_forward:{rec.msg_id}",
