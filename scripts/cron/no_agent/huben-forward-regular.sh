@@ -14,6 +14,9 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-regular.XXXXXX.sh"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# Early output to prevent 0-byte diagnostic stalls
+echo "[$(date -Iseconds)] starting huben-forward-regular (timeout 3000s)" > "$run_log"
+
 # Preflight health check
 source "$HERMES_HOME/scripts/cron/lib/huben_health_check.sh"
 
@@ -24,7 +27,12 @@ chmod +x "$cmd_file"
 
 started_at="$(date -Iseconds)"
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
+if command -v gtimeout >/dev/null 2>&1; then
+  gtimeout --kill-after=60 3000 /bin/bash "$cmd_file" >"$run_log" 2>&1
+else
+  echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
+  /bin/bash "$cmd_file" >"$run_log" 2>&1
+fi
 rc=$?
 elapsed=$((SECONDS - start))
 
