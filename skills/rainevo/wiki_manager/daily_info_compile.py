@@ -771,14 +771,23 @@ def reduce_final_batches(
     print(f"[daily_info_compile] Final reduce: {len(combined)} chars from {len(batch_results)} batches",
           file=sys.stderr)
 
-    # Fixed model for final reduce: zai/glm-4.7 (balanced quality & cost).
-    # Not using fallback chain — explicit model for deterministic behavior.
-    result = call_llm_str(
-        prompt=user_prompt,
-        system_prompt=SYSTEM_PROMPT,
-        max_tokens=8192,
-        model="zai/glm-4.7",
-    )
+    # Final reduce: try glm-4.7 first (matches the medium-difficulty routing
+    # expectation), then fall back to deepseek if glm-4.7 is unavailable (e.g.
+    # API key HTTP 401, observed 2026-06-15/16). Previously this was a single
+    # hardcoded model with no fallback, so one provider auth failure aborted the
+    # entire compile (rc=1, empty content).
+    result = ""
+    for _reduce_model in ("zai/glm-4.7", "deepseek/deepseek-v4-flash"):
+        result = call_llm_str(
+            prompt=user_prompt,
+            system_prompt=SYSTEM_PROMPT,
+            max_tokens=8192,
+            model=_reduce_model,
+        )
+        if result.strip():
+            break
+        print(f"[daily_info_compile] {_reduce_model} returned empty, trying next fallback",
+              file=sys.stderr)
 
     if not result.strip():
         raise RuntimeError("Final reduce LLM returned empty content")
