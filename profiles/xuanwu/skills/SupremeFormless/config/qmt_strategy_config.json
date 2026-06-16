@@ -1,0 +1,26 @@
+{
+  "buy": {
+    "bias_pct_max": 5.0,
+    "trend_score_min": 75.0,
+    "pnl_score_min": 75.0,
+    "vol_ratio_min": 1.0,
+    "verified_score_min": 6.0
+  },
+  "capital": {
+    "max_single_position_pct": 0.20,
+    "max_total_position_pct": 1.00,
+    "env_position_factors": {
+      "strong": 1.0,
+      "neutral": 0.7,
+      "weak": 0.0
+    },
+    "max_drawdown_pct": -8.0
+  },
+  "stop": {
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "bias_profit_take_threshold": 0.10,
+    "ma_observe_only_default": true
+  }
+}

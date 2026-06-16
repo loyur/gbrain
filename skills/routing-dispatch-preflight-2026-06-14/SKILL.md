@@ -7,7 +7,7 @@ description: Pre-flight checks before every dispatch — verifies brief file exi
 
 > **Why this exists:** The session burned ~5 turns on the same recurring failure modes — `FileNotFoundError: '/tmp/brief_xxx.md'`, `HERMES_BRIEF_B64 not set` (env lost across `terminal()` boundary), `invalid choice: '...'` (used `-q` instead of `-z`), and "派错了角色但跑通了"（主公不接受"派错 + 跑通"）。Consolidate the fixes here.
 
-## Run this 5-line check before every `terminal(background=true, ...)` dispatch
+## Run this 8-line check before every `terminal(background=true, ...)` dispatch
 
 ```bash
 # 1. Brief file exists, non-empty, chmod 600
@@ -56,6 +56,25 @@ fi
 # 预期: 无输出 = hermes CLI 正常；❌ = dispatch 前必须 fallback
 # 实战: 2026-06-15 删了 hermes-agent 后 ~/.local/bin/hermes 指向已删除的 venv,
 #       所有 hermes --profile baihu ... 调用全断，直接接手 review 代替
+
+# 8. Provider key_env 与 .env 变量名对齐（**当 dispatch 依赖 provider API key 时必查**，2026-06-16 实战新增）
+PROFILE_CONFIG="/Users/loyuruan/.hermes/profiles/zhuque/config.yaml"
+# 用目标 profile 路径替换 <p>
+KEY_ENV=$(grep -A5 "provider:" "$PROFILE_CONFIG" 2>/dev/null | grep key_env | awk '{print $2}' || echo "")
+if [[ -n "$KEY_ENV" ]]; then
+  source "/Users/loyuruan/.hermes/profiles/<p>/.env" 2>/dev/null
+  if [[ -z "${!KEY_ENV:-}" ]]; then
+    echo "❌ $KEY_ENV not set after sourcing .env — check variable name in .env"
+    echo "   .env contains: $(grep -o '^[A-Z_]*_API_KEY' /Users/loyuruan/.hermes/profiles/<p>/.env 2>/dev/null | tr '\n' ' ')"
+    echo "   Fix: export $KEY_ENV=\"\${CORRECT_VAR_NAME}\" before hermes call"
+    echo "   Or add $KEY_ENV=... to the profile's .env"
+  else
+    echo "✅ $KEY_ENV=set (len: ${#!KEY_ENV})"
+  fi
+fi
+# 预期: ✅ GLM_API_KEY=set (len: 32+) 或映射修法提示；❌ 没有 $KEY_ENV → 加一行 env 映射再派工
+# 实战: 2026-06-16 派朱崔研究 Haystack — zai provider 写 key_env=GLM_API_KEY，但 .env 里是 ZHIPU_API_KEY
+#       3 次失败后才找到根因：provider config 和 .env 变量名不一致。跨 profile 派工前必须检查。
 ```
 
 ## The 3-arg dispatcher invocation (copy-paste safe)
@@ -102,7 +121,8 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 | `FileNotFoundError: /tmp/brief_qingshe_resume_zsxq.md` | dispatcher exit 1 | brief 文件**没**写就派工 | 派工前 `ls -la` |
 | `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set` | dispatcher exit 2 | foreground `BRIEF_B64=X` → background `HERMES_BRIEF_B64=$BRIEF_B64` 跨进程失效 | 改用 `HERMES_BRIEF_FILE=path` 模式 |
 | `hermes -q: invalid choice` | "白虎调用失败"误判为模型问题 | `-q` 不存在；正确是 `-z` | `hermes --profile <p> -z "OK"` |
-| 主公："白虎是排查审查才派的。你没有遵守角色路由规则" | 派白虎改 qingshe 配置文件 | 派工前没核对角色矩阵 | 30 秒 self-check 包含"显式动词 → 转青龙/青蛇" |
+| 主公：白虎是排查审查才派的。你没有遵守角色路由规则 | 派白虎改 qingshe 配置文件 | 派工前没核对角色矩阵 | 30 秒 self-check 包含显式动词转青龙/青蛇 |
+| Provider zai no API key found（2026-06-16 Haystack 研究） | 派朱崔后台进程连续 3 次失败 | .env 用 ZHIPU_API_KEY，但 zai 读 GLM_API_KEY（config.yaml key_env 字段），变量名不匹配 | 加预检 #8 检查 key_env vs .env 对齐；派工脚本里 export GLM_API_KEY 映射 |
 ## Pitfall 30 — 大象派工前没核对角色边界，事后主公 push back
 
 **症状：** 大象派 X profile 跑任务，跑通了但主公问"为什么派 X"。
@@ -129,7 +149,7 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 
 **修法**：派工 brief 顶部加 1 行 `## 派工理由 + 1 行角色判定证据`（如 `任务含显式"修改"动词 → 青蛇/青龙；中低 ≤3 文件 → 青蛇`）。
 
-## §8 Dispatch 失败 → 30 秒诊断（2026-06-15 新增）
+## §8 Dispatch 失败 → 30 秒诊断（2026-06-15 新增，2026-06-16 补 env var 不匹配）
 
 派工后 30 秒内必看 Background process 报告的 `exit_code` + 末尾错误行。**按错误模式走不同分支**，不死磕同 profile。
 
@@ -140,8 +160,9 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 | `Model not found` / `404` | 模型名称/版本在当前 provider 不存在 | 查 `~/.hermes/profiles/<p>/config.yaml` 的 `default:` 字段，**不**靠 fallback；改 brief 显式指定可用模型 |
 | `FileNotFoundError: /tmp/brief_*.md` | brief 文件没写就派工 | `ls -la /tmp/brief_*.md` 验证；写文件 + chmod 600 后重派 |
 | `HERMES_BRIEF_B64 or HERMES_BRIEF_FILE must be set` | env 跨 `terminal()` 进程失效 | 改用 `HERMES_BRIEF_FILE=path` 模式（详见 §"3-arg dispatcher invocation"） |
-| `hermes -q: invalid choice` | `-q` 不存在，**正确是 `-z`** | 改用 `hermes --profile <p> --cli --yolo -z "<brief>"` |
-| dispatcher exit 0 但**未产新 commit** | brief 范围错 / task 完成"判定"和实际错 / 任务未动 | 必跑 hermes-routing-brain §"派工后 fresh verification 4 件套"（Pitfall 41）—— **不**信 takeaway 一行字 |
+| `hermes -q: invalid choice` | `-q` 不存在，**正确是 `-z`** | 改用 `hermes --profile <p> --cli --yolo -z <brief>` |
+| `Provider <x>... but no API key was found` | `.env` 变量名（如 `ZHIPU_API_KEY`）和 provider `key_env`（如 `GLM_API_KEY`）不一致 | `cat ~/.hermes/config.yaml` 看目标 provider 的 `key_env`；source .env 后 `export KEY=` 映射；或统一变量名 |
+| dispatcher exit 0 但**未产新 commit** | brief 范围错 / task 完成判定和实际错 / 任务未动 | 必跑 hermes-routing-brain fresh verification 4 件套（Pitfall 41）—— 不信 takeaway 一行字 |
 | dispatcher 报告 `verdict: fail` 但 exit 0 | codex review_gate 误判 | 大象人工复核 review_gate 输出，**不**依赖 exit code（详见 dispatch-pitfalls-2026-06-14.md §Pitfall 6） |
 | review_gate `codex 401` 而任务 commit 干净 | codex 后端基础设施问题，**不**是任务错 | 用 Codex 内部 diff review + fresh verification 收口；不额外跑外部 reviewer。详见 `hermes-routing-brain` §Pitfall 43 |
 

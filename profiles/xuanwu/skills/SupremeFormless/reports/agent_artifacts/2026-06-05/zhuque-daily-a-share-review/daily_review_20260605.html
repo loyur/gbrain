@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.quality-notice { margin:0 16px 14px; padding:9px 12px; background:#fff8e1; border:1px solid #ffe0a3; border-radius:8px; color:#6d4c00; font-size:12px; line-height:1.55; }
+.quality-notice ul { margin:0; padding-left:18px; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>放量分化：权重承压，题材突围</h1>
+    <div class="sub">2026-06-05 收盘复盘 · 2026-06-05 19:31 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#ffebee"><div class="index-name">上证指数</div><div class="index-close">4027.74</div><div class="index-pct" style="color:#d32f2f">-0.74%</div></div>
+    <div class="index-card" style="background:#ffebee"><div class="index-name">科创50</div><div class="index-close">1668.33</div><div class="index-pct" style="color:#d32f2f">-4.01%</div></div>
+    <div class="index-card" style="background:#ffebee"><div class="index-name">创业板指</div><div class="index-close">3957.93</div><div class="index-pct" style="color:#d32f2f">-3.20%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">82</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">3231 / 2154</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">180</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">31007亿</div><div class="metric-label">+11.57%</div></div>
+  </div>
+  
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>2026-06-05市场呈现明显的“指数弱、个股不弱、结构极端分化”特征。上证指数收跌0.74%，创业板指跌3.20%，科创50大跌4.01%，科技成长指数明显承压；但全市场上涨3231家、下跌2154家，上涨占比58.6%，说明多数个股并未跟随指数同步杀跌。成交额31006.90亿元，较前一交易日放大11.57%，属于放量调整，显示资金分歧加剧而非单纯缩量退潮。涨跌幅分布上，0~+3%个股2465家，但&lt;=-7%个股111家、跌停111家，说明指数下跌主要由高权重或高弹性方向拖累，同时尾部风险仍然较高。</p>
+      <span class="label">板块与热点</span><p>领涨方向集中在机器人、航天装备、通信设备、磁性材料、仪器仪表、电机、农业机械等偏硬科技和高端制造链条，其中机器人涨幅5.81%，减速器、机器人执行器资金流入明显，说明机器人产业链是当日最强主线之一。资金流入前列集中在卫星互联网、低空经济、无人机、商业航天、北斗导航、IPv6等方向，和航天装备、通信设备、太赫兹、军工信息化等涨幅表现相互印证，显示“空天信息+低空经济+通信升级”链条获得资金集中配置。热点强度较高，但持续性仍需验证：一方面有明确资金流入和板块涨幅配合，另一方面全市场主力净流出948.91亿元，且大盘股、MSCI中国、HS300相关方向资金流出较大，说明热点更偏局部抱团和题材轮动，并未形成全面风险偏好修复。新闻层面仅有标题级信息，机器人、6G核心AI、光纤需求、储能等提供方向线索，但缺少正文和政策细节，催化强度存在数据缺口。</p>
+      <span class="label">资金与情绪</span><p>资金面总体偏谨慎，全市场主力净流出948.91亿元，显示放量背后并非单边增量进攻，而是资金在高低切换和结构调仓。北向资金数据为null，无法判断外资当日净流入或净流出，这是重要数据缺口。情绪端分裂明显：涨停82家、强势上涨180家，说明局部题材赚钱效应仍在；但跌停111家，高于涨停数量，叠加科创50和创业板指大跌，说明高波动成长方向风险释放较重。涨跌家数偏多头，但指数与主力资金偏空，说明市场风险偏好并未全面恢复，更多是权重退潮下的题材结构性活跃。</p>
+      <span class="label">明日展望</span><p>下一交易日重点观察三点：第一，创业板指和科创50能否止跌企稳，若科技成长指数继续放量下行，题材活跃度可能被压制；第二，机器人、卫星互联网、低空经济、商业航天等资金流入方向能否继续扩散，并维持涨停和强势股数量；第三，主力净流出是否收窄，以及跌停数量能否明显下降。节奏上宜保持中性偏谨慎仓位，避免追高当日涨幅过大的题材核心，优先观察强势主线分歧后的承接质量。若指数止跌、跌停减少、主线资金继续净流入，可考虑小幅提高参与度；若放量下跌延续且主力资金继续大幅流出，应以控制回撤和降低高弹性仓位为主。本报告仅作复盘和辅助决策，不构成确定性收益承诺。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>机器人</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.81%</td></tr>
+<tr><td>2</td><td>航天装备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.64%</td></tr>
+<tr><td>3</td><td>其他通信设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.42%</td></tr>
+<tr><td>4</td><td>非传统电信运营商(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.96%</td></tr>
+<tr><td>5</td><td>磁性材料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.64%</td></tr>
+<tr><td>6</td><td>印刷包装机械</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.62%</td></tr>
+<tr><td>7</td><td>仪器仪表</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.29%</td></tr>
+<tr><td>8</td><td>农用农业机械(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.13%</td></tr>
+<tr><td>9</td><td>电机Ⅲ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.12%</td></tr>
+<tr><td>10</td><td>电机</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.12%</td></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>太赫兹</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.36%</td></tr>
+<tr><td>2</td><td>减速器</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.27%</td></tr>
+<tr><td>3</td><td>芬太尼</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.23%</td></tr>
+<tr><td>4</td><td>新型工业化</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.21%</td></tr>
+<tr><td>5</td><td>军工信息化</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.18%</td></tr>
+<tr><td>6</td><td>电子竞技</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.04%</td></tr>
+<tr><td>7</td><td>免税店</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.01%</td></tr>
+<tr><td>8</td><td>石墨电极</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.95%</td></tr>
+<tr><td>9</td><td>工业母机</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.82%</td></tr>
+<tr><td>10</td><td>PEEK材料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.76%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流出 <span style="color:#d32f2f">949亿</span>　|　北向资金净卖出 <span style="color:#d32f2f">0.0亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>卫星互联网</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">92.8亿</td><td style="color:#2e7d32;text-align:right">+2.52%</td></tr>
+<tr><td>低空经济</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">53.6亿</td><td style="color:#2e7d32;text-align:right">+1.31%</td></tr>
+<tr><td>无人机</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">50.4亿</td><td style="color:#2e7d32;text-align:right">+1.26%</td></tr>
+<tr><td>智慧城市</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">42.0亿</td><td style="color:#2e7d32;text-align:right">+1.01%</td></tr>
+<tr><td>商业航天</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">41.7亿</td><td style="color:#2e7d32;text-align:right">+1.36%</td></tr>
+<tr><td>IPv6</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">38.9亿</td><td style="color:#2e7d32;text-align:right">+0.75%</td></tr>
+<tr><td>减速器</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">32.3亿</td><td style="color:#2e7d32;text-align:right">+4.37%</td></tr>
+<tr><td>湖北自贸</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">28.1亿</td><td style="color:#2e7d32;text-align:right">+0.26%</td></tr>
+<tr><td>北斗导航</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">25.6亿</td><td style="color:#2e7d32;text-align:right">+2.11%</td></tr>
+<tr><td>机器人执行器</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">22.8亿</td><td style="color:#2e7d32;text-align:right">+3.90%</td></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>融资融券</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">890.0亿</td><td style="color:#2e7d32;text-align:right">+0.40%</td></tr>
+<tr><td>MSCI中国</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">740.1亿</td><td style="color:#d32f2f;text-align:right">-1.02%</td></tr>
+<tr><td>大盘股</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">667.5亿</td><td style="color:#d32f2f;text-align:right">-1.24%</td></tr>
+<tr><td>富时罗素</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">561.3亿</td><td style="color:#2e7d32;text-align:right">+0.00%</td></tr>
+<tr><td>HS300_</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">528.8亿</td><td style="color:#d32f2f;text-align:right">-0.80%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-summary">科技：当日新闻标题涉及人形机器人、6G核心AI、光纤需求增长、半导体材料等，与机器人、通信设备、太赫兹、IPv6等市场强势方向形成呼应，显示科技制造仍是资金关注主线。政策：新闻列表未提供明确政策正文或官方文件，政策催化存在数据缺口；只能从新型工业化、军工信息化、低空经济、商业航天等概念表现推断资金仍在交易政策相关方向。产业：储能新闻提示“股价与基本面背离、调整后的买点”，说明部分新能源方向可能进入基本面与估值再评估阶段，但当日资金主线不在储能。产业：飞凯材料相关标题指向光纤需求增长和半导体材料协同，可能强化通信与材料链条关注度；美护、乳业相关新闻更偏个股或消费细分线索，对当日市场主线影响有限。</div>
+<div class="news-item"><div class="news-title">储能：股价与基本面背离，重点提示调整后的买点</div><div class="news-meta">🌍 知识星球 · 2026-06-05 17:20</div><div class="news-snippet">1、近期储能板块持续调整，实际基本面没有负面变化，SNEC期间储能公司交流均释放积极信号，对户储及大储需求展现强信心。板块调整预计主要是资金因素，部分投资者担心欧盟对华贸易措施升级，对此我们认为，欧盟贸易壁垒讨论过去数年从未间断，但能源转型目标和本土保护主义存在矛盾，相比美国欧洲更离不开中国产业，政策</div><div class="news-stocks"><span class="stock-tag">正泰电源</span><span class="stock-tag">阿特斯</span><span class="stock-tag">固德威</span></div></div>
+<div class="news-item"><div class="news-title">%23%E5%AE%9E%E6%97%B6%E8%B5%84%E8%AE%AF%23 md_陈果</div><div class="news-meta">🌍 知识星球 · 2026-06-05 16:38</div><div class="news-snippet">%23%E5%AE%9E%E6%97%B6%E8%B5%84%E8%AE%AF%23 md_陈果
+6月关注事件：
+1. 韩股杠杆牛会否崩盘
+2. Kevin Wash上任后，联储措辞会否比市场预期更鹰派
+3.油价能否稳定：海峡能否通航
+4. Space X上市对美股科技的资金分流，以及其自身价格能否稳得住，是否会对美股科技风险偏好造成冲击
+5. 世界杯是否会</div></div>
+<div class="news-item"><div class="news-title">%23%E8%B0%83%E7%A0%94%E6%97%A5%E7%A8%8B%23 【国泰海通美护】润本股份线上小范围交流</div><div class="news-meta">🌍 知识星球 · 2026-06-05 16:37</div><div class="news-snippet">%23%E8%B0%83%E7%A0%94%E6%97%A5%E7%A8%8B%23 【国泰海通美护】润本股份线上小范围交流
+[玫瑰]时间：6月8日（下周一）下午3点
+[玫瑰]领导：证代许总
+#腾讯会议：323-880-547
+欢迎联系～
+訾猛/闫清徽/杨柳</div><div class="news-stocks"><span class="stock-tag">润本股份</span><span class="stock-tag">国泰海通</span></div></div>
+<div class="news-item"><div class="news-title">人形机器人</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-05 16:31</div><div class="news-snippet">人形机器人现在处在“从主题炒作，走向供应链定价”的早期阶段。 真正的机会不一定在整机厂，而更可能在高</div><div class="news-stocks"><span class="stock-tag">绿的谐波</span></div></div>
+<div class="news-item"><div class="news-title">国泰海通证券-飞凯材料：受益光纤需求增长，半导体材料等产品协同发展</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-05 16:21</div><div class="news-snippet">公司聚焦半导体材料、屏幕显示材料、紫外固化材料以及有机合成材料四个领域。2020-2025年公司营业收入从18.65亿元增长至32.26亿元，复合增速为11.6%；2023-2025年公司归母净利润从1.12增长至3.90亿元，净利润恢复性增长。公司持续提升先进封装专用材料出货量；公司紫外固化材料作为光纤制造的关键配套材料，销量随行业景气度上行实现同步增长；</div><div class="news-stocks"><span class="stock-tag">飞凯材料</span><span class="stock-tag">京东方A</span><span class="stock-tag">中际旭创</span><span class="stock-tag">风华高科</span></div></div>
+<div class="news-item"><div class="news-title">%23%E5%A4%A7%E6%B6%A8%E5%A4%A7%E8%B7%8C%23 （个股催化：蒙牛大跌6%+）蒙牛5月液奶更新：受高基数影响，小幅承压，不改</div><div class="news-meta">🌍 知识星球 · 2026-06-05 16:21</div><div class="news-snippet">%23%E5%A4%A7%E6%B6%A8%E5%A4%A7%E8%B7%8C%23 （个股催化：蒙牛大跌6%+）蒙牛5月液奶更新：受高基数影响，小幅承压，不改Q2液奶低单正增预期（260605）
+🌟投资建议：①行业层面，我们预计26年乳制品常温大盘降幅有望企稳收窄，龙头的常温奶有望转正。②个股层面，预计蒙牛26年收入中个位数增长，业绩修复空间大，我们预计2</div></div>
+<div class="news-item"><div class="news-title">6.5个股信息差（吓哭了）</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-05 16:18</div><div class="news-snippet">盘中段子汇总 黄仁勋与 Marvell CEO 对谈：未来 AI 拼的不是算力是连接， &quot; 能用铜就用铜，必须用光才用光 &quot; ， CPO 是唯一的出路 （步步高、爱普股份、广东明珠、中百集团、东百集团、青山纸业等） 外交部：人工智能不是大国专利 更不应滑向竞争对抗 润泽科技据悉寻求 200 港元贷款用于香港数据中心项目 深圳国产芯片成功训练万亿级 AI 大模</div><div class="news-stocks"><span class="stock-tag">绿的谐波</span><span class="stock-tag">步步高</span><span class="stock-tag">麦捷科技</span><span class="stock-tag">神剑股份</span></div></div>
+<div class="news-item"><div class="news-title">6G核心AI梳理</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-05 16:18</div><div class="news-snippet">好的，根据您提供的【参考资料】，我已梳理与“6G”概念直接相关的核心公司及产业链信息。以下是处理后的内容： 一、6G产业链核心公司梳理 产业链环节 核心公司 核心逻辑与业务亮点（精炼） 主设备商/标准制定 中兴通讯 全球通信设备巨头及6G标准核心制定者，已全面展开6G端到端系统预研，在RIS、通感算一体化、太赫兹通信等关键技术上取得突破；深度融入AI，为6G</div><div class="news-stocks"><span class="stock-tag">武汉凡谷</span><span class="stock-tag">东方通信</span><span class="stock-tag">中兴通讯</span><span class="stock-tag">创远信科</span></div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

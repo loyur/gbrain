@@ -1,0 +1,56 @@
+{
+  "generated_at": "2026-05-10T22:00:14",
+  "target_file": "/Users/loyu/.hermes/workspace/skills/SupremeFormless/config/stop_loss_config.json",
+  "current_params": {
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03
+  },
+  "suggested_params": {
+    "hard_stop_pct": 0.09,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "stop_loss": -0.09,
+    "trailing_activate": 0.08,
+    "trailing_drawdown": -0.03
+  },
+  "best_metrics": {
+    "label": "最佳",
+    "hard_stop_pct": 0.09,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "win_rate": 0.5529999999999999,
+    "avg_return_pct": 1.44,
+    "median_return_pct": 0.53,
+    "profit_loss_ratio": 1.64,
+    "median_max_drawdown_pct": -2.79,
+    "sample_count": 217
+  },
+  "current_metrics": {
+    "label": "当前",
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "win_rate": 0.512,
+    "avg_return_pct": 1.2,
+    "median_return_pct": 0.02,
+    "profit_loss_ratio": 1.7,
+    "median_max_drawdown_pct": -2.79,
+    "sample_count": 217
+  },
+  "improvement_gate_passed": true,
+  "safety": {
+    "auto_apply": true,
+    "manual_confirmation_required": false,
+    "param_changelog": "/Users/loyu/.hermes/workspace/skills/SupremeFormless/backtest/reports/param_changelog.md"
+  },
+  "applied_config": {
+    "path": "/Users/loyu/.hermes/workspace/skills/SupremeFormless/config/stop_loss_config.json",
+    "params": {
+      "hard_stop_pct": 0.09,
+      "trail_activate_pct": 0.08,
+      "trail_drawdown_pct": 0.03
+    },
+    "updated_at": "2026-05-10T22:00:14+08:00"
+  }
+}

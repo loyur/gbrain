@@ -366,6 +366,10 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 
 ---
 
+### 跨 Profile Skill 共享
+
+创建全局 skill 并让其他 profile 加载：参见 [reference/global-skill-sharing-external-dirs.md](skill://self/references/global-skill-sharing-external-dirs.md)
+
 ## 第五步：配置各 Profile 的模型/provider
 
 示例（各 `~/.hermes/profiles/<name>/config.yaml`，仅 override 差异字段）：

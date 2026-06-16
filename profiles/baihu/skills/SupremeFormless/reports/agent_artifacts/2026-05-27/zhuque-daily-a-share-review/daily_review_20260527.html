@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>指数分化调整，个股普跌凸显防御性</h1>
+    <div class="sub">2026-05-27 收盘复盘 · 2026-05-27 21:15 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#ffebee"><div class="index-name">上证指数</div><div class="index-close">4093.73</div><div class="index-pct" style="color:#d32f2f">-1.25%</div></div>
+    <div class="index-card" style="background:#ffebee"><div class="index-name">科创50</div><div class="index-close">1815.45</div><div class="index-pct" style="color:#d32f2f">-2.80%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">创业板指</div><div class="index-close">4045.77</div><div class="index-pct" style="color:#2e7d32">+0.07%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">61</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">963 / 4497</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">0</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">32599亿</div><div class="metric-label">-0.14%</div></div>
+  </div>
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>市场呈现显著的‘指数红绿灯，个股惨绿灯’格局。上证指数下跌1.25%，科创50大跌2.80%，而创业板指微涨0.07%。表面指数分化，实则市场宽度极差，上涨家数仅963家，下跌家数高达4497家，涨跌比接近1：5，显示普跌行情。总成交额3.26万亿，环比微降0.14%，表明在调整中量能未显著萎缩，但抛压广泛。整体状态是典型的分化式调整，个股风险远大于指数风险。</p>
+      <span class="label">板块与热点</span><p>板块呈现‘硬科技回调，防御与局部热点’的格局。1. **领涨逻辑**：领涨行业板块集中在电子制造服务、电脑设备及白酒、火电。电脑与外围设备、电子制造服务的走强，部分与深科技承接长鑫封测、肯特股份涉及英伟达PTFE国产替代等供应链新闻催化有关，但更多是板块内局部个股行情，未能带动整体科技板块。白酒和火电板块则成为资金避险的主要去处，体现了市场防御心态。2. **资金流向验证**：主力资金净流入前列集中在电力、公用事业、酿酒概念及火力发电，明确指向防御板块。而融资融券、富时罗素、MSCI中国等概念板块大幅净流出，显示机构和融资盘在主动减仓。3. **持续性判断**：科技板块的局部热点（如存储封测、国产替代）依赖于个股事件驱动，整体科技板块（如科创50）的大跌压制了其持续性。白酒、火电等防御板块在调整市中可能具备一定的短期相对持续性，但需警惕其补跌风险。</p>
+      <span class="label">资金与情绪</span><p>资金面呈现‘主力大幅出逃，北向小幅博弈’的态势。1. **主力资金**：全市场净流出超1000亿元（-1001.41亿），规模巨大，是导致个股普跌的核心原因，显示机构投资者减仓意愿坚决。2. **北向资金**：小幅净流入40.75亿，与主力资金流向背离，可能是在市场大跌中进行结构性低吸或被动配置，但未能扭转市场颓势。3. **市场情绪**：涨停61家，但下跌家数接近4500家，跌停（或大跌）家数未具体列出，但整体跌停数预计不少。涨跌家数比17.5%是极弱信号，市场情绪处于恐慌性释放后的冰点区域，缺乏赚钱效应，风险偏好极低。</p>
+      <span class="label">明日展望</span><p>明日市场关键验证点在于**能否出现有效的止跌信号**。1. **关键验证点**：首先观察**创业板指**能否延续其相对强势并带动市场人气，其走势是短期多空风向标。其次关注**成交量**，若缩量下跌则调整可能延续，若放量则需警惕恐慌盘涌出。最后观察**跌停家数**是否大幅减少以及**涨停家数**是否恢复至百家以上，这是情绪修复的微观基础。2. **操作策略建议**：在市场情绪和宽度未修复前，**严格控制仓位，以防御为主**。激进型投资者可轻仓关注在大跌中显现出抗跌性、且有基本面或事件催化的个股（如部分防御性板块或科技细分龙头），但需严格设置止损。稳健型投资者建议保持观望，等待市场出现明确的企稳K线或政策信号后再做决策，当前不宜追涨。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>电脑与外围设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.80%</td></tr>
+<tr><td>2</td><td>电子制造服务(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.88%</td></tr>
+<tr><td>3</td><td>逆变器</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.37%</td></tr>
+<tr><td>4</td><td>白酒Ⅲ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.37%</td></tr>
+<tr><td>5</td><td>白酒</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.37%</td></tr>
+<tr><td>6</td><td>分立器件</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.06%</td></tr>
+<tr><td>7</td><td>钼</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.85%</td></tr>
+<tr><td>8</td><td>日常消费品零售(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.73%</td></tr>
+<tr><td>9</td><td>火电</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.60%</td></tr>
+<tr><td>10</td><td>经销商</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.23%</td></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>白酒概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.55%</td></tr>
+<tr><td>2</td><td>超级电容</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.18%</td></tr>
+<tr><td>3</td><td>超级品牌</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.17%</td></tr>
+<tr><td>4</td><td>同花顺果指数</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.04%</td></tr>
+<tr><td>5</td><td>超超临界发电</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.00%</td></tr>
+<tr><td>6</td><td>芬太尼</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">-0.01%</td></tr>
+<tr><td>7</td><td>免税店</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">-0.12%</td></tr>
+<tr><td>8</td><td>乳业</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">-0.19%</td></tr>
+<tr><td>9</td><td>预制菜</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">-0.24%</td></tr>
+<tr><td>10</td><td>同花顺漂亮100</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">-0.25%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流出 <span style="color:#d32f2f">1001亿</span>　|　北向资金净买入 <span style="color:#2e7d32">40.7亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>电力</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">22.5亿</td><td style="color:#2e7d32;text-align:right">+1.15%</td></tr>
+<tr><td>公用事业</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">21.1亿</td><td style="color:#2e7d32;text-align:right">+0.55%</td></tr>
+<tr><td>酿酒概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">18.6亿</td><td style="color:#2e7d32;text-align:right">+1.44%</td></tr>
+<tr><td>火力发电</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">18.5亿</td><td style="color:#2e7d32;text-align:right">+2.94%</td></tr>
+<tr><td>白酒Ⅱ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">17.8亿</td><td style="color:#2e7d32;text-align:right">+3.14%</td></tr>
+<tr><td>白酒Ⅲ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">17.8亿</td><td style="color:#2e7d32;text-align:right">+3.14%</td></tr>
+<tr><td>食品饮料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">17.8亿</td><td style="color:#2e7d32;text-align:right">+0.44%</td></tr>
+<tr><td>白酒</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">15.9亿</td><td style="color:#2e7d32;text-align:right">+0.74%</td></tr>
+<tr><td>通信线缆及配套</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">14.9亿</td><td style="color:#d32f2f;text-align:right">-1.60%</td></tr>
+<tr><td>电池化学品</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">14.3亿</td><td style="color:#d32f2f;text-align:right">-0.58%</td></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>融资融券</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">917.2亿</td><td style="color:#d32f2f;text-align:right">-1.96%</td></tr>
+<tr><td>富时罗素</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">541.5亿</td><td style="color:#d32f2f;text-align:right">-1.43%</td></tr>
+<tr><td>MSCI中国</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">536.2亿</td><td style="color:#d32f2f;text-align:right">-1.09%</td></tr>
+<tr><td>深股通</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">526.9亿</td><td style="color:#d32f2f;text-align:right">-1.93%</td></tr>
+<tr><td>标准普尔</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">466.6亿</td><td style="color:#d32f2f;text-align:right">-1.42%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-summary">【科技】多家科技公司发布产业动态：深科技承接长鑫封测份额，肯特股份切入英伟达供应链，华泰电子提及龙头停止部分料号，反映存储、AI硬件领域国产替代与供应链调整加速，但对整体板块股价形成分化影响。【产业】金盘科技被指为“被低估的出海变压器”，尚太科技分析负极行业盈利拐点，表明在电力设备、新能源材料等出海和周期反转领域，存在结构性关注点。【政策/消息】市场流传关于SpaceX供应链A股合作、英伟达光模块等主题信息，显示主题投资情绪在调整市中仍试图寻找出口，但影响力较弱。</div>
+<div class="news-item"><div class="news-title">深科技：承接长鑫封测60%份额</div><div class="news-meta">🀄️ 韭研公社 · 2026-05-27 20:03</div><div class="news-snippet">长鑫科技招股书显示，合肥沛顿作为关联方，系长鑫科技封测服务供应商之一。深科技公司高管日前在业绩说明会上透露，目前公司合肥封测处于满产状态，正有序推进扩产规划。5月26日晚间公司公告，为满足高端存储芯片封装测试市场增长需求，全资子深圳沛顿及控股子公司合肥沛顿拟实施高端存储芯片封测产能扩充项目，项目计划总投资14.70亿元，用于购置高端芯片测试机、高精度晶圆研磨</div><div class="news-stocks"><span class="stock-tag">深科技</span></div></div>
+<div class="news-item"><div class="news-title">肯特股份：英伟达GB300用PTFE国产替代</div><div class="news-meta">🀄️ 韭研公社 · 2026-05-27 20:01</div><div class="news-snippet">这两天出现了英伟达M10材料出来了，说是用了PTFE材料混压，又去学习了，但是没找到什么资料。M8与M9都找到了，但是这个问题是Rubin NVL144与Rubin Ultra NVL576都还没影呢，然后学习一遍感觉机会可能在GB300国产放量上。 这 份 资料 可以 看到 G B 3 0 0 ， 2 5 年 Q 4 才 刚刚 放量 ， 现在 衔接 的 上</div><div class="news-stocks"><span class="stock-tag">肯特股份</span><span class="stock-tag">沃特股份</span></div></div>
+<div class="news-item"><div class="news-title">【DB电新&amp;AI】#小铜冠+小...</div><div class="news-meta">🌍 知识星球 · 2026-05-27 19:55</div><div class="news-snippet">【DB电新&amp;AI】#小铜冠+小德福：宝鼎科技-重视被低估的优质PCB铜箔稀缺标的
+🍎公司端：PCB+载体铜箔高稀缺，扩产打开市值空间。
+🍒主业：金矿主业26E利润5e，10x估值50e。此外未来或存在金矿注入，增厚数倍利润。
+🍒PCB铜箔进展快：高端PCB铜箔出货第一梯队，#小铜冠+小德福未来可期。RTF单月出货百吨以上</div><div class="news-stocks"><span class="stock-tag">宝鼎科技</span></div></div>
+<div class="news-item"><div class="news-title">负极行业盈利拐点确</div><div class="news-meta">🌍 知识星球 · 2026-05-27 19:55</div><div class="news-snippet">【尚太科技】负极行业盈利拐点确立，当前重点推荐！
+■出货：受益快充、储能红利。Q1受石油焦涨价及外协成本上升扰动，盈利短期承压。公司作为头部电池厂快充动力及储能负极供应商，出货高增确定性强。
+■价格：负极顺价机制+行业提价共振，盈利修复在即。负极行业扩产审慎，供给格局优化。Q2起头部客户价格上涨，负极厂商积极推进与客户的</div><div class="news-stocks"><span class="stock-tag">尚太科技</span></div></div>
+<div class="news-item"><div class="news-title">关于nv up光</div><div class="news-meta">🌍 知识星球 · 2026-05-27 19:50</div><div class="news-snippet">【广发通信】关于nv up光互联方案，继续推荐“中易天源”龙头标的
+[太阳]近日市场反馈，nv在 up光互联方案上有npo方案的准备，我们观点如下：
+1⃣️NV up光互联方案存在CPO、NPO、可插拔光模块三大方向方案，目前都处于不同项目团队的研发阶段，属于多方案的【内部赛马】与【互为兜底】。此信息是我们去年提出“光入柜</div><div class="news-stocks"><span class="stock-tag">天孚通信</span><span class="stock-tag">新易盛</span><span class="stock-tag">中际旭创</span><span class="stock-tag">源杰科技</span></div></div>
+<div class="news-item"><div class="news-title">多个龙头停止部分料</div><div class="news-meta">🌍 知识星球 · 2026-05-27 19:49</div><div class="news-snippet">【华泰电子】多个龙头停止部分料号接单，MLCC或将迎来缺货潮0527
+[玫瑰]供应链传近期风华高科稼动率已达90%，#暂停0402/0603MLCC及电阻接单，另一龙头近期也通知客户暂停0603MLCC接单。当前MLCC产业链供需逐步趋紧，陆续出现原厂稼动率满载、交期拉长甚至停止接单，以及渠道商扫货迹象。价格端，太诱已率</div><div class="news-stocks"><span class="stock-tag">钧崴电子</span><span class="stock-tag">利和兴</span><span class="stock-tag">云汉芯城</span><span class="stock-tag">风华高科</span></div></div>
+<div class="news-item"><div class="news-title">金盘科技：被低估的出海变压器+</div><div class="news-meta">🌍 知识星球 · 2026-05-27 19:44</div><div class="news-snippet">金盘科技：被低估的出海变压器+SST龙头
+1、公司海外26Q1海外订单实现22.52亿元（1季度实现25年70%+水平，25年约31亿元）。订单主要来自北美市场。
+2、公司变压器持续受益于北美缺电大逻辑，除了强调公司配变市场竞争力外。重视公司主变拓展，目前北美AI算力中心要求自配发电，因此AI算力中心对主变的需求提升。目</div><div class="news-stocks"><span class="stock-tag">金盘科技</span></div></div>
+<div class="news-item"><div class="news-title">SpaceX 供应链A股真实合作情况汇总</div><div class="news-meta">🀄️ 韭研公社 · 2026-05-27 19:44</div><div class="news-snippet">SpaceX 供应链A股真实合作情况汇总 核心说明：严格以上市公司公告、互动易官方回应、权威财经报道为依据，剔除无实锤的市场传闻，按合作确定性分级梳理。 一、已实锤合作（官方确认/权威报道） 1. 信维通信（300136） • 合作内容：星链地面终端高频高速连接器、毫米波天线组件全球独家一级供应商，产品适配极端环境，单机价值高、毛利率40%-50%。 • 官</div><div class="news-stocks"><span class="stock-tag">西部材料</span><span class="stock-tag">再升科技</span><span class="stock-tag">信维通信</span></div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.quality-notice { margin:0 16px 14px; padding:9px 12px; background:#fff8e1; border:1px solid #ffe0a3; border-radius:8px; color:#6d4c00; font-size:12px; line-height:1.55; }
+.quality-notice ul { margin:0; padding-left:18px; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>指数分化，科技独强</h1>
+    <div class="sub">2026-06-03 收盘复盘 · 2026-06-03 19:30 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">上证指数</div><div class="index-close">4083.97</div><div class="index-pct" style="color:#2e7d32">+0.22%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">科创50</div><div class="index-close">1726.18</div><div class="index-pct" style="color:#2e7d32">+2.11%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">创业板指</div><div class="index-close">4122.99</div><div class="index-pct" style="color:#2e7d32">+1.65%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">0</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">1670 / 3558</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">179</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">726426亿</div><div class="metric-label">-100.00%</div></div>
+  </div>
+  <div class="quality-notice"><ul><li>Tushare/DB 当日行情缺失，已使用实时行情模块补齐指数、宽度、成交额等核心事实。</li></ul></div>
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>2026-06-03 市场呈现明显分化：上证指数收4083.97点涨0.22%，创业板指涨1.65%，科创50涨2.11%，成长科技方向显著强于主板。但市场宽度偏弱，5499只股票中上涨1670只、下跌3558只，上涨占比仅30.4%，说明指数上涨主要由局部权重或高弹性方向推动，并非普涨。涨跌幅分布上，0~-3%个股2982只，-3%以下个股共576只，强势上涨179只，整体赚钱效应集中。成交额字段存在重大数据缺口：全市场成交额726426.37亿元、前值28128.49亿元、变动-100.0%三者逻辑不一致，无法据此判断真实放量或缩量。</p>
+      <span class="label">板块与热点</span><p>行业、概念、资金流入流出榜均为空，无法做基于榜单的强弱排序，这是核心数据缺口。仅从指数表现和新闻线索看，科创50、创业板指显著跑赢，热点更偏向科技成长线；新闻中出现人形机器人、芯片产业、光通信、PCB、MLCC、超硬材料、MiniMax回A等方向，显示市场关注点集中在AI硬件、半导体链和高端制造。由于缺少板块涨幅、成交占比、主力净流入和龙头连板数据，无法确认这些热点是主线扩散还是局部轮动。持续性上，科技线有指数配合，但市场宽度偏弱、涨停为0，说明热点强度仍需次日用成交和个股晋级验证。</p>
+      <span class="label">资金与情绪</span><p>主力资金净流入为null，北向资金为null，无法判断外资和主力资金方向。情绪指标偏谨慎：涨停0只、跌停14只，强势上涨179只，但下跌家数3558只明显多于上涨家数，说明风险偏好并未全面修复。科创50和创业板指上涨反映资金更愿意参与高弹性成长方向，但涨停缺失与跌停存在，意味着短线接力情绪不足。整体判断为指数层面偏强、个股层面偏弱，资金风险偏好处于局部修复而非全面进攻状态。</p>
+      <span class="label">明日展望</span><p>下一交易日重点验证三点：第一，科创50和创业板指能否继续强于上证并带动上涨家数回升；第二，科技链条中的机器人、芯片、光通信、PCB、MLCC是否出现真实成交放大和板块榜单确认；第三，跌停数量能否收敛、涨停数量能否恢复。仓位节奏上，数据支持轻指数、重结构的观察口径，不宜因指数上涨直接推高整体仓位；可围绕有成交确认的科技成长方向做低吸或分批跟踪，同时回避无量冲高和纯消息驱动标的。若次日上涨家数仍低于下跌家数，且成交额口径无法修复，应继续控制仓位并降低追高频率。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流出 <span style="color:#d32f2f">0亿</span>　|　北向资金净卖出 <span style="color:#d32f2f">0.0亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-summary">科技：当日新闻集中提到人形机器人、芯片产业、光通信、PCB、MiniMax回A，配合科创50和创业板指走强，显示AI硬件与半导体链是主要关注方向。政策：新闻列表中未提供明确政策文件或监管表态，政策催化为数据缺口，不能补造政策逻辑。产业：MLCC涨价周期、超硬材料、电力、中国巨石等线索显示高端制造和部分周期白马存在轮动关注，但缺少板块涨幅和资金榜验证。市场信息：知识星球部分标题为URL编码或标签类内容，可读信息不足，只能作为情绪线索，不能作为事实依据。</div>
+<div class="news-item"><div class="news-title">6月3日复盘笔记：人形机器人/芯片产业/电力/光通信/PCB/超硬材料等</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-03 15:56</div><div class="news-snippet">目录 1、重磅财经信息 2、大盘表现 3、强势板块和个股分析 一、重 磅财经信息 ① 中际旭创盘中股价一度超越茅台 。 ②DeepSeek在首轮融资中预计筹资约70亿美元 估值最高可达590亿美元。 ③ 高盛 在最新发布的研报中提到，A股在夏普比率上表现优于区域内其他市场，得益于增长前景改善、流动性条件有利、分散化收益以及具备硬科技AI相关标的的敞口等因素，</div><div class="news-stocks"><span class="stock-tag">长华集团</span><span class="stock-tag">通富微电</span><span class="stock-tag">环旭电子</span><span class="stock-tag">亨通光电</span></div></div>
+<div class="news-item"><div class="news-title">%23%E4%B9%B0%E6%96%B9%E4%BA%A4%E6%B5%81%23 盘前推的，当日是买入日。如果分享周期是N日，结算日就是买入日后的第N日。所</div><div class="news-meta">🌍 知识星球 · 2026-06-03 15:47</div><div class="news-snippet">%23%E4%B9%B0%E6%96%B9%E4%BA%A4%E6%B5%81%23 盘前推的，当日是买入日。如果分享周期是N日，结算日就是买入日后的第N日。所以N日不包括买入当日。 @Hope</div></div>
+<div class="news-item"><div class="news-title">中国巨石，补涨白马，六月看66</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-03 15:46</div><div class="news-snippet">中国巨石：全维度补涨白马逻辑梳理（仅观点分享，不构成投资建议） 一、龙头底盘扎实，全球玻纤绝对龙头 全球粗纱+电子布双龙头，总产能300万吨+，国内市占34%、全球份额25%，国内前三龙头合计垄断62%产能，巨石一家独占行业产能大头；桐乡、九江、成都+埃及、美国全球化五基地布局，全产业链自研，生产成本较行业均值低10%-17%，壁垒碾压中小厂商。 行业反内卷</div><div class="news-stocks"><span class="stock-tag">中国巨石</span></div></div>
+<div class="news-item"><div class="news-title">MiniMax加速“回A”：大模型独角兽的资本新棋局</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-03 15:46</div><div class="news-snippet">5月31日晚间，MiniMax公告称，公司已聘请专业顾问就科创板上市条件进行评估，并签订了辅导协议。而就在一天后，6月1日，其新一代旗舰大模型MiniMax M3正式发布，采用自研稀疏注意力架构MSA，支持1M超长上下文和原生多模态能力。 M3模型：三大能力“补齐最后一块拼图” 先看技术底牌。 海通国际最新研报将M3的核心突破概括为三个维度：前沿 前沿编程/</div><div class="news-stocks"><span class="stock-tag">MINIMAX-W</span></div></div>
+<div class="news-item"><div class="news-title">%23%E9%87%91%E6%96%A7%E5%A4%B4%E6%B6%A8%E5%B9%85%E6%A6%9C%23</div><div class="news-meta">🌍 知识星球 · 2026-06-03 15:43</div><div class="news-snippet">%23%E9%87%91%E6%96%A7%E5%A4%B4%E6%B6%A8%E5%B9%85%E6%A6%9C%23</div></div>
+<div class="news-item"><div class="news-title">%23%E6%97%A5%E7%A8%8B%E6%B1%87%E6%80%BB%23</div><div class="news-meta">🌍 知识星球 · 2026-06-03 15:43</div><div class="news-snippet">%23%E6%97%A5%E7%A8%8B%E6%B1%87%E6%80%BB%23</div></div>
+<div class="news-item"><div class="news-title">最近路演MLCC下来，市场分歧在于能涨多久，或者涨价趋势持续的周期</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-03 15:40</div><div class="news-snippet">我们判断MLCC一旦开始涨价很难停止，且本次MLCC更像是结构性短缺而非补库存周期 非对称的定价，MLCC这种东西对于整个AI机架来说，价值占比很低，下游价格不敏感。这特性很容易产生“不对称定价权”，这个东西涨 20%、30%，对整机成本的影响极小，但如果缺了，整机不能交付、GPU 利用率下降、系统不稳定，损失很大。这里有两个判断#1）高容比低容涨的猛，#2</div><div class="news-stocks"><span class="stock-tag">利和兴</span><span class="stock-tag">洁美科技</span><span class="stock-tag">三环集团</span><span class="stock-tag">风华高科</span></div></div>
+<div class="news-item"><div class="news-title">被市场严重低估的 MLCC 核心龙头：天马新材</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-03 15:35</div><div class="news-snippet">当全市场都在热议 MLCC 涨价、追捧风华高科、三环集团，甚至把博迁新材、洁美科技捧为上游核心时，有一家公司却被彻底遗忘在角落 —— 北交所天马新材（920071） 。 它是高容 MLCC 产业链中 价值量最高、壁垒最硬、业绩弹性最大 的上游供应商，却因为身处北交所、没有券商深度覆盖，成为了本轮 AI 驱动 MLCC 大行情中最大的预期差。 一、MLCC 的</div><div class="news-stocks"><span class="stock-tag">天马新材</span><span class="stock-tag">风华高科</span><span class="stock-tag">博迁新材</span><span class="stock-tag">洁美科技</span></div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

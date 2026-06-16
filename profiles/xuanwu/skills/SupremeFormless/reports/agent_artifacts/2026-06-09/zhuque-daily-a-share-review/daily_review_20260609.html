@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.quality-notice { margin:0 16px 14px; padding:9px 12px; background:#fff8e1; border:1px solid #ffe0a3; border-radius:8px; color:#6d4c00; font-size:12px; line-height:1.55; }
+.quality-notice ul { margin:0; padding-left:18px; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>沪指+1.28%，科创承压，宽度明显转弱</h1>
+    <div class="sub">2026-06-09 收盘复盘 · 2026-06-09 19:32 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">上证指数</div><div class="index-close">4010.03</div><div class="index-pct" style="color:#2e7d32">+1.28%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">科创50</div><div class="index-close">1663.11</div><div class="index-pct" style="color:#2e7d32">+4.17%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">创业板指</div><div class="index-close">3961.75</div><div class="index-pct" style="color:#2e7d32">+3.93%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">140</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">3297 / 2073</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">356</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">26667亿</div><div class="metric-label">-5.55%</div></div>
+  </div>
+  
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>今天不是简单的指数回调，而是宽度先行走弱后的结构分化：上证指数收4010.03点、+1.28%，科创50收1663.11点、+4.17%，创业板指收3961.75点、+3.93%。全市场上涨3297家、下跌2073家，上涨占比只有59.8%，说明创业板勉强翻红并没有改善多数股票的真实体感。两市成交约26667亿，较前一日-5.55%，缩量背景下的普跌更像风险偏好主动收缩，而不是恐慌盘一次性释放。140家涨停和较弱宽度并存，表明资金仍在做局部弹性，但市场主线承接不足。</p>
+      <span class="label">板块与热点</span><p>板块层面最值得注意的是硬件链和防御消费同时占优：经销商涨+13.05%，半导体材料涨+10.29%，白酒相关的半导体设备涨+8.31%。这说明盘面并非单纯抱团防守，AI硬件、封测、国产替代线索仍有资金愿意追逐，但扩散力度有限。概念榜首的中芯国际概念只涨+6.71%，题材指数整体温度偏低，热点更多是少数行业内部的相对强势。新闻端出现长鑫封测份额、GB300材料国产替代等催化，解释了电子制造和算力硬件的局部活跃，但这些线索需要后续成交放大来确认持续性。</p>
+      <span class="label">资金与情绪</span><p>资金面给出的信号偏谨慎：大盘主力资金净流入447亿，北向资金净买入36.1亿，内外资方向并不一致。行业资金主要流向融资融券、电子和深股通，分别为423.9亿、263.5亿、261.4亿，更偏向电力、公用事业和白酒这类确定性资产。140家涨停、356家涨幅超过7%的个股说明短线情绪没有完全熄火，但大额主力流出意味着追高容错率已经下降。</p>
+      <span class="label">明日展望</span><p>明天先看两个验证点：其一，上证能否在缩量后稳住并修复涨跌比；其二，科创50能否止跌，否则科技线仍会压制风险偏好。策略上不宜因为局部涨停数尚可就放大仓位，较稳妥的做法是把仓位集中在有真实订单或业绩线索的硬件链、以及资金仍在流入的高股息和消费防御方向。如果成交继续萎缩而主力仍大幅流出，反弹更可能是轮动修复；只有放量并伴随上涨家数显著回升，才说明市场重新进入可进攻状态。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>经销商</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+13.05%</td></tr>
+<tr><td>2</td><td>半导体材料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+10.29%</td></tr>
+<tr><td>3</td><td>半导体设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+8.31%</td></tr>
+<tr><td>4</td><td>电子化学品Ⅲ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+7.05%</td></tr>
+<tr><td>5</td><td>电子化学品</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+7.05%</td></tr>
+<tr><td>6</td><td>半导体材料与设备(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.80%</td></tr>
+<tr><td>7</td><td>半导体</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.38%</td></tr>
+<tr><td>8</td><td>分立器件</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.17%</td></tr>
+<tr><td>9</td><td>模拟芯片设计</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.01%</td></tr>
+<tr><td>10</td><td>玻璃玻纤</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.91%</td></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>中芯国际概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.71%</td></tr>
+<tr><td>2</td><td>国家大基金持股</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.31%</td></tr>
+<tr><td>3</td><td>存储芯片</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.64%</td></tr>
+<tr><td>4</td><td>PET铜箔</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.52%</td></tr>
+<tr><td>5</td><td>光刻机</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.24%</td></tr>
+<tr><td>6</td><td>光刻胶</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.14%</td></tr>
+<tr><td>7</td><td>第三代半导体</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.08%</td></tr>
+<tr><td>8</td><td>PCB概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.93%</td></tr>
+<tr><td>9</td><td>汽车芯片</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.59%</td></tr>
+<tr><td>10</td><td>共封装光学(CPO)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.56%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流入 <span style="color:#2e7d32">447亿</span>　|　北向资金净买入 <span style="color:#2e7d32">36.1亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>融资融券</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">423.9亿</td><td style="color:#2e7d32;text-align:right">+1.43%</td></tr>
+<tr><td>电子</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">263.5亿</td><td style="color:#2e7d32;text-align:right">+4.61%</td></tr>
+<tr><td>深股通</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">261.4亿</td><td style="color:#2e7d32;text-align:right">+1.74%</td></tr>
+<tr><td>昨日高振幅</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">241.7亿</td><td style="color:#2e7d32;text-align:right">+1.57%</td></tr>
+<tr><td>通信技术</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">234.6亿</td><td style="color:#2e7d32;text-align:right">+3.35%</td></tr>
+<tr><td>MSCI中国</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">232.8亿</td><td style="color:#2e7d32;text-align:right">+1.83%</td></tr>
+<tr><td>科技风格</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">218.2亿</td><td style="color:#2e7d32;text-align:right">+5.10%</td></tr>
+<tr><td>5G概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">216.9亿</td><td style="color:#2e7d32;text-align:right">+3.38%</td></tr>
+<tr><td>半导体概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">214.9亿</td><td style="color:#2e7d32;text-align:right">+4.54%</td></tr>
+<tr><td>富时罗素</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">214.2亿</td><td style="color:#2e7d32;text-align:right">+1.05%</td></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>大盘价值</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">25.8亿</td><td style="color:#2e7d32;text-align:right">+0.01%</td></tr>
+<tr><td>煤化工概念</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">22.4亿</td><td style="color:#d32f2f;text-align:right">-1.04%</td></tr>
+<tr><td>海洋经济</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">18.4亿</td><td style="color:#2e7d32;text-align:right">+0.91%</td></tr>
+<tr><td>医药生物</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">17.6亿</td><td style="color:#2e7d32;text-align:right">+0.36%</td></tr>
+<tr><td>煤炭</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">16.2亿</td><td style="color:#d32f2f;text-align:right">-2.91%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-item"><div class="news-title">%23%E6%AE%B5%E5%AD%90%23 [红包]【长江宏观于博团队·周脉“博”】“六张网”投资：钱从哪里来，拉动有多强？</div><div class="news-meta">🌍 知识星球 · 2026-06-09 18:22</div><div class="news-snippet">%23%E6%AE%B5%E5%AD%90%23 [红包]【长江宏观于博团队·周脉“博”】“六张网”投资：钱从哪里来，拉动有多强？
+[玫瑰]一问：何为“六张网”？“六张网”是2026年的新提法，“投资于物”的再升级，现代化建设的“硬支撑”。
+[玫瑰]二问：量级有多少？经测算，我们预计“十五五”时期“六张网”投资规模或达27万亿，年均投资5.4万亿，较“十四五</div></div>
+<div class="news-item"><div class="news-title">PCB辅材，不可忽视的高景气！</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-09 18:16</div><div class="news-snippet">PCB产业高景气正在向上游材料蔓延，除了此前《下半年，最关键的！》等文章多次强调过的CCL覆铜板（包括电子布、树脂、铜箔）之外，PCB还有多个核心辅材。 在AI服务器PCB成本构成中，CCL占比约40%左右，而其他的辅材环节合计占比同样高达20%-30%，且随着PCB向M9/M10、Rubin/Feynman平台升级，辅材的性能要求、价值量占比也在持续提升。</div><div class="news-stocks"><span class="stock-tag">三孚新科</span><span class="stock-tag">联瑞新材</span></div></div>
+<div class="news-item"><div class="news-title">全国已规划建设国家质检中心880家 解决技术难题近两千项</div><div class="news-meta"> 新浪财经 · 2026-06-09 18:13</div><div class="news-snippet">来源：央视新闻客户端
+
+检验检测是国家质量基础设施的核心要素，是保障产业链供应链安全、推动产业迭代升级的重要技术支撑。今天，市场监管总局发布了我国检验检测行业在核心技术攻关，深化产业协同联动等方面的最新进展。
+
+目前，全国已规划建设国家质检中心880家，其中在集成电路、低空经济等高新领域布局达291家。国家质检中心已经陆续解决所在行业关键共性技术难题近两千项</div></div>
+<div class="news-item"><div class="news-title">向大海：奔赴平陆运河丨一半石头一半土，也能种出300多个品种农作物？</div><div class="news-meta"> 新浪财经 · 2026-06-09 18:11</div><div class="news-snippet">作为西部陆海新通道骨干工程，平陆运河建设开挖土石方超过3亿立方米。为推动土石方资源化利用，全线101个堆存场需要复垦，总面积约3.76万亩。目前，已累计平整土地27722亩、复垦种植24653亩，土石方综合利用率稳定超过98%。
+
+近日，新华网、新华社广西分社“向大海：奔赴平陆运河”行进式报道组走进马道枢纽土石方堆存场。这里是平陆运河抬填造地农业种植示范基地</div></div>
+<div class="news-item"><div class="news-title">广东省邮政管理局原副局长周建军被“双开”</div><div class="news-meta"> 新浪财经 · 2026-06-09 18:10</div><div class="news-snippet">据中央纪委国家监委驻交通运输部纪检监察组、广东省纪委监委消息：日前，中央纪委国家监委驻交通运输部纪检监察组、广东省珠海市监察委员会对广东省邮政管理局原党组成员、副局长周建军严重违纪违法问题进行了立案审查调查。
+
+经查，周建军违反中央八项规定精神，违规接受宴请；违反组织原则，在组织函询时不如实说明问题；廉洁底线失守，违规收受礼品、礼金，利用职务上的便利非法占有</div></div>
+<div class="news-item"><div class="news-title">都江堰市委原副书记、原市长张亚丹 严重违纪违法被开除党籍和公职</div><div class="news-meta"> 新浪财经 · 2026-06-09 18:09</div><div class="news-snippet">来源：四川发布 
+
+日前，经成都市委批准，成都市纪委监委对都江堰市委原副书记、原市长张亚丹严重违纪违法问题进行了立案审查调查。
+
+经查，张亚丹理想信念丧失，背弃初心使命，对党不忠诚不老实，对抗组织审查；违反组织原则，隐瞒不报个人有关事项，在组织谈话时不如实说明问题，违规为他人谋取人事利益；廉洁底线失守，违规收受礼金，利用职权或职务上的影响为亲属谋取利益；在生</div></div>
+<div class="news-item"><div class="news-title">沙海“绣花”荒滩“掘金” 巴彦淖尔生态产业撑起富民路</div><div class="news-meta"> 新浪财经 · 2026-06-09 18:09</div><div class="news-snippet">中新网呼和浩特6月9日电 题：沙海“绣花”荒滩“掘金” 巴彦淖尔生态产业撑起富民路
+
+中新网记者张林虎
+
+夏日时节，内蒙古自治区巴彦淖尔市各地特色产业竞相发力，磴口县在沙海中“绣花”补植，乌拉特前旗用文冠果在荒滩上“掘金”，杭锦后旗更是依托沙海湖旅游带动群众家门口稳定增收。近日，中新网记者走访发现，位于黄河“几”字弯顶端的巴彦淖尔依托生态治理与产业融合，让村</div></div>
+<div class="news-item"><div class="news-title">%23%E6%AE%B5%E5%AD%90%23 AI4S及医疗AI动态点评【中泰计算机何柄谕】</div><div class="news-meta">🌍 知识星球 · 2026-06-09 18:06</div><div class="news-snippet">%23%E6%AE%B5%E5%AD%90%23 AI4S及医疗AI动态点评【中泰计算机何柄谕】
+[太阳]晶泰控股大额回购，制药及非药业务加速推进。根据近日公告，晶泰控股计划回购金额最多达1亿美金，回购股份最多达4.3亿股，占比股份总数10%。大额回购彰显公司业务发展信心，并且三位创始人自愿延长股份禁售期。与此同时，公司制药及非药AI业务加速落地。制药AI方</div><div class="news-stocks"><span class="stock-tag">润达医疗</span><span class="stock-tag">创业慧康</span><span class="stock-tag">卫宁健康</span><span class="stock-tag">嘉和美康</span></div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

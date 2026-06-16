@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.quality-notice { margin:0 16px 14px; padding:9px 12px; background:#fff8e1; border:1px solid #ffe0a3; border-radius:8px; color:#6d4c00; font-size:12px; line-height:1.55; }
+.quality-notice ul { margin:0; padding-left:18px; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>指数走强，个股分化加剧</h1>
+    <div class="sub">2026-06-02 收盘复盘 · 2026-06-02 19:30 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">上证指数</div><div class="index-close">4075.10</div><div class="index-pct" style="color:#2e7d32">+0.43%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">科创50</div><div class="index-close">1690.56</div><div class="index-pct" style="color:#2e7d32">+1.61%</div></div>
+    <div class="index-card" style="background:#e8f5e9"><div class="index-name">创业板指</div><div class="index-close">4055.87</div><div class="index-pct" style="color:#2e7d32">+2.66%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">94</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">1537 / 3879</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">184</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">28128亿</div><div class="metric-label">-2.90%</div></div>
+  </div>
+  
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>2026-06-02 A股呈现明显的指数行情特征。上证指数上涨0.43%，科创50上涨1.61%，创业板指上涨2.66%，成长与科技权重表现强于主板；但市场宽度偏弱，5507只股票中上涨1537只、下跌3879只，上涨比例仅27.9%。全市场成交额28128.49亿元，较前一交易日下降2.90%，说明指数上行并未伴随明显放量扩散。涨跌幅分布看，0~-3%个股达到2871只，-3%以下个股合计1008只，显著高于+3%以上的563只，整体是结构性拉升而非普涨修复。</p>
+      <span class="label">板块与热点</span><p>板块热点高度集中在AI算力链与硬科技方向。行业层面，通信线缆及配套、被动元件、通信设备、工业气体、铜等涨幅居前；概念层面，CPO、铜缆高速连接、光纤、AI PC、PCB等表现突出，资金流入榜也集中在5G概念、通信技术、光通信模块、CPO、通信设备等方向，显示资金围绕AI光互联和算力基础设施做集中进攻。新闻线索中，多条内容指向MLCC、光通信、CPO、AI光互联等，和盘面热点匹配度较高。持续性上，热点具备资金集中和产业催化支撑，但市场宽度较差、成交缩量，说明扩散能力不足，明日需要观察通信/CPO能否继续放量并带动PCB、被动元件、铜缆等分支轮动，否则容易演化为局部高位分歧。</p>
+      <span class="label">资金与情绪</span><p>资金与情绪呈现外资偏积极、内资分化偏谨慎的状态。全市场主力净流出51.65亿元，北向资金净流入37.62亿元，说明指数上行更多依赖局部权重和外资流入承接，而不是全市场资金共振。涨停94只、跌停53只，强势股184只，短线活跃度尚可，但下跌家数远多于上涨家数，且小盘股、中盘股分别出现资金流出，反映风险偏好集中在大盘成长和科技主线，对中小盘和非主线方向仍偏防守。资金流出集中在电力设备、北京板块、央国企改革等方向，说明存量资金仍在做板块切换，而非全面加仓。</p>
+      <span class="label">明日展望</span><p>下一交易日重点验证三点：第一，创业板指和科创50的强势能否延续，并带动上涨家数明显修复；第二，CPO、光通信、铜缆高速连接、MLCC等核心分支能否继续获得资金净流入，而不是仅靠少数高位股维持热度；第三，全市场成交额能否重新放大，至少扭转今日缩量上涨的状态。节奏上，当前更适合围绕主线做分歧低吸和强弱切换，不宜因指数上涨盲目提高总仓位；若明日出现指数冲高但涨跌家数继续恶化、主线放量滞涨或跌停数扩大，应降低追高动作。仓位建议维持中性偏谨慎，重点控制非主线小盘股暴露，等待市场宽度和成交额确认后再提升进攻性。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>通信线缆及配套</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.87%</td></tr>
+<tr><td>2</td><td>被动元件</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.85%</td></tr>
+<tr><td>3</td><td>贵重金属与矿石(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.31%</td></tr>
+<tr><td>4</td><td>磨具磨料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+5.66%</td></tr>
+<tr><td>5</td><td>通信设备Ⅳ(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.84%</td></tr>
+<tr><td>6</td><td>通信设备Ⅲ(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.84%</td></tr>
+<tr><td>7</td><td>技术产品经销商(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.48%</td></tr>
+<tr><td>8</td><td>工业气体(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.42%</td></tr>
+<tr><td>9</td><td>铜(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.36%</td></tr>
+<tr><td>10</td><td>通信网络设备及器件</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.16%</td></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>共封装光学(CPO)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.48%</td></tr>
+<tr><td>2</td><td>培育钻石</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.19%</td></tr>
+<tr><td>3</td><td>铜缆高速连接</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.12%</td></tr>
+<tr><td>4</td><td>光纤概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.99%</td></tr>
+<tr><td>5</td><td>富士康概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.65%</td></tr>
+<tr><td>6</td><td>超级电容</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.62%</td></tr>
+<tr><td>7</td><td>AI PC</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.46%</td></tr>
+<tr><td>8</td><td>PCB概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.34%</td></tr>
+<tr><td>9</td><td>F5G概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.12%</td></tr>
+<tr><td>10</td><td>金属锌</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+2.05%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流出 <span style="color:#d32f2f">52亿</span>　|　北向资金净买入 <span style="color:#2e7d32">37.6亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>5G概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">227.7亿</td><td style="color:#2e7d32;text-align:right">+1.49%</td></tr>
+<tr><td>通信技术</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">198.9亿</td><td style="color:#2e7d32;text-align:right">+1.60%</td></tr>
+<tr><td>光通信模块</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">175.0亿</td><td style="color:#2e7d32;text-align:right">+4.39%</td></tr>
+<tr><td>大盘股</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">174.3亿</td><td style="color:#2e7d32;text-align:right">+0.44%</td></tr>
+<tr><td>CPO概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">167.7亿</td><td style="color:#2e7d32;text-align:right">+4.72%</td></tr>
+<tr><td>大盘成长</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">161.5亿</td><td style="color:#2e7d32;text-align:right">+1.41%</td></tr>
+<tr><td>通信</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">159.1亿</td><td style="color:#2e7d32;text-align:right">+1.91%</td></tr>
+<tr><td>通信设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">155.2亿</td><td style="color:#2e7d32;text-align:right">+2.53%</td></tr>
+<tr><td>光纤概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">128.9亿</td><td style="color:#2e7d32;text-align:right">+3.77%</td></tr>
+<tr><td>HS300_</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">119.9亿</td><td style="color:#2e7d32;text-align:right">+0.03%</td></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>中盘股</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">80.8亿</td><td style="color:#d32f2f;text-align:right">-0.07%</td></tr>
+<tr><td>小盘股</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">79.2亿</td><td style="color:#d32f2f;text-align:right">-0.60%</td></tr>
+<tr><td>电力设备</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">74.8亿</td><td style="color:#d32f2f;text-align:right">-1.25%</td></tr>
+<tr><td>北京板块</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">59.4亿</td><td style="color:#d32f2f;text-align:right">-1.14%</td></tr>
+<tr><td>央国企改革</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">57.6亿</td><td style="color:#d32f2f;text-align:right">-0.91%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-summary">科技：当日新闻线索集中在光通信、CPO、AI光互联、铜缆高速连接等方向，和通信设备、光通信模块、CPO概念的资金流入高度一致，显示AI算力基础设施仍是核心交易主线。产业：MLCC、高端被动元件、半导体/光通信设备等消息推动被动元件和相关设备链走强，但新闻仅提供标题，缺少订单、业绩、产能和公司确认细节，需标记为数据缺口。产业：贵金属、铜、工业气体等资源与材料方向涨幅靠前，可能受硬科技供应链和商品属性共同驱动，但当前数据未提供具体商品价格或宏观催化，影响逻辑存在数据缺口。政策：给定新闻列表中未见明确政策类催化，无法补造政策影响。</div>
+<div class="news-item"><div class="news-title">每日复盘20260</div><div class="news-meta">🌍 知识星球 · 2026-06-02 16:10</div><div class="news-snippet">【东财策略】每日复盘20260602
+一、市场概况
+[太阳]6月2日A股全盘走高，截至收盘，上证指数涨0.43%，收报4075.10点；深证成指涨1.63%，收报15591.13点；创业板指涨2.66%，收报4055.87点。沪深京三市成交额约2.81万亿元，较上一交易日缩量837.5亿。
+二、行业表现
+[太阳]分行业看</div></div>
+<div class="news-item"><div class="news-title">&quot;第二曲线&quot;砸120亿攻克高端MLCC&quot;7月份收购并表推进</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-02 15:59</div><div class="news-snippet">现在信维通信的两个预期差： 1.信维益阳的股权回购并表，可以再造一个信维通信。。 2.sp­a­c­ex的ipo最大收益方！两个随便拿出来一个都是王炸。。 下面有信维通信证代的电话，我已经打电话求证过了，有这个事情。。。大家都可以打电话验证。。 信维通信的&quot;第二曲线&quot;：砸120亿攻克MLCC&quot;卡脖子&quot;，这盘棋有多大？ ______ 一、从天线到&quot;工业大米&quot;—</div><div class="news-stocks"><span class="stock-tag">信维通信</span><span class="stock-tag">风华高科</span><span class="stock-tag">三环集团</span><span class="stock-tag">东山精密</span></div></div>
+<div class="news-item"><div class="news-title">%23%E8%B0%83%E7%A0%94%E6%97%A5%E7%A8%8B%23 【天风医药】创新药&amp;产业链公司调研邀请（新增信达生物 维立志博）</div><div class="news-meta">🌍 知识星球 · 2026-06-02 15:55</div><div class="news-snippet">%23%E8%B0%83%E7%A0%94%E6%97%A5%E7%A8%8B%23 【天风医药】创新药&amp;产业链公司调研邀请（新增信达生物 维立志博）
+公司：药康生物
+时间：6/3（周三） 10:00
+地点：南京 浦口
+对口分析师：刘一伯
+公司：和铂医药
+时间：6/4（周四） 09:30
+地点：上海 徐汇
+对口分析师：刘一伯
+公司：君实生物
+时间：6/4（周</div><div class="news-stocks"><span class="stock-tag">药康生物</span></div></div>
+<div class="news-item"><div class="news-title">%23%E6%AE%B5%E5%AD%90%23 【HF大制造】康平科技：充分受益半导体/光通信设备需求爆发，高精度设备工控核心供应商</div><div class="news-meta">🌍 知识星球 · 2026-06-02 15:54</div><div class="news-snippet">%23%E6%AE%B5%E5%AD%90%23 【HF大制造】康平科技：充分受益半导体/光通信设备需求爆发，高精度设备工控核心供应商
+#凌臣：严重被低估的工控公司。子公司凌臣科技，技术起家固高科技，下游主要包括半导体设备、锂电设备、3C、光模块设备四大行业。客户包括赛腾、先导、博众、迈为、科瑞、罗博、剑桥、凌云光、安脉等客户。25年收入5e，2026Q1业</div><div class="news-stocks"><span class="stock-tag">罗博特科</span><span class="stock-tag">天孚通信</span><span class="stock-tag">凌云光</span><span class="stock-tag">中际旭创</span></div></div>
+<div class="news-item"><div class="news-title">光通信调整过后加配哪些方向</div><div class="news-meta">🌍 知识星球 · 2026-06-02 15:53</div><div class="news-snippet">h...
+%E5%85%89%E9%80%9A%E4%BF%A1%E8%B0%83%E6%95%B4%E8%BF%87%E5%90%8E%E5%8A%A0%E9%85%8D%E5%93%AA%E4%BA%9B%E6%96%B9%E5%90%91
+https%3A%2F%2Fima.qq.com%2Fshare%2F%23%2Fai</div></div>
+<div class="news-item"><div class="news-title">mlcc大爆发，关注杭可科技/多浦乐/中稀有色/鹏鹞环保/康</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-02 15:51</div><div class="news-snippet">mlcc大爆发，关注杭可科技/多浦乐/中稀有色/鹏鹞环保/康达新材 杭可科技：机构推荐的mlcc，MLCC老化测试设备，目前国内主流三环、风华等实验室基本都采用杭可设备，后续设备将进一步升级 中稀有色：和风华高科联合启动的高端电子陶瓷(MLCC）纳米级稀土氧化物研发取得重大突破。 多浦乐：官网显示mlcc检测 鹏鹞环保：参股mlcc公司+和风华高科成立合资公</div><div class="news-stocks"><span class="stock-tag">杭可科技</span><span class="stock-tag">多浦乐</span><span class="stock-tag">中稀有色</span><span class="stock-tag">康达新材</span></div></div>
+<div class="news-item"><div class="news-title">%23%E6%AE%B5%E5%AD%90%23 中信通信】英伟达与Marvell同时强调AI光互联重要性，关注光互联/CPO板块</div><div class="news-meta">🌍 知识星球 · 2026-06-02 15:51</div><div class="news-snippet">%23%E6%AE%B5%E5%AD%90%23 中信通信】英伟达与Marvell同时强调AI光互联重要性，关注光互联/CPO板块
+[太陽] 6月2日Computex大会上，Marvell CEO 发表主题演讲，Nvidia CEO黄仁勋亲自登台对谈：关于 AI 数据中心光互连与 CPO趋势
+演讲核心催化如下：
+[太陽]连接性成为AI基础设施新瓶颈：计算和内</div><div class="news-stocks"><span class="stock-tag">德科立</span><span class="stock-tag">新易盛</span></div></div>
+<div class="news-item"><div class="news-title">从硅光芯片到独立光源：CPO架构下的FAU光纤耦合赛道深度拆解</div><div class="news-meta">🀄️ 韭研公社 · 2026-06-02 15:50</div><div class="news-snippet">2026年6月2日，瑞典基斯塔——光子学与无线技术领域的全球领导者Sivers半导体公司（STO: SIVE）今日正式宣布，与全球领先的半导体制造商GlobalFoundries（纳斯达克：GFS，简称GF）建立战略合作伙伴关系。双方将强强联手，共同开发面向高速增长AI基础设施市场的先进硅光子解决方案，目标直指2030年价值高达250亿美元的可插拔光模块市场</div><div class="news-stocks"><span class="stock-tag">天孚通信</span><span class="stock-tag">仕佳光子</span><span class="stock-tag">太辰光</span><span class="stock-tag">长光华芯</span></div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

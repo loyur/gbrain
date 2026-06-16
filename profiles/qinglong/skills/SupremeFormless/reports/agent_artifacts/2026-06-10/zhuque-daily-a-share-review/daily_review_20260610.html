@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body { margin:0; padding:20px; background:#f5f7fb; color:#263238; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",Arial,sans-serif; }
+.container { max-width:720px; margin:0 auto; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 4px 18px rgba(26,35,126,.10); }
+.header { background:#1a237e; color:#fff; padding:26px 24px; }
+.header h1 { margin:0; font-size:22px; line-height:1.35; letter-spacing:0; }
+.header .sub { margin-top:8px; font-size:13px; color:#d7ddff; }
+.index-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:16px; }
+.index-card { border-radius:8px; padding:14px 12px; text-align:center; }
+.index-name { font-size:12px; color:#475569; }
+.index-close { margin-top:4px; font-size:21px; line-height:1.2; font-weight:750; }
+.index-pct { margin-top:3px; font-size:14px; font-weight:700; }
+.metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; padding:0 16px 14px; }
+.metric { background:#f8fafc; border:1px solid #eef2f7; border-radius:8px; padding:11px 8px; text-align:center; }
+.metric-label { color:#64748b; font-size:11px; }
+.metric-value { margin-top:4px; color:#0f172a; font-size:16px; font-weight:750; }
+.section { padding:0 16px 16px; }
+.section h2 { margin:16px 0 10px; padding-left:10px; border-left:3px solid #1a237e; color:#1a237e; font-size:15px; line-height:1.3; }
+.analysis { background:#f0f4ff; border:1px solid #dfe7ff; border-radius:8px; padding:15px 16px; font-size:14px; line-height:1.85; }
+.analysis .label { display:block; margin-top:10px; color:#1a237e; font-size:12px; font-weight:750; }
+.analysis .label:first-child { margin-top:0; }
+.analysis p { margin:4px 0 0; }
+.twocol { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#e8eaf6; color:#283593; padding:8px 10px; text-align:left; font-weight:700; }
+td { padding:7px 10px; border-bottom:1px solid #eef2f7; }
+.fund-summary { margin:0 0 10px; color:#334155; font-size:14px; font-weight:650; }
+.quality-notice { margin:0 16px 14px; padding:9px 12px; background:#fff8e1; border:1px solid #ffe0a3; border-radius:8px; color:#6d4c00; font-size:12px; line-height:1.55; }
+.quality-notice ul { margin:0; padding-left:18px; }
+.news-summary { margin-bottom:10px; padding:10px 14px; background:#fef7e0; border-left:3px solid #f9a825; border-radius:6px; font-size:13px; line-height:1.7; color:#5d4037; }
+.news-item { margin-bottom:9px; padding:9px 10px; background:#fafafa; border-left:3px solid #1976d2; border-radius:6px; }
+.news-title { color:#1f2937; font-size:13px; font-weight:700; line-height:1.45; }
+.news-meta { margin-top:3px; color:#8a94a6; font-size:11px; }
+.news-stocks { margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; }
+.stock-tag { display:inline-block; background:#e3f2fd; color:#1976d2; font-size:11px; padding:1px 7px; border-radius:3px; }
+.news-snippet { margin-top:4px; color:#475569; font-size:12px; line-height:1.55; }
+.empty { color:#94a3b8; font-size:13px; }
+.footer { border-top:1px solid #eef2f7; padding:15px 16px; color:#94a3b8; text-align:center; font-size:11px; line-height:1.6; }
+@media (max-width:640px) {
+  body { padding:10px; }
+  .index-grid { grid-template-columns:1fr; }
+  .metric-grid { grid-template-columns:1fr 1fr; }
+  .twocol { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>沪指-0.42%，科创承压，宽度明显转弱</h1>
+    <div class="sub">2026-06-10 收盘复盘 · 2026-06-10 19:30 生成</div>
+  </div>
+
+  <div class="index-grid">
+    <div class="index-card" style="background:#ffebee"><div class="index-name">上证指数</div><div class="index-close">3993.23</div><div class="index-pct" style="color:#d32f2f">-0.42%</div></div>
+    <div class="index-card" style="background:#ffebee"><div class="index-name">科创50</div><div class="index-close">1652.22</div><div class="index-pct" style="color:#d32f2f">-0.65%</div></div>
+    <div class="index-card" style="background:#ffebee"><div class="index-name">创业板指</div><div class="index-close">3854.79</div><div class="index-pct" style="color:#d32f2f">-2.70%</div></div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric"><div class="metric-label">涨停家数</div><div class="metric-value">75</div></div>
+    <div class="metric"><div class="metric-label">涨 / 跌</div><div class="metric-value">1533 / 3907</div></div>
+    <div class="metric"><div class="metric-label">强势股 &gt; 7%</div><div class="metric-value">143</div></div>
+    <div class="metric"><div class="metric-label">两市成交</div><div class="metric-value">26441亿</div><div class="metric-label">-0.85%</div></div>
+  </div>
+  
+
+  <div class="section">
+    <h2>朱雀深度复盘</h2>
+    <div class="analysis">
+      <span class="label">大盘总评</span><p>今天不是简单的指数回调，而是宽度先行走弱后的结构分化：上证指数收3993.23点、-0.42%，科创50收1652.22点、-0.65%，创业板指收3854.79点、-2.70%。全市场上涨1533家、下跌3907家，上涨占比只有27.8%，说明创业板勉强翻红并没有改善多数股票的真实体感。两市成交约26441亿，较前一日-0.85%，缩量背景下的普跌更像风险偏好主动收缩，而不是恐慌盘一次性释放。75家涨停和较弱宽度并存，表明资金仍在做局部弹性，但市场主线承接不足。</p>
+      <span class="label">板块与热点</span><p>板块层面最值得注意的是硬件链和防御消费同时占优：工业气体(A股)涨+9.30%，通信设备涨+6.48%，白酒相关的建筑产品涨+6.03%。这说明盘面并非单纯抱团防守，AI硬件、封测、国产替代线索仍有资金愿意追逐，但扩散力度有限。概念榜首的环氧丙烷只涨+3.84%，题材指数整体温度偏低，热点更多是少数行业内部的相对强势。新闻端出现长鑫封测份额、GB300材料国产替代等催化，解释了电子制造和算力硬件的局部活跃，但这些线索需要后续成交放大来确认持续性。</p>
+      <span class="label">资金与情绪</span><p>资金面给出的信号偏谨慎：大盘主力资金净流出1051亿，北向资金净买入35.0亿，内外资方向并不一致。行业资金主要流向金融地产风格、半导体材料和工业气体，分别为26.8亿、22.7亿、22.4亿，更偏向电力、公用事业和白酒这类确定性资产。75家涨停、143家涨幅超过7%的个股说明短线情绪没有完全熄火，但大额主力流出意味着追高容错率已经下降。</p>
+      <span class="label">明日展望</span><p>明天先看两个验证点：其一，上证能否在缩量后稳住并修复涨跌比；其二，科创50能否止跌，否则科技线仍会压制风险偏好。策略上不宜因为局部涨停数尚可就放大仓位，较稳妥的做法是把仓位集中在有真实订单或业绩线索的硬件链、以及资金仍在流入的高股息和消费防御方向。如果成交继续萎缩而主力仍大幅流出，反弹更可能是轮动修复；只有放量并伴随上涨家数显著回升，才说明市场重新进入可进攻状态。</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>板块涨跌</h2>
+    <div class="twocol">
+      <div><table><tr><th style="width:36px">#</th><th>行业 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>工业气体(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+9.30%</td></tr>
+<tr><td>2</td><td>通信设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.48%</td></tr>
+<tr><td>3</td><td>建筑产品</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+6.03%</td></tr>
+<tr><td>4</td><td>半导体材料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.26%</td></tr>
+<tr><td>5</td><td>人寿与健康保险(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.22%</td></tr>
+<tr><td>6</td><td>啤酒酿造商(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+4.13%</td></tr>
+<tr><td>7</td><td>人工景点</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.99%</td></tr>
+<tr><td>8</td><td>啤酒</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.86%</td></tr>
+<tr><td>9</td><td>消费信贷Ⅲ(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.83%</td></tr>
+<tr><td>10</td><td>消费信贷Ⅳ(A股)</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.83%</td></tr></table></div>
+      <div><table><tr><th style="width:36px">#</th><th>概念 TOP10</th><th style="text-align:right">涨幅</th></tr><tr><td>1</td><td>环氧丙烷</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.84%</td></tr>
+<tr><td>2</td><td>兵装重组概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+3.63%</td></tr>
+<tr><td>3</td><td>丙烯酸</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.82%</td></tr>
+<tr><td>4</td><td>青蒿素</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.60%</td></tr>
+<tr><td>5</td><td>光刻胶</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.51%</td></tr>
+<tr><td>6</td><td>PVDF概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.38%</td></tr>
+<tr><td>7</td><td>氟化工概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.23%</td></tr>
+<tr><td>8</td><td>动物疫苗</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.18%</td></tr>
+<tr><td>9</td><td>啤酒概念</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+1.02%</td></tr>
+<tr><td>10</td><td>养鸡</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">+0.93%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>资金流向</h2>
+    <p class="fund-summary">大盘主力资金净流出 <span style="color:#d32f2f">1051亿</span>　|　北向资金净买入 <span style="color:#2e7d32">35.0亿</span></p>
+    <div class="twocol">
+      <div><table><tr><th>资金流入 TOP10</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>金融地产风格</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">26.8亿</td><td style="color:#2e7d32;text-align:right">+1.51%</td></tr>
+<tr><td>半导体材料</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">22.7亿</td><td style="color:#2e7d32;text-align:right">+4.36%</td></tr>
+<tr><td>工业气体</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">22.4亿</td><td style="color:#2e7d32;text-align:right">+2.86%</td></tr>
+<tr><td>非银金融</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">22.1亿</td><td style="color:#2e7d32;text-align:right">+0.91%</td></tr>
+<tr><td>半导体设备</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">19.8亿</td><td style="color:#2e7d32;text-align:right">+1.09%</td></tr>
+<tr><td>高带宽内存</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">18.3亿</td><td style="color:#2e7d32;text-align:right">+2.00%</td></tr>
+<tr><td>智慧政务</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">17.9亿</td><td style="color:#d32f2f;text-align:right">-1.04%</td></tr>
+<tr><td>科创板做市商</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">12.8亿</td><td style="color:#2e7d32;text-align:right">+1.55%</td></tr>
+<tr><td>锂</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">12.7亿</td><td style="color:#d32f2f;text-align:right">-0.45%</td></tr>
+<tr><td>证券Ⅱ</td><td style="background:#e8f5e9;color:#2e7d32;text-align:right;font-weight:700">12.7亿</td><td style="color:#2e7d32;text-align:right">+1.13%</td></tr></table></div>
+      <div><table><tr><th>资金流出 TOP5</th><th style="text-align:right">净额</th><th style="text-align:right">涨幅</th></tr><tr><td>融资融券</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">965.2亿</td><td style="color:#d32f2f;text-align:right">-1.29%</td></tr>
+<tr><td>富时罗素</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">646.5亿</td><td style="color:#d32f2f;text-align:right">-0.90%</td></tr>
+<tr><td>MSCI中国</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">589.6亿</td><td style="color:#d32f2f;text-align:right">-1.03%</td></tr>
+<tr><td>深股通</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">554.9亿</td><td style="color:#d32f2f;text-align:right">-1.44%</td></tr>
+<tr><td>标准普尔</td><td style="background:#ffebee;color:#d32f2f;text-align:right;font-weight:700">477.6亿</td><td style="color:#d32f2f;text-align:right">-0.78%</td></tr></table></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>今日关键资讯</h2>
+    <div class="news-item"><div class="news-title">%23%E5%A4%A7%E6%B6%A8%E5%A4%A7%E8%B7%8C%23 （板块转发：国金电新）光伏板块大涨点评</div><div class="news-meta">🌍 知识星球 · 2026-06-10 16:13</div><div class="news-snippet">%23%E5%A4%A7%E6%B6%A8%E5%A4%A7%E8%B7%8C%23 （板块转发：国金电新）光伏板块大涨点评
+今日光伏板块尾盘走强，爱旭股份、晶澳科技涨停，隆基绿能、通威股份等大幅上涨，市场传言后续或将出台针对下游环节的强制标准，加速行业落后产能出清。我们在6月8日外发的光伏中期策略中即指出，#头部企业自主技改+行政手段有望加速落后产能出清、</div><div class="news-stocks"><span class="stock-tag">爱旭股份</span><span class="stock-tag">隆基绿能</span><span class="stock-tag">晶澳科技</span><span class="stock-tag">通威股份</span></div></div>
+<div class="news-item"><div class="news-title">#出处未知，注意风险</div><div class="news-meta">🌍 知识星球 · 2026-06-10 16:11</div><div class="news-snippet">【尚太...
+%23%E5%87%BA%E5%A4%84%E6%9C%AA%E7%9F%A5%EF%BC%8C%E6%B3%A8%E6%84%8F%E9%A3%8E%E9%99%A9%23
+【尚太科技】DSZ交流更新-260610
+#产能： 目前达产32万吨，在建山西四期五期（各20万吨吨）、马来（5万吨）等项目投产后新增产能约45万吨</div><div class="news-stocks"><span class="stock-tag">尚太科技</span></div></div>
+<div class="news-item"><div class="news-title">%23%E6%AE%B5%E5%AD%90%23 【开源电新】光伏尾盘异动更新</div><div class="news-meta">🌍 知识星球 · 2026-06-10 16:06</div><div class="news-snippet">国内组件效率强制标准有望进一步趋严，相关政策已经提交至标准委员会报批，#最低效率要求预计不低于23.2%，TOPCon不升级预计难以满足要求，直接利好BC及高效TOPCon组件厂商。
+标准出台后预计会留有 1 年整改期，四分片、边缘钝化、背面 poly finger 等均为 TO</div><div class="news-stocks"><span class="stock-tag">帝尔激光</span><span class="stock-tag">拉普拉斯</span><span class="stock-tag">天合光能</span><span class="stock-tag">晶澳科技</span></div></div>
+<div class="news-item"><div class="news-title">光伏板块大涨点评_0610</div><div class="news-meta">🌍 知识星球 · 2026-06-10 16:03</div><div class="news-snippet">今日光伏板块尾盘走强，爱旭股份、晶澳科技涨停，隆基绿能、通威股份等大幅上涨，市场传言后续或将出台针对下游环节的强制标准，加速行业落后产能出清。我们在6月8日外发的光伏中期策略中即指出，#头部企业自主技改+行政手段有望加速落后产能出清、市场预期低位背景下易触发板块beta机会。重申观点如下：
+供给维度，光伏企业年报及一季</div><div class="news-stocks"><span class="stock-tag">晶澳科技</span><span class="stock-tag">爱旭股份</span><span class="stock-tag">隆基绿能</span><span class="stock-tag">国金证券</span></div></div>
+<div class="news-item"><div class="news-title">应该是小作文%23%E5%87%BA%E5%A4%84%E6%9C%AA%E7%9F%A5%EF%BC%8C%E6%9D%A5%E6%BA%90%E6%9C%A</div><div class="news-meta">🌍 知识星球 · 2026-06-10 15:37</div><div class="news-snippet">应该是小作文%23%E5%87%BA%E5%A4%84%E6%9C%AA%E7%9F%A5%EF%BC%8C%E6%9D%A5%E6%BA%90%E6%9C%AA%E7%9F%A5%EF%BC%8C%E6%B3%A8%E6%84%8F%E9%A3%8E%E9%99%A9%23
+【瑞华泰】铍薄膜行业专家会纪要要点
+市场供需情况
+- 全球电子级pi产能仅1.8万</div><div class="news-stocks"><span class="stock-tag">通富微电</span><span class="stock-tag">瑞华泰</span><span class="stock-tag">中际旭创</span><span class="stock-tag">比亚迪</span></div></div>
+<div class="news-item"><div class="news-title">AI缺电背景下储能的必要性显著低估-260610</div><div class="news-meta">🌍 知识星球 · 2026-06-10 15:37</div><div class="news-snippet">[太阳]%23%E5%8C%97%E7%BE%8E%E6%95%B0%E6%8D%AE%E4%B8%AD%E5%BF%83%E9%85%8D%E5%82%A8%E9%80%90%E6%B8%90%E6%88%90%E4%B8%BA%E4%B8%BB%E6%B5%81%E9%80%89%E6%8B%A9</div><div class="news-stocks"><span class="stock-tag">正泰电源</span><span class="stock-tag">海博思创</span><span class="stock-tag">鹏辉能源</span><span class="stock-tag">阳光电源</span></div></div>
+<div class="news-item"><div class="news-title">从AI陶瓷涨价，看旭光电子的通胀机会</div><div class="news-meta">🌍 知识星球 · 2026-06-10 15:37</div><div class="news-snippet">今日旭光电子逆市新高，我们重申氮化铝，绿通，高压关断器三个业务快速发展的投资机会。
+⭕️我们一直重点强调陶瓷将会是AI行业中的关键上游材料，在光通信、存储、PCB等环节的渗透率均会快速增长，目前日企稀土断供造成陶瓷制品出货受限的影响已经开始蔓延，陶瓷制品价格逐渐上涨，旭光作为国内粉体产能最大的企业</div><div class="news-stocks"><span class="stock-tag">中瓷电子</span><span class="stock-tag">国泰海通</span><span class="stock-tag">旭光电子</span><span class="stock-tag">国瓷材料</span></div></div>
+<div class="news-item"><div class="news-title">红包%23%E4%B8%89%E7%A5%A5%E6%96%B0%E6%9D%90%E8%82%A1%E4%BB%B7%E5%88%9B%E5%8E%86%E5</div><div class="news-meta">🌍 知识星球 · 2026-06-10 15:36</div><div class="news-snippet">【浙商化工 杨占魁】红包%23%E4%B8%89%E7%A5%A5%E6%96%B0%E6%9D%90%E8%82%A1%E4%BB%B7%E5%88%9B%E5%8E%86%E5%8F%B2%E6%96%B0%E9%AB%98%EF%BC%81%23 铪在存储、CPU、GPU等领域究竟有哪些应用？
+（1）%23%E5%85%88%E8%BF%9B%E5%8</div></div>
+  </div>
+
+  <div class="footer">
+    本报告由 SupremeFormless 自动生成，朱雀提供市场分析。仅供复盘参考，不构成投资建议。
+  </div>
+</div>
+</body>
+</html>

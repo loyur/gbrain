@@ -1,0 +1,1677 @@
+from __future__ import annotations
+
+import concurrent.futures
+import signal
+import hashlib
+import json
+import os
+import random
+import threading
+import time
+from dataclasses import replace
+from datetime import datetime, timezone
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from ._shared import (
+    WIKI_ROOT,
+    WORKSPACE_ROOT,
+    DomainConfig,
+    ensure_dir,
+    now_iso,
+)
+from . import batch as _batch_module
+from . import stock_merge as _stock_merge_module
+from .llm_adapter import call_parallel, call_with_fallback, fallback_stats
+from .planner import CompileJob, CompilePlanner
+from .state_index import StateIndex
+from .normalizers import (
+    AUTO_END,
+    AUTO_START,
+    CONTEXT_SEED_SECTION_HEADINGS,
+    DEFAULT_RAINEVO_COMPILE_CONTEXT,
+    FINANCE_CATEGORY_ALIASES_FALLBACK,
+    FINANCE_SOURCE_CATEGORY_MAP_FALLBACK,
+    FINANCE_SUBCATEGORIES,
+    SEMANTIC_RISK_TERMS,
+    SOURCE_HEADING_ALIASES,
+    TIMELINE_DATE_FIELDS,
+    TIMELINE_DATE_RE,
+    _append_to_markdown_heading,
+    _apply_subcategory,
+    _build_unified_prompt,
+    _clean_timeline_summary,
+    _coerce_str_list,
+    _compiled_target_path,
+    _enrich_compiled_body as _normalizer_enrich_compiled_body,
+    _ensure_category_section,
+    _ensure_semantic_risk_section,
+    _ensure_source_anchors,
+    _ensure_stock_canonical_sections,
+    _ensure_thesis_section,
+    _finance_category_path_options,
+    _finance_category_is_pending,
+    _finance_concept_candidate,
+    _finance_frontmatter_hint,
+    _finance_raw_parent_category,
+    _has_markdown_heading,
+    _heading_has_substantive_content,
+    _heading_name,
+    _heuristic_compile,
+    _infer_subcategory,
+    _load_prompt,
+    _manual_notes,
+    _markdown_heading_content,
+    _match_path_parts,
+    _normalize_generated,
+    _normalize_source_heading_aliases,
+    _normalize_timeline_date,
+    _path_part_options,
+    _prompt_overlay_name,
+    _render_generated,
+    _resolve_category,
+    _source_anchor_lines,
+    _stock_source_anchor_lines,
+    _strip_old_generated,
+    _timeline_events_from_sources,
+    extract_context_seed_sections,
+    load_context_seed_context,
+)
+from .renderer import (
+    _compiled_page_link,
+    _compiled_ref,
+    _obsidian_link_target,
+    _strip_wikilink_ref,
+    _wiki_relative,
+    dump_markdown,
+    load_markdown,
+    markdown_title,
+    normalize_frontmatter,
+)
+
+
+class CompileJobTimeoutError(TimeoutError):
+    """Raised when one resumable compile-plan job exceeds its hard timeout."""
+
+
+def _run_with_alarm_timeout(timeout_seconds: int, func: Any, *args: Any, **kwargs: Any) -> Any:
+    if timeout_seconds <= 0:
+        return func(*args, **kwargs)
+    if threading.current_thread() is not threading.main_thread():
+        return func(*args, **kwargs)
+
+    previous_handler = signal.getsignal(signal.SIGALRM)
+
+    def _handle_timeout(_signum: int, _frame: Any) -> None:
+        raise CompileJobTimeoutError(f"compile job exceeded {timeout_seconds}s")
+
+    signal.signal(signal.SIGALRM, _handle_timeout)
+    signal.setitimer(signal.ITIMER_REAL, timeout_seconds)
+    try:
+        return func(*args, **kwargs)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+from .run_report import RunReport, build_quality_summary
+from .size_gate import configure_size_gate, scan_compiled_oversize, summarize_oversize
+from .indexer import (
+    CATEGORY_INDEX_END,
+    CATEGORY_INDEX_START,
+    CROSS_REF_INDEX_END,
+    CROSS_REF_INDEX_START,
+    STATS_INDEX_END,
+    STATS_INDEX_START,
+    _build_category_index_content,
+    _build_sector_membership,
+    _build_stats_index_content,
+    _explicit_sector_keys,
+    _index_page_category,
+    _iter_compiled_pages,
+    _page_updated_sort_key,
+    _provenance_raw_refs,
+    _replace_marked_section,
+    _resolve_provenance_raw_ref,
+    _source_keys,
+    _theme_keys,
+    _update_recent_index,
+    _updated_age_bucket,
+    build_cross_references_for_pages,
+    check_and_mark_stale_provenance,
+    rebuild_cross_references,
+    update_cross_references_incremental,
+)
+from .stock_merge import (
+    STOCK_CANONICAL_AGGREGATION_POLICY,
+    STOCK_CANONICAL_PAGE_KIND,
+    STOCK_CODE_REF_RE,
+    STOCK_FILENAME_RE,
+    STOCK_MERGE_CATEGORY,
+    _build_cross_link_lines,
+    _candidate_compiled_paths,
+    _group_compile_inputs,
+    _normalize_stock_ref,
+    _path_is_relative_to,
+    _process_stock_raw_group as _stock_process_stock_raw_group,
+    _related_sector_pages,
+    _stock_compiled_path,
+    _stock_group_key,
+    _stock_identity_from_compiled,
+    _stock_identity_from_raw_path,
+    _stock_merged_compiled_path,
+    _stock_raw_groups,
+)
+from .batch import (
+    _build_batch_prompt,
+    _format_attempt_errors,
+    _parse_batch_result,
+    _process_raw_batch as _batch_process_raw_batch,
+    _process_raw_file as _batch_process_raw_file,
+)
+from .compile_config import CompileConfig
+from .decompose import decompose_long_form_articles
+
+
+# Thread-safe rate limiter for inter-file staggering
+_last_file_start = 0.0
+_last_file_lock = threading.Lock()
+
+
+COMPILED_STATE_STALE_DAYS = 90
+COMPILED_STATE_PROTECT_DAYS = 30
+AI_SESSION_LOG_RETENTION_PREFIX = "agent-session-log-retention-"
+AI_SESSION_LOG_RETENTION_GENERATED_BY = "archive_main_session_logs.py"
+AI_SESSION_LOG_RETENTION_MAX_BYTES = 2 * 1024 * 1024
+
+
+def is_peak_hour() -> bool:
+    """Return True if current local hour is within the configured peak window."""
+    return CompileConfig.load().is_peak_hour
+
+
+def _inter_file_delay_seconds(peak: bool, compile_config: CompileConfig | None = None) -> float:
+    """Return delay between file processing starts, with small jitter."""
+    runtime_config = compile_config or CompileConfig.load()
+    base = runtime_config.peak_delay if peak else runtime_config.normal_delay
+    jitter = random.uniform(-0.3, 0.3)
+    return max(0.0, base + jitter)
+
+
+def _wait_inter_file(delay: float) -> None:
+    """Enforce minimum delay between consecutive file starts, thread-safe."""
+    if delay <= 0:
+        return
+    global _last_file_start
+    with _last_file_lock:
+        elapsed = time.time() - _last_file_start
+        if elapsed < delay:
+            wait = delay - elapsed
+            time.sleep(wait)
+        _last_file_start = time.time()
+
+
+def _resolve_compile_config(
+    compile_config: CompileConfig | None,
+    *,
+    config_path: Path | None,
+    workers: int | None,
+    batch_size: int | None,
+) -> CompileConfig:
+    runtime_config = compile_config or CompileConfig.load(config_path)
+    runtime_config = runtime_config.with_overrides(workers=workers, batch_size=batch_size)
+    configure_size_gate(runtime_config)
+    return runtime_config
+
+
+def _compiled_size_gate_payload(target_root: Path) -> dict[str, Any]:
+    return summarize_oversize(scan_compiled_oversize(target_root))
+
+
+def _collect_raw_files(raw_dir: Path) -> list[Path]:
+    if not raw_dir.exists():
+        return []
+    return sorted(path for path in raw_dir.rglob("*.md") if path.is_file())
+
+
+def _safe_markdown_frontmatter(raw_path: Path) -> tuple[dict[str, Any], str]:
+    try:
+        return load_markdown(raw_path)
+    except Exception:
+        return {}, ""
+
+
+def _session_log_retention_skip_reason(config: DomainConfig, raw_path: Path) -> str | None:
+    if config.domain != "ai":
+        return None
+    if raw_path.name.startswith(AI_SESSION_LOG_RETENTION_PREFIX):
+        fm, _ = _safe_markdown_frontmatter(raw_path)
+        generated_by = str(fm.get("generated_by") or "").lower()
+        if AI_SESSION_LOG_RETENTION_GENERATED_BY in generated_by:
+            return "session-log-retention-script-generated"
+        return "session-log-retention-file"
+    try:
+        if raw_path.stat().st_size <= AI_SESSION_LOG_RETENTION_MAX_BYTES:
+            return None
+    except OSError:
+        return "session-log-retention-source-unreadable"
+
+    fm, _ = _safe_markdown_frontmatter(raw_path)
+    if str(fm.get("category") or "").strip() == "记忆系统":
+        return "session-log-retention-large-memory"
+    return "session-log-retention-large-file"
+
+
+def _filter_session_log_retention_raw_files(
+    raw_files: list[Path],
+    config: DomainConfig,
+) -> tuple[list[Path], dict[str, int]]:
+    filtered_files: list[Path] = []
+    skipped_reasons: dict[str, int] = {}
+    for raw_path in raw_files:
+        reason = _session_log_retention_skip_reason(config, raw_path)
+        if reason is None:
+            filtered_files.append(raw_path)
+            continue
+        skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
+    return filtered_files, skipped_reasons
+
+
+def _compiled_state_path(domain: str | None = None) -> Path:
+    state_dir = WIKI_ROOT.parent / ".state"
+    if domain in {"ai", "finance", "reading"}:
+        return state_dir / f"compiled_state_{domain}.json"
+    return state_dir / "compiled_state.json"
+
+
+def _empty_compiled_state(domain: str | None = None) -> dict[str, Any]:
+    state: dict[str, Any] = {"version": 1, "sources": {}}
+    if domain in {"ai", "finance", "reading"}:
+        state["domain"] = domain
+    return state
+
+
+def _coerce_compiled_state(payload: Any, domain: str | None = None) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        return _empty_compiled_state(domain)
+    if not isinstance(payload.get("sources"), dict):
+        payload["sources"] = {}
+    payload.setdefault("version", 1)
+    if domain in {"ai", "finance", "reading"}:
+        payload["domain"] = domain
+    return payload
+
+
+def _load_json_state(path: Path, domain: str | None = None) -> dict[str, Any]:
+    if not path.exists():
+        return _empty_compiled_state(domain)
+    try:
+        return _coerce_compiled_state(json.loads(path.read_text(encoding="utf-8")), domain)
+    except Exception:
+        return _empty_compiled_state(domain)
+
+
+def _raw_state_key(raw_path: Path) -> str:
+    try:
+        return _wiki_relative(raw_path)
+    except ValueError:
+        try:
+            return raw_path.resolve().relative_to(WIKI_ROOT.parent.parent.parent).as_posix()
+        except ValueError:
+            return raw_path.resolve().as_posix()
+
+
+def _content_hash(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _record_domain(key: str, record: Any) -> str:
+    if isinstance(record, dict):
+        domain = str(record.get("domain") or "").strip().lower()
+        if domain in {"ai", "finance", "reading"}:
+            return domain
+    first_part = key.split("/", 1)[0].strip().lower()
+    return first_part if first_part in {"ai", "finance", "reading"} else ""
+
+
+def _load_compiled_state(domain: str | None = None) -> dict[str, Any]:
+    """Load compiled state, preferring per-domain shards when available.
+
+    The legacy single-file state is retained as a migration source so existing
+    incremental compile records continue to work before the first shard save.
+    """
+    if domain in {"ai", "finance", "reading"}:
+        state_path = _compiled_state_path(domain)
+        if state_path.exists():
+            return _load_json_state(state_path, domain)
+
+        legacy = _load_json_state(_compiled_state_path())
+        sources = legacy.get("sources", {})
+        filtered = {
+            key: value
+            for key, value in sources.items()
+            if isinstance(key, str) and _record_domain(key, value) == domain
+        }
+        state = _empty_compiled_state(domain)
+        state["sources"] = filtered
+        return state
+
+    return _load_json_state(_compiled_state_path())
+
+
+def _save_compiled_state(state: dict[str, Any], domain: str | None = None) -> None:
+    state_path = _compiled_state_path(domain)
+    ensure_dir(state_path.parent)
+    tmp = state_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, state_path)
+
+
+def _parse_state_datetime(value: Any) -> datetime | None:
+    if not value:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _parse_since_datetime(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed
+    return parsed.astimezone().replace(tzinfo=None)
+
+
+def _resolve_raw_state_path(key: str) -> Path:
+    raw_path = Path(key)
+    candidates = []
+    if raw_path.is_absolute():
+        candidates.append(raw_path)
+    else:
+        candidates.extend([WIKI_ROOT / raw_path, WORKSPACE_ROOT / raw_path])
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0] if candidates else raw_path
+
+
+def cleanup_compiled_state(
+    state: dict[str, Any] | None = None,
+    *,
+    domain: str | None = None,
+    dry_run: bool = False,
+    now: datetime | None = None,
+    stale_days: int = COMPILED_STATE_STALE_DAYS,
+    protect_days: int = COMPILED_STATE_PROTECT_DAYS,
+    save: bool = True,
+) -> dict[str, Any]:
+    """Mark old unchanged compiled records as stale.
+
+    A record is stale when its compile timestamp is older than ``stale_days``
+    and the current raw file still matches the recorded content hash. Records
+    newer than ``protect_days`` are never modified by cleanup.
+    """
+    compile_state = state if state is not None else _load_compiled_state(domain)
+    sources = compile_state.setdefault("sources", {})
+    if not isinstance(sources, dict):
+        compile_state["sources"] = {}
+        sources = compile_state["sources"]
+
+    current_time = now or datetime.now(timezone.utc).replace(microsecond=0)
+    if current_time.tzinfo is None:
+        current_time = current_time.replace(tzinfo=timezone.utc)
+    current_time = current_time.astimezone(timezone.utc)
+    stale_cutoff = current_time.timestamp() - max(stale_days, 0) * 86400
+    protect_cutoff = current_time.timestamp() - max(protect_days, 0) * 86400
+    stale_at = current_time.isoformat()
+
+    checked = 0
+    marked = 0
+    skipped_recent = 0
+    skipped_not_old = 0
+    skipped_missing_raw = 0
+    skipped_changed_raw = 0
+    skipped_invalid = 0
+
+    for key, record in list(sources.items()):
+        if domain in {"ai", "finance", "reading"} and _record_domain(str(key), record) != domain:
+            continue
+        if not isinstance(record, dict):
+            skipped_invalid += 1
+            continue
+        checked += 1
+        compiled_at = _parse_state_datetime(record.get("compiled_at") or record.get("updated_at"))
+        if compiled_at is None:
+            skipped_invalid += 1
+            continue
+        compiled_ts = compiled_at.timestamp()
+        if compiled_ts >= protect_cutoff:
+            skipped_recent += 1
+            continue
+        if compiled_ts >= stale_cutoff:
+            skipped_not_old += 1
+            continue
+
+        raw_path = _resolve_raw_state_path(str(key))
+        if not raw_path.exists() or not raw_path.is_file():
+            skipped_missing_raw += 1
+            continue
+        content_hash = str(record.get("content_hash") or "")
+        if not content_hash or _content_hash(raw_path) != content_hash:
+            skipped_changed_raw += 1
+            continue
+        if record.get("stale") is True:
+            continue
+
+        marked += 1
+        if not dry_run:
+            record["stale"] = True
+            record["stale_at"] = stale_at
+            record["stale_reason"] = f"compiled_at older than {stale_days} days and raw content unchanged"
+
+    result = {
+        "checked": checked,
+        "marked_stale": marked,
+        "dry_run": dry_run,
+        "stale_days": stale_days,
+        "protect_days": protect_days,
+        "skipped_recent": skipped_recent,
+        "skipped_not_old": skipped_not_old,
+        "skipped_missing_raw": skipped_missing_raw,
+        "skipped_changed_raw": skipped_changed_raw,
+        "skipped_invalid": skipped_invalid,
+    }
+    if not dry_run and marked:
+        compile_state["last_cleanup"] = {**result, "cleaned_at": stale_at}
+    if state is None and save and not dry_run and marked:
+        _save_compiled_state(compile_state, domain)
+    return result
+
+
+def _source_needs_compile(
+    raw_path: Path,
+    target_root: Path,
+    state: dict[str, Any] | None = None,
+    *,
+    domain: str | None = None,
+    state_index: StateIndex | None = None,
+    source_root: Path | None = None,
+    category: str | None = None,
+) -> bool:
+    """Return True when raw content has no current compiled artifact.
+
+    Prefer content-hash state over mtimes: if the raw hash is unchanged and the
+    recorded compiled artifact still exists, skip recompilation even when file
+    mtimes drift. Legacy sources without state keep the previous mtime fallback.
+    """
+    current_hash = _content_hash(raw_path)
+    state = state if state is not None else _load_compiled_state(domain)
+    record = state.get("sources", {}).get(_raw_state_key(raw_path))
+    if isinstance(record, dict) and record.get("content_hash") == current_hash:
+        compiled_rel = str(record.get("compiled") or "").strip()
+        stock_path = _stock_merged_compiled_path(raw_path, target_root)
+        if stock_path is not None and compiled_rel != _wiki_relative(stock_path):
+            compiled_rel = ""
+        if compiled_rel and (WIKI_ROOT / compiled_rel).exists():
+            return False
+
+    src_mtime = datetime.fromtimestamp(raw_path.stat().st_mtime)
+    if state_index is None:
+        state_index = StateIndex(WORKSPACE_ROOT / "state", compiled_roots=[target_root])
+    for target_path in _candidate_compiled_paths(
+        raw_path,
+        target_root,
+        state_index,
+        domain=domain,
+        source_root=source_root,
+        category=category,
+    ):
+        if not target_path.exists():
+            continue
+        tgt_mtime = datetime.fromtimestamp(target_path.stat().st_mtime)
+        if src_mtime <= tgt_mtime:
+            return False
+    return True
+
+
+def _record_compiled_state(
+    state: dict[str, Any],
+    *,
+    raw_path: Path,
+    target_path: Path,
+    domain: str,
+    category: str,
+) -> None:
+    state.setdefault("version", 1)
+    sources = state.setdefault("sources", {})
+    if not isinstance(sources, dict):
+        sources = {}
+        state["sources"] = sources
+    compiled_at = now_iso()
+    sources[_raw_state_key(raw_path)] = {
+        "content_hash": _content_hash(raw_path),
+        "compiled": _wiki_relative(target_path),
+        "domain": domain,
+        "category": category,
+        "compiled_at": compiled_at,
+        "updated_at": compiled_at,
+    }
+
+
+def _resolve_plan_raw_path(raw_ref: str, source_root: Path) -> Path:
+    raw_path = Path(str(raw_ref).strip())
+    candidates: list[Path] = []
+    if raw_path.is_absolute():
+        candidates.append(raw_path)
+    else:
+        candidates.extend([WIKI_ROOT / raw_path, WORKSPACE_ROOT / raw_path, source_root / raw_path])
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0] if candidates else raw_path
+
+
+def _existing_compiled_for_plan(
+    raw_path: Path,
+    target_root: Path,
+    state_index: StateIndex,
+    *,
+    domain: str | None = None,
+    source_root: Path | None = None,
+    category: str | None = None,
+) -> str | None:
+    for candidate in _candidate_compiled_paths(
+        raw_path,
+        target_root,
+        state_index,
+        domain=domain,
+        source_root=source_root,
+        category=category,
+    ):
+        if candidate.exists():
+            return _wiki_relative(candidate)
+    return None
+
+
+def _compile_plan_source_info(
+    raw_path: Path,
+    *,
+    config: DomainConfig,
+    source_root: Path,
+    target_root: Path,
+    category: str | None,
+    state_index: StateIndex,
+) -> dict[str, Any]:
+    fm, body = load_markdown(raw_path)
+    title = markdown_title(fm, body, raw_path.stem)
+    resolved_category = _resolve_category(config, raw_path, source_root, title, fm, body, category)
+    stock_code = _stock_group_key(raw_path, target_root)
+    concept_body = "" if stock_code else body
+    concept_candidate = (
+        _finance_concept_candidate(raw_path, f"{title} {_finance_frontmatter_hint(fm)}", concept_body, config=config)
+        if config.domain == "finance"
+        else None
+    )
+    target_candidates: list[dict[str, Any]] = []
+    pending_reason = None
+
+    if stock_code:
+        resolved_category = STOCK_MERGE_CATEGORY
+        stock_target = _stock_merged_compiled_path(raw_path, target_root)
+        target_candidates.append({
+            "kind": "stock",
+            "category": STOCK_MERGE_CATEGORY,
+            "stock_code": stock_code,
+            "target_path": _wiki_relative(stock_target) if stock_target is not None else "",
+            "mode": "canonical_stock_merge",
+        })
+
+    if concept_candidate and (stock_code or not _finance_category_is_pending(resolved_category)):
+        concept_category, concept_subcategory = concept_candidate
+        concept_target = _compiled_target_path(
+            target_root,
+            config.domain,
+            concept_category,
+            raw_path,
+            concept_subcategory,
+        )
+        target_candidates.append({
+            "kind": "concept",
+            "category": concept_category,
+            "subcategory": concept_subcategory,
+            "target_path": _wiki_relative(concept_target),
+            "mode": "extract_concept",
+        })
+        if not stock_code:
+            resolved_category = concept_category
+
+    if config.domain == "finance" and _finance_category_is_pending(resolved_category):
+        pending_reason = "finance_category_unresolved"
+        plan_category = "pending"
+    else:
+        plan_category = resolved_category
+
+    compiled_path = _existing_compiled_for_plan(
+        raw_path,
+        target_root,
+        state_index,
+        domain=config.domain,
+        source_root=source_root,
+        category=plan_category if plan_category != "pending" else category,
+    )
+
+    # finance domain: news_data-* raw that cannot be identified as stock → skip
+    if raw_path.name.startswith("news_data-") and config.domain == "finance":
+        if not stock_code:
+            return {
+                "raw_path": _wiki_relative(raw_path),
+                "category": category or "unknown",
+                "compiled_path": None,
+                "priority": 99,
+                "target_candidates": [],
+                "pending_reason": "legacy_news_data_blocked",
+            }
+
+    return {
+        "raw_path": _wiki_relative(raw_path),
+        "category": plan_category,
+        "compiled_path": compiled_path,
+        "priority": 2 if pending_reason else (1 if compiled_path else 0),
+        "target_candidates": target_candidates,
+        "pending_reason": pending_reason,
+    }
+
+
+def _timestamp_run_id(domain: str) -> str:
+    return f"{domain}-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+
+
+def _workspace_relative(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(WORKSPACE_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _compiled_files(items: list[dict[str, Any]]) -> list[str]:
+    return [
+        str(item.get("compiled") or "").strip()
+        for item in items
+        if str(item.get("compiled") or "").strip()
+    ]
+
+
+def _failed_files(items: list[dict[str, Any]]) -> list[dict[str, str]]:
+    failed: list[dict[str, str]] = []
+    for item in items:
+        path = str(item.get("raw") or item.get("path") or item.get("compiled") or "").strip()
+        failed.append({
+            "path": path,
+            "error": str(item.get("error") or "unknown error"),
+        })
+    return failed
+
+
+def _attach_run_report(
+    result: dict[str, Any],
+    *,
+    run_id: str,
+    domain: str,
+    started_at: str,
+    started_monotonic: float,
+    total_sources: int,
+    compiled_items: list[dict[str, Any]],
+    failed_items: list[dict[str, Any]],
+    skipped_count: int,
+    fallback_summary: dict[str, Any],
+) -> dict[str, Any]:
+    finished_at = now_iso()
+    report = RunReport(
+        run_id=run_id,
+        domain=domain,
+        started_at=started_at,
+        finished_at=finished_at,
+        duration_seconds=round(time.monotonic() - started_monotonic, 3),
+        total_sources=total_sources,
+        compiled_count=int(result.get("compiled_count") or 0),
+        failed_count=int(result.get("failed_count") or 0),
+        skipped_count=max(0, skipped_count),
+        fallback_summary=fallback_summary,
+        quality_summary=build_quality_summary(compiled_items),
+        compiled_files=_compiled_files(compiled_items),
+        failed_files=_failed_files(failed_items),
+    )
+    report_path = report.save(WORKSPACE_ROOT / "state")
+    result["run_id"] = run_id
+    result["total_sources"] = total_sources
+    result["skipped_count"] = report.skipped_count
+    result["quality_summary"] = report.quality_summary
+    result["run_report"] = _workspace_relative(report_path)
+    return result
+
+def _compiled_items_have_real_changes(items: list[dict[str, Any]]) -> bool:
+    """Check if any compiled item represents an actual file write (not skipped/state-only)."""
+    return any(
+        str(item.get("compiled") or "").strip()
+        and not item.get("skipped")
+        for item in items
+    )
+
+
+def maybe_update_hot_index_after_compile(
+    *,
+    domain: str,
+    target_root: Path,
+    canonical_compiled_dir: Path,
+    dry_run: bool,
+    compiled_items: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Update hot.md and index.md after a compile run with real file changes.
+
+    Only fires when:
+    - Not a dry run
+    - At least one real compiled file was written (not skipped)
+    - Writing to the canonical compiled directory (not shadow/test)
+    """
+    if dry_run or not _compiled_items_have_real_changes(compiled_items):
+        return None
+    if target_root.resolve() != canonical_compiled_dir.resolve():
+        return {"skipped": True, "reason": "non_canonical_compiled_dir"}
+    from .update_hot_index import update_domain
+    updated = update_domain(domain, dry_run=False)
+    return {"updated": bool(updated), "domain": domain}
+
+
+
+def _reset_running_jobs(plan: list[CompileJob]) -> int:
+    reset = 0
+    for job in plan:
+        if job.status == "running":
+            job.status = "pending"
+            job.error = "reset from running during resume"
+            reset += 1
+    return reset
+
+
+def _compile_domain_with_plan(
+    config: DomainConfig,
+    *,
+    source_root: Path,
+    target_root: Path,
+    category: str | None,
+    dry_run: bool,
+    limit: int | None,
+    offset: int,
+    since: str | None,
+    peak_behavior: str,
+    inter_file_delay: float,
+    compile_config: CompileConfig,
+    context_seed: str | Path | None,
+    run_id: str | None,
+    max_jobs: int,
+    resume_run_id: str | None,
+    plan_only: bool = False,
+) -> dict[str, Any]:
+    started_at = now_iso()
+    started_monotonic = time.monotonic()
+    fallback_stats.reset()
+    if max_jobs < 0:
+        raise ValueError("max_jobs must be >= 0")
+
+    ensure_dir(target_root)
+    system_context = load_context_seed_context(context_seed)
+    all_raw_files = _collect_raw_files(source_root)
+    total_raw_count = len(all_raw_files)
+    compile_state = _load_compiled_state(config.domain)
+    state_index = StateIndex(WORKSPACE_ROOT / "state", compiled_roots=[target_root], autosave=not dry_run)
+    cleanup_result = None
+    if not dry_run:
+        cleanup_result = cleanup_compiled_state(compile_state, domain=config.domain, save=False)
+
+    planner = CompilePlanner()
+    active_run_id = resume_run_id or run_id or _timestamp_run_id(config.domain)
+    if resume_run_id:
+        plan = planner.load_plan(resume_run_id)
+        plan_domains = {job.domain for job in plan}
+        if plan_domains and plan_domains != {config.domain}:
+            raise ValueError(
+                f"compile plan {resume_run_id!r} belongs to {sorted(plan_domains)}, "
+                f"not {config.domain!r}"
+            )
+        reset_running = _reset_running_jobs(plan)
+        if reset_running:
+            planner.save_plan(plan, active_run_id)
+    else:
+        raw_files = all_raw_files
+        if since:
+            since_dt = _parse_since_datetime(since)
+            raw_files = [
+                rf
+                for rf in raw_files
+                if datetime.fromtimestamp(rf.stat().st_mtime) > since_dt
+                and _source_needs_compile(
+                    rf,
+                    target_root,
+                    compile_state,
+                    domain=config.domain,
+                    state_index=state_index,
+                    source_root=source_root,
+                    category=category,
+                )
+            ]
+            print(f"[since={since}] {len(raw_files)} files need recompile", flush=True)
+        else:
+            raw_files = [
+                rf
+                for rf in raw_files
+                if _source_needs_compile(
+                    rf,
+                    target_root,
+                    compile_state,
+                    domain=config.domain,
+                    state_index=state_index,
+                    source_root=source_root,
+                    category=category,
+                )
+            ]
+
+        skipped_index_count = sum(1 for rf in raw_files if rf.name == "index.md")
+        if skipped_index_count:
+            print(f"[compile] SKIP: {skipped_index_count} index.md file(s) are not compilable", flush=True)
+            raw_files = [rf for rf in raw_files if rf.name != "index.md"]
+
+        if offset < 0:
+            raise ValueError("offset must be >= 0")
+        if offset:
+            raw_files = raw_files[offset:]
+        if limit is not None:
+            if limit < 0:
+                raise ValueError("limit must be >= 0")
+            raw_files = raw_files[:limit]
+
+        # Decompose long-form group-chat / self-media articles (finance only)
+        # Runs after offset/limit to avoid processing the entire raw set
+        if not dry_run and config.domain == "finance" and raw_files:
+            raw_files, decompose_results = decompose_long_form_articles(
+                raw_files, config, source_root, dry_run=dry_run,
+            )
+            if decompose_results:
+                print(
+                    f"[decompose] Decomposed {len(decompose_results)} long-form article(s), "
+                    f"{len(raw_files)} files remain for compilation",
+                    flush=True,
+                )
+                # Add newly created raw files to the compilation list
+                new_files = []
+                for dr in decompose_results:
+                    for wp in dr.get("written_paths", []):
+                        p = Path(wp)
+                        if p.exists() and p not in raw_files:
+                            new_files.append(p)
+                if new_files:
+                    raw_files = list(raw_files) + new_files
+                    print(
+                        f"[decompose] Added {len(new_files)} new raw files for compilation",
+                        flush=True,
+                    )
+
+        pending_sources = [
+            _compile_plan_source_info(
+                raw_path,
+                config=config,
+                source_root=source_root,
+                target_root=target_root,
+                category=category,
+                state_index=state_index,
+            )
+            for raw_path in raw_files
+        ]
+        plan = planner.create_plan(
+            pending_sources,
+            domain=config.domain,
+            max_jobs=max_jobs,
+            priority_order=list(config.categories),
+        )
+        planner.save_plan(plan, active_run_id)
+
+    if any(job.max_attempts != compile_config.max_attempts for job in plan):
+        plan = [replace(job, max_attempts=compile_config.max_attempts) for job in plan]
+        planner.save_plan(plan, active_run_id)
+
+    plan_path = planner.plan_path(active_run_id)
+    plan_summary = planner.summary(plan)
+    print(
+        f"[compile-plan] run_id={active_run_id} path={plan_path} "
+        f"total={plan_summary['total']} done={plan_summary['done']} "
+        f"failed={plan_summary['failed']} pending={plan_summary['pending']} max_jobs={max_jobs or 'all'}",
+        flush=True,
+    )
+
+    if plan_only:
+        fallback_summary = fallback_stats.summary()
+        result = {
+            "domain": config.domain,
+            "run_id": active_run_id,
+            "plan_path": plan_path.as_posix(),
+            "raw_count": total_raw_count,
+            "compiled_count": 0,
+            "failed_count": 0,
+            "dry_run": dry_run,
+            "items": [],
+            "failed_items": [],
+            "plan_summary": plan_summary,
+            "attempted_jobs": 0,
+            "max_jobs": max_jobs,
+            "fallback_stats": fallback_summary,
+            "plan_only": True,
+        }
+        if cleanup_result is not None:
+            result["cleanup"] = cleanup_result
+        return _attach_run_report(
+            result,
+            run_id=active_run_id,
+            domain=config.domain,
+            started_at=started_at,
+            started_monotonic=started_monotonic,
+            total_sources=total_raw_count,
+            compiled_items=[],
+            failed_items=[],
+            skipped_count=total_raw_count,
+            fallback_summary=fallback_summary,
+        )
+
+    is_peak = compile_config.is_peak_hour
+    peak_behavior = peak_behavior if peak_behavior != "auto" else ("reduce" if is_peak else "normal")
+    if peak_behavior == "defer":
+        fallback_summary = fallback_stats.summary()
+        print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+        print("[compile] PEAK HOUR (defer): skipping compile during peak window", flush=True)
+        result = {
+            "domain": config.domain,
+            "run_id": active_run_id,
+            "plan_path": plan_path.as_posix(),
+            "raw_count": 0,
+            "compiled_count": 0,
+            "failed_count": 0,
+            "dry_run": dry_run,
+            "items": [],
+            "failed_items": [],
+            "plan_summary": planner.summary(plan),
+            "fallback_stats": fallback_summary,
+            "peak": "deferred",
+        }
+        return _attach_run_report(
+            result,
+            run_id=active_run_id,
+            domain=config.domain,
+            started_at=started_at,
+            started_monotonic=started_monotonic,
+            total_sources=total_raw_count,
+            compiled_items=[],
+            failed_items=[],
+            skipped_count=total_raw_count,
+            fallback_summary=fallback_summary,
+        )
+    if peak_behavior == "reduce":
+        print(
+            "[compile] PEAK HOUR (reduce): sequential plan mode inter-file=%.1fs"
+            % compile_config.peak_delay,
+            flush=True,
+        )
+
+    state_lock = threading.Lock()
+    delay = inter_file_delay if inter_file_delay > 0 else _inter_file_delay_seconds(
+        is_peak and peak_behavior != "normal",
+        compile_config,
+    )
+    stock_index = _stock_raw_groups(all_raw_files, target_root, autosave_index=not dry_run)
+    compiled_items: list[dict[str, Any]] = []
+    failed_items: list[dict[str, Any]] = []
+    attempted_jobs = 0
+
+    while max_jobs <= 0 or attempted_jobs < max_jobs:
+        job = planner.get_next_pending(plan)
+        if job is None:
+            break
+
+        raw_path = _resolve_plan_raw_path(job.raw_path, source_root)
+        if not raw_path.exists() or raw_path.name == "index.md":
+            planner.mark_skipped(job, "raw file missing or not compilable")
+            planner.save_plan(plan, active_run_id)
+            continue
+
+        planner.mark_running(job)
+        planner.save_plan(plan, active_run_id)
+        attempted_jobs += 1
+
+        stock_code = _stock_group_key(raw_path, target_root)
+        stock_group = stock_index.get(stock_code or "", []) if stock_code else []
+        try:
+            if stock_group:
+                result = _run_with_alarm_timeout(
+                    compile_config.per_job_timeout_seconds,
+                    _process_stock_raw_group,
+                    stock_group,
+                    config=config,
+                    source_root=source_root,
+                    target_root=target_root,
+                    category=category,
+                    compile_state=compile_state,
+                    state_lock=state_lock,
+                    dry_run=dry_run,
+                    inter_file_delay=0 if dry_run else delay,
+                    system_context=system_context,
+                )
+                related_raw_refs = [_wiki_relative(path) for path in stock_group]
+            else:
+                result = _run_with_alarm_timeout(
+                    compile_config.per_job_timeout_seconds,
+                    _process_raw_file,
+                    raw_path,
+                    config=config,
+                    source_root=source_root,
+                    target_root=target_root,
+                    category=category,
+                    compile_state=compile_state,
+                    state_lock=state_lock,
+                    dry_run=dry_run,
+                    inter_file_delay=0 if dry_run else delay,
+                    system_context=system_context,
+                )
+                related_raw_refs = [job.raw_path]
+        except (CompileJobTimeoutError, TimeoutError) as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            failed_items.append({"raw": job.raw_path, "error": error})
+            planner.mark_failed(job, error)
+            planner.save_plan(plan, active_run_id)
+            print(f"[compile] FAIL: {job.raw_path} error={error}", flush=True)
+            continue
+
+        if result is None:
+            planner.mark_skipped(job, "compile returned no result")
+        elif isinstance(result, dict) and "error" in result:
+            error = str(result.get("error") or "unknown error")
+            failed_items.append(result)
+            related_raw_refs = [*related_raw_refs, job.raw_path]
+            for plan_job in plan:
+                if plan_job.raw_path in related_raw_refs and plan_job.status in {"pending", "running"}:
+                    planner.mark_failed(plan_job, error)
+        else:
+            item = result
+            compiled_items.append(item)
+            compiled = str(item.get("compiled") or "").strip()
+            raw_sources = item.get("raw_files") or [item.get("raw") or job.raw_path]
+            matching_raw_sources = set(str(raw_source) for raw_source in raw_sources if raw_source)
+            matching_raw_sources.add(job.raw_path)
+            for plan_job in plan:
+                if plan_job.raw_path in matching_raw_sources and plan_job.status in {"pending", "running"}:
+                    planner.mark_done(plan_job, compiled)
+            if not dry_run and compiled:
+                for raw_source in raw_sources:
+                    if raw_source:
+                        state_index.update(str(raw_source), [compiled])
+                state_index.save(WORKSPACE_ROOT / "state")
+                _save_compiled_state(compile_state, config.domain)
+
+        planner.save_plan(plan, active_run_id)
+
+    if not dry_run and (compiled_items or cleanup_result is not None):
+        _save_compiled_state(compile_state, config.domain)
+    cross_refs_result = None
+    if not dry_run and compiled_items:
+        changed_pages = [
+            str(item.get("compiled") or "").strip()
+            for item in compiled_items
+            if str(item.get("compiled") or "").strip()
+        ]
+        cross_refs_result = update_cross_references_incremental(
+            target_root,
+            config.domain,
+            changed_pages,
+            dry_run=False,
+        )
+
+    final_summary = planner.summary(plan)
+    terminal_failed_jobs = [job for job in plan if job.status == "failed"]
+    fallback_summary = fallback_stats.summary()
+    print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+    result = {
+        "domain": config.domain,
+        "run_id": active_run_id,
+        "plan_path": plan_path.as_posix(),
+        "raw_count": total_raw_count,
+        "compiled_count": len(compiled_items),
+        "failed_count": len(terminal_failed_jobs),
+        "dry_run": dry_run,
+        "items": compiled_items,
+        "failed_items": failed_items,
+        "plan_summary": final_summary,
+        "attempted_jobs": attempted_jobs,
+        "max_jobs": max_jobs,
+        "fallback_stats": fallback_summary,
+    }
+    if cleanup_result is not None:
+        result["cleanup"] = cleanup_result
+    if cross_refs_result is not None:
+        result["cross_refs"] = cross_refs_result
+    size_gate = _compiled_size_gate_payload(target_root) if not dry_run else {"ok": True, "dry_run": True}
+    result["size_gate"] = size_gate
+    if not size_gate.get("ok", True):
+        result["failed_count"] = int(result.get("failed_count") or 0) + int(size_gate.get("oversize_count") or 0)
+    # Update hot/index if canonical compiled dir had real changes
+    hot_result = maybe_update_hot_index_after_compile(
+        domain=config.domain,
+        target_root=target_root,
+        canonical_compiled_dir=config.compiled_dir,
+        dry_run=dry_run,
+        compiled_items=compiled_items,
+    )
+    if hot_result:
+        result["hot_index"] = hot_result
+
+    skipped_count = (
+        int(final_summary.get("skipped") or 0)
+        + int(final_summary.get("pending") or 0)
+        + max(0, total_raw_count - int(final_summary.get("total") or 0))
+    )
+    return _attach_run_report(
+        result,
+        run_id=active_run_id,
+        domain=config.domain,
+        started_at=started_at,
+        started_monotonic=started_monotonic,
+        total_sources=total_raw_count,
+        compiled_items=compiled_items,
+        failed_items=failed_items,
+        skipped_count=skipped_count,
+        fallback_summary=fallback_summary,
+    )
+
+
+def _enrich_compiled_body(
+    generated: str,
+    *,
+    target_root: Path,
+    target_path: Path,
+    category: str,
+    frontmatter: dict[str, Any],
+    source_infos: list[dict[str, Any]],
+    stock_code: str | None = None,
+) -> str:
+    return _normalizer_enrich_compiled_body(
+        generated,
+        target_root=target_root,
+        target_path=target_path,
+        category=category,
+        frontmatter=frontmatter,
+        source_infos=source_infos,
+        stock_code=stock_code,
+    )
+
+
+def _parallel_models_from_env() -> list[str]:
+    raw = os.environ.get("WIKI_COMPILE_PARALLEL_MODELS", "").strip()
+    if not raw:
+        return []
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _parallel_timeout_from_env() -> int:
+    raw = os.environ.get("WIKI_COMPILE_PARALLEL_TIMEOUT_SECONDS", "").strip()
+    if not raw:
+        return 300
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 300
+
+
+def _call_with_configured_llm(
+    prompt: str,
+    *,
+    max_tokens: int = 2400,
+    temperature: float = 0.2,
+    system_context: str | None = None,
+    raw_path: str = "",
+):
+    parallel_models = _parallel_models_from_env()
+    if not parallel_models:
+        return call_with_fallback(
+            prompt,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system_context=system_context,
+            raw_path=raw_path,
+        )
+    content, provider_model, _records = call_parallel(
+        prompt,
+        models=parallel_models,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        system_context=system_context,
+        raw_path=raw_path,
+        timeout=_parallel_timeout_from_env(),
+    )
+    return content, provider_model
+
+
+def _process_raw_file(
+    raw_path,
+    config,
+    source_root,
+    target_root,
+    category,
+    compile_state,
+    state_lock,
+    dry_run,
+    inter_file_delay: float = 0,
+    system_context: str = "",
+):
+    _batch_module.call_with_fallback = _call_with_configured_llm
+    return _batch_process_raw_file(
+        raw_path,
+        config,
+        source_root,
+        target_root,
+        category,
+        compile_state,
+        state_lock,
+        dry_run,
+        inter_file_delay,
+        system_context,
+        record_compiled_state=_record_compiled_state,
+        wait_inter_file=_wait_inter_file,
+    )
+
+
+def _process_raw_batch(
+    raw_paths: list[Path],
+    config,
+    source_root,
+    target_root,
+    category,
+    compile_state,
+    state_lock,
+    dry_run,
+    inter_file_delay,
+    system_context,
+) -> list[dict[str, Any] | None]:
+    _batch_module.call_with_fallback = _call_with_configured_llm
+    return _batch_process_raw_batch(
+        raw_paths,
+        config,
+        source_root,
+        target_root,
+        category,
+        compile_state,
+        state_lock,
+        dry_run,
+        inter_file_delay,
+        system_context,
+        record_compiled_state=_record_compiled_state,
+        wait_inter_file=_wait_inter_file,
+        process_raw_file=_process_raw_file,
+    )
+
+
+def _process_stock_raw_group(
+    raw_paths: list[Path],
+    config,
+    source_root,
+    target_root,
+    category,
+    compile_state,
+    state_lock,
+    dry_run,
+    inter_file_delay: float = 0,
+    system_context: str = "",
+):
+    _stock_merge_module.call_with_fallback = _call_with_configured_llm
+    return _stock_process_stock_raw_group(
+        raw_paths,
+        config,
+        source_root,
+        target_root,
+        category,
+        compile_state,
+        state_lock,
+        dry_run,
+        inter_file_delay,
+        system_context,
+        content_hash=_content_hash,
+        record_compiled_state=_record_compiled_state,
+        process_raw_file=_process_raw_file,
+        wait_inter_file=_wait_inter_file,
+    )
+
+
+def compile_domain(
+    config: DomainConfig,
+    *,
+    raw_dir: Path | None = None,
+    compiled_dir: Path | None = None,
+    category: str | None = None,
+    dry_run: bool = False,
+    limit: int | None = None,
+    offset: int = 0,
+    since: str | None = None,
+    peak_behavior: str = "auto",
+    inter_file_delay: float = 0,
+    compile_config_path: str | Path | None = None,
+    compile_config: CompileConfig | None = None,
+    workers: int | None = None,
+    batch_size: int | None = None,
+    context_seed: str | Path | None = None,
+    run_id: str | None = None,
+    max_jobs: int = 0,
+    resume_run_id: str | None = None,
+    plan_only: bool = False,
+) -> dict[str, Any]:
+    started_at = now_iso()
+    started_monotonic = time.monotonic()
+    fallback_stats.reset()
+    source_root = raw_dir or config.raw_dir
+    target_root = compiled_dir or config.compiled_dir
+    active_run_id = run_id or _timestamp_run_id(config.domain)
+    runtime_config = _resolve_compile_config(
+        compile_config,
+        config_path=Path(compile_config_path) if compile_config_path else None,
+        workers=workers,
+        batch_size=batch_size,
+    )
+    if run_id or resume_run_id or max_jobs or plan_only:
+        return _compile_domain_with_plan(
+            config,
+            source_root=source_root,
+            target_root=target_root,
+            category=category,
+            dry_run=dry_run,
+            limit=limit,
+            offset=offset,
+            since=since,
+            peak_behavior=peak_behavior,
+            inter_file_delay=inter_file_delay,
+            compile_config=runtime_config,
+            context_seed=context_seed,
+            run_id=active_run_id,
+            max_jobs=max_jobs,
+            resume_run_id=resume_run_id,
+            plan_only=plan_only,
+        )
+
+    ensure_dir(target_root)
+    system_context = load_context_seed_context(context_seed)
+    all_raw_files = _collect_raw_files(source_root)
+    all_raw_files, skipped_by_policy = _filter_session_log_retention_raw_files(all_raw_files, config)
+    if skipped_by_policy:
+        reason_items = ", ".join(f"{reason}={count}" for reason, count in sorted(skipped_by_policy.items()))
+        print(f"[compile] SKIP policy: ai session-log-retention raw files excluded ({reason_items})", flush=True)
+    raw_files = all_raw_files
+    total_raw_count = len(raw_files)
+    compile_state = _load_compiled_state(config.domain)
+    state_index = StateIndex(WORKSPACE_ROOT / "state", compiled_roots=[target_root], autosave=not dry_run)
+    cleanup_result = None
+    if not dry_run:
+        cleanup_result = cleanup_compiled_state(compile_state, domain=config.domain, save=False)
+    if since:
+        since_dt = _parse_since_datetime(since)
+        raw_files = [
+            rf
+            for rf in raw_files
+            if datetime.fromtimestamp(rf.stat().st_mtime) > since_dt
+            and _source_needs_compile(
+                rf,
+                target_root,
+                compile_state,
+                domain=config.domain,
+                state_index=state_index,
+                source_root=source_root,
+                category=category,
+            )
+        ]
+        print(f"[since={since}] {len(raw_files)} files need recompile", flush=True)
+    else:
+        raw_files = [
+            rf
+            for rf in raw_files
+            if _source_needs_compile(
+                rf,
+                target_root,
+                compile_state,
+                domain=config.domain,
+                state_index=state_index,
+                source_root=source_root,
+                category=category,
+            )
+        ]
+    skipped_index_count = sum(1 for rf in raw_files if rf.name == "index.md")
+    if skipped_index_count:
+        print(f"[compile] SKIP: {skipped_index_count} index.md file(s) are not compilable", flush=True)
+        raw_files = [rf for rf in raw_files if rf.name != "index.md"]
+    pending_count = len(raw_files)
+
+    if offset < 0:
+        raise ValueError("offset must be >= 0")
+    if offset:
+        raw_files = raw_files[offset:]
+    if limit is not None:
+        if limit < 0:
+            raise ValueError("limit must be >= 0")
+        raw_files = raw_files[:limit]
+
+    # Decompose long-form group-chat / self-media articles (finance only)
+    # Runs after offset/limit to avoid processing the entire raw set
+    if not dry_run and config.domain == "finance" and raw_files:
+        raw_files, decompose_results = decompose_long_form_articles(
+            raw_files, config, source_root, dry_run=dry_run,
+        )
+        if decompose_results:
+            print(
+                f"[decompose] Decomposed {len(decompose_results)} long-form article(s), "
+                f"{len(raw_files)} files remain for compilation",
+                flush=True,
+            )
+            # Add newly created raw files to the compilation list
+            new_files = []
+            for dr in decompose_results:
+                for wp in dr.get("written_paths", []):
+                    p = Path(wp)
+                    if p.exists() and p not in raw_files:
+                        new_files.append(p)
+            if new_files:
+                raw_files = list(raw_files) + new_files
+                print(
+                    f"[decompose] Added {len(new_files)} new raw files for compilation",
+                    flush=True,
+                )
+            pending_count = len(raw_files)
+
+    stock_groups, non_stock_files = _group_compile_inputs(
+        raw_files,
+        all_raw_files,
+        config,
+        target_root,
+        autosave_index=not dry_run,
+    )
+    selected_job_count = len(stock_groups) + len(non_stock_files)
+
+    print(
+        f"[compile] offset={offset} limit={limit if limit is not None else 'all'} "
+        f"total={total_raw_count} pending={pending_count} selected={len(raw_files)} jobs={selected_job_count} "
+        f"source={source_root} target={target_root}",
+        flush=True,
+    )
+
+    compiled_items: list[dict[str, Any]] = []
+    failed_items: list[dict[str, Any]] = []
+    is_peak = runtime_config.is_peak_hour
+    peak_behavior = peak_behavior if peak_behavior != "auto" else ("reduce" if is_peak else "normal")
+    if peak_behavior == "defer":
+        fallback_summary = fallback_stats.summary()
+        print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+        print("[compile] PEAK HOUR (defer): skipping compile during peak window", flush=True)
+        result = {"domain": config.domain, "raw_count": 0, "compiled_count": 0,
+                  "failed_count": 0, "dry_run": dry_run, "items": [], "failed_items": [],
+                  "fallback_stats": fallback_summary, "peak": "deferred"}
+        return _attach_run_report(
+            result,
+            run_id=active_run_id,
+            domain=config.domain,
+            started_at=started_at,
+            started_monotonic=started_monotonic,
+            total_sources=total_raw_count,
+            compiled_items=[],
+            failed_items=[],
+            skipped_count=total_raw_count,
+            fallback_summary=fallback_summary,
+        )
+    if peak_behavior == "reduce" or peak_behavior == "normal":
+        _concurrent_workers = runtime_config.peak_workers if peak_behavior == "reduce" else runtime_config.workers
+        if peak_behavior == "reduce":
+            print(
+                "[compile] PEAK HOUR (reduce): concurrency=%d inter-file=%.1fs"
+                % (_concurrent_workers, runtime_config.peak_delay),
+                flush=True,
+            )
+    state_lock = threading.Lock()
+
+    batch_size_value = runtime_config.batch_size
+
+    def _chunk_files(files: list[Path], size: int) -> list[list[Path]]:
+        return [files[i:i + size] for i in range(0, len(files), size)]
+
+    if len(raw_files) < 5:
+        _concurrent_workers = 1
+        batch_size_value = 1  # Don't batch when there are very few files
+
+    delay = inter_file_delay if inter_file_delay > 0 else _inter_file_delay_seconds(
+        is_peak and peak_behavior != "normal",
+        runtime_config,
+    )
+    raw_batches = _chunk_files(non_stock_files, batch_size_value)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=_concurrent_workers) as executor:
+        futures = []
+        stock_proc = partial(
+            _process_stock_raw_group,
+            config=config, source_root=source_root,
+            target_root=target_root, category=category,
+            compile_state=compile_state, state_lock=state_lock,
+            dry_run=dry_run,
+            inter_file_delay=delay,
+            system_context=system_context,
+        )
+        futures.extend(executor.submit(stock_proc, group) for group in stock_groups)
+
+        if batch_size_value > 1:
+            proc = partial(
+                _process_raw_batch,
+                config=config, source_root=source_root,
+                target_root=target_root, category=category,
+                compile_state=compile_state, state_lock=state_lock,
+                dry_run=dry_run,
+                inter_file_delay=delay,
+                system_context=system_context,
+            )
+            futures.extend(executor.submit(proc, batch) for batch in raw_batches)
+        else:
+            # Single-file mode for very small batches
+            proc = partial(
+                _process_raw_file,
+                config=config, source_root=source_root,
+                target_root=target_root, category=category,
+                compile_state=compile_state, state_lock=state_lock,
+                dry_run=dry_run,
+                inter_file_delay=delay,
+                system_context=system_context,
+            )
+            futures.extend(executor.submit(proc, batch[0]) for batch in raw_batches)
+
+        for future in concurrent.futures.as_completed(futures):
+            results = future.result()
+            if not isinstance(results, list):
+                results = [results]
+            for result in results:
+                if result is None:
+                    continue
+                if "error" in result:
+                    failed_items.append(result)
+                else:
+                    compiled_items.append(result)
+    if not dry_run and compiled_items:
+        for item in compiled_items:
+            compiled = str(item.get("compiled") or "").strip()
+            if not compiled:
+                continue
+            raw_sources = item.get("raw_files") or [item.get("raw")]
+            for raw_source in raw_sources:
+                if raw_source:
+                    state_index.update(str(raw_source), [compiled])
+        state_index.save(WORKSPACE_ROOT / "state")
+    if not dry_run and (compiled_items or cleanup_result is not None):
+        _save_compiled_state(compile_state, config.domain)
+    cross_refs_result = None
+    if not dry_run and compiled_items:
+        changed_pages = [
+            str(item.get("compiled") or "").strip()
+            for item in compiled_items
+            if str(item.get("compiled") or "").strip()
+        ]
+        cross_refs_result = update_cross_references_incremental(
+            target_root,
+            config.domain,
+            changed_pages,
+            dry_run=False,
+        )
+    fallback_summary = fallback_stats.summary()
+    print(f"[compile] fallback_summary={json.dumps(fallback_summary, ensure_ascii=False)}", flush=True)
+    result = {
+        "domain": config.domain,
+        "run_id": active_run_id,
+        "raw_count": len(raw_files),
+        "compiled_count": len(compiled_items),
+        "failed_count": len(failed_items),
+        "dry_run": dry_run,
+        "items": compiled_items,
+        "failed_items": failed_items,
+        "fallback_stats": fallback_summary,
+    }
+    # Update hot/index if canonical compiled dir had real changes
+    hot_result = maybe_update_hot_index_after_compile(
+        domain=config.domain,
+        target_root=target_root,
+        canonical_compiled_dir=config.compiled_dir,
+        dry_run=dry_run,
+        compiled_items=compiled_items,
+    )
+    if hot_result:
+        result["hot_index"] = hot_result
+
+    if cleanup_result is not None:
+        result["cleanup"] = cleanup_result
+    if cross_refs_result is not None:
+        result["cross_refs"] = cross_refs_result
+    size_gate = _compiled_size_gate_payload(target_root) if not dry_run else {"ok": True, "dry_run": True}
+    result["size_gate"] = size_gate
+    if not size_gate.get("ok", True):
+        result["failed_count"] = int(result.get("failed_count") or 0) + int(size_gate.get("oversize_count") or 0)
+    return _attach_run_report(
+        result,
+        run_id=active_run_id,
+        domain=config.domain,
+        started_at=started_at,
+        started_monotonic=started_monotonic,
+        total_sources=total_raw_count,
+        compiled_items=compiled_items,
+        failed_items=failed_items,
+        skipped_count=total_raw_count - len(compiled_items) - len(failed_items),
+        fallback_summary=fallback_summary,
+    )

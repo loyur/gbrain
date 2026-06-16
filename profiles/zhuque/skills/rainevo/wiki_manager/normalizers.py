@@ -1,0 +1,1174 @@
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .classification import get_classification_rules
+from ._shared import WORKSPACE_ROOT, DomainConfig, infer_category
+from .renderer import _obsidian_link_target, _wiki_relative
+
+
+FINANCE_SOURCE_CATEGORY_MAP_FALLBACK = get_classification_rules().finance_source_category_map()
+FINANCE_CATEGORY_ALIASES_FALLBACK = get_classification_rules().finance_category_aliases()
+FINANCE_SUBCATEGORIES: dict[str, list[str]] = get_classification_rules().finance_subcategories()
+
+AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
+AUTO_END = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+SEMANTIC_RISK_TERMS = ("冲突", "矛盾", "错位", "不一致", "素材不足", "待核实", "过期")
+SOURCE_HEADING_ALIASES = ("摘录", "材料", "Evidence", "evidence", "来源", "Source", "Sources", "source", "sources")
+TIMELINE_DATE_FIELDS = ("event_date", "published_at", "publish_date", "date", "source_date")
+TIMELINE_DATE_RE = re.compile(
+    r"(?P<year>20\d{2})[年/-](?P<month>0?[1-9]|1[0-2])[月/-](?P<day>0?[1-9]|[12]\d|3[01])日?"
+)
+FINANCE_PENDING_CATEGORY = "__pending__"
+FINANCE_PATH_STRICT_CATEGORIES = {"QMT实盘", "交易规则", "系统运维"}
+FINANCE_STOCK_REF_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:(?:\d{5,6})\.(?:SZ|SH|BJ|HK)|[A-Z]{1,6}\.US|(?:sz|sh|bj|hk)\d{5,6})(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+# 2026-06-11: Block personal securities trading ledger rows from entering
+# any Wiki section (timeline, key info, sources, conflict notes). These are
+# private trading records (委托编号/账户余额/资金余额/证券买卖等) that must
+# never appear in a stock analysis Wiki.
+_TRADE_FLOW_LINE_PATTERNS: tuple[str, ...] = (
+    "证券卖出", "证券买入", "买入担保品", "卖出担保品",
+    "融资开仓", "融资平仓", "融券卖出", "融券偿还",
+    "委托编号", "账户余额", "资金余额", "深市A股",
+    "成交均价", "印花税", "过户费",
+)
+
+
+def _is_trade_flow_line(line: str) -> bool:
+    """Return True if *line* looks like a personal securities trading ledger row."""
+    if not line:
+        return False
+    stripped = line.strip()
+    if not stripped:
+        return False
+    if stripped.startswith("成交日期 |") or stripped.startswith("成交日期|"):
+        return True
+    if "|" in stripped and any(kw in stripped for kw in _TRADE_FLOW_LINE_PATTERNS):
+        return True
+    # Tabular settlement row: lots of pipes + 6+ digits + market label
+    if stripped.count("|") >= 4 and "深市A股" in stripped:
+        return True
+    return False
+
+CONTEXT_SEED_SECTION_HEADINGS = (
+    "目录规范",
+    "Frontmatter",
+    "Frontmatter 标准",
+    "Frontmatter 模板",
+    "输出结构",
+    "输出结构要求",
+    "禁止编造事实",
+    "验收标准",
+)
+
+DEFAULT_RAINEVO_COMPILE_CONTEXT = """## 目录规范
+- raw 素材位于 `skills/rainevo/memory/MacClaw/<domain>/raw/`。
+- compiled 输出位于 `skills/rainevo/memory/MacClaw/<domain>/compiled/<category>/`；Finance 大类索引使用 `README.md`。
+- finance compiled 的大类目录下不再创建细分目录；非个股细分行业/概念沉淀到 `<category>/<concept>.md`，个股沉淀到 `个股分析/<stock>.md`。
+- 编译输出的 category 和 finance concept 必须使用当前解析出的固定分类/概念页，不得自行创造目录或分类。
+
+## Frontmatter 标准
+- 编译器负责生成/规范 compiled 页 frontmatter；LLM 正文不得输出 frontmatter。
+- compiled 页 frontmatter 需保持 title、type、domain、category、sources、provenance、created、updated、status、confidence、generated_by 等标准字段语义。
+
+## 输出结构要求
+- 正文必须使用中文 Markdown。
+- 必须包含 `## 摘要`、`## 关键信息`、`## 来源锚点`、`## 板块归类`。
+- 不要输出代码块包裹，不要重复输出 H1 标题。
+
+## 验收标准
+- 严格只基于输入 raw 素材、已有人工备注和编译前结构化分析。
+- 禁止引入外部事实；禁止编造来源、数字、因果关系或结论。
+- 如果素材不足，明确写“素材不足”。
+- 如果结构化分析与 raw 素材冲突，以 raw 素材为准，并标注张力。"""
+
+
+def _build_cross_link_lines(**kwargs: Any) -> list[str]:
+    from .stock_merge import _build_cross_link_lines as build_cross_link_lines
+
+    return build_cross_link_lines(**kwargs)
+
+
+def _prompt_overlay_name(category: str | None) -> str:
+    if not category:
+        return ""
+    return re.sub(r"[\\/]+", "_", str(category).strip())
+
+
+def _load_prompt(domain: str, category: str | None = None) -> str:
+    prompt_root = Path(__file__).with_name("prompts")
+    prompt_path = prompt_root / f"{domain}.md"
+    prompt = prompt_path.read_text(encoding="utf-8")
+    overlay_name = _prompt_overlay_name(category)
+    if not overlay_name:
+        return prompt
+    overlay_path = prompt_root / domain / f"{overlay_name}.md"
+    if not overlay_path.exists():
+        return prompt
+    overlay = overlay_path.read_text(encoding="utf-8").strip()
+    return f"{prompt.rstrip()}\n\n{overlay}\n"
+
+
+def _heading_name(line: str) -> str | None:
+    match = re.match(r"^##\s+(.+?)\s*$", line.strip())
+    if not match:
+        return None
+    return match.group(1).strip().rstrip("：:")
+
+
+def extract_context_seed_sections(seed_text: str) -> str:
+    """Extract stable rainevo compile rules from a dispatch seed.
+
+    The full seed can contain volatile task context and operational hints.  Only
+    stable sections are safe to inject into the LLM system context.
+    """
+    allowed = {heading.lower() for heading in CONTEXT_SEED_SECTION_HEADINGS}
+    sections: list[str] = []
+    current: list[str] = []
+    collecting = False
+    for line in seed_text.splitlines():
+        heading = _heading_name(line)
+        if heading is not None:
+            if collecting and current:
+                sections.append("\n".join(current).strip())
+            collecting = heading.lower() in allowed
+            current = [line.rstrip()] if collecting else []
+            continue
+        if collecting:
+            current.append(line.rstrip())
+    if collecting and current:
+        sections.append("\n".join(current).strip())
+    return "\n\n".join(section for section in sections if section).strip()
+
+
+def load_context_seed_context(context_seed: str | Path | None) -> str:
+    if not context_seed:
+        return ""
+    seed_path = Path(context_seed).expanduser()
+    if not seed_path.is_absolute():
+        seed_path = WORKSPACE_ROOT / seed_path
+    seed_text = seed_path.read_text(encoding="utf-8")
+    extracted = extract_context_seed_sections(seed_text)
+    if extracted:
+        return extracted
+    return DEFAULT_RAINEVO_COMPILE_CONTEXT
+
+
+def _strip_old_generated(body: str) -> str:
+    if AUTO_START in body and AUTO_END in body:
+        start = body.index(AUTO_START)
+        end = body.index(AUTO_END, start) + len(AUTO_END)
+        return (body[:start] + body[end:]).strip()
+    return body.strip()
+
+
+def _manual_notes(body: str) -> str:
+    cleaned = _strip_old_generated(body)
+    if "## Manual Notes" in cleaned:
+        idx = cleaned.index("## Manual Notes")
+        return cleaned[idx:].strip()
+    return "## Manual Notes\n\n"
+
+
+def _render_generated(summary: str) -> str:
+    return f"{AUTO_START}\n{summary.strip()}\n{AUTO_END}\n"
+
+
+def _build_unified_prompt(
+    domain: str,
+    title: str,
+    category: str,
+    raw_body: str,
+    sources: list[str],
+    existing_manual_notes: str,
+) -> str:
+    """Single-pass compilation prompt with prefill to suppress preamble.
+
+    The trailing `\n# ` forces the model to start generating the title heading
+    immediately, skipping common "好的，我将编译..." or 思考过程 preambles.
+    Combined with the direct-output instruction in domain templates, this
+    eliminates nearly all thinking tokens from the generation.
+    """
+    template = _load_prompt(domain, category)
+    # Extract stock name/code from title for template placeholders
+    # Title pattern: "公司名称 (CODE)" e.g. "方大集团 (000055.SZ)"
+    _stock_code_hint = ""
+    _stock_name_hint = title
+    _m = re.search(r"\(([\dA-Z]{6}\.[A-Z]{2})\)", title)
+    if _m:
+        _stock_code_hint = _m.group(1)
+        _stock_name_hint = title[:_m.start()].strip()
+    _today = date.today().isoformat()
+    _fmt_kwargs = {
+        "title": title,
+        "category": category,
+        "raw_content": raw_body[:12000],
+        "sources": json.dumps(sources, ensure_ascii=False),
+        "manual_notes": existing_manual_notes[:2000],
+        "analysis": "（内嵌分析模式：请在输出前自行评估素材质量，如素材不足请在对应章节标注。如有冲突或矛盾点，在关键信息中注明。）",
+        "股票名称": _stock_name_hint,
+        "股票代码": _stock_code_hint,
+        "today_date": _today,
+    }
+    # Safe format: only substitute known keys, leave unmatched {placeholders} as-is
+    # This handles template examples (e.g. {一句话定位}) that are not intended for substitution
+    def _safe_substitute(text, kw):
+        for k, v in kw.items():
+            text = text.replace("{" + k + "}", str(v))
+        return text
+    prompt = _safe_substitute(template, _fmt_kwargs)
+    # Prefill technique: the model starts from `# `, immediately outputting the
+    # title heading. This prevents LLM preamble/thinking text generation.
+    return prompt + "\n# "
+
+
+def _heuristic_compile(title: str, category: str, raw_body: str, sources: list[str]) -> str:
+    lines = [line.strip() for line in raw_body.splitlines() if line.strip()]
+    paragraphs = []
+    current: list[str] = []
+    for line in lines:
+        current.append(line)
+        if len(" ".join(current)) >= 220:
+            paragraphs.append(" ".join(current))
+            current = []
+    if current:
+        paragraphs.append(" ".join(current))
+    summary = paragraphs[0] if paragraphs else raw_body.strip()[:240]
+    bullets = paragraphs[:3] if paragraphs else [raw_body.strip()[:120]]
+    rendered = [
+        f"# {title}",
+        "",
+        "## 摘要",
+        summary[:320] or "素材不足。",
+        "",
+        "## 关键信息",
+    ]
+    for idx, bullet in enumerate(bullets, start=1):
+        rendered.append(f"### 要点 {idx}")
+        rendered.append(bullet[:520] or "素材不足。")
+        rendered.append("")
+    rendered.extend([
+        "## 来源锚点",
+        *(f"- {source}" for source in sources),
+        "",
+        f"## 板块归类\n- 当前板块：{category}",
+    ])
+    return "\n".join(rendered).strip() + "\n"
+
+
+def _has_markdown_heading(body: str, heading: str) -> bool:
+    pattern = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.MULTILINE)
+    return bool(pattern.search(body or ""))
+
+
+def _normalize_source_heading_aliases(body: str) -> str:
+    """Normalize source-section aliases without changing generated facts."""
+    if not body:
+        return body
+    alias_pattern = "|".join(re.escape(alias) for alias in SOURCE_HEADING_ALIASES)
+    return re.sub(
+        rf"^##\s*(?:{alias_pattern})(?:\s+\[S\d+\])?\s*$",
+        "## 来源锚点",
+        body,
+        flags=re.MULTILINE,
+    )
+
+
+def _source_anchor_lines(source_infos: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    for idx, item in enumerate(source_infos, start=1):
+        raw_path = item.get("raw_path")
+        raw_ref = _wiki_relative(raw_path) if isinstance(raw_path, Path) else str(raw_path or "").strip()
+        title = str(item.get("title") or Path(raw_ref).stem or f"S{idx}").strip()
+        category = str(item.get("category") or "").strip() or "未分类"
+        link_target = _obsidian_link_target(raw_ref)
+        if link_target:
+            lines.append(f"- [S{idx}] [[{link_target}|{title}]] — `{raw_ref}` — 原始分类：{category}")
+        else:
+            lines.append(f"- [S{idx}] {title} — 原始分类：{category}")
+    return lines
+
+
+def _stock_source_anchor_lines(loaded_files: list[dict[str, Any]]) -> list[str]:
+    """Compact stock source anchors: `- [Sx] {title}` (no path/category noise)."""
+    lines: list[str] = []
+    for idx, item in enumerate(loaded_files, start=1):
+        raw_ref = _wiki_relative(item["raw_path"]) if item.get("raw_path") else ""
+        title = str(item.get("title") or Path(raw_ref).stem or f"S{idx}").strip()
+        # 2026-06-11: short format only — no path, no 原始分类
+        # (already kept in frontmatter sources list and prose body)
+        lines.append(f"- [S{idx}] {title}")
+    return lines
+
+
+def _append_to_markdown_heading(body: str, heading: str, addition: str) -> str:
+    pattern = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.MULTILINE)
+    match = pattern.search(body)
+    if not match:
+        return body.rstrip() + f"\n\n## {heading}\n\n{addition.strip()}\n"
+    next_heading = re.search(r"^##\s+", body[match.end():], re.MULTILINE)
+    insert_at = match.end() + next_heading.start() if next_heading else len(body)
+    return body[:insert_at].rstrip() + "\n\n" + addition.strip() + "\n\n" + body[insert_at:].lstrip()
+
+
+def replace_section(body: str, heading: str, new_content: str) -> str:
+    """Replace content under ``## heading`` with *new_content*.
+
+    Idempotent: replacing with the same content yields the same result.
+    If the heading doesn't exist, appends a new section.
+    """
+    heading_re = re.compile(rf"^##\s+{re.escape(heading)}[ \t]*$", re.MULTILINE)
+    match = heading_re.search(body)
+    if not match:
+        return body.rstrip() + f"\n\n## {heading}\n\n{new_content.strip()}\n"
+    after_heading = body[match.end():]
+    next_match = re.search(r"^##\s+", after_heading, re.MULTILINE)
+    if next_match:
+        replace_end = match.end() + next_match.start()
+        suffix = body[replace_end:]
+    else:
+        replace_end = len(body)
+        suffix = ""
+    return body[:match.end()] + "\n\n" + new_content.strip() + "\n\n" + suffix.lstrip()
+
+
+def upsert_unique_section_items(body: str, heading: str, items: list[str]) -> str:
+    """Insert items into a section, skipping items already present.
+
+    Each item is checked against existing section content (normalized).
+    """
+    existing_content = _markdown_heading_content(body, heading)
+    existing_norm = _normalize_text_for_dedup(existing_content)
+    new_items: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        norm = _normalize_text_for_dedup(item)
+        if norm in existing_norm:
+            continue
+        if norm in seen:
+            continue
+        seen.add(norm)
+        new_items.append(item)
+    if not new_items:
+        return body
+    addition = "\n".join(new_items)
+    if _has_markdown_heading(body, heading):
+        return _append_to_markdown_heading(body, heading, addition)
+    return body.rstrip() + f"\n\n## {heading}\n\n{addition}\n"
+
+
+_NORMALIZE_DEDUP_RE = re.compile(r"[\s\d\[\]\u3010\u3011()\uff08\uff09\u300c\u300d\u201c\u201d::\uff1a\uff0c\u3002.!\uff01?\uff1f\-\u2014+/\u5e74\u6708\u65e5]")
+
+
+def _normalize_text_for_dedup(text: str) -> str:
+    """Normalize text for dedup comparison: strip whitespace, digits, punct."""
+    return _NORMALIZE_DEDUP_RE.sub("", text.lower()).strip()
+
+
+def _markdown_heading_content(body: str, heading: str) -> str:
+    pattern = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.MULTILINE)
+    match = pattern.search(body or "")
+    if not match:
+        return ""
+    next_heading = re.search(r"^##\s+", body[match.end():], re.MULTILINE)
+    end = match.end() + next_heading.start() if next_heading else len(body)
+    return body[match.end():end].strip()
+
+
+def _heading_has_substantive_content(body: str, heading: str) -> bool:
+    content = _markdown_heading_content(body, heading)
+    if not content:
+        return False
+    return bool(re.sub(r"<!--.*?-->", "", content, flags=re.DOTALL).strip())
+
+
+def _normalize_timeline_date(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    text = str(value).strip()
+    match = TIMELINE_DATE_RE.search(text)
+    if not match:
+        return None
+    try:
+        parsed = datetime(
+            int(match.group("year")),
+            int(match.group("month")),
+            int(match.group("day")),
+            tzinfo=timezone.utc,
+        )
+    except ValueError:
+        return None
+    return parsed.date().isoformat()
+
+
+def _clean_timeline_summary(line: str, *, fallback: str) -> str:
+    cleaned = re.sub(r"\s+", " ", line.strip().strip("|")).strip()
+    cleaned = re.sub(r"^[-*]\s+", "", cleaned)
+    cleaned = cleaned or fallback
+    if len(cleaned) > 180:
+        cleaned = cleaned[:177].rstrip() + "..."
+    return cleaned
+
+
+def _timeline_events_from_sources(source_infos: list[dict[str, Any]], *, limit: int = 16) -> list[str]:
+    events: list[tuple[str, int, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for idx, item in enumerate(source_infos, start=1):
+        raw_path = item.get("raw_path")
+        raw_ref = _wiki_relative(raw_path) if isinstance(raw_path, Path) else str(raw_path or "").strip()
+        title = str(item.get("title") or Path(raw_ref).stem or f"S{idx}").strip()
+        link_target = _obsidian_link_target(raw_ref)
+        source_link = f"[[{link_target}|{title}]]" if link_target else title
+        fallback = f"{title}（来源：[S{idx}] {source_link}）"
+        frontmatter = item.get("frontmatter")
+        if isinstance(frontmatter, dict):
+            for key in TIMELINE_DATE_FIELDS:
+                normalized = _normalize_timeline_date(frontmatter.get(key))
+                if normalized:
+                    summary = _clean_timeline_summary(f"{key}: {frontmatter.get(key)}", fallback=fallback)
+                    dedupe_key = (normalized, summary)
+                    if dedupe_key not in seen:
+                        seen.add(dedupe_key)
+                        events.append((normalized, idx, f"- {normalized} — {summary}（来源：[S{idx}] {source_link}）"))
+                    break
+
+        for raw_line in str(item.get("body") or "").splitlines():
+            # 2026-06-11: filter out personal securities trading ledger rows
+            if _is_trade_flow_line(raw_line):
+                continue
+            normalized = _normalize_timeline_date(raw_line)
+            if not normalized:
+                continue
+            summary = _clean_timeline_summary(raw_line, fallback=fallback)
+            dedupe_key = (normalized, summary)
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            events.append((normalized, idx, f"- {normalized} — {summary}（来源：[S{idx}] {source_link}）"))
+            if len(events) >= limit:
+                break
+        if len(events) >= limit:
+            break
+    return [line for _, _, line in sorted(events, key=lambda item: (item[0], item[1], item[2]))[:limit]]
+
+
+def _coerce_str_list(value: Any) -> list[str]:
+    if value in (None, ""):
+        return []
+    if isinstance(value, (list, tuple, set)):
+        values = value
+    else:
+        values = [value]
+    result: list[str] = []
+    for item in values:
+        text = str(item).strip().strip('"').strip("'")
+        if text:
+            result.append(text)
+    return result
+
+
+def _ensure_source_anchors(generated: str, source_infos: list[dict[str, Any]]) -> str:
+    """Idempotently rebuild 来源锚点 section with all source anchors.
+
+    Uses replace_section to avoid accumulated duplicates on re-compile.
+    """
+    if not source_infos:
+        return generated
+    source_lines = _source_anchor_lines(source_infos)
+    return replace_section(generated, "来源锚点", "\n".join(source_lines))
+
+
+def _ensure_category_section(generated: str, category: str) -> str:
+    addition = f"- 当前板块：{category}"
+    if not _has_markdown_heading(generated, "板块归类"):
+        return generated.rstrip() + f"\n\n## 板块归类\n\n{addition}\n"
+    if not _heading_has_substantive_content(generated, "板块归类"):
+        return _append_to_markdown_heading(generated, "板块归类", addition)
+    return generated
+
+
+def _ensure_semantic_risk_section(generated: str) -> str:
+    if _has_markdown_heading(generated, "冲突与待核实") and _heading_has_substantive_content(generated, "冲突与待核实"):
+        return generated
+    if any(term in generated for term in SEMANTIC_RISK_TERMS):
+        addition = "- 正文包含风险词，建议人工核实并记录。"
+        if _has_markdown_heading(generated, "冲突与待核实"):
+            return _append_to_markdown_heading(generated, "冲突与待核实", addition)
+        return generated.rstrip() + "\n\n## 冲突与待核实\n\n" + addition + "\n"
+    return generated
+
+
+def _ensure_thesis_section(text: str) -> str:
+    """Legacy thesis section stub. 2026-06-11: V3 pages no longer auto-add this.
+
+    Kept for backward compatibility with legacy wiki pages. New V3-compiled
+    stock pages should not include the 当前有效结论 placeholder section.
+    """
+    # If the section already exists, fill missing sub-items idempotently
+    if _has_markdown_heading(text, "当前有效结论"):
+        additions: list[str] = []
+        if "### 看多逻辑" not in text:
+            additions.append("### 看多逻辑\n- 素材不足，等待新增 raw 证据补充。")
+        if "### 风险因素" not in text:
+            additions.append("### 风险因素\n- 暂无自动识别风险。")
+        if "### 退出条件" not in text:
+            additions.append("### 退出条件\n- 素材不足，等待人工补充。")
+        if not additions:
+            return text
+        return _append_to_markdown_heading(text, "当前有效结论", "\n\n".join(additions))
+    # Don't add new 当前有效结论 section — V3 pages don't need this stub
+    return text
+
+
+def _remove_cross_link_subsection(text: str) -> str:
+    """Remove existing 自动交叉链接 subsection to allow idempotent rebuild."""
+    pattern = re.compile(
+        r"^###\s+自动交叉链接\s*\n.*?(?=^##|^###|\Z)",
+        re.MULTILINE | re.DOTALL,
+    )
+    return pattern.sub("", text)
+
+
+def _enrich_compiled_body(
+    generated: str,
+    *,
+    target_root: Path,
+    target_path: Path,
+    category: str,
+    frontmatter: dict[str, Any],
+    source_infos: list[dict[str, Any]],
+    stock_code: str | None = None,
+) -> str:
+    """Add deterministic wiki links and dated timeline entries before writing.
+
+    2026-06-11: When *stock_code* is set, 来源锚点 was already written by
+    ``_ensure_stock_canonical_sections`` using the short format. Re-running
+    the legacy ``_ensure_source_anchors`` here would overwrite it with the
+    verbose path/category format, so we skip that step for stock pages.
+    """
+    if stock_code:
+        # Stock pages: 来源锚点 already done in _ensure_stock_canonical_sections
+        text = _normalize_source_heading_aliases(generated.strip())
+    else:
+        text = _ensure_source_anchors(_normalize_source_heading_aliases(generated.strip()), source_infos)
+    text = _ensure_category_section(text, category)
+
+    timeline_lines = _timeline_events_from_sources(source_infos)
+    if timeline_lines:
+        timeline_content = "### 自动提取时间线\n\n" + "\n".join(timeline_lines)
+        text = replace_section(text, "时间线", timeline_content)
+
+    cross_link_lines = _build_cross_link_lines(
+        target_root=target_root,
+        target_path=target_path,
+        category=category,
+        frontmatter=frontmatter,
+        stock_code=stock_code,
+    )
+    cross_link_lines = [line for line in cross_link_lines if line not in text]
+    if cross_link_lines:
+        addition = "### 自动交叉链接\n\n" + "\n".join(cross_link_lines)
+        if _has_markdown_heading(text, "关联知识"):
+            # Remove existing 自动交叉链接 subsection to prevent duplication
+            text = _remove_cross_link_subsection(text)
+            text = _append_to_markdown_heading(text, "关联知识", addition)
+        else:
+            text = text.rstrip() + "\n\n## 关联知识\n\n" + addition + "\n"
+
+    text = _ensure_semantic_risk_section(text)
+
+    return text.strip() + "\n"
+
+
+# Standard canonical_stock sections (领益智造模板)
+_CANONICAL_STOCK_REQUIRED_SECTIONS = [
+    "公司概况",
+    "核心业务与竞争力",
+    "财务数据",
+    "估值",
+    "成长路径与目标",
+    "风险因素",
+    "时间线",
+    "来源锚点",
+    "关联知识",
+    "冲突与待核实",
+    "Manual Notes",
+]
+
+
+def _ensure_stock_canonical_sections(generated: str, loaded_files: list[dict[str, Any]]) -> str:
+    """Keep canonical stock pages readable in Obsidian and traceable by tools.
+
+    2026-06-11: V3 template uses 5 chapter headings (这家公司靠什么赚钱 / 现在赚得
+    怎么样 / 未来增长点在哪 / 有什么风险 / 现在值得关注吗). The legacy skeleton
+    (公司概况/核心业务与竞争力/财务数据/估值/成长路径与目标/风险因素) is only
+    appended when the LLM output is empty/legacy. For V3-compiled pages we keep
+    来源锚点/时间线/关联知识/冲突与待核实/Manual Notes but skip the legacy
+    skeleton to avoid polluting the page with empty placeholder sections.
+
+    Uses replace_section for idempotent writes on deterministic sections
+    to prevent accumulated duplicates on re-compile.
+    """
+    text = _normalize_source_heading_aliases(generated.strip())
+    source_lines = _stock_source_anchor_lines(loaded_files)
+    additions: list[str] = []
+
+    # Detect whether this looks like a V3-compiled page (5 main chapter headings).
+    v3_headings = (
+        "这家公司靠什么赚钱",
+        "现在赚得怎么样",
+        "未来增长点在哪",
+        "有什么风险",
+        "现在值得关注吗",
+    )
+    v3_hits = sum(1 for h in v3_headings if _has_markdown_heading(text, h))
+    is_v3_page = v3_hits >= 3
+
+    # 来源锚点: idempotent rebuild via replace_section
+    text = replace_section(text, "来源锚点", "\n".join(source_lines))
+
+    # 时间线: create if missing (enrich will fill details)
+    if not _has_markdown_heading(text, "时间线"):
+        additions.append(
+            "## 时间线\n\n"
+            + "\n".join(
+                f"- [S{idx}] {_wiki_relative(item['raw_path'])}"
+                for idx, item in enumerate(loaded_files, start=1)
+            )
+        )
+
+    # 关联知识: ensure exists
+    if not _has_markdown_heading(text, "关联知识"):
+        additions.append(
+            "## 关联知识\n\n"
+            "- 领域索引: [[finance/compiled/index|FINANCE Compiled 索引]]\n"
+            "- 分类索引: [[finance/compiled/个股分析/README|个股分析索引]]"
+        )
+
+    # 冲突与待核实: ensure exists
+    if not _has_markdown_heading(text, "冲突与待核实"):
+        additions.append("## 冲突与待核实\n\n- 暂无。如 raw 之间出现口径不一致，优先在此保留并标注来源编号。")
+    elif not _heading_has_substantive_content(text, "冲突与待核实"):
+        text = replace_section(
+            text,
+            "冲突与待核实",
+            "- 暂无。如 raw 之间出现口径不一致，优先在此保留并标注来源编号。",
+        )
+
+    # Manual Notes: ensure exists (this is the freeform user-annotation slot)
+    if not _has_markdown_heading(text, "Manual Notes"):
+        additions.append("## Manual Notes")
+
+    # 2026-06-11: Only append legacy skeleton sections when the LLM output
+    # does NOT look like a V3 page. For V3-compiled pages, those skeleton
+    # headings are redundant and pollute the page with empty placeholder rows.
+    if not is_v3_page:
+        for section in _CANONICAL_STOCK_REQUIRED_SECTIONS:
+            if not _has_markdown_heading(text, section) and section not in (
+                "时间线", "关联知识", "冲突与待核实", "Manual Notes",
+            ):
+                additions.append(f"## {section}\n\n- 现有素材不足以得出结论，待补充。")
+
+    if additions:
+        text = text.rstrip() + "\n\n" + "\n\n".join(additions)
+    return text.strip() + "\n"
+
+
+def _normalize_generated(title: str, generated: str) -> str:
+    """Strip code fences, thinking artifacts, and LLM internal monologue.
+
+    The model may output thinking preamble ("好的，用户需要我作为...", etc.)
+    after the # title line but before the actual ## 摘要 section.
+    This function strips everything up to the first expected section heading.
+
+    With the prefill technique (`# ` appended to prompt), the model output
+    should start directly with the title heading. Only minimal cleanup needed.
+    """
+    text = generated.strip()
+    # Strip code fence wrappers if present
+    text = re.sub(r"^```(?:markdown)?\s*\n?", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\n?```\s*$", "", text)
+
+    # Ensure output starts with a heading
+    if not text.startswith("#"):
+        # Model ignored prefill — strip preamble up to first heading
+        match = re.search(r"^#\s", text, re.MULTILINE)
+        if match:
+            text = text[match.start():]
+
+    # Strip LLM thinking/narrative that appears after # title but before ## 摘要
+    # Pattern: # Title\n\n<thinking paragraph>\n\n## 摘要
+    # We want: # Title\n\n## 摘要
+    lines = text.split("\n")
+    if len(lines) >= 3 and lines[0].startswith("# "):
+        title_end = 1  # after # title line
+        # Skip blank lines after title
+        while title_end < len(lines) and not lines[title_end].strip():
+            title_end += 1
+        # If next non-blank line is NOT a section heading (##), strip intervening text
+        if title_end < len(lines):
+            line = lines[title_end].strip()
+            if not line.startswith("##"):
+                # We have thinking text between title and first section
+                # Find first section heading ##
+                section_start = None
+                for i in range(title_end, len(lines)):
+                    if re.match(r"^##\s", lines[i]):
+                        section_start = i
+                        break
+                if section_start is not None:
+                    # Rebuild: title + blank line + content from first section onward
+                    text = "\n".join(lines[:1] + [""] + lines[section_start:])
+
+    # LLMs sometimes repeat the page H1 inside section content. Keep the first
+    # H1 and drop later H1 lines so downstream heading parsers see one title.
+    normalized_lines: list[str] = []
+    seen_h1 = False
+    for line in text.split("\n"):
+        if line.strip().startswith("# "):
+            if seen_h1:
+                continue
+            seen_h1 = True
+        normalized_lines.append(line)
+    text = "\n".join(normalized_lines).strip()
+
+    return _normalize_source_heading_aliases(text)
+
+
+def _finance_category_allowed(category: str, config: DomainConfig) -> bool:
+    return bool(category and category in config.categories)
+
+
+def _finance_normalize_category(category: str, config: DomainConfig) -> str:
+    normalized = get_classification_rules().finance_category_aliases().get(category, category)
+    return normalized if _finance_category_allowed(normalized, config) else ""
+
+
+def _finance_has_stock_signal(raw_path: Path, title: str, fm: dict[str, Any] | None = None, body: str = "") -> bool:
+    fm = fm or {}
+    for key in ("stock_code", "security_code", "ticker", "code"):
+        if FINANCE_STOCK_REF_RE.search(str(fm.get(key) or "")):
+            return True
+    strong_text = " ".join(
+        str(item or "")
+        for item in (
+            raw_path.stem,
+            title,
+            fm.get("title"),
+            fm.get("source_title"),
+        )
+    )
+    if FINANCE_STOCK_REF_RE.search(strong_text):
+        return True
+    source_type = str(fm.get("source_type") or fm.get("type") or "").lower()
+    if "stock" in source_type or "个股" in source_type:
+        return True
+    return bool(FINANCE_STOCK_REF_RE.search((body or "")[:1200]))
+
+
+def _finance_subcategory_strong_match(
+    raw_path: Path,
+    title: str,
+    subcategory: str | None,
+    category: str | None = None,
+) -> bool:
+    if not subcategory:
+        return False
+    strong_haystack = f"{raw_path.name} {title}".lower()
+    tokens = [subcategory, *_subcategory_path_parts(subcategory)]
+    if category:
+        tokens.extend(_subcategory_keyword_map(category).get(subcategory, ()))
+    return any(token and token.lower() in strong_haystack for token in tokens)
+
+
+def _finance_frontmatter_hint(fm: dict[str, Any] | None) -> str:
+    fm = fm or {}
+    values: list[str] = []
+    for key in ("tags", "concepts", "concept", "industry", "sector", "theme", "subcategory"):
+        raw = fm.get(key)
+        if isinstance(raw, (list, tuple, set)):
+            values.extend(str(item).strip() for item in raw if str(item).strip())
+        elif raw:
+            values.append(str(raw).strip())
+    return " ".join(values)
+
+
+def _finance_raw_parent_category(raw_path: Path, raw_root: Path, title: str, body: str, config: DomainConfig) -> str:
+    """Return a standard Finance category inferred from the raw path only.
+
+    This preserves the compile priority chain (CLI > frontmatter > raw parent >
+    infer_category) while preventing source subdirectories such as cls/cninfo
+    from leaking into compiled/ as categories.
+    """
+    try:
+        rel_parts = raw_path.relative_to(raw_root).parts
+    except ValueError:
+        rel_parts = raw_path.parts
+    parent_names = list(rel_parts[:-1])
+    if not parent_names:
+        return ""
+
+    haystack = f"{raw_path.name} {title} {body[:1600]}".lower()
+    rules = get_classification_rules()
+    source_category_map = rules.finance_source_category_map()
+    category_aliases = rules.finance_category_aliases()
+    source_special = rules.finance_source_special()
+    for part in reversed(parent_names):
+        if part in source_special:
+            special = source_special[part]
+            stock_tokens = [str(token).lower() for token in special.get("stock_tokens", [])]
+            if any(token in haystack for token in stock_tokens):
+                return str(special.get("stock_category") or "").strip()
+            return str(special.get("default_category") or "").strip()
+        if part in source_category_map:
+            return source_category_map[part]
+
+    for part in parent_names:
+        if part in config.categories:
+            if part == "个股分析" and not _finance_has_stock_signal(raw_path, title, body=body):
+                continue
+            return part
+        if part in category_aliases:
+            resolved = category_aliases[part]
+            if resolved == "个股分析" and not _finance_has_stock_signal(raw_path, title, body=body):
+                continue
+            if _finance_category_allowed(resolved, config):
+                return resolved
+    return ""
+
+
+def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, title: str, fm: dict[str, Any], body: str, category: str | None) -> str:
+    if category:
+        if config.domain == "finance":
+            return _finance_normalize_category(category, config) or FINANCE_PENDING_CATEGORY
+        return category
+    fm_category = str(fm.get("category") or "").strip()
+    if fm_category:
+        if config.domain == "finance":
+            normalized = _finance_normalize_category(fm_category, config)
+            if normalized == "个股分析" and not _finance_has_stock_signal(raw_path, title, fm, body):
+                normalized = ""
+                concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
+                if concept_candidate:
+                    return concept_candidate[0]
+            if normalized:
+                concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
+                normalized_subcategory = _infer_subcategory(raw_path, normalized, title, body)
+                if (
+                    concept_candidate
+                    and concept_candidate[0] != normalized
+                    and normalized in {"行业基本面研究", "宏观研究"}
+                    and not _finance_subcategory_strong_match(raw_path, title, normalized_subcategory, normalized)
+                ):
+                    return concept_candidate[0]
+                return normalized
+            return FINANCE_PENDING_CATEGORY
+        return fm_category
+    if config.domain == "finance":
+        parent_category = _finance_raw_parent_category(raw_path, raw_root, title, body, config)
+        if parent_category:
+            if parent_category in FINANCE_PATH_STRICT_CATEGORIES:
+                return parent_category
+            if parent_category == "个股分析" and _finance_has_stock_signal(raw_path, title, fm, body):
+                return parent_category
+            parent_subcategory = _infer_subcategory(raw_path, parent_category, title, body)
+            concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
+            if _finance_subcategory_strong_match(raw_path, title, parent_subcategory, parent_category):
+                return parent_category
+            if concept_candidate and concept_candidate[0] != parent_category:
+                return concept_candidate[0]
+            if parent_subcategory or not get_classification_rules().finance_subcategories().get(parent_category):
+                return parent_category
+            if concept_candidate:
+                return concept_candidate[0]
+            return parent_category
+    else:
+        parent_category = raw_path.parent.name if raw_path.parent.name not in ("raw",) else ""
+    if config.domain == "finance":
+        concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
+        if concept_candidate:
+            return concept_candidate[0]
+        inferred = parent_category or infer_category(config.domain, raw_path, title, body)
+        normalized = _finance_normalize_category(inferred, config)
+        if normalized:
+            return normalized
+        return FINANCE_PENDING_CATEGORY
+    inferred = parent_category or infer_category(config.domain, raw_path, title, body)
+    return inferred
+
+
+def _path_part_options(value: str) -> list[tuple[str, ...]]:
+    normalized = value.replace("\\", "/").strip("/")
+    if not normalized:
+        return []
+    return [tuple(part for part in normalized.split("/") if part)]
+
+
+def _match_path_parts(parts: tuple[str, ...], candidate: tuple[str, ...], start: int) -> bool:
+    end = start + len(candidate)
+    return end <= len(parts) and parts[start:end] == candidate
+
+
+def _finance_category_path_options(category: str) -> list[tuple[str, ...]]:
+    labels = [category]
+    category_aliases = get_classification_rules().finance_category_aliases()
+    labels.extend(
+        alias
+        for alias, canonical in category_aliases.items()
+        if canonical == category
+    )
+    options: list[tuple[str, ...]] = []
+    for label in labels:
+        for option in _path_part_options(label):
+            if option not in options:
+                options.append(option)
+    return options
+
+
+def _subcategory_path_parts(subcategory: str) -> tuple[str, ...]:
+    return tuple(part for part in subcategory.replace("\\", "/").strip("/").split("/") if part)
+
+
+FINANCE_CONCEPT_ALIASES: dict[tuple[str, str], str] = {
+    ("AI算力", "液冷散热"): "液冷",
+    ("AI算力", "综合/液冷散热"): "液冷",
+    ("AI算力", "高速铜连接"): "铜缆高速连接",
+    ("AI算力", "铜连接"): "铜缆高速连接",
+}
+
+
+def _finance_concept_wiki_stem(category: str, subcategory: str | None) -> str | None:
+    if not subcategory:
+        return None
+    normalized = subcategory.replace("\\", "/").strip("/")
+    if not normalized:
+        return None
+    return FINANCE_CONCEPT_ALIASES.get((category, normalized)) or normalized.split("/")[-1]
+
+
+def _subcategory_keyword_map(category: str) -> dict[str, tuple[str, ...]]:
+    rules: dict[str, tuple[str, ...]] = {
+        "券商研报": ("ima-", "研报", "证券研究", "行业专题", "深度报告", "白皮书", "research report"),
+        "每日资讯": ("news_data", "daily-news", "每日资讯", "盘前资讯", "早报", "快讯"),
+        "每日复盘": ("每日复盘", "交易总结", "交易汇总", "盘后", "复盘"),
+        "题材轮动": ("题材", "轮动", "热点", "概念"),
+        "资金流向": ("资金流向", "资金", "北向", "成交额"),
+        "宏观经济": ("宏观", "gdp", "cpi", "pmi", "利率", "汇率", "经济数据", "央行"),
+        "政策研判": ("政策", "监管", "国务院", "发改委", "证监会", "央行政策"),
+        "AI芯片": ("ai芯片", "gpu", "hbm", "半导体", "先进封装", "晶圆", "算力芯片"),
+        "光模块": ("光模块", "cpo", "光通信", "光器件", "硅光", "交换机"),
+        "CPO": ("cpo", "共封装光学", "co-packaged optics"),
+        "数据中心": ("数据中心", "idc", "pcb", "云计算", "算力中心"),
+        "服务器": ("服务器", "机柜", "整机"),
+        "AI服务器": ("ai服务器", "gpu服务器", "训练服务器", "推理服务器"),
+        "算力租赁": ("算力租赁", "智算租赁", "gpu租赁", "算力服务"),
+        "PCB": ("pcb", "印制电路板", "高多层板", "服务器板"),
+        "铜缆高速连接": ("铜缆", "高速铜缆", "高速连接", "copper cable", "dac"),
+        "HBM": ("hbm", "高带宽内存", "存储芯片"),
+        "SiC第三代半导体": ("sic", "第三代半导体", "碳化硅"),
+        "液冷": ("液冷", "冷板", "浸没式", "散热"),
+        "玻璃基板": ("玻璃基板", "玻璃核心基板", "先进封装基板"),
+        "铜箔": ("铜箔", "复合铜箔", "电解铜箔"),
+        "AI产业": ("ai产业", "人工智能", "大模型", "ai应用", "智谱", "minimax"),
+        "半导体": ("半导体", "芯片", "先进封装", "晶圆", "存储", "mlcc"),
+        "新能源": ("新能源", "光伏", "锂电", "储能", "风电"),
+        "消费": ("消费", "白酒", "零售", "电商", "食品饮料"),
+        "医药": ("医药", "医疗", "biotech", "药", "cro", "cxo"),
+        "通信": ("通信", "光通信", "运营商", "卫星互联网"),
+        "周期": ("周期", "化工", "有色", "钢铁", "煤炭", "能源"),
+        "机器人": ("机器人", "人形机器人", "具身", "灵巧手", "丝杠"),
+        "军工": ("军工", "航天", "卫星", "火箭", "国防", "商业航天", "船舶", "大飞机", "航空"),
+        "系统部署": ("部署", "环境", "安装", "上线", "配置"),
+        "交易策略": ("策略", "择时", "信号", "买入", "卖出"),
+        "风控": ("风控", "风险", "止损", "回撤"),
+        "每日感悟": ("感悟", "日记", "每日感悟", "随想"),
+    }
+    allowed = get_classification_rules().finance_subcategories().get(category, [])
+    return {subcategory: rules.get(subcategory, ()) for subcategory in allowed}
+
+
+def _finance_concept_candidate(
+    raw_path: Path,
+    title: str = "",
+    body: str = "",
+    *,
+    config: DomainConfig | None = None,
+) -> tuple[str, str] | None:
+    """Return a conservative Finance category/concept candidate from content."""
+    rules = get_classification_rules()
+    categories = set(config.categories) if config is not None else set(rules.domain_categories("finance"))
+    strict_categories_in_path = categories.intersection(FINANCE_PATH_STRICT_CATEGORIES).intersection(raw_path.parts)
+    if strict_categories_in_path:
+        categories = strict_categories_in_path
+    strong_haystack = f"{raw_path.name} {title}".lower()
+    weak_haystack = str(body[:1600]).lower()
+    matches: list[tuple[int, str, str]] = []
+
+    industry_concepts = rules.finance_subcategories().get("行业基本面研究", [])
+    if (
+        "行业基本面研究" in categories
+        and "AI产业" in industry_concepts
+        and "ai" in strong_haystack
+        and "应用" in strong_haystack
+    ):
+        return "行业基本面研究", "AI产业"
+
+    def match_score(token: str, *, label: bool) -> int:
+        lowered = token.lower()
+        if not lowered:
+            return 0
+        if lowered in strong_haystack:
+            return len(token) + (100 if label else 60)
+        if lowered in weak_haystack:
+            return len(token) + (20 if label else 10)
+        return 0
+
+    for category, allowed in rules.finance_subcategories().items():
+        if category not in categories:
+            continue
+        if category in FINANCE_PATH_STRICT_CATEGORIES and category not in raw_path.parts:
+            continue
+        keyword_map = _subcategory_keyword_map(category)
+        for subcategory in allowed:
+            sub_parts = _subcategory_path_parts(subcategory)
+            label_tokens = [subcategory, *sub_parts]
+            for token in label_tokens:
+                score = match_score(token, label=True)
+                if score:
+                    matches.append((score, category, subcategory))
+                    break
+            else:
+                for keyword in keyword_map.get(subcategory, ()):
+                    if keyword.lower() in {"ima-", "研报", "证券研究", "行业专题", "深度报告", "白皮书", "报告"}:
+                        continue
+                    score = match_score(keyword, label=False)
+                    if score:
+                        matches.append((score, category, subcategory))
+                        break
+    if not matches:
+        return None
+    _score, category, subcategory = max(matches, key=lambda item: item[0])
+    return category, subcategory
+
+
+def _finance_category_is_pending(category: str | None) -> bool:
+    return str(category or "").strip() == FINANCE_PENDING_CATEGORY
+
+
+def _infer_subcategory(raw_path: Path, category: str, title: str = "", body: str = "") -> str | None:
+    """
+    从 raw 文件路径推断 Finance 概念页。
+    优先从路径格式 .../{大类}/{概念}/{文件名}.md 推断；若 raw
+    暂时落在大类根目录，则用标题/文件名/正文前缀做保守关键词归类。
+    返回概念名称，若无法推断则返回 None。
+    """
+    allowed = get_classification_rules().finance_subcategories().get(category, [])
+    if not allowed:
+        return None
+
+    strong_haystack = f"{raw_path.name} {title}".lower()
+    if category == "行业基本面研究" and "AI产业" in allowed and "ai" in strong_haystack and "应用" in strong_haystack:
+        return "AI产业"
+
+    parts = raw_path.parts
+    category_options = _finance_category_path_options(category)
+    if not category_options:
+        return None
+
+    try:
+        for i in range(len(parts)):
+            category_match = next(
+                (option for option in category_options if _match_path_parts(parts, option, i)),
+                None,
+            )
+            if category_match is None:
+                continue
+            sub_start = i + len(category_match)
+            if sub_start >= len(parts) or parts[sub_start] == raw_path.name:
+                continue
+
+            remaining = parts[sub_start:-1]
+            for subcategory in allowed:
+                sub_parts = _subcategory_path_parts(subcategory)
+                if sub_parts and len(remaining) >= len(sub_parts) and remaining[:len(sub_parts)] == sub_parts:
+                    return subcategory
+
+            sub = parts[sub_start]
+            allowed_prefixes = {
+                item.replace("\\", "/").strip("/").split("/", 1)[0]
+                for item in allowed
+                if item.strip()
+            }
+            if sub in allowed_prefixes:
+                return sub
+    except (IndexError, ValueError):
+        pass
+
+    haystack = f"{raw_path.name} {title} {body[:1600]}".lower()
+    for subcategory in allowed:
+        sub_parts = _subcategory_path_parts(subcategory)
+        label_tokens = [subcategory, *sub_parts]
+        if any(token and token.lower() in haystack for token in label_tokens):
+            return subcategory
+
+    for subcategory, keywords in _subcategory_keyword_map(category).items():
+        if any(keyword.lower() in haystack for keyword in keywords):
+            return subcategory
+    return None
+
+
+def _apply_subcategory(frontmatter: dict[str, Any], subcategory: str | None) -> None:
+    if subcategory:
+        frontmatter["subcategory"] = subcategory
+    else:
+        frontmatter.pop("subcategory", None)
+
+
+def _compiled_target_dir(target_root: Path, domain: str, category: str, subcategory: str | None = None) -> Path:
+    """Return the compiled target directory for a category.
+
+    Per rules/wiki/compile_prompts.md (lines 104-112), compiled directories
+    must NOT create subdirectories beyond the top-level category. All concept
+    pages are flattened into <category>/<concept>.md.
+    
+    SAFEGUARD: Raise error if subcategory would create deep path.
+    """
+    if subcategory:
+        raise ValueError(
+            f"Deep path detected: category={category}, subcategory={subcategory}. "
+            f"Compiled directory must be flat. Do not pass subcategory to _compiled_target_dir."
+        )
+    return target_root / category
+
+
+def _compiled_target_path(
+    target_root: Path,
+    domain: str,
+    category: str,
+    raw_path: Path,
+    subcategory: str | None = None,
+) -> Path:
+    target_dir = _compiled_target_dir(target_root, domain, category)
+    if domain == "finance" and category == "小作文":
+        target = target_dir / f"{datetime.now().date().isoformat()}-小作文.md"
+    else:
+        target = target_dir / (raw_path.stem + ".md")
+    concept_stem = _finance_concept_wiki_stem(category, subcategory) if domain == "finance" else None
+    if concept_stem:
+        target = target_dir / f"{concept_stem}.md"
+    # HARD WALL: compiled 不允许二级以上子目录
+    compiled_base = target_root
+    parts = Path(target).relative_to(compiled_base).parts
+    if len(parts) > 2:
+        raise ValueError(
+            f"compiled 禁止二级以上子目录：{target}"
+        )
+    return target

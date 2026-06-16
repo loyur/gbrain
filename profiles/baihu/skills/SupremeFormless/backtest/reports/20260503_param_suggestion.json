@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-05-03T22:00:20",
+  "target_file": "/Users/loyu/.hermes/workspace/skills/SupremeFormless/qmt/strategies/stop_loss_profit.py",
+  "current_params": {
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.05,
+    "trail_drawdown_pct": 0.06
+  },
+  "suggested_params": {
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "stop_loss": -0.05,
+    "trailing_activate": 0.08,
+    "trailing_drawdown": -0.03
+  },
+  "best_metrics": {
+    "label": "最佳",
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.08,
+    "trail_drawdown_pct": 0.03,
+    "win_rate": 0.667,
+    "avg_return_pct": 0.99,
+    "median_return_pct": 1.17,
+    "profit_loss_ratio": 1.84,
+    "median_max_drawdown_pct": -1.62,
+    "sample_count": 6
+  },
+  "current_metrics": {
+    "label": "当前",
+    "hard_stop_pct": 0.05,
+    "trail_activate_pct": 0.05,
+    "trail_drawdown_pct": 0.06,
+    "win_rate": 0.5,
+    "avg_return_pct": 0.55,
+    "median_return_pct": 0.48,
+    "profit_loss_ratio": 1.52,
+    "median_max_drawdown_pct": -1.62,
+    "sample_count": 6
+  },
+  "improvement_gate_passed": true,
+  "safety": {
+    "auto_apply": false,
+    "manual_confirmation_required": true,
+    "param_changelog": "/Users/loyu/.hermes/workspace/skills/回望/reports/param_changelog.md"
+  }
+}
