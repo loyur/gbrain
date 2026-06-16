@@ -26,13 +26,30 @@
 
 ## Review Gate
 
+> 详细工作流指南见 `skills/software-development/hermes-review-gate/SKILL.md`。以下为规则汇总。
+
+**"review" 语义**：主公或系统说"review"、门禁通过后提交"，走 hermes-review-gate 工作流：
+`git add <files>` → 设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` → 跑 `scripts/review_gate.sh` → PASS → **auto-commit**。
+
+tier 路由（低中→opencode，高→codex）、auto-commit env var 配置和受阻排查全部见 `hermes-review-gate` skill。
+
 统一入口：
 
 ```bash
 scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
 ```
 
-Codex 会话内的本地代码操作，默认用 Codex 内部 diff review + fresh verification 收口；不再额外跑外部 reviewer。非 Codex 载体仍可按 `scripts/review_gate.sh` 执行。
+Auto-commit 前置条件（必须满足才能 auto-commit）：
+1. 改动已 stage（`git add <files>`）
+2. `CODEX_REVIEW_PATHS` 已设置（逗号分隔的 pathspec）
+3. `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` 已设置（不设则 fallback 默认 msg）
+4. 无超出 pathspec 范围的 staged 文件
+5. 无 untracked 文件（或已被 .gitignore 排除）
+6. review verdict = PASS
+
+若不满足 auto-commit 条件（如 PYTHONPATH 问题阻塞 crystallize），review verdict 仍有效，可手动 `git commit`。
+
+Corex 会话内的本地代码操作，默认用 Corex 内部 diff review + fresh verification 收口；不再额外跑外部 reviewer。非 Corex 载体仍可按 `scripts/review_gate.sh` 执行。
 
 实际分档与 `scripts/review_gate.sh` 保持一致：
 
