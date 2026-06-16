@@ -157,7 +157,7 @@ cat > "$WIKI_FILE" << WIKI_END
 - rounds:
   - single: dispatcher → qingshe → outcome=${OUTCOME}
 - lessons: dispatcher no_agent pattern in use since 2026-06-15
-|- follow_up_risks: none
+- follow_up_risks: none
 
 ## 中文摘要
 
