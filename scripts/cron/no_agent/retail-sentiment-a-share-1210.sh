@@ -13,6 +13,7 @@ run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
 
 
 start=$SECONDS
+cd "$HERMES_HOME"
 PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/retail_sentiment_a_share.py --window midday >"$run_log" 2>&1
 rc=$?
 
