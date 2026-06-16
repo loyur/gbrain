@@ -14,6 +14,9 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-regular.XXXXXX.sh"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# Preflight health check
+source "$HERMES_HOME/scripts/cron/lib/huben_health_check.sh"
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc "set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab && FORWARD_ZSXQ_LIMIT=25 FORWARD_ZSXQ_DELAY_SECONDS=30 FORWARD_ZSXQ_JITTER_SECONDS=5 FORWARD_JIUYAN_LIMIT=5 FORWARD_JIUYAN_DELAY_SECONDS=60 FORWARD_JIUYAN_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log"
 HERMES_CRON_COMMAND
