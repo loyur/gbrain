@@ -61,7 +61,6 @@ from skills.SupremeFormless.data.sync.tasks.realtime_price import fetch_realtime
 from skills.SupremeFormless.modules.operations.pre_trade_checks import build_buy_checklist
 from skills.SupremeFormless.modules.operations.position_operation_log import ensure_schema as ensure_position_operation_schema
 from skills.SupremeFormless.portfolio.cash_balance import read_cash_breakdown
-from skills.SupremeFormless.qmt.qmt_snapshot import calculate_cash_from_trade_records
 from skills.SupremeFormless.backtest.trade_plan_backtest import (
     ensure_schema as ensure_trade_plan_backtest_schema,
     evaluate_trade_plan,
@@ -254,41 +253,38 @@ def _fetch_cash_breakdown_from_db(conn: psycopg.Connection) -> dict[str, float |
     return read_cash_breakdown(conn).as_float_dict()
 
 
-def fetch_holdings(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], float, dict[str, float | bool]]:
+def fetch_holdings(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], float]:
+    """从主公持仓表 public.portfolio_holding 读取活跃持仓。
+
+    模拟盘(sf.live_trading_pool)已退役（2026-06-16），持仓数据源统一切回
+    public.portfolio_holding。现金来自 portfolio_cash_balance。
+    """
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """
             SELECT
                 ts_code,
                 name,
-                filled_shares AS shares,
+                shares,
                 cost_price,
                 current_price,
-                0 AS pnl,
-                0 AS pnl_pct,
-                0 AS pe,
-                0 AS pe_ttm,
-                0 AS pb,
-                0 AS roe
-            FROM sf.live_trading_pool
-            WHERE status = 'holding'
-              AND COALESCE(filled_shares, 0) > 0
+                pnl,
+                pnl_pct,
+                pe,
+                pe_ttm,
+                pb,
+                roe,
+                status
+            FROM public.portfolio_holding
+            WHERE COALESCE(status, 'active') = 'active'
+              AND COALESCE(shares, 0) > 0
             ORDER BY ts_code
             """
         )
         rows = [dict(row) for row in cur.fetchall()]
 
     cash_breakdown = _fetch_cash_breakdown_from_db(conn)
-    try:
-        from skills.SupremeFormless.qmt.qmt_snapshot import get_cash_from_db
-
-        cash_amount = float(get_cash_from_db())
-        cash_breakdown['own_cash'] = max(cash_amount, 0.0)
-        if cash_amount < 0:
-            cash_breakdown['margin_used'] = max(float(cash_breakdown.get('margin_used') or 0.0), abs(cash_amount))
-        cash_breakdown['net_cash'] = float(cash_breakdown.get('own_cash') or 0.0) - float(cash_breakdown.get('margin_used') or 0.0)
-    except Exception:
-        cash_amount = float(cash_breakdown.get('own_cash') or 0.0)
+    cash_amount = float(cash_breakdown.get('own_cash') or 0.0)
 
     codes = [normalize_ts_code(row.get('ts_code')) for row in rows if normalize_ts_code(row.get('ts_code'))]
     latest_price_map = fetch_latest_price_map(conn, codes)
@@ -336,117 +332,18 @@ def fetch_holdings(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], floa
                 'pe_ttm': pe_ttm,
                 'pb': pb,
                 'roe': roe,
+                'status': row.get('status') or 'active',
                 'weight_pct': None,
             }
         )
 
-    total_assets = total_market_value + float(cash_breakdown.get('own_cash') or cash_amount or 0.0)
+    total_assets = total_market_value + cash_amount
     for item in holdings:
         market_value = item['market_value']
         item['weight_pct'] = (market_value / total_assets * 100) if (market_value is not None and total_assets > 0) else None
 
     holdings.sort(key=lambda item: item['market_value'] or 0.0, reverse=True)
-    return holdings, float(cash_amount or 0.0), cash_breakdown
-
-
-def fetch_live_trading_pool(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], float]:
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT ts_code, name, filled_shares, cost_price, current_price, status
-            FROM sf.live_trading_pool
-            WHERE status = 'holding'
-              AND COALESCE(filled_shares, 0) > 0
-            ORDER BY id DESC
-            """
-        )
-        pool_rows = cur.fetchall()
-        live_cash = calculate_cash_from_trade_records(conn)
-
-        latest_price_map: dict[str, float] = {}
-        normalized_codes = [normalize_ts_code(row[0]) for row in pool_rows if normalize_ts_code(row[0])]
-        if normalized_codes:
-            cur.execute(
-                """
-                SELECT DISTINCT ON (ts_code) ts_code, latest_price
-                FROM public.stock_realtime
-                WHERE ts_code = ANY(%s)
-                ORDER BY ts_code, trade_date DESC, update_time DESC
-                """,
-                (normalized_codes,),
-            )
-            for ts_code, latest_price in cur.fetchall():
-                code = normalize_ts_code(ts_code)
-                if code and latest_price is not None:
-                    latest_price_map[code] = float(latest_price)
-
-            missing_codes = [code for code in normalized_codes if code not in latest_price_map]
-            if missing_codes:
-                cur.execute(
-                    """
-                    SELECT DISTINCT ON (ts_code) ts_code, close
-                    FROM public.stock_daily
-                    WHERE ts_code = ANY(%s)
-                    ORDER BY ts_code, trade_date DESC
-                    """,
-                    (missing_codes,),
-                )
-                for ts_code, close_price in cur.fetchall():
-                    code = normalize_ts_code(ts_code)
-                    if code and close_price is not None:
-                        latest_price_map[code] = float(close_price)
-
-    holdings: list[dict[str, Any]] = []
-    total_market_value = 0.0
-    # Enrich with pe/pb/roe financial data
-    normalized_codes_for_financial = [normalize_ts_code(row[0]) for row in pool_rows if normalize_ts_code(row[0])]
-    latest_financial_map = {}
-    if normalized_codes_for_financial:
-        latest_financial_map = fetch_latest_financial_map(conn, normalized_codes_for_financial)
-    for row in pool_rows:
-        ts_code, name, filled_shares, cost_price_raw, current_price_raw, status = row
-        code = normalize_ts_code(ts_code)
-        shares = int(filled_shares or 0)
-        cost_price = float(cost_price_raw) if cost_price_raw is not None else None
-        current_price = (
-            float(current_price_raw)
-            if current_price_raw is not None
-            else latest_price_map.get(code)
-        )
-        effective_price = current_price if current_price is not None else cost_price
-        market_value = (effective_price * shares) if (effective_price is not None and shares > 0) else None
-        pnl_value = None
-        pnl_pct = None
-        if current_price is not None and cost_price is not None:
-            pnl_value = (current_price - cost_price) * shares
-            pnl_pct = (current_price - cost_price) / cost_price * 100.0
-        financials = latest_financial_map.get(code, {})
-        total_market_value += market_value or 0.0
-        holdings.append(
-            {
-                'ts_code': code,
-                'name': name or code,
-                'shares': shares,
-                'cost_price': cost_price,
-                'current_price': current_price,
-                'market_value': market_value,
-                'pnl': pnl_value,
-                'pnl_pct': pnl_pct,
-                'pe': financials.get('pe'),
-                'pe_ttm': financials.get('pe_ttm'),
-                'pb': financials.get('pb'),
-                'roe': financials.get('roe'),
-                'status': status,
-            }
-        )
-
-    total_assets = total_market_value + live_cash
-    for item in holdings:
-        market_value = item['market_value']
-        item['weight_pct'] = (market_value / total_assets * 100) if (market_value is not None and total_assets > 0) else None
-
-    holdings.sort(key=lambda item: item['market_value'] or 0.0, reverse=True)
-    return holdings, live_cash
+    return holdings, cash_amount
 
 
 
@@ -457,46 +354,9 @@ def fetch_scores(conn: psycopg.Connection, codes: Iterable[str]) -> dict[str, di
         return {}
 
     result: dict[str, dict[str, Any]] = {}
-    try:
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    ts_code,
-                    score_date AS trade_date,
-                    tech_score,
-                    fund_score,
-                    data_score,
-                    news_score,
-                    four_dim_score AS total_score,
-                    COALESCE(pattern_score, trending_score) AS trend_score,
-                    pnl_score,
-                    pattern_date,
-                    pnl_date
-                FROM public.v_pool_score_summary
-                WHERE ts_code = ANY(%s)
-                """,
-                (code_list,),
-            )
-            for row in cur.fetchall():
-                result[normalize_ts_code(row['ts_code'])] = {
-                    'trade_date': str(row.get('trade_date') or ''),
-                    'tech_score': float(row.get('tech_score') or 50),
-                    'fund_score': float(row.get('fund_score') or 50),
-                    'data_score': float(row.get('data_score') or 50),
-                    'news_score': float(row.get('news_score') or 50),
-                    'total_score': float(row.get('total_score') or 50),
-                    'trend_score': float(row.get('trend_score') or 50),
-                    'pnl_score': float(row.get('pnl_score') or 50),
-                    'pattern_date': str(row.get('pattern_date') or ''),
-                    'pnl_date': str(row.get('pnl_date') or ''),
-                    'dimension_details': {},
-                    'fallback_flags': [],
-                }
-    except Exception:
-        result = {}
-
-    missing_codes = [code for code in code_list if code not in result]
+    # v_pool_score_summary 视图已随模拟盘退役删除（2026-06-16），
+    # 评分数据直接从 public.stock_score 读取。
+    missing_codes = list(code_list)
     if missing_codes:
         with conn.cursor() as cur:
             cur.execute(
@@ -1030,7 +890,7 @@ def build_section_live_trading_pool(live_holdings: list[dict[str, Any]] | None, 
     if live_cash is None:
         live_cash = 0.0
 
-    lines = ['## 2.4 实盘股票池（QMT账户）', '']
+    lines = ['## 2.4 持仓股票池', '']
     if not live_holdings:
         lines.append('当前无持仓，QMT权限开通后对接')
         lines.append('')
@@ -1202,12 +1062,11 @@ def build_section_trade_plan_backtest(live_holdings: list[dict[str, Any]], limit
 
 def generate_report() -> tuple[str, dict[str, Any]]:
     with get_conn() as conn:
-        # 统一数据源：只从 live_trading_pool 读取持仓，废弃 portfolio_holding
-        holdings, cash = fetch_live_trading_pool(conn)
+        # 持仓数据源：public.portfolio_holding（模拟盘 sf.live_trading_pool 已退役）
+        holdings, cash = fetch_holdings(conn)
         scores = fetch_scores(conn, [item['ts_code'] for item in holdings])
         news_items = fetch_recent_news(conn, holdings)
         section_backtest = build_section_trade_plan_backtest(holdings)
-        # live_trading_pool 即实盘，下面的 section_live_trading 直接复用 holdings
         section_live_trading = build_section_live_trading_pool(holdings, cash)
         section_validations = build_section_trade_plan_validations(holdings)
         # 归因模块内部会在独立连接上做 schema ensure / 写库；
@@ -1223,7 +1082,7 @@ def generate_report() -> tuple[str, dict[str, Any]]:
         f'刷新持仓数：{len(holdings)}',
         build_section_scores(holdings, scores),
         section2,
-        section_live_trading if section_live_trading is not None else '## 2.4 实盘股票池（QMT账户）\n\n（暂无数据）',
+        section_live_trading if section_live_trading is not None else '## 2.4 持仓股票池\n\n（暂无数据）',
         section_backtest if section_backtest is not None else '## 2.6 AI回测验证\n\n（暂无数据）',
         section_validations if section_validations is not None else '## 3. 交易计划验证\n\n（暂无数据）',
         section3,  # build_section_risk already returns (str, dict) tuple correctly unpacked above

@@ -32,7 +32,10 @@ from skills.SupremeFormless.modules.operations.stop_loss_config import (
     load_stop_loss_config,
     write_stop_loss_config,
 )
-from skills.SupremeFormless.qmt.qmt_snapshot import calculate_cash_from_trade_records
+try:
+    from skills.SupremeFormless.qmt.qmt_snapshot import calculate_cash_from_trade_records
+except ImportError:  # 模拟盘(qmt)模块已退役，见 references/sim-trading-retired
+    calculate_cash_from_trade_records = None  # type: ignore[assignment]
 
 END_DATE = date.today()
 START_DATE = END_DATE - timedelta(days=90)
@@ -52,6 +55,13 @@ def _connect_db():
     from skills.SupremeFormless.core.settings import get_db_url
 
     return psycopg.connect(get_db_url(), row_factory=dict_row)
+
+
+def _table_exists(conn, schema: str, table: str) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass(%s)", (f"{schema}.{table}",))
+        row = cur.fetchone()
+    return bool(row and (row.get("to_regclass") if isinstance(row, dict) else row[0]) is not None)
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -156,7 +166,10 @@ def _calc_simulated_return_pct(row: dict[str, Any]) -> float | None:
 
 
 def _evaluate_stop_param_candidates(lots_df, price_df, holdings_df, current_params: dict[str, float]) -> list[dict[str, Any]]:
-    from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy
+    try:
+        from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy
+    except ImportError:  # 模拟盘(qmt)模块已退役
+        return []
 
     if lots_df.empty or price_df.empty:
         return []
@@ -956,17 +969,21 @@ def run():
                 sweep_candidates = _evaluate_stop_param_candidates(lots_df, price_df, holdings_df, current_params)
                 lines += _render_stop_param_sweep_section(sweep_candidates)
 
-            # 实盘股票池（sf.live_trading_pool）
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("""
-                    SELECT ts_code, name, filled_shares, cost_price, current_price
-                    FROM sf.live_trading_pool
-                    WHERE status = 'holding' AND COALESCE(filled_shares, 0) > 0
-                """)
-                live_rows = cur.fetchall()
-            live_holdings_df = pd.DataFrame(live_rows) if live_rows else pd.DataFrame()
+            # 实盘股票池（sf.live_trading_pool）— 模拟盘已退役，表不存在则跳过
+            live_holdings_df = pd.DataFrame()
+            live_cash = 0.0
+            if _table_exists(conn, "sf", "live_trading_pool"):
+                with conn.cursor(row_factory=dict_row) as cur:
+                    cur.execute("""
+                        SELECT ts_code, name, filled_shares, cost_price, current_price
+                        FROM sf.live_trading_pool
+                        WHERE status = 'holding' AND COALESCE(filled_shares, 0) > 0
+                    """)
+                    live_rows = cur.fetchall()
+                live_holdings_df = pd.DataFrame(live_rows) if live_rows else pd.DataFrame()
 
-            live_cash = calculate_cash_from_trade_records(conn)
+                if calculate_cash_from_trade_records is not None:
+                    live_cash = calculate_cash_from_trade_records(conn)
 
         holdings_count = len(live_holdings_df) if not live_holdings_df.empty else 0
         positions_value = 0.0

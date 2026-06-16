@@ -23,7 +23,6 @@ DEFAULT_WHITELIST = {
     "public.stock_daily",
     "public.portfolio_holding",
     "public.stock_trades",
-    "sf.live_trading_pool",
 }
 
 _DML_RE = re.compile(

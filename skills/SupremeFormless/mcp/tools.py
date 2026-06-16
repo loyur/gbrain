@@ -5,8 +5,6 @@ from __future__ import annotations
 from .contracts import MCPToolSpec, STANDARD_ENVELOPE_SCHEMA
 from .db import SOURCE_ID as DB_SOURCE_ID
 from .db import query_db
-from .qmt import SOURCE_ID as QMT_SOURCE_ID
-from .qmt import get_cash, get_positions, get_quotes
 from .registry import register_tool
 from .research import SOURCE_ID as RESEARCH_SOURCE_ID
 from .research import fetch_report, search_reports
@@ -69,57 +67,5 @@ register_tool(
         },
         output_schema=STANDARD_ENVELOPE_SCHEMA,
         handler=query_db,
-    )
-)
-
-register_tool(
-    MCPToolSpec(
-        name="portfolio.position.get",
-        description="Read QMT live-account positions from the local DB snapshot or QMT SSH source.",
-        source_id=QMT_SOURCE_ID,
-        input_schema={
-            "type": "object",
-            "properties": {
-                "source": {"type": "string", "enum": ["db_snapshot"]},
-                "status": {"type": "string"},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 500},
-            },
-        },
-        output_schema=STANDARD_ENVELOPE_SCHEMA,
-        handler=get_positions,
-    )
-)
-
-register_tool(
-    MCPToolSpec(
-        name="qmt.cash.get",
-        description="Calculate simulated QMT cash from sf.trade_records.",
-        source_id=QMT_SOURCE_ID,
-        input_schema={
-            "type": "object",
-            "properties": {
-                "source": {"type": "string", "enum": ["db_snapshot"]},
-            },
-        },
-        output_schema=STANDARD_ENVELOPE_SCHEMA,
-        handler=get_cash,
-    )
-)
-
-register_tool(
-    MCPToolSpec(
-        name="market.quote.get",
-        description="Read current QMT snapshot quotes for held symbols.",
-        source_id=QMT_SOURCE_ID,
-        input_schema={
-            "type": "object",
-            "required": ["symbols"],
-            "properties": {
-                "symbols": {"type": "array", "items": {"type": "string"}},
-                "source": {"type": "string", "enum": ["db_snapshot"]},
-            },
-        },
-        output_schema=STANDARD_ENVELOPE_SCHEMA,
-        handler=get_quotes,
     )
 )

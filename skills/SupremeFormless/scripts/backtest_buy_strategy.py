@@ -52,9 +52,19 @@ if str(WORKSPACE_ROOT) not in sys.path:
 from skills.SupremeFormless.core.settings import get_db_url  # noqa: E402
 from skills.SupremeFormless.scoring.trending.trending_score import compute_trend_score  # noqa: E402
 from skills.SupremeFormless.data.pipeline.update_tushare import call_tushare  # noqa: E402
-from skills.SupremeFormless.qmt.strategies.buy_strategy import BuyStrategy  # noqa: E402
-from skills.SupremeFormless.qmt.strategies.capital_management import CapitalManagement  # noqa: E402
-from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy  # noqa: E402
+
+# 模拟盘(qmt)模块已退役（2026-06-16），买入策略回测依赖的 qmt.strategies 不再可用。
+# 持仓股票池的回测分析请使用 backtest/ 目录下的回测引擎。
+try:
+    from skills.SupremeFormless.qmt.strategies.buy_strategy import BuyStrategy  # noqa: E402
+    from skills.SupremeFormless.qmt.strategies.capital_management import CapitalManagement  # noqa: E402
+    from skills.SupremeFormless.qmt.strategies.stop_loss_profit import StopLossProfitStrategy  # noqa: E402
+    _QMT_STRATEGIES_AVAILABLE = True
+except ImportError:
+    _QMT_STRATEGIES_AVAILABLE = False
+    BuyStrategy = None  # type: ignore[assignment,misc]
+    CapitalManagement = None  # type: ignore[assignment,misc]
+    StopLossProfitStrategy = None  # type: ignore[assignment,misc]
 
 
 START_DATE = "20251008"
@@ -120,6 +130,12 @@ class BuyStrategyBacktester:
         self.pool_index = pool_index
         self.benchmark_index = benchmark_index
         self.market_index = market_index
+
+        if not _QMT_STRATEGIES_AVAILABLE:
+            raise RuntimeError(
+                "买入策略回测已退役：模拟盘(qmt)模块于 2026-06-16 移除，"
+                "qmt.strategies 不再可用。持仓股票池回测请使用 backtest/ 目录下的引擎。"
+            )
 
         self.buy_strategy = BuyStrategy()
         self.capital_management = CapitalManagement()
@@ -867,6 +883,14 @@ def run_backtest() -> dict[str, Any]:
 
 
 def main() -> None:
+    if not _QMT_STRATEGIES_AVAILABLE:
+        print(
+            "⏭️ 买入策略回测已退役：模拟盘(qmt)模块于 2026-06-16 移除。"
+            "持仓股票池回测请使用 backtest/ 目录下的引擎。",
+            flush=True,
+        )
+        raise SystemExit(0)
+
     parser = argparse.ArgumentParser(description="买入策略 6 个月回测")
     parser.add_argument("--start-date", default=START_DATE, help="回测开始日期 YYYYMMDD")
     parser.add_argument("--end-date", default=END_DATE, help="回测结束日期 YYYYMMDD")

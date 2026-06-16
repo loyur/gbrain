@@ -67,7 +67,10 @@ def _row_get(row: Any, key: str, index: int) -> Any:
 
 
 def _probe_qmt_positions(dry_run: bool = False) -> tuple[bool, str, list[dict[str, Any]] | None]:
-    from skills.SupremeFormless.qmt.qmt_snapshot import get_positions_from_db
+    try:
+        from skills.SupremeFormless.qmt.qmt_snapshot import get_positions_from_db
+    except ImportError:  # 模拟盘(qmt)模块已退役，见 references/sim-trading-retired
+        return True, 'QMT 模拟盘已退役，跳过持仓探测', []
 
     attempts: list[str] = []
     probes: list[tuple[str, Callable[[], list[dict[str, Any]]]]] = [
@@ -119,6 +122,9 @@ def _check_qmt_positions_consistency(
             if code and shares > 0:
                 db_map[code] = shares
 
+        if not qmt_map:
+            return True, 'QMT 模拟盘已退役，无持仓，跳过一致性校验'
+
         if not qmt_map and not db_map:
             return True, 'QMT 与 public.portfolio_holding 均为空持仓'
 
@@ -149,7 +155,6 @@ def _check_today_strategy(psycopg_module: Any, db_url_getter: Callable[[], str])
     try:
         sources: list[tuple[str, str]] = [
             ('public.trade_plan_backtest', 'SELECT COUNT(*) FROM public.trade_plan_backtest WHERE plan_date = CURRENT_DATE'),
-            ('sf.morning_plan', 'SELECT COUNT(*) FROM sf.morning_plan WHERE plan_date = CURRENT_DATE'),
             (
                 'public.recommendation_snapshot',
                 'SELECT COUNT(*) FROM public.recommendation_snapshot WHERE COALESCE(trade_date, created_at::date) = CURRENT_DATE',
@@ -280,8 +285,8 @@ def main() -> int:
             [],
         ),
         (
-            'Check skills.SupremeFormless.modules.realized_pnl import',
-            'skills.SupremeFormless.modules.realized_pnl',
+            'Check skills.SupremeFormless.modules.pnl.realized_pnl import',
+            'skills.SupremeFormless.modules.pnl.realized_pnl',
             ['ensure_schema', 'fetch_pending_carry_rows', 'fetch_today_realized_rows'],
         ),
         (

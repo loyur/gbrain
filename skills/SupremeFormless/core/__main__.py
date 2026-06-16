@@ -30,8 +30,6 @@ def main() -> None:
         import psycopg
         with psycopg.connect(db_url) as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT COUNT(*) FROM sf.live_trading_pool")
-                pool = cur.fetchone()[0]
                 cur.execute(
                     "SELECT COUNT(*) FROM public.portfolio_holding "
                     "WHERE COALESCE(status, 'active') = 'active' AND COALESCE(shares, 0) > 0"
@@ -41,7 +39,6 @@ def main() -> None:
                 recommends = cur.fetchone()[0]
                 cur.execute("SELECT COUNT(*) FROM public.pool_candidate WHERE active = TRUE")
                 candidates = cur.fetchone()[0]
-        print(f"  sf.live_trading_pool: {pool} rows")
         print(f"  public.portfolio_holding (active): {holdings} rows")
         print(f"  public.pool_recommend (active): {recommends} rows")
         print(f"  public.pool_candidate (active): {candidates} rows")

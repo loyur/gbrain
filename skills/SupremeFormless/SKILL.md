@@ -32,7 +32,7 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
 | 推荐池/备选池/形态选股 | `stock_pool` | `stock_pool/SKILL.md` |
 | 主公持仓账户、人工买卖记录、成本、carry、已了结盈亏 | `portfolio_pool` | `portfolio_pool/SKILL.md` |
 | 持仓组合归因、现金、资产快照 | `portfolio` | `portfolio/SKILL.md` |
-| 模拟盘持仓与资金管理、模拟委托、盘中/盘后计划、午盘复盘、盘后复盘 | `qmt` | `qmt/SKILL.md` |
+| ~~模拟盘持仓与资金管理、模拟委托~~ | ~~`qmt`~~ | **已退役**（2026-06-16），见 `references/sim-trading-retired.md` |
 | 回望、回测、评分有效性、参数调优、Run Card、Monte Carlo/Bootstrap/Walk-Forward 验证 | `backtest` | `backtest/SKILL.md`; 验证扩展见 `analysis/backtest` |
 | 星选资讯、新闻/持仓运维算子、策略原子能力 | `modules` | `modules/SKILL.md` |
 | 星选资讯分析、知识星球/韭研高价值线索筛选 | `modules/xingxuan` | `modules/xingxuan/SKILL.md` |

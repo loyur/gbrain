@@ -34,7 +34,10 @@ from skills.SupremeFormless.core.settings import get_db_url
 from skills.SupremeFormless.data.sync.tasks.holding_price_sync import _fetch_latest_close_map, _needs_latest_close_fallback
 from skills.SupremeFormless.data.sync.tasks.realtime_price import fetch_realtime_price_values
 from skills.SupremeFormless.portfolio.cash_balance import read_cash_breakdown
-from skills.SupremeFormless.qmt.qmt_snapshot import get_cash_from_db
+try:  # 模拟盘(qmt)模块已退役，保留 import 容错
+    from skills.SupremeFormless.qmt.qmt_snapshot import get_cash_from_db
+except ImportError:
+    get_cash_from_db = None  # type: ignore[assignment]
 
 
 def load_env_file(path: Path) -> None:
@@ -182,6 +185,8 @@ def fetch_holdings(conn: psycopg.Connection) -> tuple[list[dict[str, Any]], floa
         rows = [dict(row) for row in cur.fetchall()]
         cash_breakdown = _fetch_cash_breakdown_from_db(conn)
         try:
+            if get_cash_from_db is None:
+                raise RuntimeError('qmt 模块已退役')
             cash_amount = float(get_cash_from_db())
             cash_breakdown['own_cash'] = max(cash_amount, 0.0)
             if cash_amount < 0:

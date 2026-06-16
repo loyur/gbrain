@@ -254,8 +254,8 @@ def main() -> int:
     conn = psycopg.connect(get_db_url())
     try:
         if not _table_exists(conn, "sf", "live_trading_pool"):
-            print("❌ sf.live_trading_pool 不存在")
-            return 1
+            print("⏭️ 模拟盘(sf.live_trading_pool)已退役，promote_recommend_to_live 跳过（推荐池产出仍由评分体系保留）")
+            return 0
         if not _table_exists(conn, "public", "pool_recommend"):
             print("❌ public.pool_recommend 不存在")
             return 1
