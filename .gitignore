@@ -67,6 +67,7 @@ paths.py
 /execution_receipt/
 /cron/output/
 /cron/jobs.json
+cron/jobs.json.before_consistency_check
 /cron/jobs.runtime.json
 /cron/jobs.runtime.json.*.tmp
 /outputs/
