@@ -51,19 +51,7 @@ Auto-commit 前置条件（必须满足才能 auto-commit）：
 
 Corex 会话内的本地代码操作，默认用 Corex 内部 diff review + fresh verification 收口；不再额外跑外部 reviewer。非 Corex 载体仍可按 `scripts/review_gate.sh` 执行。
 
-实际分档与 `scripts/review_gate.sh` 保持一致：
-
-| 风险等级 | Review | 典型场景 |
-|---|---|---|
-| low | Codex internal review / review_gate | 文档、README、注释、日志、纯格式或纯低风险配置；≤3 文件且 ≤50 行 diff |
-| medium | Codex internal review / review_gate | 常规功能代码、脚本修复、测试补充、低后果 cron、非高风险规则/配置逻辑；未命中 low/high 时默认 medium |
-| high | codex review | SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、实盘/交易参数、高后果 cron、跨模块重构、对外发送逻辑 |
-
-自动检测规则：
-
-- low：所有变更都属于文档/纯配置/注释类，文件数和 diff 行数在 low 限制内。
-- high：命中 `.sql`、`migrations/`、`migrate_*`、`.env`、`secrets`、`credentials`、`provider`、`cron/jobs.json`、交易/实盘/订单/持仓、删除清理、重启、破坏性 SQL、硬编码凭据等任一模式。
-- medium：不满足 low，且未命中 high。
+详细 tier 路由、env var 配置、auto-commit 和受阻排查全部由 `hermes-review-gate` skill 定义，执行前加载该 skill。
 
 ## 路径边界
 
