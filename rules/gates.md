@@ -119,3 +119,13 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 ## 高后果输出
 
 破坏性、对外发送、实盘参数、凭据/provider、不可逆数据操作必须明确对象、范围、可恢复性和窗口。方案歧义、元规则冲突或风险边界不清时先澄清；否则按朱雀方案由青龙落地。
+
+## 青蛇自检门禁
+
+qingshe profile 任务回传 DONE 前必须跑 `qingshe_self_critique.py` 并附 verdict。具体流程：
+
+1. 填写 4 件套（`profiles/qingshe/skills/qingshe-self-check/templates/` 下的 baseline/intent/candidate/harness）。
+2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir>`。
+3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在回传中。
+4. 若 verdict=FAIL，必须回派 qingshe 重做一次（最多重试 1 次）；再次 FAIL 则升级青龙/朱雀。
+5. self-check 不替代 review_gate，两者独立运行。
