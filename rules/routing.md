@@ -30,7 +30,7 @@
 
 本地 SmallCode 路由事实：
 
-- 青蛇 simple/simple-code `smallcode-llama/gemma12b`：低风险、低复杂度、repo-contained 小修。
+- 青蛇 simple/simple-code `smallcode-llama/qwen27b`：低风险、低复杂度、repo-contained 小修（2026-06-16 起 12B 已下线，统一 27B）。
 - 青蛇 medium `smallcode-local/qwen27b`：中等 repo-contained 候选执行；失败、越界或结果不清时升级青龙/朱雀。
 - localmodel 输出只作候选，正式角色必须自行验证。
 

@@ -40,8 +40,8 @@ class SourceConfig:
 
 TIERS: dict[str, TierConfig] = {
     "low": TierConfig(
-        label="12b",
-        model_chain="smallcode-llama/gemma12b",
+        label="27b",
+        model_chain="smallcode-llama/qwen27b",
         max_jobs_per_domain=1,
         workers=1,
         batch_size=1,

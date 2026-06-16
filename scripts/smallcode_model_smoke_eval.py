@@ -19,7 +19,7 @@ import smallcode_local_exec
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODELS = (smallcode_local_exec.SMALLCODE_12B_MODEL,)
+DEFAULT_MODELS = (smallcode_local_exec.SMALLCODE_27B_MODEL,)
 
 
 @dataclass(frozen=True)
@@ -157,28 +157,15 @@ def run_task(model: str, task: SmokeTask, endpoint: str, timeout: int) -> dict[s
 def ensure_endpoint(endpoint: str, timeout: int) -> None:
     if smallcode_local_exec.endpoint_healthy(endpoint):
         return
-    if endpoint.rstrip("/") != smallcode_local_exec.DEFAULT_12B_MTP_ENDPOINT.rstrip("/"):
-        raise RuntimeError(f"SmallCode smoke endpoint is unavailable: {endpoint}")
-    command = [
-        sys.executable,
-        "-m",
-        "skills.gemma12b.cli",
-        "--mode",
-        "chat-smoke",
-        "--text",
-        "ping",
-        "--max-tokens",
-        "8",
-        "--keep-server",
-    ]
-    run_cmd(command, cwd=WORKSPACE_ROOT, timeout=timeout)
+    # 12B sidecar retired (2026-06-16); reuse the 27B auto-start path.
+    smallcode_local_exec.ensure_smallcode_endpoint(endpoint)
     if not smallcode_local_exec.endpoint_healthy(endpoint):
         raise RuntimeError(f"SmallCode smoke endpoint did not become healthy: {endpoint}")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", default=smallcode_local_exec.DEFAULT_12B_MTP_ENDPOINT)
+    parser.add_argument("--endpoint", default=smallcode_local_exec.DEFAULT_27B_ENDPOINT)
     parser.add_argument("--model", action="append", dest="models")
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--output-dir", default=str(WORKSPACE_ROOT / "reports" / "model-tests"))

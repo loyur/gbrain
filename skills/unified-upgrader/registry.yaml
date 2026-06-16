@@ -319,18 +319,6 @@ components:
     rollback_cmd: "restore .bak symlink/file"
     notes: "大文件；.new 下载 + sha256 验证 + atomic rename"
 
-  - name: gguf-gemma12b
-    type: artifact
-    source: huggingface
-    risk: high
-    auto_update: false
-    version_cmd: "sha256 of ~/.hermes/models/gguf/gemma-4-12b-it manifest"
-    latest_cmd: "manifest/latest metadata from upstream"
-    update_cmd: "download to .new, verify sha256, atomic swap"
-    smoke_cmd: "gemma12b chat-smoke"
-    rollback_cmd: "restore .bak"
-    notes: "大文件；atomic swap"
-
   - name: gguf-gte-embedding
     type: artifact
     source: huggingface

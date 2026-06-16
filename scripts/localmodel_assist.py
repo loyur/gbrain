@@ -74,7 +74,7 @@ def build_command(args: argparse.Namespace) -> list[str]:
         command = [
             sys.executable,
             "-m",
-            "skills.gemma12b.cli",
+            "skills.qwen27b.cli",
             "--mode",
             SIDECAR_TASK_MODES[args.task],
         ]
@@ -101,11 +101,11 @@ def build_command(args: argparse.Namespace) -> list[str]:
         return command
 
     if args.task in CRAWLER_TASKS:
-        # crawler-8b archived (2026-06-14); production uses gemma4-12b-sidecar
+        # crawler-8b archived (2026-06-14); 12B retired (2026-06-16); preprocess uses 27B
         command = [
             sys.executable,
             "-m",
-            "skills.gemma12b.cli",
+            "skills.qwen27b.cli",
             "--mode",
             "generic",
         ]

@@ -225,10 +225,10 @@ FAILURES=0
 
 export PYTHONPATH="/Users/loyuruan/.hermes:${PYTHONPATH:-}"
 
-# 12B 预处理（llama.cpp MTP Gemma 4 12B）
+# 预处理使用 27B（llama.cpp Qwen3.6 27B MTP，12B 已于 2026-06-16 下线）
 export SF_CRAWLER_PREPROCESS_BACKEND=llama
-export SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL=http://127.0.0.1:18113/v1
-export SF_CRAWLER_PREPROCESS_LLAMA_MODEL=gemma12b
+export SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL=http://127.0.0.1:18085/v1
+export SF_CRAWLER_PREPROCESS_LLAMA_MODEL=qwen27b
 export SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX=0
 
 # 金斧头入库后自动补预处理开关（默认关闭）
@@ -236,7 +236,7 @@ export SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX=0
 # JINFUTOU_AUTO_BACKFILL_LIMIT=500      每次补跑最大条数
 # JINFUTOU_AUTO_BACKFILL_BLOCK_ON_FAIL=0 补跑失败是否阻断主任务退出码
 # 离峰补预处理已由 crawl-07-jinfutou-backfill 独立承担，常规 crawl 窗口
-# 默认只完成抓取入库，避免 12B 预处理拖满 900s 子任务超时。
+# 默认只完成抓取入库，避免预处理拖满 900s 子任务超时。
 if [[ "${CRAWLER_DISABLE_BACKFILL_FOR_MORNING:-0}" == "1" ]]; then
     JINFUTOU_AUTO_BACKFILL_PREPROCESS=0
     echo "⏭️  CRAWLER_DISABLE_BACKFILL_FOR_MORNING=1, 金斧头 backfill-preprocess 已剥离"

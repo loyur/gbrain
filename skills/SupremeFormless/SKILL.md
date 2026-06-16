@@ -172,7 +172,7 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 - Schema:`public` 为主公持仓/评分/新闻表;`sf` 为旧实盘/模拟盘表
 - DB URL:优先读取 `skills/SupremeFormless/.env`,回退 `core/settings.py`
 - Python:`/Users/loyuruan/.hermes/venvs/SupremeFormless/venv/bin/python`(通过 symlink 仍可由原路径 `skills/SupremeFormless/venv/bin/python` 访问)
-- LLM:统一通过 `skills.SupremeFormless.core.llm.caller`,不要在业务模块重复实现调用链;正式输出模型链为 `mimo/mimo-v2.5` 优先,`localmodel-local/qwen27b` 本地 llama.cpp fallback,`minimax/MiniMax-M3` 兜底。本地 `crawler-8b` 已归档(2026-06-14),内容爬虫预处理改用 `gemma4-12b-sidecar`。
+- LLM:统一通过 `skills.SupremeFormless.core.llm.caller`,不要在业务模块重复实现调用链;正式输出模型链为 `mimo/mimo-v2.5` 优先,`localmodel-local/qwen27b` 本地 llama.cpp fallback,`minimax/MiniMax-M3` 兜底。本地 `crawler-8b` 已归档(2026-06-14),内容爬虫预处理改用 `qwen27b`(2026-06-16 起 12B 已下线)。
 
 ## 内容爬虫预处理流程(规范)
 

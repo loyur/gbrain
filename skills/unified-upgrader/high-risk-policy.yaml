@@ -99,7 +99,7 @@ components:
     update_cmd: "brew upgrade llama.cpp"
     post_update_smoke:
       - "llama-server --version"
-      - "逐模型 smoke: qwen27b, gemma12b, gte-embedding"
+      - "逐模型 smoke: qwen27b, gte-embedding"
       - "curl http://127.0.0.1:18085/v1/models"
     rollback:
       cmd: "brew pin llama.cpp && brew install llama.cpp@<old>"
@@ -157,14 +157,6 @@ components:
       - "smoke: completion test"
     rollback: "restore .bak symlink/file"
     notes: "大文件（~20GB+）；下载中断不损坏旧文件"
-
-  - name: gguf-gemma12b
-    risk: high
-    update_policy: manual_approve_with_checksum
-    requires: ["主公确认", "sha256 验证"]
-    update_method: ["download .new", "verify sha256", "atomic swap"]
-    rollback: "restore .bak"
-    notes: "大文件；atomic swap"
 
   - name: gguf-gte-embedding
     risk: high

@@ -6,15 +6,6 @@
       "max_tokens": 16384,
       "request_timeout_seconds": 600
     },
-    "smallcode-gemma4-12b-llama": {
-      "placement": "role_route",
-      "owner_agent": "qingshe",
-      "runtime": "llama.cpp",
-      "endpoint": "http://127.0.0.1:18113/v1",
-      "writes_files": true,
-      "max_tokens": 8192,
-      "request_timeout_seconds": 300
-    },
     "xuanwu-qwen36-27b-mtp": {
       "placement": "localmodel_module",
       "owner_agent": "xuanwu",

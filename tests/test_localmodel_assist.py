@@ -50,12 +50,12 @@ def test_routes_log_task_to_qwen27b():
     assert "--dry-run" in command
 
 
-def test_routes_crawler_news_to_gemma12b():
+def test_routes_crawler_news_to_qwen27b():
     assist = _load_module()
 
     command = assist.build_command(_args(task="crawler-news", title="标题", text="正文"))
 
-    assert command[:3] == [sys.executable, "-m", "skills.gemma12b.cli"]
+    assert command[:3] == [sys.executable, "-m", "skills.qwen27b.cli"]
     assert "generic" in command
     assert "--title" in command
     assert "标题" in command
