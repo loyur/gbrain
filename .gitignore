@@ -45,6 +45,7 @@ paths.py
 !/profiles/
 !/profiles/*/
 !/profiles/*/config.yaml
+!/profiles/**/skills/**
 /run/
 /state/
 /sessions/
