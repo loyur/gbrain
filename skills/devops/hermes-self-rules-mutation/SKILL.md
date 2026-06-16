@@ -212,6 +212,8 @@ cd ~/.hermes && \
    - `git show <sha> --name-only --format=` 看实际改了啥
    - `git status --short` 看剩余
    - **path 对账**：声明要改的文件清单 vs `git show --name-only` 实际清单——必须**完全相等**，否则 `BLOCKED`
+
+   **注**：2026-06-16 主公精简为 2 件套（角色汇报 + path 抽查）。**path 抽查仍必须跑**（Pitfall 41 越界 commit 防御）。其余 3 项由执行角色回传覆盖。
 3. 别人的遗留 M **不要**顺手 commit——按既定规则留给对应任务负责人；如有必要 flag 主公
 
 ### P10 — 列落地点清单的格式：N 改点 + 待确认边界（2026-06-16 实战）
@@ -282,7 +284,32 @@ cd ~/.hermes && \
 3. patch 时按清单逐处改，**不**省略角色入口表 / 红线 / SKILL.md / memory 任一段
 4. 改完再 rg 一次，**旧表述 0 匹配**
 
-### P12 — memory 字符上限接近时的精简策略：replace > add（2026-06-16 实战）
+### P13 — 仓库遗留 M / ?? 的预分类：跳过 gitignored 与运行时字段（2026-06-16 实战）
+
+**坑**：派工预分类时如果把 `cron/jobs.json` runtime 噪声、`.gitignore` 排除目录（如 `skills/rainevo/memory/MacClaw/`、`state/`、`reports/`）当作主题让白虎审查 → 白虎在 brief 里写"runtime 字段不 commit"绕一圈，浪费一次审查 + 走 git 时仍可能误 commit。
+
+**实战背景**（2026-06-16）：主公指令"hermes 工作区遗留未提交的让白虎审查，pass 的补 commit。**运行态那些属于 gitignore 的就不用再检测了**"。
+
+**修法**——大象派工前预分类时：
+1. **跑 `git ls-files --others --exclude-standard`** —— 这是真正的"应该被 git 跟踪但还没 add"列表（untracked 且不被 .gitignore 排除）
+2. **git status 里 M 的文件，diff 一下确认只是 runtime 字段**（如 `cron/jobs.json` 的 `next_run_at` / `last_run_at` / `last_status`）→ **直接跳过**，不进 brief
+3. **白虎 brief "边界"段显式列**"白虎不改动路径 / 跳过：cron/jobs.json + .gitignore 排除目录"
+4. 主公明确指令"gitignore 不用再检测"时，**白虎不审查 .gitignore 排除的文件**——按主公决策跳过
+
+### P14 — 派工后大象必须主动盯任务进度（2026-06-16 主公明确）
+
+**坑**：派工后大象默认等 `notify_on_complete` 通知，但 Pitfall 46 已知通知可能延迟/丢失。主公 2026-06-16 明确："你要盯一下任务进度"——大象必须**主动 wait + poll** 后台进程，**不**被动等系统通知。
+
+**修法**——派工后大象必跑：
+1. `terminal(background=true, notify_on_complete=true)` 派单
+2. 立刻 `process(action='wait', timeout=60)` 循环 wait（每次最多 60s，避免 clamp 阻塞）
+3. 同时 `process(action='poll', timeout=30)` 抽查 stdout
+4. 任务 exit 后跑 2 件套 + 状态行汇报
+5. 长时间无 stdout / 无 commit → 大象主动 flag 主公（**不**等通知）
+
+**与 Pitfall 46 关系**：Pitfall 46 说"通知不可靠 + 自驱 4 件套"；P14 是它的**派工视角**强化——派工当时就启动盯循环，**不**等通知到了再补救。
+
+
 
 **坑**：memory 默认上限 2200 字符（铁律模式），频繁 add 新条目会触发 `would exceed the limit`。盲目 add 失败；盲目 remove 会丢失历史铁律；盲目 add 完整叙述又挤爆。
 
@@ -322,6 +349,8 @@ cd ~/.hermes && \
 - [ ] auto commit 阻塞 → 手动 commit + `git log -1` 验真
 - [ ] reflog 无 reset（如有立即重 commit）
 - [ ] **4 件套 path 对账**（声明改动文件 = `git show --name-only` 实际清单）
+
+**注**：2026-06-16 主公精简为 2 件套（角色汇报 + path 抽查）。其余 3 项由"角色汇报"覆盖，详见 `hermes-routing-brain/SKILL.md` v1.8.0 §"派工后 fresh verification 2 件套"。
 - [ ] **memory 字符上限接近时用 replace 而非 add**（参 P12；2200/2200 时宁可跳过 memory，rules/SKILL.md 是真相源）
 - [ ] 汇报用两段式极简
 
