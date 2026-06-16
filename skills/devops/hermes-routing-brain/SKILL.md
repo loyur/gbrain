@@ -329,6 +329,7 @@ L4 朱雀场景（仅特难）：
 | 需要 | 文件 |
 |---|---|
 | 白虎边界与小修 pitfall | `references/baihu-small-repair-pitfalls-2026-06-14.md` |
+| 白虎自驱 commit 边界 + 实战案例 + 派 Brief 模板（2026-06-16） | `references/baihu-commit-autonomous-2026-06-16.md` |
 | 朱雀方案默认落地边界 | `references/zhuque-plan-direct-landing-2026-06-15.md` |
 | 派工失败历史坑（含 4 件套、wiki 误派、provider fallback、jobs.json 卫生、后台通知延迟） | `references/dispatch-pitfalls-2026-06-14.md` |
 | 派工载体选择细节 | `references/dispatch-carrier-decision.md` |
