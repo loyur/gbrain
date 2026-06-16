@@ -1,7 +1,7 @@
 ---
 name: hermes-self-rules-mutation
 description: 修改 Hermes 自己的元规则（rules/AGENTS/SOUL/SKILL/profile SOUL）时的工作流——跨文件同步清单 + review_gate 行为 + 手动 commit fallback + 验证。适用场景：主公修改派工规则、角色权限、流程红线、SOP 演化。**触发**：派工任务涉及修改 ~/.hermes/AGENTS.md / rules/*.md / profiles/<x>/SOUL.md / skills/devops/hermes-routing-brain 或 hermes-multi-role-system SKILL.md。
-version: 1.1.0
+version: 1.2.0
 author: 大象
 platforms: [linux, macos] 
 metadata:
@@ -247,11 +247,74 @@ cd ~/.hermes && \
 
 **实战背景**（2026-06-16 四级路由）：大象列了 5 改点 + 2 待确认边界（"青龙调用 claude"语义 + L4 触发门槛），主公 1 字"Ok"放行，整个变更一次落地 0 反转。
 
+### P11 — AGENTS.md 改一处必须同步 N 处（角色入口表 + 红线 + SKILL.md + memory）（2026-06-16 实战）
+
+**坑**：AGENTS.md 是 L0 索引，多处引用同一规则的子集。改一处不通知其它处，下次会话读到不一致的版本——大象派工时按"角色入口表"选角，但按"红线"判定难度，两边规则不一致就串位。
+
+**实战背景**（2026-06-16 四级路由落地）：主公说"把任务分成四级"，大象准备只改 AGENTS.md 红线第 3 条。但 rg 搜发现还有 3 处同一规则的子集：
+
+| # | 位置 | 旧表述 |
+|---|---|---|
+| 1 | AGENTS.md 角色入口表"青龙"行"主责"列 | "中等执行；困难任务调用 Claude CLI 并负责闭环" |
+| 2 | AGENTS.md 红线第 4 条 | "研究、方案、根因、技术取舍先派朱雀"（措辞与新四级 L4 触发不一致） |
+| 3 | routing-brain SKILL.md | 角色速判表 + 难度判定段 + 朱雀介入门槛段（详细判定逻辑） |
+
+如果只改红线第 3 条，下次会话按"角色入口表"派工时仍按"困难任务调用 Claude CLI"——分级粒度丢失，"角色入口表"粒度粗于"红线"，必须同步。
+
+**必须同步的段**（按主公规则指令的常规落点）：
+
+| 段 | 作用 | 改什么 |
+|---|---|---|
+| AGENTS.md 角色入口表 | 角色描述（如"主责"列） | 角色粒度表述（青龙行最难串位） |
+| AGENTS.md 红线 | 派工/难度/角色规则 | 大方向表述 |
+| routing-brain SKILL.md | 详细判定逻辑（角色速判 + 难度 + 介入门槛） | 详细规则 + 触发条件 + 例外 |
+| memory | 跨任务稳定铁律 | 简短版本（接近 2200/2200 时跳过，详则靠 SKILL.md） |
+
+**修法**：
+
+1. **patch 前**先 rg 搜旧表述，列出所有出现位置：
+
+   ```bash
+   rg -n "旧表述" ~/.hermes/AGENTS.md ~/.hermes/rules/ ~/.hermes/profiles/ ~/.hermes/skills/devops/hermes-routing-brain/SKILL.md
+   ```
+
+2. 把每个出现位置加到 P10 的"待落地清单"表格，每段标"改什么一句话"
+3. patch 时按清单逐处改，**不**省略角色入口表 / 红线 / SKILL.md / memory 任一段
+4. 改完再 rg 一次，**旧表述 0 匹配**
+
+### P12 — memory 字符上限接近时的精简策略：replace > add（2026-06-16 实战）
+
+**坑**：memory 默认上限 2200 字符（铁律模式），频繁 add 新条目会触发 `would exceed the limit`。盲目 add 失败；盲目 remove 会丢失历史铁律；盲目 add 完整叙述又挤爆。
+
+**实战背景**（2026-06-16 四级路由落地）：想 add "四级路由铁律"条目（217 字符），报 `2,185/2,200 chars, adding 217 chars would exceed`。直接 add 失败。改为 replace 旧条目（"主公 2026-06-15 明确：仅高难度任务才需要先派朱雀"90 字符）→ 同长度新条目替换成功。
+
+**修法——按优先级**：
+
+1. **首选 `replace`**：用同一规则的演化版本替换旧版本，保留时间戳溯源：
+
+   - 旧（90 字符）：`主公 2026-06-15 明确：仅高难度任务才需要先派朱雀出方案；中等及以下直派青龙/青蛇，不派朱雀。已写入 hermes-routing-brain SKILL.md v1.5.0。`
+   - 新（90 字符）：`四级路由(2026-06-16,v1.6.0)：L1青蛇/L2青龙/L3青龙+Claude/L4朱雀→青龙。L4：>800行/跨profile/高后果/2失败/规则冲突。`
+
+2. **次选 `remove` 旧铁律**：如果新规则完全取代旧规则且旧规则无独立价值
+
+3. **不推荐 `add` 新条目**：除非是新主题（与已有条目无重叠）
+
+**字符预算技巧**：
+
+- 用缩写：`AGENTS.md` / `SKILL.md` / `commit` / `review_gate`
+- 用日期代替叙述：`2026-06-16` 而非 "主公 2026 年 6 月 16 日明确"
+- 用列表符号：`→` / `；` / `/`
+- 不重复文档已有内容：memory 是 cache 不是真相源，规则细节在 SKILL.md
+- 加版本号便于溯源（`v1.6.0` 而不是 `current version`）
+
+**预算判定**：add 前先估算字符数；如果新条目 > 200 字符，**先尝试 replace 旧条目**而非 add。
+
 ## 验证清单
 
 - [ ] 主公语义先 confirm（高后果不可逆/有歧义时 1 题反问）
 - [ ] 列跨文件清单（5-6 个文件）
 - [ ] 列落地点清单（表格 + 待确认边界，默认假设写明）
+- [ ] **AGENTS.md 角色入口表 + 红线 + SKILL.md + memory 多点同步**（参 P11，rg 旧表述 0 匹配）
 - [ ] 改后 grep 旧版本关键短语 0 匹配
 - [ ] profiles/<x>/SOUL.md 改了但**不**入 commit（.gitignore）
 - [ ] review_gate 用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 pathspec
@@ -259,6 +322,7 @@ cd ~/.hermes && \
 - [ ] auto commit 阻塞 → 手动 commit + `git log -1` 验真
 - [ ] reflog 无 reset（如有立即重 commit）
 - [ ] **4 件套 path 对账**（声明改动文件 = `git show --name-only` 实际清单）
+- [ ] **memory 字符上限接近时用 replace 而非 add**（参 P12；2200/2200 时宁可跳过 memory，rules/SKILL.md 是真相源）
 - [ ] 汇报用两段式极简
 
 ## 引用资料
