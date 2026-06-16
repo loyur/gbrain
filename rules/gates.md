@@ -120,12 +120,36 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 
 破坏性、对外发送、实盘参数、凭据/provider、不可逆数据操作必须明确对象、范围、可恢复性和窗口。方案歧义、元规则冲突或风险边界不清时先澄清；否则按朱雀方案由青龙落地。
 
-## 青蛇自检门禁
+## 自检门禁（Self-Check）
 
-qingshe profile 任务回传 DONE 前必须跑 `qingshe_self_critique.py` 并附 verdict。具体流程：
+以下每个 profile 任务回传 DONE 前必须跑 `qingshe_self_critique.py` 并附 verdict。所有 profile 共享同一个脚本（profile-agnostic 调用），避免技能冗余。
+
+### qingshe
+
+qingshe profile 完整门禁（含独立 skill + 4 件套模板）。具体流程：
 
 1. 填写 4 件套（`profiles/qingshe/skills/qingshe-self-check/templates/` 下的 baseline/intent/candidate/harness）。
 2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir>`。
 3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在回传中。
 4. 若 verdict=FAIL，必须回派 qingshe 重做一次（最多重试 1 次）；再次 FAIL 则升级青龙/朱雀。
+5. self-check 不替代 review_gate，两者独立运行。
+
+### qinglong
+
+qinglong profile 任务回传 DONE 前必须跑 self-critique。复用 qingshe 脚本，无独立 4 件套拷贝（参考 qingshe 模板填写）。具体流程：
+
+1. 在任务工作目录下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（参考 `profiles/qingshe/skills/qingshe-self-check/templates/` 下的模板格式）。
+2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir> --output <task_dir>/self_critique_verdict.json`。
+3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在 DONE 回传中。
+4. 若 verdict=FAIL，回派 qinglong 重做一次（最多重试 1 次）；再次 FAIL 则升级朱雀出方案。
+5. self-check 不替代 review_gate，两者独立运行。
+
+### baihu
+
+baihu profile 任务回传 DONE 前必须跑 self-critique。复用 qingshe 脚本，无独立 4 件套拷贝。具体流程：
+
+1. 在任务工作目录下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（参考 `profiles/qingshe/skills/qingshe-self-check/templates/` 下的模板格式）。
+2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir> --output <task_dir>/self_critique_verdict.json`。
+3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在 DONE 回传中。
+4. 若 verdict=FAIL，回派 baihu 重做一次（最多重试 1 次）；再次 FAIL 则升级朱雀出方案。
 5. self-check 不替代 review_gate，两者独立运行。
