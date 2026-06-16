@@ -29,4 +29,5 @@ delegation:
   child_timeout_seconds: 1200
   inherit_mcp_toolsets: false
 skills:
-  external_dirs: []
+  external_dirs:
+    - ~/.hermes/skills/
