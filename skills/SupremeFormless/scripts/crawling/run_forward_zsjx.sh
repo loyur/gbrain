@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SUPREME_DIR="/Users/loyuruan/.hermes/skills/SupremeFormless"
+RUNTIME_PYTHON="/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python"
 cd "$SUPREME_DIR/../.."
 FORWARD_BROWSER_PROFILE_DIR="${HOME}/.hermes/browser_profiles/zsxq_forward"
 mkdir -p "$FORWARD_BROWSER_PROFILE_DIR"
@@ -13,11 +14,48 @@ export FORWARD_ENABLE_27B_CLEANUP="${FORWARD_ENABLE_27B_CLEANUP:-1}"
 export SF_CRAWLER_CLEANUP_27B_MODEL="${SF_CRAWLER_CLEANUP_27B_MODEL:-qwen27b}"
 export SF_CRAWLER_CLEANUP_27B_TIMEOUT="${SF_CRAWLER_CLEANUP_27B_TIMEOUT:-45}"
 
-# 发帖任务：纯浏览器模式，增量全发，只保留 5s 帖子间隔（不设数量上限）。
+# ── 超时配置（从环境变量读取，默认 0=禁用）──
+SOFT_TIMEOUT="${FORWARD_SOFT_TIMEOUT:-0}"
+HARD_TIMEOUT="${FORWARD_HARD_TIMEOUT:-0}"
+
+# ── 每轮转发上限 ──
+# 默认 200 条（45s × 200 = 9000s = 2.5h 安全预算）
+# FORWARD_ZSXQ_LIMIT 显式设置时覆盖默认值
+MAX_FORWARD="${FORWARD_ZSXQ_LIMIT:-200}"
+
+# ── 动态限流：如果积压量 × 50s > SOFT_TIMEOUT，自动收缩上限 ──
+if [[ "$SOFT_TIMEOUT" -gt 0 ]]; then
+  SINCE_DATE="$(date -v-2d +%Y-%m-%d)"
+  PENDING_COUNT=$("$RUNTIME_PYTHON" -c "
+import sys; sys.path.insert(0, '/Users/loyuruan/.hermes')
+try:
+    from skills.SupremeFormless.core.settings import get_db_url
+    import psycopg
+    with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
+        cur.execute(\"SELECT COUNT(*) FROM news_data WHERE source IN ('基业长青','金斧头','短评&信息') AND COALESCE(extended_fields->>'forwarded_to_huben','false') <> 'true' AND COALESCE(pub_date, created_at) >= %s::date\", ('$SINCE_DATE',))
+        print(cur.fetchone()[0])
+except Exception:
+    print(0)
+" 2>/dev/null || echo "0")
+  # floor(SOFT_TIMEOUT / 50), 最小 50
+  DYNAMIC_CAP=$(( SOFT_TIMEOUT / 50 ))
+  if [[ "$DYNAMIC_CAP" -lt 50 ]]; then
+    DYNAMIC_CAP=50
+  fi
+  if [[ "$PENDING_COUNT" -gt 0 ]] && (( PENDING_COUNT * 50 > SOFT_TIMEOUT )); then
+    if [[ "$DYNAMIC_CAP" -lt "$MAX_FORWARD" ]]; then
+      echo "[run_forward_zsjx] 积压=$PENDING_COUNT 条, 收缩上限=$DYNAMIC_CAP (SOFT_TIMEOUT=${SOFT_TIMEOUT}s)" >&2
+      MAX_FORWARD="$DYNAMIC_CAP"
+    fi
+  fi
+fi
+
+# 发帖任务：纯浏览器模式，增量全发。
 ARGS=(
   --post-delay-seconds "${FORWARD_ZSXQ_DELAY_SECONDS:-5}"
   --post-delay-jitter-seconds "0"
   --browser-timeout "${FORWARD_BROWSER_TIMEOUT:-180}"
+  --max-forward-per-run "$MAX_FORWARD"
   --jiuyan-delay-seconds "${FORWARD_JIUYAN_DELAY_SECONDS:-5}"
   --jiuyan-delay-jitter-seconds "0"
   --no-use-pub-date-window
@@ -26,12 +64,16 @@ ARGS=(
   --pretty
 )
 
-# 仅在显式设置上限时传入，否则不限量全发
-if [[ -n "${FORWARD_ZSXQ_LIMIT:-}" ]]; then
-  ARGS+=(--max-forward-per-run "$FORWARD_ZSXQ_LIMIT")
+# 传入软/硬超时参数
+if [[ "$SOFT_TIMEOUT" -gt 0 ]]; then
+  ARGS+=(--soft-timeout "$SOFT_TIMEOUT")
 fi
+if [[ "$HARD_TIMEOUT" -gt 0 ]]; then
+  ARGS+=(--hard-timeout "$HARD_TIMEOUT")
+fi
+
 if [[ -n "${FORWARD_JIUYAN_LIMIT:-}" ]]; then
   ARGS+=(--jiuyan-limit "$FORWARD_JIUYAN_LIMIT")
 fi
 
-/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/SupremeFormless/scripts/crawling/forward_zsjx_to_huben.py "${ARGS[@]}" 2>&1
+"$RUNTIME_PYTHON" skills/SupremeFormless/scripts/crawling/forward_zsjx_to_huben.py "${ARGS[@]}" 2>&1
