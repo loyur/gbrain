@@ -56,11 +56,10 @@ ARGS=(
   --post-delay-jitter-seconds "0"
   --browser-timeout "${FORWARD_BROWSER_TIMEOUT:-180}"
   --max-forward-per-run "$MAX_FORWARD"
-  --jiuyan-delay-seconds "${FORWARD_JIUYAN_DELAY_SECONDS:-5}"
-  --jiuyan-delay-jitter-seconds "0"
   --no-use-pub-date-window
   --created-since-date "$(date -v-2d +%Y-%m-%d)"
   --enable-27b-cleanup
+  --skip-jiuyan
   --pretty
 )
 
@@ -70,10 +69,6 @@ if [[ "$SOFT_TIMEOUT" -gt 0 ]]; then
 fi
 if [[ "$HARD_TIMEOUT" -gt 0 ]]; then
   ARGS+=(--hard-timeout "$HARD_TIMEOUT")
-fi
-
-if [[ -n "${FORWARD_JIUYAN_LIMIT:-}" ]]; then
-  ARGS+=(--jiuyan-limit "$FORWARD_JIUYAN_LIMIT")
 fi
 
 "$RUNTIME_PYTHON" skills/SupremeFormless/scripts/crawling/forward_zsjx_to_huben.py "${ARGS[@]}" 2>&1
