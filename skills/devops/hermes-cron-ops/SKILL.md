@@ -504,3 +504,23 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - rc!=0 飞书收不到 → 检查失败分支是否 `exit "$rc"` 而非 `exit 0`（误把失败也吞了）
       - 静默生效但主公看不到审计 → 提醒主公从 `logs/cron/no_agent/*.log` 查（不是从飞书）
     - **实战案例**：`references/no-agent-silent-vs-noise-2026-06-17.md`（含 scheduler.py:1398 完整规则、wrapper 模板 fingerprint、55b4f8ae commit 反向分析、统一设计 sed 模板、批量修法清单）
+16. **one-shot 巡检脚本的 output 路径过滤陷阱（日期子目录 vs 时间戳文件命名）**（2026-06-17 22:10 实战新增）— 大象派 one-shot 临时巡检 cron（如 `zbx_zsxq_nb_lm_2200_check_2026_06_17.sh`）核验某个 target job 跑没跑时，**必须先 `ls <target_output>/` 看实际命名模式**再决定过滤逻辑。两种模式：
+    - **模式 A：日期子目录**（少数 job）：`output/<job_id>/2026-06-17/00-19-59.md` → 用 `if [ -d "${OUT_BASE}/${DATE}" ]`
+    - **模式 B：时间戳文件**（大多数 no_agent wrapper，pitfall 15 落地后）：`output/<job_id>/2026-06-17_22-06-16.md` → 用 `ls -lt "${OUT_BASE}/" | grep "^.*${DATE}"` 或 `ls "${OUT_BASE}/${DATE}_"*.md 2>/dev/null`
+    - **实战案例**：2026-06-17 22:10 派 `zbx_zsxq_nb_lm_2200_check_2026_06_17.sh` 巡检 `zsxq-notebooklm-md-ingest-2200` 是否 22:00 跑完。脚本按"日期子目录"过滤（模式 A），但 wrapper 实际是模式 B → 误报"❌ 今日目录不存在"。实际：last_status=ok、output .md 198 字节（silent，pitfall 15 落地后预期）、爬虫日志 4570 字节 status=success、4 个新文件入库（AI算力 ×2 + 个股分析 ×2）、编译 14624 源、质量 95-100、hot_index 已更新。
+    - **坑的根因**：大象派 one-shot 时**默认走"日期子目录"模板**（直觉），未验证目标 wrapper 的实际命名模式 → 写死 `if [ -d ${OUT_BASE}/${DATE} ]` → 误报。
+    - **修法**（one-shot 派工前 5 秒必做）：
+      1. `ls -lt <target_output>/ | head -5` → 看实际文件命名（投入 5s）
+      2. 按实际模式选过滤：
+         - 时间戳文件 → `ls "${OUT_BASE}/${DATE}_"*.md 2>/dev/null | head -3` 或 `ls -lt "${OUT_BASE}/" | awk -v d="${DATE}" '$NF ~ "^"d`
+         - 日期子目录 → `if [ -d "${OUT_BASE}/${DATE}" ]; then ls -la "${OUT_BASE}/${DATE}/"; fi`
+      3. **禁止**写死 `if [ -d "${OUT_BASE}/${DATE}" ]` 作为默认模板
+    - **不变量**：
+      - one-shot 巡检脚本 = 临时 + 一次性 + 写完即跑 = 错就错、无回滚
+      - **派工前花 5 秒 `ls` 实际目录 > 跑完误报后花 10 分钟查证**
+      - 若想"通用化"巡检逻辑，写 helper 函数同时支持两种模式（探测方式：看 `ls` 输出首行是否有 `_HH-MM-SS.md` 命名）
+    - **反例信号**（命中其一就是踩坑）：
+      - one-shot 巡检脚本里出现 `if [ -d "${OUT_BASE}/${DATE}" ]` → 默认假设 = 误报源
+      - 写完 one-shot **没先 `ls` 实际目录**就直接 `cronjob create` 派工
+      - one-shot 跑出"❌ 目录不存在"→ **别先派修复**，先 `ls` 实际目录确认真实模式 + 读最新 .md 内容
+    - **实战脚本参考**（**不修**：一次性 + 已跑完 + 不再触发）：`scripts/zbx_zsxq_nb_lm_2200_check_2026_06_17.sh` line 38-42。正确版本应为 `ls "${OUT_BASE}/${DATE}_"*.md 2>/dev/null`。经验已结晶到此 pitfall。
