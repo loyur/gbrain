@@ -14,6 +14,16 @@ metadata:
 
 > 轻量入口。收到需要派工的任务时加载；默认不加载历史 pitfall 归档。
 
+## 规则分层原则（主公 2026-06-17 固化）
+
+为避免规则在多处重复导致漂移，规则按以下分层落地：
+
+- **详细规则只在 `hermes-routing-brain` skill 写**（含 §难度判定 / §朱雀介入门槛 / §载体选择 / §Brief 模板 / Pitfall 等）。
+- **`AGENTS.md` 只写最关键红线 + 指针**：每条红线先写"该禁什么 / 为什么"，再写"细节见 skill §X"——**不**展开完整规则。
+- **`memory` 只写指针**：写"详见 `hermes-routing-brain` skill §X" + 必要触发条件；**不**重复 skill 已有规则。
+- **禁止 memory / AGENTS 重复 skill 已有规则**——重复会导致漂移（如本次：原 memory 写 4 行派工分级 → 与 skill 不一致 → 主公纠正"应以 skill 为准"）。
+- **执行顺序**：派工时大象先 `skill_view` 读本 skill 真相源 → 按 §权威顺序裁决 → 仅在元规则变更时才更新 AGENTS / memory 指针。
+
 ## 权威顺序
 
 规则冲突时按以下顺序裁决：
@@ -314,8 +324,32 @@ L4 朱雀场景（仅特难）：
   - 大象元规则变更（AGENTS.md / rules/*.md / skills/devops/hermes-routing-brain SKILL.md）→ 大象按 gates.md 第 96 行可收口 commit
   - 每个主题的 pathspec 必须显式指定（**禁止 `git add -A`**——会顺手把 cron/jobs.json runtime 噪声 commit）
   - review_gate 必须用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` **同时**限定（缺一不可）
-  - 每个 commit 后必跑 2 件套 + path 对账（声明文件 = `git show --name-only` 实际清单，零漂移）
+  - **每个 commit 后必跑 2 件套 + path 对账**（声明文件 = `git show --name-only` 实际清单，零漂移）
   - tier 选择：A/B 主题大多 low（纯文档增量），C 类 meta-rule 用 medium
+
+  #### 变体：subagent (delegate_task) 多文件工作区 overshoot（2026-06-16 实战）
+
+  当**派任何角色的 delegate_task** 时，如果 Hermes 工作区有多余的 unstaged/untracked 文件（如 `profiles/*/skills/` runtime 产物、`cron/jobs.json` 时间戳噪声），subagent 可能**擅自 `git add -A` 或 `git add .`**，把所有文件一起 commit。症状：
+
+  - subagent 报告的 commit 显示改了几百个文件（包括 runtime 产物）
+  - `git show --name-only` 显示大量 `profiles/baihu/`、`profiles/zhuque/` 等越界路径
+  - brief 只要求改 1 个文件，但 commit 包了全部工作区
+
+  **根因**：subagent (青龙/青蛇) 的工具面无显式 `CODEX_REVIEW_PATHS` 或 `CODEX_REVIEW_AUTO_COMMIT_PATHS` 约束 → 按默认行为 `git add -A` → 操作系统级 `git add` 也包含未显式排除的 runtime 文件。
+
+  **修法**——**不在 subagent 侧修**（不能依赖 subagent 自我约束），而是**在派工侧防御**：
+
+  1. **首选：大象直接 patch 目标文件**（当改动 ≤ 3 处、同一文件时）—— 绕过 subagent 的 git 操作。然后用精确 pathspec 跑 review_gate + auto-commit。
+  2. **如果必须派 subagent**：brief 必须写 `git add <only-target-file>`（**绝不** `-A` / `.`），以及 `CODEX_REVIEW_PATHS=<target>` + `CODEX_REVIEW_AUTO_COMMIT_PATHS=<target>`，并警告\"工作区有 runtime 文件，commit 时务必只添加 target 文件。\"
+  3. **大象接手后必 revert 越界 commit**（`git revert <sha>`），重新只 add target 文件
+  4. **防止同一 subagent 第二次 overshoot**：revert 后直接由大象 patch + review_gate，不再派 subagent（低风险的 3 处以下小改）
+
+  **实战**（2026-06-16 daily_info_compile.py 审计 fix）：delegate_task 给青龙的 brief 只要求改 1 文件，subagent commit 6a3721c 包了所有 profiles/ runtime 文件（数百文件）。大象 revert → 直接 patch → review_gate → 5aa063f 干净 commit（1 文件）。
+
+  **反例信号**（命中其中任一就要警觉）：
+  - subagent 报告 \"6 files committed\" 但 brief 只要求改 1 文件
+  - `git show --name-only` 出现 `profiles/*/` paths
+  - subagent 汇报的 `git add` 含 `-A` / `--all` / `.`
 - **反例信号**（命中其中任一就要警觉）：
   - 主公说"一并审查"或"pass 就补提交"——隐含 N 主题拆 commit
   - `cron/jobs.json` 在 M 列表——先 diff 确认只是 runtime 字段
@@ -550,6 +584,41 @@ L4 朱雀场景（仅特难）：
   - 大象已经自己在拉 `web_extract` / `web_search` + 开始写分析结论
   - "快速评估一下"后缀（语气词不改变语义类别）
 - **实战背景**（2026-06-16 16:40）：主公发"https:...，研究这两个能否提升青蛇的执行力"→ 大象 `web_extract` 了两个链接+开始比对→主公一句"研究任务应该朱雀把"纠正。正确流程应是：识别为研究/评估任务 → 立即派朱雀 → 朱雀出推荐方案+选项 → 主公拍板 → 大象派执行角色落地。本 session 后续的朱雀→主公→青蛇全链路即按此正确流程完成。
+
+## Pitfall 57：hermes CLI 派工 flag 错误（`-z` vs `-q`），chat 子命令只接受 `-q`（2026-06-16 实战）
+
+- **坑**：`hermes --profile <p> chat -z "brief"` 报 `unrecognized arguments: -z`。顶级 `hermes` 命令的 `-z PROMPT` flag 和 `hermes chat` 子命令的 `-q QUERY` flag 是**两套不同命令**的 flag。`chat` 子命令不接受 `-z`。
+- **症状**：
+  - `hermes --profile zhuque chat -z "..." --yolo --cli` 报 `hermes: error: unrecognized arguments: -z <brief>`
+  - 大象按 memory §5 旧版（`hermes --profile p --cli --yolo -z "brief"（-z非-q）`）派工失败
+- **正确命令模板**（2026-06-16 实战验证）：
+  ```bash
+  # brief 写到文件（避免 shell 转义 + 支持多行）
+  cat > /tmp/<task>-brief.md <<'BRIEF_EOF'
+  ...
+  BRIEF_EOF
+
+  # 派工（background + notify_on_complete 模式）
+  hermes --profile <p> chat -q "$(cat /tmp/<task>-brief.md)" --yolo --cli -Q 2>&1
+  #                                       ^^^                                  ^^^^^
+  #                                       query flag                            quiet mode（抑制 banner/spinner/tool previews）
+  ```
+- **flag 对照表**：
+  | 命令 | prompt flag | 说明 |
+  |---|---|---|
+  | `hermes`（顶级） | `-z PROMPT` | 直接启动一次 LLM 调用，**不进入 chat 模式** |
+  | `hermes chat`（子命令） | `-q QUERY --yolo --cli -Q` | single query 模式（非交互）；`-Q` = quiet mode |
+  | `hermes chat`（子命令，交互 TUI） | 不带 `-q` | 默认进入 TUI 交互 |
+- **修法——派工前 3 步校验**：
+  1. brief 写到 `/tmp/<task>-brief.md`（避免 shell 转义 + 支持多行 + 中文）
+  2. 用 `-q "$(cat ...)"`（不是 `-z`）
+  3. 加 `--cli -Q`（CLI 模式 + quiet 输出，方便 collect final response）
+- **memory §5 旧版已修正**（2026-06-16）：从 `-z 非-q` 改为 `-q`。
+- **反例信号**（命中其中任一就要警觉 flag 错误）：
+  - 大象派工命令含 `chat -z` → 立即改为 `chat -q`
+  - 报错 `unrecognized arguments: -z` → flag 用错
+  - brief 直接 `-z "..."` 含换行/中文/特殊字符 → 应先写文件再 `-q "$(cat ...)"`
+- **实战背景**（2026-06-16 huben-forward 根因复盘派朱雀）：第一次派工用 `chat -z` 报 unrecognized；查 `hermes chat --help` 发现 `-q QUERY`；改 `-q` 派成功，session `proc_64a645a3c0e9` running。教训：`hermes --help` 顶级 vs `hermes <subcommand> --help` 子命令必分别查。
 
 ## Pitfall 56：派工前必校验 profile 实际 config，禁凭过期 memory（2026-06-16 实战）
 
