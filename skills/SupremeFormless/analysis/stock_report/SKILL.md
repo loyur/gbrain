@@ -1,6 +1,6 @@
 ---
 name: stock_report
-description: 个股投资研究报告生成模块（4 层架构：Data/Signal/Decision/Report）。对标券商投行标准；CLI 入口 `analysis/stock_report/cli.py <CODE>`，输出 Markdown/HTML。wiki_context.py 完整版已落地（commit d61dca1c，2026-06-17）：4 类市场路径 + frontmatter 3-tier fallback。fetcher.py 多市场路由已落地（commit 2933799f）：A 股/港股/美股/台湾股。Scope：SF 主要 A 股（2026-06-17 主公明确），港股/美股/台湾股支持保留但不在主公日常使用范围。
+description: 个股投资研究报告生成模块（4 层架构：Data/Signal/Decision/Report）。对标券商投行标准；CLI 入口 `analysis/stock_report/cli.py <CODE>`，输出 Markdown/HTML。wiki_context.py 完整版已落地（commit d61dca1c，2026-06-17）：4 类市场路径 + frontmatter 3-tier fallback。fetcher.py 多市场路由已落地（commit 2933799f → 2026-06-17 refactor）：A 股/港股/美股/台湾股。港股：tushare pro_hk_daily → Tencent HTTP K-line；美股：yfinance → Tencent HTTP 实时。Scope：SF 主要 A 股（2026-06-17 主公明确），港股/美股/台湾股支持保留但不在主公日常使用范围。
 version: 1.2.0
 author: 大象
 platforms: [linux, macos]
@@ -115,20 +115,34 @@ venv/bin/python analysis/stock_report/cli.py 300724.SZ
 - **验证默认用 A 股**（如 `600519.SH` / `688286.SH` / `000001.SZ`），**不要**为了"四市场完整性验证"硬跑 `00100.HK` / `BABA.US` / `2317.TW`。
 - **主公没说"扩展到港股/美股" → 不主动加 fetcher 改造 / wiki 验证 / 数据源扩展**。主公明确说"主要是 A 股"后,港股/美股路径上的进一步工作（财务字段、估值、行业分析、目标价）默认不做。
 
-### 数据源原则（主公 2026-06-17 明确："数据源不是调用tushare或实时行情模块吗"）
+### 数据源原则（2026-06-17 主公明确 + 2026-06-17 港美股分支落地）
 
 - **行情数据**：`skills.SupremeFormless.data.tushare_mcp_client.call_tushare`（Tushare Pro API）+ `skills.SupremeFormless.core.realtime_quote.get_realtime_quotes` 优先，**全市场覆盖**。
 - **akshare 只作 A 股 fallback**（ad-hoc 兜底）；港股/美股**不要**走 akshare 适配器（`stock_zh_a_hist` 无对应实现，是 `fetcher.py` 改造时发现的 AttributeError 根因）。
 - **港股兜底策略**（无 Tushare Pro 高级积分时）：
   1. `tushare_mcp_client.call_tushare('pro_hk_daily', ...)` 优先（需 Tushare Pro >2000 积分）
   2. Tencent HTTP K-line 兜底（`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=hk<CODE>,day,,,{count},qfq`）— 无 qfq，港股长线回测影响有限
-- **数据源选型优先级**：`tushare_mcp` → `core/realtime_quote` → `akshare_client.fetch_stock_daily`（仅 A 股）→ HTTP 兜底。
+- **美股兜底策略**（无 Tushare Pro 高级积分时）：
+  1. yfinance（本地库，无需积分）— 日期需 `YYYY-MM-DD` 格式
+  2. Tencent HTTP 实时行情兜底（仅最新价，`https://qt.gtimg.cn/q=us<CODE>`）
+- **数据源选型优先级**：`tushare_mcp` → `core/realtime_quote` → `akshare_client.fetch_stock_daily`（仅 A 股）→ HTTP/yfinance 兜底。
 - **A 股 fetcher.py 修复记录**（2026-06-17）：原 `akshare_client.stock_zh_a_hist`（**不存在**）改用 `akshare_client.fetch_stock_daily`（wrapper 提供的统一接口）+ tushare 优先；这是 A 股 fetcher 的 bug 修复，**不是港股扩展的副产物**。
 
 ### 主公原话（2026-06-17）
 
 > "数据源不是调用tushare或实时行情模块吗"（fetcher 港股改造时，主公纠正数据源原则）
 > "我们主要是 A 股" + "验证不需要用港股啊"（港股端到端验证被否定时）
+
+## Sister Modules（v2 起新增）
+
+- **`analysis/technical_forecast/`** — 历史相似走势 + 涨跌概率预测（独立子模块）
+  - **触发场景**：主公要"明天 / 未来 5 天 / 未来 10 天大致涨跌 + 概率"
+  - **入口**：`venv/bin/python analysis/technical_forecast/cli.py <CODE>`（三档周期输出：明天 / 5d / 10d）
+  - **核心算法**：标准化皮尔逊 r + 量能相关系数（0.7/0.3）+ 汉明距离辅助 + softmax 加权
+  - **准确率**（v2 2026-06-17 落地）：1d 51-55%（vs 随机基线 38-39%，显著优于）；5d/10d 仍弱于动量基线
+  - **状态**：**未集成到 stock_report 主报告**——v2 准确率 < 55% 集成阈值未明确；002600 10d 方向 v1/v2 反转（v1 偏空 → v2 偏多）有模型不稳定风险
+  - **何时集成**：v3 准确率≥55% + 1d/5d 全部显著优于基线 + 方向反转问题解决
+  - **reporter 集成参考**：在 `reporter.py` 技术分析章节末尾用 `try / except ImportError` 包装调用 `from skills.SupremeFormless.analysis.technical_forecast import predict` —— 模块存在则追加 subsection，不存在静默跳过
 
 ## Finance Wiki 上下文
 

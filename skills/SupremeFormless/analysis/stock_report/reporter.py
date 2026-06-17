@@ -1407,6 +1407,7 @@ def _render_conclusions(nm, cp, pe_ttm, panorama, risk_layers, industry_template
 5. **中长期看**,光伏作为清洁能源主力的趋势不变,设备更新迭代需求(尤其钙钛矿产业化)将驱动下一个景气周期,{nm}作为龙头将充分受益。"""
     else:
         # 通用结论模板
+        pe_str = f"{pe_ttm:.1f}x" if pe_ttm is not None else "N/A（港股估值数据源暂缺）"
         return f"""---
 
 ## 九、主要结论
@@ -1415,7 +1416,7 @@ def _render_conclusions(nm, cp, pe_ttm, panorama, risk_layers, industry_template
 
 2. **基本面需持续跟踪**:营收、利润、现金流等关键指标的变化趋势。
 
-3. **估值分析**:当前PE {pe_ttm:.1f}x,需结合行业周期和盈利预期综合判断。
+3. **估值分析**:当前PE {pe_str},需结合行业周期和盈利预期综合判断。
 
 4. **建议关注**:行业景气度变化、公司竞争格局、以及关键财务指标的边际变化。
 

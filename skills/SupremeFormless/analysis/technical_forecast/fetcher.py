@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Data Fetcher for Technical Forecast — 复用 stock_report/fetcher.py 的 _fetch_a_share_history()
+Data Fetcher for Technical Forecast — 复用 stock_report/fetcher.py 的 fetch_daily()（多市场路由）
 
 降级路径：直调 tushare_mcp_client.call_tushare('daily', ...)
 """
@@ -23,10 +23,10 @@ for _p in (PROJECT_ROOT, PROJECT_ROOT.parent, PROJECT_ROOT.parent.parent):
 
 # ── 主路径：复用 stock_report/fetcher ──────────────────
 def _try_stock_report_fetcher(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """尝试通过 stock_report.fetcher._fetch_a_share_history 获取数据。"""
+    """尝试通过 stock_report.fetcher.fetch_daily 获取数据（多市场路由）。"""
     try:
-        from skills.SupremeFormless.analysis.stock_report.fetcher import _fetch_a_share_history
-        df = _fetch_a_share_history(ts_code, start_date, end_date)
+        from skills.SupremeFormless.analysis.stock_report.fetcher import fetch_daily
+        df = fetch_daily(ts_code, start_date=start_date, end_date=end_date)
         if df is not None and not df.empty:
             logger.info(f"stock_report fetcher OK: {len(df)} rows for {ts_code}")
             return df
@@ -56,15 +56,15 @@ def _try_tushare_direct(ts_code: str, start_date: str, end_date: str) -> pd.Data
 # ── 统一入口 ─────────────────────────────────────────
 def fetch_history(ts_code: str, start_date: str | None = None,
                   end_date: str | None = None) -> pd.DataFrame:
-    """获取 A 股日线行情（前复权）。
+    """获取日线行情（前复权），多市场路由。
 
     优先级：
-      1. stock_report.fetcher._fetch_a_share_history()
-      2. tushare_mcp_client.call_tushare('daily', ...)
+      1. stock_report.fetcher.fetch_daily()（多市场路由）
+      2. tushare_mcp_client.call_tushare('daily', ...)（仅 A 股）
       3. 返回空 DataFrame
 
     Args:
-        ts_code: A 股代码，如 "002600.SZ"
+        ts_code: 股票代码，如 "002600.SZ"、"02233.HK"、"AAPL.US"
         start_date: 起始日 YYYYMMDD，默认 3 年前
         end_date: 截止日 YYYYMMDD，默认今天
 
