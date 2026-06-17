@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+JOB_ID='0f155239-7ab0-4dd5-912e-aa9e646b01c5'
+JOB_NAME='rainevo-sunday'
+COMMAND_SHA256='d2bdf75816d5ee0fa83b4e2ab76ef1378f91cf466195b67cc257d4b6f88a4ea8'
+HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
+mkdir -p "$LOG_DIR"
+
+stamp="$(date +%Y%m%d_%H%M%S)"
+run_log="$LOG_DIR/0f155239-7ab0-4dd5-912e-aa9e646b01c5_${stamp}.log"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-0f155239-7ab0-4dd5-912e-aa9e646b01c5.XXXXXX")"
+cleanup() { rm -f "$cmd_file"; }
+trap cleanup EXIT
+
+cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
+/bin/zsh -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && [ -x /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh ] && /Users/loyuruan/.hermes/skills/rainevo/cron/sunday.sh > /Users/loyuruan/.hermes/logs/rainevo_sunday_cron.log 2>&1 && echo HERMES_CRON_OK rainevo-sunday'
+HERMES_CRON_COMMAND
+chmod +x "$cmd_file"
+
+
+start=$SECONDS
+/bin/bash "$cmd_file" >"$run_log" 2>&1
+rc=$?
+elapsed=$((SECONDS - start))
+
+
+if [ "$rc" -eq 0 ]; then
+  echo "job_id=$JOB_ID"
+  echo "job_name=$JOB_NAME"
+  echo "mode=no_agent"
+  echo "log=$run_log"
+  echo "started_at=$(date -Iseconds)"
+  echo "finished_at=$(date -Iseconds)"
+  echo "duration_seconds=${elapsed:-0}"
+  echo "status=ok"
+  echo "exit_code=0"
+  echo "log_lines=$(wc -l < "$run_log" 2>/dev/null || echo 0)"
+  echo "log_size_bytes=$(wc -c < "$run_log" 2>/dev/null || echo 0)"
+  echo "--- output_tail ---"
+  tail -n "${HERMES_CRON_TAIL_LINES:-20}" "$run_log"
+  exit 0
+fi
+
+echo "job_id=$JOB_ID"
+echo "job_name=$JOB_NAME"
+echo "mode=no_agent"
+echo "log=$run_log"
+echo "started_at=$(date -Iseconds)"
+echo "finished_at=$(date -Iseconds)"
+echo "duration_seconds=$elapsed"
+echo "status=failed"
+echo "exit_code=$rc"
+if [ -s "$run_log" ]; then
+  echo "--- output_tail ---"
+  tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+else
+  echo "output=(empty)"
+fi
+exit "$rc"

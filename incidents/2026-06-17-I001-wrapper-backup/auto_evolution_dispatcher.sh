@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# auto_evolution_dispatcher.sh
+# Dispatcher wrapper for auto-evolution cron job (no_agent mode).
+#
+# Responsibilities:
+#   1. Generate today's auto-evolution brief prompt
+#   2. Launch qingshe profile via `hermes --cli --yolo` to execute
+#   3. Capture qingshe output and write runtime wiki record
+#   4. Print result to stdout for cron delivery
+#
+# Does NOT:
+#   - Read/output secrets
+#   - Modify provider/key/permissions
+#   - Restart gateway/cron
+#
+# Output contract:
+#   - stdout: final result summary (delivered by cron)
+#   - exit 0: success/no_change
+#   - exit 1: error/blocked
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export PYTHONIOENCODING=utf-8:replace
+set -euo pipefail
+
+# --- Config ---
+TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+TODAY_NUM=$(TZ=Asia/Shanghai date +%d | sed 's/^0//')
+TODAY_EVEN=$(( TODAY_NUM % 2 == 0 ))
+WIKI_DIR="$HOME/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化"
+WIKI_FILE="${WIKI_DIR}/${TODAY}.md"
+INDEX_FILE="${WIKI_DIR}/index.md"
+BRIEF_DIR="$HOME/.hermes/reports/agent_artifacts/${TODAY}"
+BRIEF_FILE="${BRIEF_DIR}/brief.md"
+QINGSHE_LOG="$HOME/.hermes/run/auto_evolution_${TODAY}.log"
+
+# --- Helper ---
+log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
+
+ensure_dir() { mkdir -p "$1"; }
+
+# --- Determine mode ---
+if [ "$TODAY_EVEN" -eq 1 ]; then
+    MODE="优化日"
+else
+    MODE="修错日"
+fi
+
+log "Today: ${TODAY}, Mode: ${MODE}"
+
+# --- Ensure directories ---
+ensure_dir "$WIKI_DIR"
+ensure_dir "$BRIEF_DIR"
+
+# --- Build brief prompt ---
+# Meta-Harness (arXiv 2603.28052): a proposer that reads past candidates' full
+# traces proposes better next targets than one reading only scores/summaries.
+# Inject "read recent 3 days of trace_*.json" into the brief so qingshe picks a
+# target informed by the most recent failure mode, not a green path.
+BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
+你是青蛇(qingshe)。今天 ${TODAY} 是${MODE}。
+
+## 任务
+按 auto-evolution 合约执行今日自动进化：
+1. 读 skills/local-imports/auto-evolution/SKILL.md（或等价路径）
+2. **先回看最近 3 天的 trace**：读 reports/agent_artifacts/<昨日>/trace_*.json 及往前 2 天（若存在）。看每条 trace 的 evaluation 段——哪个 stage 失败（quick_validate=没触发 / grader=缺字段 / comparator=退步）。今日目标应针对最近一个未解决的失败模式，不重复已 green 的路径。
+3. ${MODE}：偶数日选优化目标，奇数日选修错目标
+4. 执行一个安全目标（source/core_md 范围）
+5. 每个候选走三段评测（quick_validate → grader → comparator），失败 stage 写进 trace
+6. fresh verification + scripts/review_gate.sh
+7. **每轮写 trace** 到 reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
+8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
+9. 更新 index.md
+
+## 边界
+- 禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab
+- 青蛇只使用 27B 模型（2026-06-16 主公明确，不再使用 12B）；中低/中高风险统一走 27B(autoresearch)
+- 落地门禁：先设置 CODEX_REVIEW_PATHS 为本轮允许 source/core_md 文件；CODEX_REVIEW_AUTO_COMMIT_PATHS 必须与 CODEX_REVIEW_PATHS 完全一致；再跑 fresh verification + scripts/review_gate.sh；中高风险加 REVIEW_TIER=high
+- 禁止把 wiki/knowledge/memory/runtime record 文件放入 CODEX_REVIEW_PATHS 或 CODEX_REVIEW_AUTO_COMMIT_PATHS
+- 如涉及 cron/jobs.json，只允许明确配置字段；禁止带 next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state
+- runtime memory 不 commit（铁规）
+
+## 收口
+- 终态以 DONE / DONE_WITH_CONCERNS / BLOCKED / NO_CHANGE 开头
+- 含验证和 commit hash 或未提交原因
+- 如果无法找到合适的优化/修错目标，终态设为 NO_CHANGE 并写入 wiki 记录说明原因
+
+## 输出
+将最终结果写入 stdout，包含：
+- 终态（DONE/DONE_WITH_CONCERNS/BLOCKED/NO_CHANGE）
+- 目标摘要
+- 三段评测结果（quick_validate/grader/comparator 各自 verdict）
+- trace 文件路径（reports/agent_artifacts/${TODAY}/trace_<NN>.json）
+- 验证结果
+- commit hash 或 no_commit_reason"
+
+# --- Launch qingshe ---
+log "Launching qingshe for auto-evolution ${TODAY}..."
+ensure_dir "$HOME/.hermes/run"
+
+QINGSHE_OUTPUT=""
+QINGSHE_EXIT=0
+
+# Run qingshe with --cli --yolo for non-interactive execution.
+# Preserve the real exit code so failed dispatches are not recorded as success.
+set +e
+QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
+    -z "$BRIEF_PROMPT" \
+    2>>"$QINGSHE_LOG")
+QINGSHE_EXIT=$?
+set -e
+
+log "Qingshe exit code: ${QINGSHE_EXIT}"
+
+# --- Parse result ---
+OUTCOME="no_change"
+COMMIT_HASH=""
+NO_COMMIT_REASON=""
+TARGET_SUMMARY=""
+TRACE_DIR="${BRIEF_DIR}"
+RAW_LOG="${BRIEF_DIR}/qingshe_raw.log"
+
+# Always persist the full qingshe stdout as the raw trace log, untruncated.
+# Meta-Harness (arXiv 2603.28052): full execution trace is the proposer's memory;
+# a head-only summary loses the root cause every future run needs.
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    printf '%s\n' "$QINGSHE_OUTPUT" > "$RAW_LOG"
+fi
+
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    # Extract outcome from output
+    if echo "$QINGSHE_OUTPUT" | grep -q "^DONE_WITH_CONCERNS"; then
+        OUTCOME="success"
+        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oP 'commit\s+\K[0-9a-f]+' | head -1 || echo "")
+    elif echo "$QINGSHE_OUTPUT" | grep -q "^DONE"; then
+        OUTCOME="success"
+        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oP 'commit\s+\K[0-9a-f]+' | head -1 || echo "")
+    elif echo "$QINGSHE_OUTPUT" | grep -q "^BLOCKED"; then
+        OUTCOME="blocked"
+        NO_COMMIT_REASON="execution blocked"
+    elif echo "$QINGSHE_OUTPUT" | grep -q "^NO_CHANGE"; then
+        OUTCOME="no_change"
+        NO_COMMIT_REASON="no safe target found"
+    fi
+    TARGET_SUMMARY=$(echo "$QINGSHE_OUTPUT" | head -5 | tr '\n' ' ')
+fi
+
+# --- Translate qingshe output for wiki ---
+TRANSLATED_SUMMARY=""
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    TRANSLATED_SUMMARY=$(hermes --profile baihu --cli --yolo \
+        -z "Translate the following auto-evolution run summary to Chinese. Keep technical terms (commit hash, verification commands, review gate) intact. Output only the Chinese translation, no prefix.
+
+Input:
+${QINGSHE_OUTPUT}" \
+        2>/dev/null || echo "")
+fi
+
+# --- Write wiki record ---
+log "Writing wiki record to ${WIKI_FILE}..."
+cat > "$WIKI_FILE" << WIKI_END
+## Run ${TODAY} via dispatcher (no_agent → qingshe)
+
+- mode: daily_cron
+- target: ${TARGET_SUMMARY:-auto-evolution dispatcher run}
+- risk_tier: medium-low
+- trace_dir: ${TRACE_DIR}
+- raw_log: ${RAW_LOG}
+- outcome: ${OUTCOME}
+- source_changes: ${COMMIT_HASH:+see commit ${COMMIT_HASH}}${COMMIT_HASH:-none}
+- source_commits: ${COMMIT_HASH:-none}
+- no_commit_reason: ${NO_COMMIT_REASON:-none}
+- verification:
+  - dispatcher launched qingshe profile: exit_code=${QINGSHE_EXIT}
+  - qingshe output captured: $([ ${#QINGSHE_OUTPUT} -gt 0 ] && echo "yes" || echo "empty")
+  - full stdout persisted to raw_log (untruncated): $([ -s "$RAW_LOG" ] && echo "yes" || echo "no")
+- source_gate: ${COMMIT_HASH:+passed (commit ${COMMIT_HASH})}${COMMIT_HASH:-not run or no source change}
+- rounds:
+  - single: dispatcher → qingshe → outcome=${OUTCOME}
+- lessons: dispatcher no_agent pattern in use since 2026-06-15
+- follow_up_risks: none
+
+## 中文摘要
+
+${TRANSLATED_SUMMARY:-（翻译步骤未执行）}
+WIKI_END
+
+log "Wiki record written."
+
+# --- Update index ---
+if [ ! -f "$INDEX_FILE" ]; then
+    cat > "$INDEX_FILE" << IDX_END
+# 自动进化 AI Wiki 索引
+
+| 日期 | 模式 | outcome | 备注 |
+|---|---|---|---|
+| ${TODAY} | daily_cron | ${OUTCOME} | dispatcher run |
+IDX_END
+else
+    # Append today's entry if not already present
+    if ! grep -q "${TODAY}" "$INDEX_FILE" 2>/dev/null; then
+        echo "| ${TODAY} | daily_cron | ${OUTCOME} | dispatcher run |" >> "$INDEX_FILE"
+    fi
+fi
+
+log "Index updated."
+
+# --- Write brief file ---
+if [ -n "$QINGSHE_OUTPUT" ]; then
+    cat > "$BRIEF_FILE" << BRIEF_END
+# Auto-Evolution Brief — ${TODAY}
+
+Generated by dispatcher (no_agent → qingshe).
+
+## Qingshe Output
+
+${QINGSHE_OUTPUT}
+
+## Metadata
+- Date: ${TODAY}
+- Mode: ${MODE}
+- Outcome: ${OUTCOME}
+- Commit: ${COMMIT_HASH:-none}
+- Trace dir: ${TRACE_DIR}
+- Raw log: ${RAW_LOG}
+BRIEF_END
+fi
+
+# --- Deliver to stdout (cron will capture) ---
+echo "DONE: auto-evolution dispatcher ${TODAY}"
+echo ""
+echo "Outcome: ${OUTCOME}"
+echo "Mode: ${MODE}"
+echo "Commit: ${COMMIT_HASH:-none}"
+if [ -n "$NO_COMMIT_REASON" ] && [ "$OUTCOME" != "success" ]; then
+    echo "No commit reason: ${NO_COMMIT_REASON}"
+fi
+echo ""
+echo "Trace dir: ${TRACE_DIR}"
+echo "Raw log: ${RAW_LOG}"
+echo "Wiki: ${WIKI_FILE}"
+echo "Brief: ${BRIEF_FILE}"
+echo "Log: ${QINGSHE_LOG}"
+
+if [ "$OUTCOME" = "blocked" ]; then
+    exit 1
+fi
+
+exit 0

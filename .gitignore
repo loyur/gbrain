@@ -126,6 +126,10 @@ node_modules/
 dist/
 build/
 
+# Runtime hints and cache artifacts
+.scratch_tip_shown
+**/.cache/
+
 # Logs and temporary files
 logs/
 *.log
