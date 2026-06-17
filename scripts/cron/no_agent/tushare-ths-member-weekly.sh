@@ -18,7 +18,16 @@ cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-set -o pipefail; export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-en_US.UTF-8}" PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | python3 -c 'import sys; sys.stdout.write(sys.stdin.buffer.read().decode("utf-8", "replace"))' | tee -a logs/tushare_ths_member_weekly_crontab.log
+set -o pipefail; export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-en_US.UTF-8}" PYTHONIOENCODING="${PYTHONIOENCODING:-utf-8:replace}"; cd /Users/loyuruan/.hermes/skills/SupremeFormless && export PYTHONPATH=/Users/loyuruan/.hermes && mkdir -p logs run/locks && bash scripts/run_tushare_group.sh ths_member 2>&1 | python3 -c '
+import sys
+data = sys.stdin.buffer.read()
+# Try UTF-8 first; if Tushare API returns GBK, fall back gracefully
+try:
+    text = data.decode("utf-8")
+except UnicodeDecodeError:
+    text = data.decode("gbk", "replace")
+sys.stdout.write(text)
+' | tee -a logs/tushare_ths_member_weekly_crontab.log
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
