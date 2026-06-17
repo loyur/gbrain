@@ -13,7 +13,7 @@ mkdir -p "$LOG_DIR"
 
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/session-archive-weekly-wed-sat-0630_${stamp}.log"
-cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-session-archive-weekly-wed-sat-0630.XXXXXX.sh")"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-session-archive-weekly-wed-sat-0630.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 

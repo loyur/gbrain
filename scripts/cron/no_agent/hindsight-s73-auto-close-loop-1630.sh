@@ -10,7 +10,7 @@ mkdir -p "$LOG_DIR"
 
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/hindsight-s73-auto-close-loop-1630_${stamp}.log"
-cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-hindsight-s73-auto-close-loop-1630.XXXXXX.sh")"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-hindsight-s73-auto-close-loop-1630.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 

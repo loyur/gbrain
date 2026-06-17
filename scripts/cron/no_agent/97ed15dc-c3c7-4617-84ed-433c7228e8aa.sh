@@ -11,7 +11,7 @@ mkdir -p "$LOG_DIR"
 
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/97ed15dc-c3c7-4617-84ed-433c7228e8aa_${stamp}.log"
-cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-97ed15dc-c3c7-4617-84ed-433c7228e8aa.XXXXXX.sh")"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-97ed15dc-c3c7-4617-84ed-433c7228e8aa.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 

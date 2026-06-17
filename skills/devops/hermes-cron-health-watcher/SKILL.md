@@ -47,11 +47,11 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 ## 必读证据
 
 ```bash
-cat /Users/loyuruan/.hermes/cron/jobs.json
+cat /Users/loyuruan/.hermes/cron/jobs.json          # ← live 状态，runner 每次 run 写回
 ls -la /Users/loyuruan/.hermes/cron/output/<job-id>/
-cat /Users/loyuruan/.hermes/state/cron_health.json
-cat /Users/loyuruan/.hermes/state/cron_heal_state.json
 ```
+
+`state/cron_health.json`、`state/cron_heal_state.json` **已废弃**（2026-06-13 起）：watcher 重构为 agentTurn 后，旧的 programmatic heal 组件不再被任何 cron 调用，这两个文件自此永久停更。其 `stats`、`consecutive_failures`、`total_heals`、`expected_overdue` 等计数字段**全部不可信**——以 `jobs.json` 的 live 字段 + `git log` 的 fix commit 去重为准，不要读这两个文件做派工判断。
 
 不要使用 `hermes cron runs`，当前 Hermes CLI 没有该子命令。
 
@@ -216,23 +216,24 @@ LLM 任务编排 crontab（如 `daily_info_compile.py`）使用多模型负载�
 
 | 来源 | 更新时间 | 语义 | 适用场景 |
 |---|---|---|---|
-| `hermes cron list` | cron runner 每次 run 后写回 | **live** — 当前状态 | 错误列表、next_run_at 排班 |
-| `cron/runtime.json`、`state/cron_heal_state.json` | 上游 heal 组件记录 | **可能 stale** — 最后更新可能数天前 | 自愈历史（注意检查 `stats.last_scan_time`） |
+| `cron/jobs.json`、`hermes cron list` | cron runner 每次 run 后写回 | **live** — 当前状态 | 错误列表、next_run_at 排班、去重判断 |
+| `cron/runtime.json`、`state/cron_heal_state.json`、`state/cron_health.json` | 上游 heal 组件记录 | **已废弃**（2026-06-13 起，见上方「必读证据」） | 仅历史考古，不做派工判断 |
 
 ### 典型陷阱
 
-`cron_heal_state.json.stats.last_scan_time` 显示 `2026-05-15` 但当前日期 `2026-06-16` → heal 状态机已停更 > 30 天。此时 `consecutive_failures`、`total_heals`、`suspended` 全部不可信。
+`cron_heal_state.json.stats.last_scan_time` 停在 `2026-06-13`（watcher 重构为 agentTurn 当日）→ heal 状态机已永久停更。其 `consecutive_failures`、`total_heals`、`suspended`、`expected_overdue` 全部不可信。**去重判断改用 `git log --all --oneline -- <wrapper>` 的 fix commit + `jobs.json` 的 `last_run_at`/`last_status` live 字段。**
 
 ### 作业指引
 
 ```bash
-# ✅ live 状态
+# ✅ live 状态（去重判断的唯一可信源）
 hermes cron list
-# └─ last_status / last_error / last_run_at — runner 写回，实时
+cat /Users/loyuruan/.hermes/cron/jobs.json
+# └─ last_status / last_error / last_run_at / next_run_at — runner 写回，实时
 
-# ⚠️ 可能 stale — 仅作参考
+# ❌ 已废弃 — 不要用于派工判断
 cat /Users/loyuruan/.hermes/state/cron_heal_state.json
-# └─ 检查 stats.last_scan_time；若 > 7 天前，忽略 heal_state 的计数字段
+cat /Users/loyuruan/.hermes/state/cron_health.json
 ```
 
 ## Watcher 在 cron 上下文的行为约定
