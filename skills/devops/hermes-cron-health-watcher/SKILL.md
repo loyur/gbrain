@@ -1,13 +1,13 @@
 ---
 name: hermes-cron-health-watcher
-description: 当需要在玄武(xuanwu)角色下执行 Hermes cron 健康巡检和自愈派工时使用。覆盖读取 jobs.json/heal_state、识别需修复项、按 SILENT/异常规则输出报告、避免重复派工已修复问题。修复链路固定为青龙执行；青龙失败后朱雀研究方案；再交青龙按方案落地。
+description: 当需要执行 Hermes cron 健康巡检与自愈派工时使用（jobs.json 中 cron-heal-watcher 的 agentId 为白虎 baihu，schedule `0 */6 * * *`）。覆盖读取 jobs.json、识别需修复项、按 SILENT/异常规则输出报告、避免重复派工已修复问题。修复链路固定为青龙执行；青龙失败后朱雀研究方案；再交青龙按方案落地。
 ---
 
 # Hermes Cron Health Watcher
 
 ## 角色边界
 
-你是玄武(xuanwu)，只做健康巡检、证据汇总、低风险重试结果核验和派工。不要直接修改代码、配置、权限、凭证、provider、SQL、迁移；不要删除/清理、重启服务、实盘交易或对外发送消息。
+你是白虎(baihu)，**只做**健康巡检、证据汇总、低风险重试结果核验和派工。不要直接修改代码、配置、权限、凭证、provider、SQL、迁移；不要删除/清理、重启服务、实盘交易或对外发送消息。
 
 发现需要修复的问题时，按固定自愈链路处理：
 
@@ -83,6 +83,8 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 
 ### 5. 避免假阳性
 
+对 crawl 类任务先按 schedule 判断是否应运行，跳过周末/未到触发窗口造成的假阳性。
+
 ### 6. 识别 no_agent 相对路径陷阱
 
 症状：`exit_code=2`，error log 显示路径中重复 `scripts/cron/no_agent/`（例：`can't open file '.../scripts/cron/no_agent/scripts/crawlers/xxx.py'`）。
@@ -93,9 +95,7 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 
 补跑验证：手动执行 wrapper → exit 0 + log 输出 `{"ok": true, ...}`。
 
-详见 `references/no-agent-path-pitfall.md`。
-
-对 crawl 类任务先按 schedule 判断是否应运行，跳过周末/未到触发窗口造成的假阳性。
+详见 `references/cron-no_agent-relative-path-pitfall.md`（症状/根因/修法/诊断清单/预防规则/批量扫描脚本，完整版）。
 
 ## 派工前去重检查
 
@@ -106,7 +106,7 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <wrapper-script-path>
 # 2. 如果 wrapper 调用了共享脚本（如 run_tushare_group.sh），也要查共享脚本的 log
 git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <shared-script-path>
-rg -A20 '"<job-id>":' /Users/loyuruan/.hermes/state/cron_heal_state.json
+# 注：state/cron_heal_state.json 自 2026-06-13 起废弃（见上文 §必读证据），不再作为去重依据
 ls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat
 git -C /Users/loyuruan/.hermes status --short
 ```
@@ -238,6 +238,8 @@ cat /Users/loyuruan/.hermes/state/cron_health.json
 
 ## Watcher 在 cron 上下文的行为约定
 
+> 完整派工模式（terminal(background=true) + notify_on_complete + 启动验证 + 报告用语 + 实战）详见 `references/cron-heal-dispatch-pattern.md`。
+
 cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z <brief>` 派青龙，走"落 Brief + 报告"路径：
 
 1. 把派工 Brief 写成 `~/.hermes/cron/output/cron-heal-watcher/brief_<job-id>_<topic>.md`（参考 `templates/qinglong-brief.md`）
@@ -249,6 +251,28 @@ cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z
 4. 角色描述说"派青龙"在 cron 上下文的具体实现 = 落 Brief + 报告，由主公或下一周期 watcher 走 `terminal background=true` 实际派
 
 **例外**：watcher 在主公主动对话（main session）中被触发时，按角色描述直接 `hermes --profile qinglong --cli --yolo -z <brief>` 派工。
+
+### cron prompt 强制派工时的 terminal(background=true) 模式
+
+当 cron prompt 直接命令"首次修复派青龙(qinglong)执行"（**当前 prompt 的实际行为**，2026-06-18 起），即默认走派工路径而非落 Brief + 报告。派工时必须遵守以下运行时约束：
+
+1. **绝对不要用 shell 级 background wrapper**（`nohup` / `disown` / `setsid` / 末尾 `&`）。Hermes runtime 会拒绝：`Foreground command uses shell-level background wrappers...`。改用 `terminal(background=true)`。
+2. **`terminal(background=true)` 必须配 `notify_on_complete=true`**（bounded task 默认如此）。否则进程在 silent 模式下运行，watcher 收不到退出通知。
+3. **派工命令是 `hermes --profile qinglong --cli --yolo -z "<Brief>"`**。Brief 必须用 `templates/qinglong-brief.md` 模板。
+4. **去重先行**：派工前先按"派工前去重检查"四件套（git log + jobs.json + output md + git status）跑过，确认无 `fix(self-heal)` commit 才派。重复派工会让 watcher 在下个 6h 周期判定"已在自愈轮"误判待验证。
+5. **观察派工后状态**：派完先 `sleep 2-3` 用 `ps -o pid,etime,command` 验证 hermes 子进程已启动，再写报告。若派工命令秒退（log 空 / PID 不在），降级为落 Brief + 报告。
+
+**实战（2026-06-18 00:08 cron 巡检）**：
+- 发现 `huben-forward-final` (rc=-9 SIGKILL，4 次连续失败) 和 `tushare-ths-member-weekly` (utf-8 decode byte 0xbc)
+- 两个 job 的 `git log <wrapper>` 均无 `fix(self-heal)` commit → 满足派工条件
+- 直接 `terminal(background=true, notify_on_complete=true)` 派工两个 hermes qinglong 会话
+- `ps` 验证两个 hermes 子进程在跑，session_id `proc_68ec4cc21bbd` 和 `proc_1b84a2b3d8be`
+- 报告写"已派青龙 / 等待青龙回传 / 等待下轮验证"，**不写**"已修复"
+
+**与 Brief + 报告路径的取舍**：
+- prompt 说"派青龙" → terminal(background=true) 直派
+- prompt 说"落 Brief" / watcher 在 main session → 落 brief_*.md + 报告
+- 关键看 prompt 是 cron 直接命令还是 main session 角色描述
 
 ## 爬虫共享脚本执行权限丢失（`+x` 丢失）——跨调度通路不一致
 

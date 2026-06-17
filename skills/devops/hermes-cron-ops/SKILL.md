@@ -373,8 +373,8 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - A2 日志显示 RSS 持续飙升 → A1 解决不了，需第二期 B-perf（缩窗）
       - A3 handler 误捕获 SIGKILL（违反 OS 限制，必为代码错）
     - **实战案例**：`references/incidents-2026-06-17-I001-pattern-selector-sigkill.md` §2 方案 A / §5 派青龙清单
-15. **no_agent 投递规则铁律：成功静默、失败推送 = 项目级 invariant，与上游 scheduler 规则有冲突**（2026-06-17 雪球独立窗口 20:00 推送实战新增，**2026-06-17 20:20 根治 commit `74f12de2`，47/48 wrapper 已落地，48/48 类型 D `68f17d30-5b09-471a-94bd-9087b67428e8.sh` 二次重构完成 + 独立验证 PASS，commit 待补**）：
-    - **状态进度（2026-06-17 20:40 截止）**：✅ **47 wrapper 已根治**（commit `74f12de2`，47 files changed / +51 / -595，message `cron: 让 no_agent 脚本成功时静默`）。✅ **48/48 类型 D `68f17d30-...` 二次重构完成**（started_at 变量 + rc 分流公共 echo，diff `13 insertions / 13 deletions`，独立验证 rc==0 (true) → stdout 0 字节 / rc!=0 (false) → stdout 356 字节 11 行 status=failed 完整摘要 ✅）。⚠️ **commit 待补**：`68f17d30-...` 二次重构由 delegate_task 执行（600s 超时在 commit 步骤），文件已改但 `git status` 仍 `M`；主公 3 选项待决（A 派青龙重做 commit / B 接受 M 状态 / C 主公手动 commit）。
+15. **no_agent 投递规则铁律：成功静默、失败推送 = 项目级 invariant，与上游 scheduler 规则有冲突**（2026-06-17 雪球独立窗口 20:00 推送实战新增，**2026-06-17 20:20 根治 commit `74f12de2`（47/48 wrapper），48/48 类型 D `68f17d30-5b09-471a-94bd-9087b67428e8.sh` 二次重构 commit `04f28fa9`（20:43，13+/13-）**）：
+    - **根治状态**：✅ **47 wrapper** 已根治（commit `74f12de2`，47 files / +51 / -595，message `cron: 让 no_agent 脚本成功时静默`）。✅ **48/48 类型 D `68f17d30-...`** 二次重构已 commit（`04f28fa9`，started_at 变量 + rc 分流公共 echo，diff 13+/13-，独立验证 rc==0 (true) → stdout 0 字节 / rc!=0 (false) → stdout 356 字节 11 行 status=failed 完整摘要 PASS）。
     - **类型 D 二次重构 diff 模板**（**2026-06-17 20:35 实战新增，68f17d30-... 二次根治**）— 把 11 行公共 echo 按 rc 分流、提取 `started_at` 变量保留精确时刻：
       ```bash
       # 原：执行前 echo 5 行 + 执行后 echo 3 行（共 8 行公共，不分 rc 都输出）
@@ -524,3 +524,97 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - 写完 one-shot **没先 `ls` 实际目录**就直接 `cronjob create` 派工
       - one-shot 跑出"❌ 目录不存在"→ **别先派修复**，先 `ls` 实际目录确认真实模式 + 读最新 .md 内容
     - **实战脚本参考**（**不修**：一次性 + 已跑完 + 不再触发）：`scripts/zbx_zsxq_nb_lm_2200_check_2026_06_17.sh` line 38-42。正确版本应为 `ls "${OUT_BASE}/${DATE}_"*.md 2>/dev/null`。经验已结晶到此 pitfall。
+17. **one-shot 巡检 cron 跑完自动清理——`cronjob remove` 报 "not found" 是预期，无需手动清理**（2026-06-17 22:10 实战新增）：当大象通过 `cronjob(action='create', schedule='<ISO timestamp>')` 创建一个 one-shot 巡检任务（`repeat=once`）时，**任务跑完 1 次后会被 scheduler 自动从 job list 中清理**（`cronjob list` 中消失），不需要大象手动 `cronjob remove`。
+    - **症状**：派工后大象主动 `cronjob(action='remove', job_id='<id>')` 收口 → 报 `"Job with ID or name '<id>' not found. Use cronjob(action='list') to inspect jobs."` → 大象误以为 scheduler 错乱
+    - **真相**：scheduler 跑完 1 次后自动清理（one-shot 模式设计如此），是**预期行为**。`cronjob list` 验证：job 数量从 N → N-1 = 跑完清理成功
+    - **实战案例**（2026-06-17 22:10 大象派 `zbx_zsxq_nb_lm_2200_check_2026_06_17.sh` 22:10 check）：
+      - 大象创建 `job_id=23240f43c0c3` + `schedule=2026-06-17T22:10:00` + `repeat=once` + `no_agent=true` + `deliver=origin`（飞书当前 chat）
+      - 22:10 任务跑完（投递到飞书 origin channel）
+      - 主公 22:50 选 A 收口时大象 `cronjob remove job_id=23240f43c0c3` → 报 "not found"
+      - `cronjob list` 确认 job 数 = 55（无 23240f43c0c3）= 已被自动清理
+    - **修法**：
+      1. 大象收口 one-shot 任务**不**需要 `cronjob remove`——默认 scheduler 自动清
+      2. 主动清理**仅**在任务需提前取消时（`cronjob(action='update', job_id=..., enabled=False)` 或 `remove` 但**先 `list` 确认在**）
+      3. **`cronjob remove` 报 not found** → 立即 `cronjob list` 确认清理状态，**不**重试、**不**flag scheduler 错乱
+    - **不变量**：
+      - one-shot 任务（`repeat=once` 或 ISO timestamp schedule）= 自动清理
+      - 长期任务（`repeat=forever` / cron `* * *` schedule）= 不自动清理，需要 `enabled=False` 或 `remove` 显式停止
+      - scheduler 自动清理 ≠ scheduler 静默失败（清理是设计行为，silent 是投递规则——pitfall 15）
+    - **反例信号**（命中其一就要警觉 + 不要重试 remove）：
+      - `cronjob(action='remove', job_id='<id>')` 报 "Job not found"
+      - 创建后 1 小时内 `cronjob list` 找不到该 job
+      - 任务**没有**跑过（last_run_at=null）也消失 → scheduler 在 schedule 之前就清理（罕见，需立项查 scheduler bug）
+    - **scheduler 自动清理的副作用**（2026-06-17 22:10 实战发现）：
+      - 任务跑完后**`cronjob list` 中找不到该 job_id**——无法用 job_id 查历史
+      - **历史查证**改用：jobs.json 看同类型 job 的 `last_run_at` / `last_status`（jobs.json 中的 job_id 是稳定不变）—— 一次性 cron 不在 jobs.json 中
+      - **核验任务结果**改用：`/tmp/<script>.log`（no_agent 模式 stdout 写文件）+ `cron/output/<job_id>/<timestamp>.md`（pitfall 16 命名的产物）
+    - **与已有 Pitfall 对比**：
+      - pitfall 15 = "no_agent 投递规则铁律：成功静默、失败推送"（**投递层**）
+      - pitfall 16 = "one-shot 巡检脚本的 output 路径过滤陷阱"（**巡检脚本输出层**）
+      - **本 pitfall 17 = "one-shot cron 跑完自动清理"**（**scheduler 任务生命周期层**）—— 三者互补覆盖 one-shot cron 派工-监控-收口全周期
+    - **大象 one-shot 派工-收口 5 步模板**（**2026-06-17 实战**）：
+      1. 派工：`cronjob(action='create', schedule='<ISO timestamp>', no_agent=True, script='<name>.sh', deliver='origin')`（脚本路径相对 `~/.hermes/scripts/`）
+      2. 收口：**不**做 `cronjob remove`（one-shot 自动清）
+      3. 验证清理：`cronjob(action='list')` 看 job 数 N-1
+      4. 查任务结果：`cat /tmp/<script>.log`（no_agent stdout 投递到飞书；本地 log 也写）+ `ls -lat <target_output>/*<DATE>*`（pitfall 16 模式 B 命名）
+      5. 报主公：状态行 + 关键数字 + scheduler 自动清理已确认（**不**追加"已 remove job"）
+
+18. **macOS jettison 23:09 SIGKILL 风暴 vs 脚本 bug 鉴别模式**（2026-06-17 23:09 huben-forward-final 实战新增）—— cron job 突然 exit -9 + run_log 0 字节时，**OS 级 jettison 风暴**和**脚本 bug** 是两个最常见根因，必须先鉴别再决定修法方向。**修法方向完全相反**：jettison 风暴修 wrapper（加重试 / mem_pressure skip / 改时间窗）；脚本 bug 修业务代码（断连重连 / 编码兼容 / 资源清理）。
+    - **症状对（jettison 风暴典型）**：
+      - `exit_code=-9`（SIGKILL）
+      - run_log 0 字节（OS 杀进程时 stdout/stderr 不 flush）
+      - forward.log / 业务日志**内容完整**到某条戛然而止（说明业务脚本本身没 bug，是 OS 在 sleep / IO 等待时杀的）
+      - SIGKILL 时间窗 ±60s 内 launchd log 有 `Ignoring jetsam update because this process is not memory-managed` + `service inactive: <hermes service>` × N + `Kernel call to get coalition roles ... failed: ret -1, errno 2`
+      - `kern.memorystatus_vm_pressure_level` post-mortem = 1（**不能**凭此排除运行期 OOM；压力峰值在 SIGKILL 期间，post-mortem 已回落）
+      - 同时间段多个 hermes 服务（`com.hermes.gbrain.reembed1536` / `ai.hermes.intraday-price-guard`）也被 `service inactive`
+    - **症状对（脚本 bug 典型）**：
+      - `exit_code=1` / `exit_code=2`（非 -9）
+      - run_log 有内容（业务脚本正常退出 + 写日志）
+      - 末尾有 Python traceback / `OperationalError` / `ModuleNotFoundError` / 编码报错
+      - SIGKILL 前后 1h launchd log **无** jettism 事件
+      - **手动重跑同命令**复现
+    - **5 步诊断流程**（SIGKILL 0 字节 run_log 必跑）：
+      1. 查 run_log 字节数（0 vs 非 0）
+      2. 查 forward.log / 业务日志**完整内容**到哪条戛然而止（看是不是 sleep / IO 等待时被杀）
+      3. 查 `kern.memorystatus_vm_pressure_level` + `vm_stat`（post-mortem 必然回落，仅作辅助）
+      4. 查 `log show --predicate 'eventMessage CONTAINS "jetsam" OR (process == "runningboardd" AND eventMessage CONTAINS "Ignoring jetsam")'` 在 SIGKILL 时间窗 ±60s 内的事件
+      5. 查 `service inactive: <hermes service>` 在同窗口的事件（gbrain reembed / intraday-price-guard / intraday-kuaixun-monitor 是高频参考信号）
+    - **鉴别信号命中即确认 jettison**（不必再深挖）：
+      - `Ignoring jetsam update because this process is not memory-managed` × N（同一分钟 ≥3）
+      - `service inactive: <hermes service>` × N（同一分钟 ≥2）
+      - `JETSAM_REASON_MEMORY_IDLE_EXIT` × N
+      - `Kernel call to get coalition roles ... failed: ret -1, errno 2` × N
+    - **修法方向**（按实战采用度排序）：
+      - **A2 mem_pressure level≥4 skip**（大象 2026-06-17 23:09 复盘后采用）：level=4 时主动 exit 0 放弃 = 避免 OS 杀；level=3 时 cap LIMIT=80 软降级（已有 79c7a78f）
+      - **A1 SIGKILL 重试**（已有 79c7a78f）：30s 后重试 1 次；**注意**：OS 风暴持续可能让重试再被杀
+      - **A3 改 cron 时间窗**（核选项）：23:00 窗口固定撞风暴 → 改 schedule（如 22:50 跑），避开 jettison 窗口
+      - **A4 macOS 重启 / 升级**（不推荐）：副作用大；仅在长期 jettison 频繁时考虑
+    - **实战背景**（2026-06-17 23:09 huben-forward-final）：
+      - 23:08:46 forward 转发 db_id=118844 成功 + 等 45s
+      - 23:09 launchd memory management 风暴：4 次 `service inactive: com.hermes.gbrain.reembed1536` 连发（间隔 10s）+ 多 cache extension `Ignoring jetsam update`
+      - 23:09 SIGKILL 杀 forward cron shell；run_log 0 字节（OS 杀时不 flush）
+      - forward.log 内容**完整**到 db_id=118844 戛然而止 → 业务脚本本身没 bug
+      - 大象初勘按 `vm_stat` free pages + `pressure_level=1` 判"非 OOM"是错的（post-mortem 已回落）
+      - 真因：23:09 launchd jettison 风暴 → 修正修法方向 = A2 mem_pressure skip（不是改业务代码）
+    - **根因排序参考**（23:09 实战）：
+      | 候选 | 概率 | 证据 |
+      |---|---|---|
+      | **R1 macOS jettison 风暴** | **~70%** | 23:09 launchd 事件密度高 + service inactive 连发 + 22:32 历史暴风 |
+      | R2 资源瞬时压力 | ~20% | post-mortem pressure_level=1（不能完全排除运行期 OOM） |
+      | R3 launchd 机会性 SIGKILL | ~5% | runningboardd 持续 Ignoring jetsam update |
+      | R4 脚本 bug | ~0% | forward 跑到 db_id=118844 成功 + 23:00 23:08 一切正常 |
+      | R5 mktemp 陷阱 | ~0% | 79c7a78f 已根治 wrapper（`mktemp .XXXXXX` 末尾无后缀） |
+    - **复发阈值**（避免过度升级）：
+      - 同 job 1 周内 SIGKILL 0 字节 ≥3 次 → 立项派朱雀出 OS jettison 治理方案
+      - 单次 / 偶发不升级（当前 1 次 = 仅加固 wrapper）
+    - **完整实战记录**（含所有 log show 实证）：`references/macos-jettison-sigkill-23-09-launchd-memory-storm-2026-06-17.md`
+    - **反例信号**（命中其一就要警觉 + 立即应用 5 步诊断）：
+      - cron 突然 exit -9 + run_log 0 字节 → 不要直接派青龙改业务代码（jettison vs bug 修法方向相反）
+      - post-mortem 看到 `pressure_level=1` 就判"非 OOM"→ 大象 2026-06-17 23:09 初勘踩坑；必须看 SIGKILL 时间窗的 launchd 事件密度
+      - 业务日志戛然而止在某条 sleep / IO 等待 → 强 jettison 信号（OS 在等待时杀）
+      - 修法 A1 重试后再次 SIGKILL → jettison 风暴持续，A2 skip 是更优解
+    - **与已有 Pitfall 对比**：
+      - Pitfall 8b = "exit -9 分家族 A/B"（**SIGKILL 现象分类**层）
+      - Pitfall 13 = "post-mortem 快照不能完全排除运行期瞬时 OOM"（**证据采集**层）
+      - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3 修法"（**修法模板**层）
+      - **本 Pitfall 18 = "jettison vs bug 鉴别 + 修法方向"**（**根因排序**层）—— 4 个 pitfall 互补覆盖 SIGKILL 全周期（现象→证据→根因→修法）
