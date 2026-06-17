@@ -11,9 +11,13 @@ Rainevo/Hermes 自愈模块负责发现 cron 和系统错误，并调用 Codex C
 
 | 层级 | 入口 | 执行角色 | 调度 | 行为 |
 |---|---|---|---|---|
-| watcher | `cron_heal_watcher.py` | 玄武巡检 -> Codex 修复 | `0 */6 * * *` | 扫描 Hermes cron output/jobs metadata -> 低风险 retry -> 调用 Codex 修复 -> 本地 verify -> automation 层跑 review gate -> commit |
+| watcher | cron job `cron-heal-watcher` (4ea7577b) | 白虎(baihu) 巡检 → 派青龙修复 | `0 */6 * * *` | agentTurn：扫 jobs.json + cron/output → 只读诊断/证据汇总/去重 → 派青龙修复(失败升级朱雀) → fresh verification + review gate + commit |
 | 轻量 | `cron_heal_light.sh` | Codex | `*/6` 点（0/6/12/18） | 汇总即时 cron 失败报告 -> `codex exec` -> review gate -> commit |
 | 重度 | `system_heal.sh` | Codex | 4 点 | 汇总 24h 未修复错误 -> `codex exec` -> review gate -> commit |
+
+> **角色归属（2026-06-17 主公明确）**：`cron-heal-watcher` 归白虎(baihu)，职责是问题审查/风险排查/疑难验证，不归玄武（玄武只负责 Wiki 编译/索引/资产健康度）。白虎已有定时 cron 先例（「白虎日常代码审查」16:55）。
+>
+> **关于 `cron_heal_watcher.py`**：该 Python 脚本当前**不在生产 cron 链路上**——生产 watcher 是白虎 agentTurn。本脚本仅被 `tests/test_cron_failure_modes.py` 直接 import 作库使用，是自愈逻辑的可执行参考实现 + 测试覆盖载体，保留以便将来按需接回 cron 或作为白虎巡检的确定性兜底。
 
 ## 规则
 
@@ -35,8 +39,15 @@ Rainevo/Hermes 自愈模块负责发现 cron 和系统错误，并调用 Codex C
 
 ## 验证
 
+`cron_heal_watcher.py` 是自愈逻辑的库 + 可执行参考实现（见上方架构表注释，当前非生产 cron 入口）。下列命令验证库本身可编译、分类/巡检逻辑可空跑，作为白虎 agentTurn 巡检的确定性兜底保证：
+
 ```bash
+# 编译：canonical 实现 + scripts/ 薄 redirect shim
 python3 -m py_compile skills/rainevo/heal/cron_heal_watcher.py scripts/cron_heal_watcher.py
+# 语法检查：轻量/重度 shell 入口
 bash -n skills/rainevo/heal/cron_heal_light.sh skills/rainevo/heal/system_heal.sh
+# 空跑巡检（只读，不写 state）：scripts/cron_heal_watcher.py 是 redirect 到 canonical 实现
 python3 scripts/cron_heal_watcher.py --dry-run
+# 回归测试：分类/巡检/爬虫守卫逻辑
+python3 -m pytest tests/test_cron_failure_modes.py -q
 ```
