@@ -156,6 +156,21 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 - 缺少来源、时间戳或可复核路径的数据,必须标记 `[UNSOURCED]`,并降低为不可用于结论的参考材料。
 - 同一关键事实出现冲突时,以 T1 优先;T1 不足时再比较 T2,T3/T4 只解释可能原因。
 
+## 数据源模块原则（主公 2026-06-17 明确）
+
+**SF 行情/财务数据必须先使用以下标准模块,不要绕道 ad-hoc 适配器**：
+
+| 用途 | 首选模块 | 兜底 |
+|------|----------|------|
+| A 股日线/财务/估值 | `skills.SupremeFormless.data.tushare_mcp_client.call_tushare` | `akshare_client.fetch_stock_daily`（仅 A 股） |
+| A 股/港股/美股实时价 | `skills.SupremeFormless.core.realtime_quote.get_realtime_quotes` | — |
+| 港股日线 | `tushare_mcp_client.call_tushare('pro_hk_daily', ...)`（需高级积分 >2000） | Tencent HTTP K-line（`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=hk<CODE>,day,...`） |
+| 美股/台湾股日线 | Tushare Pro `pro_us_daily` / `pro_tw_daily`（需高级积分） | realtime_quote 实时价（无日线） |
+
+**主公原话**："数据源不是调用tushare或实时行情模块吗"（2026-06-17）— 任何 fetcher / 行情/财务数据获取**优先**走 `tushare_mcp_client` + `core/realtime_quote`,**避免**临时造 akshare / pandas_datareader / yfinance / 其它 ad-hoc 适配器（除非主公明确指定）。
+
+**Scope 配套**（与 `SupremeFormless/analysis/stock_report/SKILL.md` §主公偏好与 Scope 同步）：SF 主要是 A 股；港股/美股/台湾股的 fetcher 路径**保留但**不在主公日常使用范围,默认不主动扩展；验证默认用 A 股。
+
 ## 合规边界
 
 - 本 skill 输出均为"辅助决策草案",不得表述为确定性投资建议、收益承诺或自动交易指令。
@@ -612,3 +627,4 @@ strategy + BacktestDataFetcher
 - 新增模块必须从 workspace root 支持 `skills.SupremeFormless.*` 导入;不得只依赖进入 `skills/SupremeFormless` 后的 `analysis.*` 当前目录导入。
 - Alpha Zoo / scoring / backtest engine / stock_report 的 `analysis.*` 残留导入需要优先清理,详见 `/Users/loyuruan/.hermes/reports/diagnose/20260526_supreme_architecture_audit.md`。
 - 任何报告、评分、Shadow Signal 或回测验证输出仍是辅助决策草案,不得表述为确定性投资建议或自动交易指令。
+- **`analysis/stock_report/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（MacClaw 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_report/SKILL.md` §已知缺陷。

@@ -1343,6 +1343,108 @@ python3 -c "import json; d=json.load(open('$HOME/.hermes/cron/jobs.json')); [pri
 
 **只确认 `jobs.json` 中的 `next_run_at` 指向未来时间即可。**
 
+### Provider 401 诊断流程（key_env 模式）
+
+**场景：** `zai/glm-4.7` 或任何 `key_env` 模式的 provider 调用返回 HTTP 401（`令牌已过期或验证不正确`）。
+
+**根因诊断四步（从快到慢）：**
+
+```bash
+# Step 1: 检查当前进程 env 是否有 key
+python3 -c "
+import os
+k = os.environ.get('GLM_API_KEY', '')
+print(f'GLM_API_KEY: set={bool(k)}, len={len(k)}, first8={k[:8] if k else \"N/A\"}')
+"
+# 有值 → 跳到 Step 3 验证 API 通断
+# 空值 → Step 2
+
+# Step 2: 检查 .env 文件是否有有效 key
+grep -n "^GLM_API_KEY=" ~/.hermes/.env 2>/dev/null
+# 文件有 key → Step 2a: 临时 source 后验证
+# 文件无 key → 需主公提供新 key
+
+# Step 2a: source .env 后直接调 API
+source ~/.hermes/.env
+echo "After source: length=${#GLM_API_KEY}"
+curl -s -w "\nHTTP_CODE:%{http_code}" \
+  "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions" \
+  -H "Authorization: Bearer $GLM_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-4.7","messages":[{"role":"user","content":"回复：OK"}],"max_tokens":10}'
+# HTTP 200 → key 本身有效，问题是进程环境未加载
+# HTTP 401 → key 已过期/无效，需换新 key
+
+# Step 3: 验证 Hermes 进程是否加载了 .env
+python3 -c "
+import os
+key = os.environ.get('GLM_API_KEY', '')
+if not key and os.path.exists(os.path.expanduser('~/.hermes/.env')):
+    print('ROOT CAUSE: .env has key but current process env does not')
+    print('→ gateway/agent 启动时 load_hermes_dotenv() 未成功写入 os.environ')
+"
+
+# Step 4: 修复
+# 方案 A: 重启 gateway（让 .env 重新加载）
+# 从外部 shell 执行: hermes gateway run --replace
+# 方案 B: 确认 gateway 进程的 environment 确实含 key
+ps auxwww $(pgrep -f "gateway run" | head -1) | grep -o 'GLM_API_KEY=[^ ]*'
+```
+
+**关键判断点：**
+
+| 发现 | 结论 | 行动 |
+|------|------|------|
+| `.env` 有 key + 手动 curl 200 | **key 有效，进程 env 未加载** | 重启 gateway 或等下次派工自动读 .env |
+| `.env` 有 key + 手动 curl 401 | **key 已过期/无效** | 主公提供新 key，写入 .env |
+| `.env` 无 key | **从未配置过** | 主公获取后写入 .env |
+| 进程 env 有 key + curl 200 | **非认证问题** | 查其他维度（模型名、context 超限、rate limit） |
+
+**已知案例（2026-06-16）：** `zai/glm-4.7` 在每日信息汇总 cron 中报 401。诊断发现 `.env` 中 `GLM_API_KEY` 有效（49 位，curl 200），但 gateway 进程和当前 Hermes agent 的 `os.environ` 均不含此 key。说明 gateway 启动时 `load_hermes_dotenv()` 未能将 key 写入进程环境。手动 source `.env` 后 glm-4.7 正常响应。
+
+### ⚠️ Pitfall: Profile .env 隔离导致 provider key 丢失
+
+**症状：** 主 profile 调 `zai/glm-4.7` 正常（401 不触发），但派工到 xuanwu/zhuque/baihu 等非默认 profile 时报 401。
+
+**根因：** Hermes 派工到 `profile=<name>` 时，`load_hermes_dotenv()` 加载的是 `~/.hermes/profiles/<name>/.env`，**不是**主 `~/.hermes/.env`。如果 `GLM_API_KEY` 只存在于主 `.env` 而 profile 的 `.env` 中没有，则 zai provider 在该 profile 下取环境变量为空 → 401。
+
+**诊断（快速批量检查所有 profile）：**
+```bash
+for p in ~/.hermes/profiles/*/; do
+  name=$(basename "$p")
+  has=$(grep -c "^GLM_API_KEY=" "$p.env" 2>/dev/null || echo 0)
+  echo "$name: $([ "$has" -gt 0 ] && echo '✅' || echo '❌') GLM_API_KEY"
+done
+```
+
+**修复：** 将 `GLM_API_KEY` 从主 `.env` 复制到每个使用 `zai` provider 的 profile `.env` 中。
+
+```bash
+# 从主 .env 提取 key 行
+GLM_LINE=$(grep "^GLM_API_KEY=" ~/.hermes/.env)
+
+# 依次补入缺失的 profile
+for p in xuanwu zhuque qingshe baihu; do
+  f=~/.hermes/profiles/$p/.env
+  if [ -f "$f" ] && ! grep -q "^GLM_API_KEY=" "$f"; then
+    # 在 ZHIPU_API_KEY 之前插入（或追加到末尾）
+    sed -i '' '/^ZHIPU_API_KEY=/i\
+'"$GLM_LINE"'' "$f"
+    echo "$p: ✅ added"
+  fi
+done
+```
+
+**验证（派工到目标 profile 测试）：**
+```bash
+hermes --profile xuanwu -z "回复OK" 2>&1 | head -5
+# 期望输出含模型回复（非 401）
+```
+
+**注意：** 同理适用于任何 `key_env` 模式的 provider。如果 `DEEPSEEK_API_KEY` 也只配在主 `.env` 中，其他 profile 调 deepseek 同样会 401。每个使用该 provider 的 profile 都需要在自己的 `.env` 中配好对应的 key。
+
+**⚠️ 本流程与 Provider 凭证轮换的区别：** 本流程解决"key 在 .env 中但进程没有"的场景；凭证轮换（刷新已有 key）走 §1 中「Provider 凭证轮换（.env / key_env）后是否需要重启」的验证三步。
+
 ## 4. Provider 接入与 OAuth 认证
 
 ### Google Gemini OAuth（`google-gemini-cli` provider）

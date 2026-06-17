@@ -164,6 +164,77 @@ hermes --profile qinglong --cli --yolo -z "<Brief with zhuque plan>"
 - 有异常时输出简短 Markdown：总体状态、异常表、证据、青龙修复状态、朱雀方案状态、review gate/commit 状态。
 - 未能确认实际修复成功时，不要写"已修复"；写"已派青龙/等待青龙回传/已升级朱雀研究/等待方案落地/等待下轮验证/需确认"。
 
+## LLM provider 级联失败：多模型流水线 cron 的独特行为
+
+### 症状
+
+cron 报 `exit_code=1`，最后一步 compile/map-reduce 失败，但**不是** no_agent 路径/编码/权限错误。详情日志末尾含：
+
+```
+xunfei/astron-code-latest failed: no choices in response: {"id":"cht...","choices":[{"index":0,"message":{"role":"assistant","content":"","}}]}
+zai/glm-4.7 failed: HTTP 401: {"error":{"code":"1000","message":"身份验证失败。"}}
+[daily_info_compile] Final reduce failed: Final reduce LLM returned empty content
+```
+
+### 根因
+
+LLM 任务编排 crontab（如 `daily_info_compile.py`）使用多模型负载调度。当**主模型返回空 content** 且 **降级目标 HTTP 401/403**，reduce 收到空输入 → 生成空 page → 审计拦截。
+
+### 诊断链
+
+```
+日志尾部: "Final reduce failed: Final reduce LLM returned empty content"
+          + 审计报告 blocking issues
+          → 检查日志中是否有 "failed: no choices" 或 "HTTP Xxx"
+```
+
+**两步确认**：
+1. 日志中有 LLM provider 显式失败（`no choices` / `HTTP 401` / `HTTP 429`）→ provider 级联
+2. 日志中无 provider 失败，但 audit blocking issues → 原始数据污染，与 LLM 无关
+
+### 处置
+
+| 诊断 | 优先级 | 行动 |
+|---|---|---|
+| 主模型空 content + 降级模型 auth 失败 | P0 | 验证降级模型 credential（`HTTP 401`），确认是否有 provider 配置变更或 token 过期 |
+| 主模型空 content + 降级模型正常 | P1 | 等下次窗口自愈，不派工 |
+| 无 provider 失败 + audit blocking | P0 | 原始数据含被禁止的内容，需治理 raw 源或调整审计规则 |
+
+### 与常规 no_agent 失败的区别
+
+| 维度 | no_agent 脚本 | LLM 流水线 |
+|---|---|---|
+| 错误类型 | 路径、编码、权限、mktemp | API auth、空响应、rate limit |
+| 复现性 | 确定性（同代码同结果） | 非确定（依赖 provider 状态） |
+| 修复 | 改 wrapper 脚本 | 查 credential / 等 provider 恢复 / 改审计规则 |
+
+详见 `references/llm-provider-cascade.md`。
+
+## 数据源时效性问题：合理使用 live 和 stale 数据
+
+### 两个数据源
+
+| 来源 | 更新时间 | 语义 | 适用场景 |
+|---|---|---|---|
+| `hermes cron list` | cron runner 每次 run 后写回 | **live** — 当前状态 | 错误列表、next_run_at 排班 |
+| `cron/runtime.json`、`state/cron_heal_state.json` | 上游 heal 组件记录 | **可能 stale** — 最后更新可能数天前 | 自愈历史（注意检查 `stats.last_scan_time`） |
+
+### 典型陷阱
+
+`cron_heal_state.json.stats.last_scan_time` 显示 `2026-05-15` 但当前日期 `2026-06-16` → heal 状态机已停更 > 30 天。此时 `consecutive_failures`、`total_heals`、`suspended` 全部不可信。
+
+### 作业指引
+
+```bash
+# ✅ live 状态
+hermes cron list
+# └─ last_status / last_error / last_run_at — runner 写回，实时
+
+# ⚠️ 可能 stale — 仅作参考
+cat /Users/loyuruan/.hermes/state/cron_heal_state.json
+# └─ 检查 stats.last_scan_time；若 > 7 天前，忽略 heal_state 的计数字段
+```
+
 ## Watcher 在 cron 上下文的行为约定
 
 cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z <brief>` 派青龙，走"落 Brief + 报告"路径：
@@ -177,6 +248,14 @@ cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z
 4. 角色描述说"派青龙"在 cron 上下文的具体实现 = 落 Brief + 报告，由主公或下一周期 watcher 走 `terminal background=true` 实际派
 
 **例外**：watcher 在主公主动对话（main session）中被触发时，按角色描述直接 `hermes --profile qinglong --cli --yolo -z <brief>` 派工。
+
+## 爬虫共享脚本执行权限丢失（`+x` 丢失）——跨调度通路不一致
+
+cron job 显示 `HERMES_CRON_FAILED ... script is not executable: run_all.sh`，但其他爬虫 job 运行正常，且 retry 后自动成功。**只命中系统 crontab 通路**（直接 exec `run_all.sh`），不命中 no-agent 通路（通过 `zsh -lc` 读取文件内容）。
+
+- 诊断：`ls -l <sh-path>` 显示 `-rw-r--r--`（无 x）→ 修复不 git commit（路径在 `.gitignore`）
+- 自愈模式：1-2 调度周期内自动 `chmod +x` → `last_status` 变 `"ok"` → 不派工
+- 完整诊断流程、机制分析、mermaid 自愈时间线详见 `references/cron-crawl-script-permission-loss.md`
 
 ## 编码错误字节级诊断（bash 3.2 + 中文标点）
 

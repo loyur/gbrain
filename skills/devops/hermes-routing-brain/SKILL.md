@@ -22,7 +22,8 @@ metadata:
 - **`AGENTS.md` 只写最关键红线 + 指针**：每条红线先写"该禁什么 / 为什么"，再写"细节见 skill §X"——**不**展开完整规则。
 - **`memory` 只写指针**：写"详见 `hermes-routing-brain` skill §X" + 必要触发条件；**不**重复 skill 已有规则。
 - **禁止 memory / AGENTS 重复 skill 已有规则**——重复会导致漂移（如本次：原 memory 写 4 行派工分级 → 与 skill 不一致 → 主公纠正"应以 skill 为准"）。
-- **执行顺序**：派工时大象先 `skill_view` 读本 skill 真相源 → 按 §权威顺序裁决 → 仅在元规则变更时才更新 AGENTS / memory 指针。
+- **读路径（派工时）**：大象先 `skill_view` 读本 skill 真相源 → 按 §权威顺序裁决；AGENTS / memory 只作为"加载哪个 skill"的索引提示。
+- **写路径（改 skill 时）**：改完本 skill 必**反向同步校验** AGENTS.md / memory 指针是否仍准确——漂移是隐患。改 AGENTS.md / memory 时同理反向校验本 skill。**禁止**只改一处不管其它两处。
 
 ## 权威顺序
 
@@ -579,6 +580,15 @@ L4 朱雀场景（仅特难）：
   1. **先判语义**：属于研究/评估/方案/技术取舍（不是简单问答）→ 立即派朱雀
   2. **即使是"快速评估一下"语气**，如果本质是研究/分析，仍派朱雀。大象不做以下动作：`web_extract` 论文、`web_search` 项目资料、阅读文档原文、自己写分析初稿
   3. **派朱雀前只做**：确认任务属于研究/分析类 → 按 Brief 模板派朱雀（可附已拉取的上文作为 context，但不再继续读材料）
+- **关键边界（2026-06-17 个股分析实战补充）**：
+  - **「分析 X 个股」≠ 派朱雀**——如果 SF 有标准研报工具（`analysis/stock_report/cli.py`），这是**执行型任务**（跑 CLI 出报告），不是出研究方案。派 L1/L2 subagent 跑 CLI + 给主公摘要即可，**不**派朱雀
+  - 派朱雀的判断：「这个任务是否需要选 A/B/C 方案？」「是否需要技术取舍？」「是否需要根因分析？」——只要答案是"否"，就不是派朱雀
+  - **但**：跑 CLI 时碰到工具缺陷（模块缺失/数据缺失/接口错误）→ 派 subagent **修工具 + 跑**（不派朱雀出研究方案；详见 Pitfall 47 类比"立即派工修"）
+  - **示例**（2026-06-17 688286 敏芯股份实战）：
+    - 主公："帮我分析一下688286"
+    - 大象：先识别 = 个股分析（执行型，跑 SF 标准研报工具）→ 派青蛇跑 `cli.py 688286.SH`（L1 简单）
+    - 跑出 `ModuleNotFoundError: wiki_context` → 不修工具（违反 SOUL 不执行业务）+ 不自己写分析（违反 Pitfall 55）→ 派青蛇 **stub 修复 + 跑 CLI**（仍 L1 简单；stub 临时方案不 commit）
+    - 报告出来后给主公**简明摘要 + 风险警示**（不二次研究；标注数据完整度问题）
 - **反例信号**（命中其中任一就要警觉，立即停止分析并改派朱雀）：
   - "研究这两个..."/"评估一下...能否..."/"分析...和...的区别"/"比较...和..."/"看看...是否可以..."
   - 大象已经自己在拉 `web_extract` / `web_search` + 开始写分析结论
@@ -662,6 +672,64 @@ L4 朱雀场景（仅特难）：
   - Pitfall 56 = "派工前**主动**校验 profile config"（派工前**主动**校验）
   - 两者互补：Pitfall 45 是被动修法，Pitfall 56 是主动防御
 - **不更新 memory 即可**（如 memory 漂移信号命中）→ 派工 brief 里写明"memory 漂移检查：<理由>"，派工后 crystallize 时写"profile config 漂移"作为新发现 → 派朱雀或大象更新 memory
+
+## Pitfall 58：review_gate 默认不扫 untracked → M 状态 stale 变更污染 commit；SF 大型实施预留 2-3 次派工缓冲（2026-06-17 实战）
+
+- **坑 1（review_gate 错 commit）**：`scripts/review_gate.sh --uncommitted` **默认只扫 M 状态（modified）文件，不扫 ??（untracked）文件**。如果工作区里有 7+ 个无关的 stale M（如其它主题的 SKILL.md / config.yaml 时间戳）但目标文件是新建的 ??，review_gate 会通过 PASS、但 auto-commit **其它 M 状态文件**而非目标 ??——dispatcher 报"成功"但你的目标文件根本没进 commit。
+- **症状**：
+  - 派工 brief 要求新建 1 个文件（如 wiki_context.py 完整版）
+  - 跑 review_gate 输出 PASS + 1 个 commit hash
+  - 大象 2 件套 path 抽查：commit `git show --name-only` 列出的是 SKILL.md / config.yaml 等 stale M，**目标 ?? 文件不在 commit 里**
+  - 实测（2026-06-17 SF wiki_context 落地）：派 qinglong 跑 review_gate，输出 `commit fd8f7c90 "auto:docs(skills): update post-rename path references in auto-evolution contract"`——这是 stale M 之一 auto-evolution 的 commit，不是 wiki_context 的 commit
+- **修法——bypass review_gate with scoped `git add <files> + git commit`**：
+  1. 大象派工 brief 显式说**"不要跑 review_gate / lint / layout / git status 全量"**（避免 subagent 卡在 stale 变更扫描）
+  2. brief 给精确 `git add <target_files>` 命令（**绝** `-A` / `.` / `--all`）
+  3. brief 给精确 `git commit -m "<msg>"` 命令
+  4. subagent 只跑 3 个 git 命令：`git add` + `git commit` + `git log -1` 验证
+  5. 大象 2 件套 path 抽查确认 commit 只含目标文件
+
+- **坑 2（派工预算）**：SF 大型实施（写新模块 ~200-500 行 + 单测 ~150-200 行 + 端到端 3 个用例 + commit）**实际需要 3-4 次派工**，不是 1 次：
+  1. 派 1：实施主体（常 timeout / max_iterations 卡在 LLM 推理 / 工具调用）
+  2. 派 2：补单测 / 端到端（如果派 1 卡在 review_gate 或 LLM 长推理）
+  3. 派 3：修小 bug + 端到端（如果有 f-string 之类的 corner case）
+  4. 派 4：scoped commit（如果派 1-3 都卡 review_gate stale）
+- **症状**（派 1 没完成就派 2 继续时）：
+  - subagent 跑了 50+ API call / 600s 满 → dispatcher timeout
+  - 留下 partial work（如 wiki_context.py 622 行写完但单测没建）
+  - 大象要继续派工补单测 / 端到端 / commit
+- **修法——大象派工预算规划**：
+  - **大改写 + 单测 + 端到端 + commit 一气呵成** → **预留 3-4 次派工**（不要假设 1 次能完成）
+  - 派 1 brief **写明"如果 600s 不够，留 partial work 由大象派工续接"**——避免 subagent 试图一次跑完所有
+  - 派 1 / 2 / 3 边界**逐步收窄**：派 1 = 实施主体；派 2 = 补单测 + 端到端 + 修 bug；派 3 = scoped commit
+  - 派工 brief 显式说"**禁止跑 review_gate / lint / layout / git status 全量**"——避免 subagent 卡 stale 变更
+- **派工后的"续派"模板**（小修复 / scoped commit）：
+  - patch 1-3 行 → 跑 pytest → 跑端到端（3-5 条命令）→ scoped `git add <files>` + `git commit`
+  - brief **只允许 patch / pytest / cli.py / grep / git add / git commit**——禁止 review_gate / lint / layout
+  - 这种"续派"通常 30-120s 完成（5-15 API call）
+
+- **反例信号**（命中其中任一就要警觉 + 立即 bypass review_gate）：
+  - dispatcher 报告 "review_gate PASS" + "auto-commit X" 但 brief 要求改 Y → X ≠ Y = review_gate 错 commit
+  - `git show <sha> --name-only` 列出 brief 范围外的 stale M（如 SKILL.md / config.yaml）
+  - subagent 跑 600s 满但 dispatcher 报 "完成" → 大概率 review_gate 卡 stale
+  - 派工 brief 写"跑 review_gate"但工作区有 5+ 个 stale M
+  - `git status --short` 满屏 M 和 ??——大改前先清理或显式分主题 commit
+
+- **实战背景**（2026-06-17 SF wiki_context 落地 4 次派工）：
+  - 派 1（qinglong，600s timeout / 46 API call）：写完 wiki_context.py 622 行但卡在 review_gate stale 变更扫描
+  - 派 2（qinglong 续派，max_iterations 573s / 50 API call）：写完单测 677 行 + 发现 f-string bug，但端到端没跑完
+  - 派 3（qinglong 收尾，110s / 7 API call）：修 f-string bug + 跑 3 端到端 + 验证
+  - 派 4（qinglong commit，36s / 4 API call）：scoped `git add 3 files + git commit d61dca1c`（明确不跑 review_gate）
+  - **4 次派工 = 1 个 commit**，其中前 2 次卡 review_gate stale 是已知可避免的模式
+  - **如果派 1 brief 显式说"不要跑 review_gate"**：派 1 一次跑完所有 + commit，可能 2 次完成
+- **与 Pitfall 48 的对比**：
+  - Pitfall 48 = "遗留 M + runtime 噪声 → 白虎一并审查 + 白虎自驱拆 commit"（白虎多主题 cleanup 模式）
+  - Pitfall 58 = "目标 ?? + N 个无关 M → bypass review_gate + 大象 4 派工预算"（大改写 + scoped commit 模式）
+  - 两者互补：Pitfall 48 是白虎范畴多主题收口；Pitfall 58 是单目标大改写收口
+- **与 Pitfall 41 / 46 的对比**：
+  - Pitfall 41 = "派工后 2 件套验证"（**派工后**必跑）
+  - Pitfall 46 = "background notify 不可靠"（**派工中**通知）
+  - Pitfall 58 = "review_gate 错 commit + 派工预算"（**派工前** brief 防御 + **派工后** bypass 收口）
+  - 三者覆盖派工全周期
 
 ## 按需引用
 

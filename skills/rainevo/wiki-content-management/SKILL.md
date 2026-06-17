@@ -272,6 +272,21 @@ LLM 编译产物的"LLM 自由发挥"风险无法靠 prompt 硬约束完全消�
 
 - **这意味着选项 D（审查失败阻塞 deliver）不再适用。** 如果后续需要恢复 blocking，必须另建独立的、不依赖 LLM 判断的确定性规则（如 min_sections / max_sections 配置化检查），而不是让 audit LLM 判断是否 blocking。
 
+#### 额外教训：禁止内容类型不应硬编码到编译/审计 prompt（2026-06-16 强化）
+
+即使审计改为 informational-only，编译和审计 prompt 中**硬编码禁止的内容类型仍会制造问题**：
+
+- **SYSTEM_PROMPT** 和 **审计 user prompt** 中列出"小作文/段子群总结、当日编译记录"为禁止章节
+- 原始素材自然包含这些内容（每日快讯中的群聊总结、编译元数据）
+- 编译模型可能因为 prompt 要求而主动过滤掉这些内容，或产生冲突的章节结构
+- 审计模型发现这些章节后仍然标记为`severity=blocking`（即使外层逻辑不阻塞 deliver）
+
+**修法（commit `5aa063f` 落地）：**
+- SYSTEM_PROMPT rule 7：从"不要输出小作文/段子群总结、当日编译记录或任何 END 标记之后的内容"改为"不要输出 END 标记之后的内容。如果原始素材有「小作文/段子群总结」「当日编译记录」等直接引用，可以保留作为附注章节。"
+- 审计 user prompt rule 5：从禁止列表中删除"小作文、段子群总结、当日编译记录"
+
+**关键原则：** 编译/审计 prompt 中禁止的内容类型应该是**不来自原始素材**的（如免责声明、板块归类、来源锚点），而不是**原始素材中天然存在**的。后者应允许保留为附注章节。
+
 #### Informational-only 模式的未完成缺陷：returncode 传播
 
 2026-06-15 实测确认：虽然 audit 逻辑改为了不阻塞的 informational-only，但 `_run_deepseek_audit` 内联函数仍然返回 `"ok": false, "returncode": 1`。`daily_info_daily_cron.py` 的步骤执行器将该 returncode 传播到整体脚本出口。因此：
