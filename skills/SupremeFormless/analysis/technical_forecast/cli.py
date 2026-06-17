@@ -66,7 +66,8 @@ def render_markdown(ts_code: str, result: dict) -> str:
     lookback = result.get("lookback_period", "3y")
     lines.append(f"近期窗口：20 交易日 ({ws} ~ {we})")
     lines.append(f"历史检索：过去 {lookback}，K=10")
-    lines.append("相似度度量：标准化皮尔逊相关系数（min-max 归一化）")
+    lines.append(f"相似度度量：{result.get('similarity_method', 'pearson_volume_hamming')} 复合")
+    lines.append(f"温度参数：{result.get('temperature', 0.10)}")
     lines.append("")
 
     status = result.get("status", "ok")
@@ -163,6 +164,11 @@ def main():
                         help="近期匹配窗口长度，交易日 (default: 20)")
     parser.add_argument("--threshold", type=float, default=2.0,
                         help="涨跌分类阈值 %% (default: 2.0)")
+    parser.add_argument("--temperature", type=float, default=0.10,
+                        help="softmax 温度参数，越小权重越集中 (default: 0.10)")
+    parser.add_argument("--similarity", default="pearson_volume_hamming",
+                        choices=["pearson", "pearson_volume", "pearson_volume_hamming"],
+                        help="相似度度量方法 (default: pearson_volume_hamming)")
     parser.add_argument("--output", default="markdown",
                         choices=["table", "json", "markdown"],
                         help="输出格式 (default: markdown)")
@@ -188,6 +194,8 @@ def main():
         window=args.window,
         top_k=args.top_k,
         threshold=args.threshold,
+        temperature=args.temperature,
+        similarity_method=args.similarity,
     )
 
     # 渲染输出

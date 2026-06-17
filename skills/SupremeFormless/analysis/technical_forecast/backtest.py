@@ -38,7 +38,8 @@ def run_backtest(ts_code: str, period: int = 200,
                  lookback_years: int = 3,
                  window: int = 20, top_k: int = 10,
                  threshold: float = 2.0,
-                 temperature: float = 0.15) -> dict:
+                 temperature: float = 0.10,
+                 similarity_method: str = "pearson_volume_hamming") -> dict:
     """执行滚动回测。
 
     对每个测试日 t（从最近 period 个交易日中选）：
@@ -80,6 +81,7 @@ def run_backtest(ts_code: str, period: int = 200,
 
     logger.info(f"回测范围: {df.iloc[test_start]['trade_date']} ~ {df.iloc[test_end]['trade_date']}, "
                 f"共 {test_end - test_start} 个测试日")
+    logger.info(f"相似度方法: {similarity_method}, 温度: {temperature}")
 
     horizons = [1, 5, 10]
     results: dict = {h: {"pred_dirs": [], "actual_dirs": [], "probs": [],
@@ -101,7 +103,8 @@ def run_backtest(ts_code: str, period: int = 200,
         if not candidates:
             continue
 
-        similar = calc_similarities(recent, candidates, top_k=top_k)
+        similar = calc_similarities(recent, candidates, top_k=top_k,
+                                     method=similarity_method)
         if not similar:
             continue
 
@@ -224,6 +227,8 @@ def run_backtest(ts_code: str, period: int = 200,
         "data_rows": len(df),
         "metrics": metrics,
         "baselines": baselines,
+        "similarity_method": similarity_method,
+        "temperature": temperature,
     }
 
 
@@ -395,6 +400,11 @@ def main():
     parser = argparse.ArgumentParser(description="技术预判回测")
     parser.add_argument("code", help="A 股代码")
     parser.add_argument("--period", type=int, default=200, help="回测天数 (default: 200)")
+    parser.add_argument("--temperature", type=float, default=0.10,
+                        help="softmax 温度 (default: 0.10)")
+    parser.add_argument("--similarity", default="pearson_volume_hamming",
+                        choices=["pearson", "pearson_volume", "pearson_volume_hamming"],
+                        help="相似度度量 (default: pearson_volume_hamming)")
     parser.add_argument("--output", default=None,
                         help="输出文件路径（默认 stdout）")
     parser.add_argument("--no-plot", action="store_true", help="不生成图表")
@@ -404,7 +414,9 @@ def main():
     logging.basicConfig(level=logging.INFO,
                         format="%(levelname)s [%(name)s] %(message)s")
 
-    result = run_backtest(args.code, period=args.period)
+    result = run_backtest(args.code, period=args.period,
+                           temperature=args.temperature,
+                           similarity_method=args.similarity)
     report = render_backtest_markdown(result)
 
     if args.output:

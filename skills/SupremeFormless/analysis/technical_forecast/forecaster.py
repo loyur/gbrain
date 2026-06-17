@@ -19,7 +19,7 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
-def softmax_weights(similarities: list[float], temperature: float = 0.15) -> np.ndarray:
+def softmax_weights(similarities: list[float], temperature: float = 0.10) -> np.ndarray:
     """对相似度列表应用 softmax。
 
     Args:
@@ -43,7 +43,7 @@ def estimate(recent_window: pd.DataFrame,
              k: int = 10,
              horizon_days: list[int] | None = None,
              threshold: float = 2.0,
-             temperature: float = 0.15,
+             temperature: float = 0.10,
              min_similarity: float = 0.5) -> dict[str, Any]:
     """对相似案例进行概率估计。
 
@@ -201,8 +201,9 @@ def predict(ts_code: str,
             window: int = 20,
             top_k: int = 10,
             threshold: float = 2.0,
-            temperature: float = 0.15,
-            min_similarity: float = 0.5) -> dict[str, Any]:
+            temperature: float = 0.10,
+            min_similarity: float = 0.5,
+            similarity_method: str = "pearson_volume_hamming") -> dict[str, Any]:
     """统一预测入口（供 stock_report 集成用）。
 
     如果 df 为 None，会自动调用 fetcher.fetch_history_by_lookback 获取数据。
@@ -214,8 +215,9 @@ def predict(ts_code: str,
         window: 近期窗口长度
         top_k: K 值
         threshold: 涨跌分类阈值
-        temperature: softmax 温度
+        temperature: softmax 温度 (default: 0.10)
         min_similarity: 最低相似度阈值
+        similarity_method: 相似度度量 (default: pearson_volume_hamming)
 
     Returns:
         estimate() 的 dict 结果
@@ -236,11 +238,14 @@ def predict(ts_code: str,
     if not candidates:
         return {"status": "no_data", "message": "无法构建候选窗口（数据不足）", "horizons": {}}
 
-    similar = calc_similarities(recent, candidates, top_k=top_k, min_similarity=min_similarity)
+    similar = calc_similarities(recent, candidates, top_k=top_k, min_similarity=min_similarity,
+                                method=similarity_method)
     if not similar:
         return {"status": "no_data", "message": "未找到相似历史案例", "horizons": {}}
 
     result = estimate(recent, df, similar, k=top_k, threshold=threshold,
                       temperature=temperature, min_similarity=min_similarity)
     result["lookback_period"] = lookback
+    result["similarity_method"] = similarity_method
+    result["temperature"] = temperature
     return result

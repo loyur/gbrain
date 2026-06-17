@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Similarity — 历史窗口构建 + 标准化皮尔逊相关系数
+Similarity — 历史窗口构建 + 多维度相似度计算 (v2)
+
+支持三种相似度方法:
+  - pearson: 仅涨跌幅皮尔逊 r (v1)
+  - pearson_volume: 0.7 * r_price + 0.3 * r_volume
+  - pearson_volume_hamming: 0.5 * r_price + 0.3 * r_volume + 0.2 * r_hamming
 """
 from __future__ import annotations
 
@@ -9,19 +14,21 @@ from typing import Any
 
 import numpy as np
 import pandas as np_pd
+# 也用 pdpd 做 rolling 计算
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 
 def build_recent_window(df: np_pd.DataFrame, window: int = 20) -> np_pd.DataFrame | None:
-    """取 DataFrame 最近 window 个交易日的涨跌幅序列。
+    """取 DataFrame 最近 window 个交易日的涨跌幅和量比序列。
 
     Args:
-        df: 日线数据，必须含 trade_date, close 列，已按 trade_date 升序排列
+        df: 日线数据，必须含 trade_date, close, vol 列，已按 trade_date 升序排列
         window: 窗口长度（交易日）
 
     Returns:
-        DataFrame with columns: trade_date, pct_chg, (close 保留作为参考)
+        DataFrame with columns: trade_date, close, pct_chg, vol_ratio
         如果数据不足 window+1 行，返回 None
     """
     if df is None or df.empty:
@@ -30,13 +37,20 @@ def build_recent_window(df: np_pd.DataFrame, window: int = 20) -> np_pd.DataFram
         logger.warning(f"数据不足 {window + 1} 行（实际 {len(df)} 行），无法构建窗口")
         return None
 
-    # 计算涨跌幅
     recent = df.tail(window + 1).copy()
     if "pct_chg" not in recent.columns:
         recent["pct_chg"] = recent["close"].pct_change() * 100
 
+    # 量比 = volume / MA5(volume)
+    if "volume" in recent.columns:
+        vol_series = recent["volume"].astype(float)
+        recent["vol_ratio"] = vol_series / vol_series.rolling(5, min_periods=1).mean()
+        recent["vol_ratio"] = recent["vol_ratio"].fillna(1.0)
+    else:
+        recent["vol_ratio"] = 1.0
+
     recent = recent.iloc[1:].reset_index(drop=True)  # 去掉第一行 NaN
-    return recent[["trade_date", "close", "pct_chg"]]
+    return recent[["trade_date", "close", "pct_chg", "vol_ratio"]]
 
 
 def build_candidate_windows(df: np_pd.DataFrame, window: int = 20,
@@ -80,12 +94,22 @@ def build_candidate_windows(df: np_pd.DataFrame, window: int = 20,
         if np.any(np.abs(seq) > 50):
             continue
 
+        # 量比序列
+        if "volume" in df.columns:
+            vol_series = df["volume"].values.astype(float)
+            vol_ratio_seq = vol_series / pd.Series(vol_series).rolling(5, min_periods=1).mean().values
+            vol_ratio_seq = np.nan_to_num(vol_ratio_seq, nan=1.0)
+            vol_ratio_seq = vol_ratio_seq[start_idx:end_idx + 1]
+        else:
+            vol_ratio_seq = np.ones(window)
+
         candidates.append({
             "start_idx": start_idx,
             "end_idx": end_idx,
             "start_date": str(df.iloc[start_idx]["trade_date"]),
             "end_date": str(df.iloc[end_idx]["trade_date"]),
             "pct_chg_seq": seq,
+            "vol_ratio_seq": vol_ratio_seq,
         })
 
     logger.info(f"构建了 {len(candidates)} 个候选窗口")
@@ -164,14 +188,17 @@ def calc_similarities(recent_window: np_pd.DataFrame,
 
     recent_norm = normalize_sequence(recent_seq, global_min, global_max)
 
+    recent_vol = recent_window["vol_ratio"].values.astype(float) if "vol_ratio" in recent_window.columns else None
+
     results = []
     for c in candidates:
         cand_norm = normalize_sequence(c["pct_chg_seq"], global_min, global_max)
+        cand_vol = c.get("vol_ratio_seq", None)
 
-        if method == "pearson":
-            sim = calc_pearson_similarity(recent_norm, cand_norm)
-        else:
-            sim = calc_pearson_similarity(recent_norm, cand_norm)
+        sim = calc_combined_similarity(recent_norm, cand_norm,
+                                       method=method,
+                                       recent_vol=recent_vol,
+                                       candidate_vol=cand_vol)
 
         results.append({
             "start_date": c["start_date"],
@@ -189,3 +216,120 @@ def calc_similarities(recent_window: np_pd.DataFrame,
         logger.warning(f"Top-1 相似度 {results[0]['similarity']:.3f} < {min_similarity}，形态罕见")
 
     return results[:top_k]
+
+
+# ── v2 新增：量能相关系数 ──────────────────────────────
+
+
+def calc_volume_correlation(recent_vol: np.ndarray,
+                             candidate_vol: np.ndarray) -> float:
+    """计算两个量比序列的皮尔逊相关系数。
+
+    Args:
+        recent_vol: 近期窗口量比序列
+        candidate_vol: 候选窗口量比序列
+
+    Returns:
+        皮尔逊 r [-1, 1]
+    """
+    if len(recent_vol) != len(candidate_vol):
+        raise ValueError(f"序列长度不一致: {len(recent_vol)} vs {len(candidate_vol)}")
+    if np.std(recent_vol) < 1e-10 or np.std(candidate_vol) < 1e-10:
+        return 0.0
+    r = np.corrcoef(recent_vol, candidate_vol)[0, 1]
+    if np.isnan(r):
+        return 0.0
+    return float(r)
+
+
+# ── v2 新增：汉明距离辅助 ──────────────────────────────
+
+
+def discretize_to_direction(seq: np.ndarray, up_threshold: float = 0.5,
+                             down_threshold: float = -0.5) -> np.ndarray:
+    """将涨跌幅序列离散化为方向符号 {1, -1, 0}。
+
+    规则:
+      > +up_threshold%   → 1 (↑)
+      < down_threshold%  → -1 (↓)
+      其他               → 0 (→)
+
+    Args:
+        seq: 涨跌幅序列
+        up_threshold: 上涨阈值（%）
+        down_threshold: 下跌阈值（%）
+
+    Returns:
+        方向序列: 1=↑, -1=↓, 0=→
+    """
+    directions = np.zeros_like(seq, dtype=int)
+    directions[seq > up_threshold] = 1
+    directions[seq < down_threshold] = -1
+    return directions
+
+
+def calc_hamming_similarity(recent: np.ndarray, candidate: np.ndarray) -> float:
+    """计算两个涨跌幅序列的汉明相似度。
+
+    先离散化为 {↑, ↓, →}，再算汉明距离 → 相似度 = 1 - d/N。
+
+    Args:
+        recent: 近期涨跌幅序列
+        candidate: 候选涨跌幅序列
+
+    Returns:
+        汉明相似度 [0, 1]
+    """
+    if len(recent) != len(candidate):
+        raise ValueError(f"序列长度不一致: {len(recent)} vs {len(candidate)}")
+    N = len(recent)
+    d1 = discretize_to_direction(recent)
+    d2 = discretize_to_direction(candidate)
+    d_hamming = float(np.sum(d1 != d2))
+    return 1.0 - d_hamming / N
+
+
+# ── v2 新增：复合相似度入口 ──────────────────────────
+
+
+def calc_combined_similarity(
+    recent_seq: np.ndarray,
+    candidate_seq: np.ndarray,
+    method: str = "pearson",
+    recent_vol: np.ndarray | None = None,
+    candidate_vol: np.ndarray | None = None,
+) -> float:
+    """计算复合相似度。
+
+    Args:
+        recent_seq: 近期窗口涨跌幅序列
+        candidate_seq: 候选窗口涨跌幅序列
+        method: 相似度方法
+        recent_vol: 近期窗口量比序列（volume method 需要）
+        candidate_vol: 候选窗口量比序列
+
+    Returns:
+        复合相似度 [-1, 1] 区间（hamming 方法会映射到 [0,1]）
+    """
+    if method == "pearson":
+        return calc_pearson_similarity(recent_seq, candidate_seq)
+
+    if method == "pearson_volume":
+        r_price = calc_pearson_similarity(recent_seq, candidate_seq)
+        if recent_vol is not None and candidate_vol is not None:
+            r_vol = calc_volume_correlation(recent_vol, candidate_vol)
+        else:
+            r_vol = 0.0
+        return 0.7 * r_price + 0.3 * r_vol
+
+    if method == "pearson_volume_hamming":
+        r_price = calc_pearson_similarity(recent_seq, candidate_seq)
+        if recent_vol is not None and candidate_vol is not None:
+            r_vol = calc_volume_correlation(recent_vol, candidate_vol)
+        else:
+            r_vol = 0.0
+        r_hamming = calc_hamming_similarity(recent_seq, candidate_seq)
+        return 0.5 * r_price + 0.3 * r_vol + 0.2 * r_hamming
+
+    # fallback
+    return calc_pearson_similarity(recent_seq, candidate_seq)
