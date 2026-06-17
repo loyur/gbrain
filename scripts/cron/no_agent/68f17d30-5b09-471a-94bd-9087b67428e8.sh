@@ -20,27 +20,27 @@ cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
-echo "job_id=$JOB_ID"
-echo "job_name=$JOB_NAME"
-echo "mode=no_agent"
-echo "log=$run_log"
-echo "started_at=$(date -Iseconds)"
-
+started_at="$(date -Iseconds)"
 start=$SECONDS
 /bin/bash "$cmd_file" >"$run_log" 2>&1
 rc=$?
 elapsed=$((SECONDS - start))
 
+# success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
+if [ "$rc" -eq 0 ]; then
+  exit 0
+fi
+
+# failed: 投递完整摘要
+echo "job_id=$JOB_ID"
+echo "job_name=$JOB_NAME"
+echo "mode=no_agent"
+echo "log=$run_log"
+echo "started_at=$started_at"
 echo "finished_at=$(date -Iseconds)"
 echo "duration_seconds=$elapsed"
-if [ "$rc" -eq 0 ]; then
-  # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
-  # NOTE: 此脚本前后有 11 行公共 echo (job_id/.../log_tail), 仅改 if 块无法让成功真正静默
-  exit 0
-else
-  echo "status=failed"
-  echo "exit_code=$rc"
-fi
+echo "status=failed"
+echo "exit_code=$rc"
 if [ -s "$run_log" ]; then
   echo "--- output_tail ---"
   tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
