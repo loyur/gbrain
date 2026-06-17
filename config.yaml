@@ -634,25 +634,26 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
-- process management (bg processes, subprocess launch)
-- git operations (add, commit, push, pull)
-- delete in root path
-- script execution via -e/-c flag
-- stop/restart system service
-- overwrite project env/config via redirection
-- python script execution (skills/rainevo/scripts/*)
-- shell command execution via subprocess
-- kill hermes/gateway process (self-termination)
 - stop/restart hermes gateway (kills running agents)
-- execute_code
-- overwrite system file via redirection
-- recursive delete
-- file read/write operations (cron scripts, compiled pages)
-- network fetch/download (crawlers, API calls)
-- script execution via heredoc
-- shell command via -c/-lc flag
 - macOS system operations (xattr, launchctl)
+- delete in root path
+- execute_code
+- python script execution (skills/rainevo/scripts/*)
+- shell command via -c/-lc flag
+- script execution via heredoc
+- recursive delete
+- overwrite system file via redirection
+- overwrite project env/config via redirection
+- kill hermes/gateway process (self-termination)
+- script execution via -e/-c flag
+- process management (bg processes, subprocess launch)
+- stop/restart system service
 - in-place edit of Hermes config/env
+- network fetch/download (crawlers, API calls)
+- shell command execution via subprocess
+- git operations (add, commit, push, pull)
+- kill process via pgrep expansion (self-termination)
+- file read/write operations (cron scripts, compiled pages)
 quick_commands: {}
 hooks: {}
 hooks_auto_accept: false
