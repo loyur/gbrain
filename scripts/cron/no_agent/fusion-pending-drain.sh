@@ -37,14 +37,7 @@ rc=$?
 elapsed=$((SECONDS - start))
 
 if [ "$rc" -eq 0 ]; then
-  # 解析摘要：从输出中提取 confirmed / completed / rejected 等关键数字
-  confirmed=$(grep -oE '[0-9]+ confirmed' "$run_log" 2>/dev/null | awk '{s+=$1} END{print s+0}')
-  completed=$(grep -oE '[0-9]+ completed' "$run_log" 2>/dev/null | awk '{s+=$1} END{print s+0}')
-  rejected=$(grep -oE '[0-9]+ rejected' "$run_log" 2>/dev/null | awk '{s+=$1} END{print s+0}')
-  retried=$(grep -oE '[0-9]+ retried' "$run_log" 2>/dev/null | awk '{s+=$1} END{print s+0}')
-
-  # 输出简明摘要（no_agent 投递通道）
-  echo "confirmed=${confirmed} rejected=${rejected} completed=${completed} retried=${retried} duration=${elapsed}s"
+  # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
   exit 0
 fi
 

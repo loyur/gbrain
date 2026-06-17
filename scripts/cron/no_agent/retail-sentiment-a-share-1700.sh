@@ -20,19 +20,7 @@ PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawle
 rc=$?
 
 if [ "$rc" -eq 0 ]; then
-  echo "job_id=$JOB_ID"
-  echo "job_name=$JOB_NAME"
-  echo "mode=no_agent"
-  echo "log=$run_log"
-  echo "started_at=$(date -Iseconds)"
-  echo "finished_at=$(date -Iseconds)"
-  echo "duration_seconds=${elapsed:-0}"
-  echo "status=ok"
-  echo "exit_code=0"
-  echo "log_lines=$(wc -l < "$run_log" 2>/dev/null || echo 0)"
-  echo "log_size_bytes=$(wc -c < "$run_log" 2>/dev/null || echo 0)"
-  echo "--- output_tail ---"
-  tail -n "${HERMES_CRON_TAIL_LINES:-20}" "$run_log"
+  # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
   exit 0
 fi
 

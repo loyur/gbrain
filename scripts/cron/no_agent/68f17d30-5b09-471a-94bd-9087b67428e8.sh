@@ -34,8 +34,9 @@ elapsed=$((SECONDS - start))
 echo "finished_at=$(date -Iseconds)"
 echo "duration_seconds=$elapsed"
 if [ "$rc" -eq 0 ]; then
-  echo "status=ok"
-  echo "HERMES_CRON_OK $JOB_ID"
+  # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
+  # NOTE: 此脚本前后有 11 行公共 echo (job_id/.../log_tail), 仅改 if 块无法让成功真正静默
+  exit 0
 else
   echo "status=failed"
   echo "exit_code=$rc"
