@@ -15,7 +15,11 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-final.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
-# Early output to prevent 0-byte diagnostic stalls
+# Early output to prevent 0-byte diagnostic stalls.
+# Fresh-verified 2026-06-18: run_log uses a fresh timestamp per invocation, so `>`
+# and `tee -a` are equivalent for a non-pre-existing file — both leave 0 bytes if
+# SIGKILLed before write flushes. The 06-17 23:00 0-byte root cause was jetsam
+# SIGKILL during startup under memory pressure, NOT `>` truncation. Keeping `>`.
 echo "[$(date -Iseconds)] starting huben-forward-final (timeout 12600s)" > "$run_log"
 
 # Preflight health check — use absolute path so it works regardless of
@@ -28,6 +32,12 @@ source "/Users/loyuruan/.hermes/scripts/cron/lib/huben_health_check.sh"
 # macOS kern.memorystatus_vm_pressure_level: 1=normal 2=warn 3=urgent 4=critical
 _mem_lvl="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
 echo "[$(date -Iseconds)] mem_pressure_level=$_mem_lvl" >> "$run_log"
+# Critical memory pressure (level 4): macOS jetsam is actively killing processes.
+# Running forward here guarantees SIGKILL mid-run. Defer to next cron tick instead.
+if [ "$_mem_lvl" -ge 4 ] 2>/dev/null; then
+  echo "[$(date -Iseconds)] SKIP forward: mem_pressure=$_mem_lvl (critical) — deferring to next run" >> "$run_log"
+  exit 0
+fi
 if [ "$_mem_lvl" -ge 3 ] 2>/dev/null; then
   echo "[$(date -Iseconds)] WARN high memory pressure (level=$_mem_lvl), soft-degrade: capping FORWARD_ZSXQ_LIMIT=80" >> "$run_log"
   export FORWARD_ZSXQ_LIMIT=80
@@ -73,7 +83,10 @@ rc=$?
 # 转发是幂等的（forwarded_to_huben mark + 幂等查询），重跑会跳过已 mark 的记录从断点
 # 继续，所以重试安全。最多 1 次，不写 while 循环避免长任务叠跑。
 if [ "$rc" -eq -9 ] || [ "$rc" -eq 137 ]; then
-  echo "[$(date -Iseconds)] exit $rc (SIGKILL), retrying once in 30s — forward is idempotent" >> "$run_log"
+  _mem_lvl_now="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+  echo "[$(date -Iseconds)] exit $rc (SIGKILL), diag: mem_pressure=$_mem_lvl_now, forward.log tail:" >> "$run_log"
+  tail -5 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log 2>/dev/null | sed 's/^/  | /' >> "$run_log" || echo "  | (forward.log not found)" >> "$run_log"
+  echo "[$(date -Iseconds)] retrying once in 30s — forward is idempotent" >> "$run_log"
   sleep 30
   _run_forward_once
   rc=$?
