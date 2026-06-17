@@ -128,17 +128,22 @@ if [ -n "$QINGSHE_OUTPUT" ]; then
 fi
 
 if [ -n "$QINGSHE_OUTPUT" ]; then
-    # Extract outcome from output
-    if echo "$QINGSHE_OUTPUT" | grep -q "^DONE_WITH_CONCERNS"; then
+    # Extract outcome from output.
+    # Note: use grep -E (BSD-compatible) instead of grep -P (PCRE, not available on macOS).
+    # Also search anywhere in output (not just line-start) so that output prefixed with
+    # prose or code fences still matches (fixes 2026-06-17 brief target #9).
+    # Order matters: check DONE_WITH_CONCERNS before DONE to avoid partial match.
+    # Use [^a-zA-Z0-9_] boundary to avoid DONE matching inside DONE_WITH_CONCERNS.
+    if echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
         OUTCOME="success"
-        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oP 'commit\s+\K[0-9a-f]+' | head -1 || echo "")
-    elif echo "$QINGSHE_OUTPUT" | grep -q "^DONE"; then
+        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
+    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE($|[^a-zA-Z0-9_])'; then
         OUTCOME="success"
-        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oP 'commit\s+\K[0-9a-f]+' | head -1 || echo "")
-    elif echo "$QINGSHE_OUTPUT" | grep -q "^BLOCKED"; then
+        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
+    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])BLOCKED($|[^a-zA-Z0-9_])'; then
         OUTCOME="blocked"
         NO_COMMIT_REASON="execution blocked"
-    elif echo "$QINGSHE_OUTPUT" | grep -q "^NO_CHANGE"; then
+    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])NO_CHANGE($|[^a-zA-Z0-9_])'; then
         OUTCOME="no_change"
         NO_COMMIT_REASON="no safe target found"
     fi
