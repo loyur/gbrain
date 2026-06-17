@@ -437,23 +437,86 @@ L4 朱雀场景（仅特难）：
   1. **大象派白虎调研**（澄清后的精确指令——避免主公澄清前重派）→ 白虎给报告 + 推荐路径 + 最小 diff 草案
   2. **主公拍板**（按白虎建议或改方向）
   3. **白虎自驱实施**：白虎作为实施者，按 diff 草案 patch → 跑 review_gate（CODEX_REVIEW_PATHS + CODEX_REVIEW_AUTO_COMMIT_PATHS 限定 pathspec）→ commit
-  4. **白虎可拆多 commit**（**首次实战**：auto_evolution 中文翻译 2a2115b 主 commit + 4e9932e 自检自修 follow-up）——白虎实施 + 自检发现笔误 + 自驱修复，体现白虎"自检自修"能力
-  5. **白虎现场决策权**：白虎可在报告推荐范围内现场决策（model / 路径细节），不需再问大象或主公（白虎报告"推荐 deepseek"实际 commit 用 `--profile baihu` → 不算违规，profile 委托比指定 model 更稳）
-  6. **大象只做**：2 件套 + path 对账（防御性）+ 状态行汇报主公；**不**重跑 review_gate、**不**amend 白虎 commit、**不**commit 业务改动
-- **反例信号**（命中其中任一就要警觉）：
+  - "白虎调研 + 主公拍板 + 白虎全链路自驱实施"（**首次实战**：auto_evolution 中文翻译 2a2115b 主 commit + 4e9932e 自检自修 follow-up）——白虎实施 + 自检发现笔误 + 自驱修复，体现白虎"自检自修"能力
+  - **白虎现场决策权**：白虎可在报告推荐范围内现场决策（model / 路径细节），不需再问大象或主公（白虎报告"推荐 deepseek"实际 commit 用 `--profile baihu` → 不算违规，profile 委托比指定 model 更稳）
+  - **大象只做**：2 件套 + path 对账（防御性）+ 状态行汇报主公；**不**重跑 review_gate、**不**amend 白虎 commit、**不**commit 业务改动
+  - **反例信号**（命中其中任一就要警觉）：
   - 白虎给 diff 草案后大象派青龙/青蛇重做 → 应白虎自驱实施（节省派工 + 保留白虎现场判断）
   - 白虎实施 commit 后大象重跑 review_gate → 浪费（白虎已跑过）
   - 白虎报告"用 model X"实际 commit 用 model Y → 不算违规，白虎现场决策权（profile 委托 / fallback 切换）
   - 大象看到白虎实施后还想"再确认一下" → 多余，直接状态行汇报主公
-- **实战背景**（2026-06-16 17:00）：主公指令"auto_evolution 编入 Wiki 时加中文翻译"。白虎调研 12KB / 248 行报告推荐路径 A（dispatcher 写 Wiki 前加 LLM 翻译步骤，low tier，1 文件 +15-20 行）。主公拍板"可以，按白虎建议落地"。白虎自驱实施 commit 链：
-  - `2a2115b` feat(cron): dispatcher 加中文翻译步骤（主 commit +12/-1）
-  - `4e9932e` fix(cron): 白虎自检发现 wiki 模板多余管道符（line 160 `|- follow_up_risks` 笔误），自驱修复（-1/-1）——**白虎"自检 + 自修"首次完整实战**
-- **白虎 = 完整闭环执行角色**（边界扩展）：调研者 + 实施者 + 自检自修 + commit 主体（全链路自驱）——vs Pitfall 49 白虎只"审查 + commit"（白虎可能不是改动作者）
-- **与 Pitfall 49 的对比**：
-  - Pitfall 49 = "白虎审查 + 自驱 commit"（白虎可能是改动作者也可能不是，主公未直接派白虎）
-  - Pitfall 50 = "白虎调研 + 主公拍板 + 白虎全链路自驱实施"（白虎必是改动作者，主公明确派白虎）
-  - Pitfall 50 是 Pitfall 49 的扩展（白虎边界从"审查+commit"扩展到"调研+实施+commit+自检自修"）
-- **派工前澄清**：Pitfall 50 触发前，主公指令可能模糊（如"补一遍中文"——是中文审查？中文翻译？中文 prompt？）。**大象派白虎 v1 时应明确"先调研，列出 3 种可能解读 + 推荐 + 待主公拍板决策点"**，让主公澄清后白虎再执行 v2——避免"白虎 v1 调研错方向 → 重派"的成本。
+  - **实战背景**（2026-06-16 17:00）：主公指令"auto_evolution 编入 Wiki 时加中文翻译"。白虎调研 12KB / 248 行报告推荐路径 A（dispatcher 写 Wiki 前加 LLM 翻译步骤，low tier，1 文件 +15-20 行）。主公拍板"可以，按白虎建议落地"。白虎自驱实施 commit 链：
+    - `2a2115b` feat(cron): dispatcher 加中文翻译步骤（主 commit +12/-1）
+    - `4e9932e` fix(cron): 白虎自检发现 wiki 模板多余管道符（line 160 `|- follow_up_risks` 笔误），自驱修复（-1/-1）——**白虎"自检 + 自修"首次完整实战**
+  - **白虎 = 完整闭环执行角色**（边界扩展）：调研者 + 实施者 + 自检自修 + commit 主体（全链路自驱）——vs Pitfall 49 白虎只"审查 + commit"（白虎可能不是改动作者）
+  - **与 Pitfall 49 的对比**：
+    - Pitfall 49 = "白虎审查 + 自驱 commit"（白虎可能是改动作者也可能不是，主公未直接派白虎）
+    - Pitfall 50 = "白虎调研 + 主公拍板 + 白虎全链路自驱实施"（白虎必是改动作者，主公明确派白虎）
+    - Pitfall 50 是 Pitfall 49 的扩展（白虎边界从"审查+commit"扩展到"调研+实施+commit+自检自修"）
+  - **派工前澄清**：Pitfall 50 触发前，主公指令可能模糊（如"补一遍中文"——是中文审查？中文翻译？中文 prompt？）。**大象派白虎 v1 时应明确"先调研，列出 3 种可能解读 + 推荐 + 待主公拍板决策点"**，让主公澄清后白虎再执行 v2——避免"白虎 v1 调研错方向 → 重派"的成本。
+  - **Pitfall 65：delegate_task 600s 超时卡在 commit 步骤 → 文件已改但未 commit 的恢复模式**（**2026-06-17 20:35 68f17d30 二次重构实战新增**）
+  - **坑**：`delegate_task` 派 subagent 跑大任务（如 47 wrapper 批量改 + review_gate + commit 一气呵成），子任务在最后一步（commit 阶段）600s 超时。**subagent 的修改可能已经全部落到文件**，但 `git status` 仍 M（因为 commit 没跑完），大象在验证时发现"self-report 说完成但 git log 没新 commit"——**区别于 Pitfall 60/61（stdout 缓冲 / review_gate OOM）**：本 Pitfall 是 subagent 端 LLM loop 在 commit 阶段被 600s timeout 截断，不是工具问题。
+  - **症状**：
+    - `delegate_task` 返回 `status=timeout / exit_reason=timeout / api_calls=N < 30 (max_iterations 未达)` —— 600s 到了 subagent 还没 return，**不是** max_iterations 也不是错误
+    - 文件已改（`git diff` 可见 brief 要求的修改）
+    - `git status` 仍 M（`M scripts/cron/no_agent/<id>.sh`）
+    - `git log` 没新 commit
+    - subagent 报告（部分）通常在 `summary` 字段缺失（因为 timeout 时未到达 `final_summary` 步骤）
+  - **真实案例**（2026-06-17 20:35 68f17d30 二次重构）：
+    - 大象派 `delegate_task` 改 68f17d30.sh（started_at 变量 + rc 分流公共 echo）
+    - 600s 后 timeout：28 API call 完成 + `exit_reason=timeout` + `summary=null`（未达 final_summary 步骤）
+    - 实际状态：文件已按 brief 改完（`git diff` 可见 13+ / 13-），但 `git status` 仍 M，git log 无新 commit
+    - 大象独立验证：rc==0 (`true`) / rc!=0 (`false`) 都 PASS → 改动**正确**，只是**没 commit**
+  - **根因**：
+    - subagent 跑大任务时**最后阶段 review_gate + crystallize + git commit** 三件套累计耗时可能 > 600s
+    - 600s 是 Hermes `delegate_task` 的硬超时（默认 `timeout=600`）
+    - subagent 内部 LLM 推理 + 工具调用都很慢；review_gate 跑 OpenCode review + `python3 -m skills.rainevo.cli crystallize` 调 LLM 推理 + `git commit` 自身都是耗时段
+  - **修法——大象 4 步恢复**：
+    1. **看 `git status` 确认 M 状态**（不依赖 subagent self-report）：
+       ```bash
+       cd ~/.hermes && git status --short
+       # 期望看到 M <brief 范围内的文件>
+       ```
+    2. **独立验证文件改动正确**（按 brief 验证项）：
+       - `git diff <file>` 看实际 diff 是否符合 brief
+       - 必要时手动跑一次低风险子任务（注入 `true`/`false` 看 rc==0/rc!=0 行为）
+       - 抽 1-2 文件做静态检查（`bash -n` / `python3 -m py_compile`）
+    3. **大象不 commit**（SOUL 红线 7："不写代码、不改配置、不跑业务脚本、不复核、不 commit"）—— 即使改动已验证正确
+    4. **报主公给 3 选项**：
+       - **A. 派青龙重做 commit**（最稳 — review_gate + crystallize + commit 走完整闭环；与 subagent 完整路径一致）
+       - **B. 接受 M 状态**（**不推荐** — 污染 `git status`、干扰后续 review_gate stale 扫描、按 Pitfall 48 runtime 噪声保持 M 是允许但 stale M 不允许）
+       - **C. 主公手动 `git commit`**（最快 — 但绕过 review_gate；高后果 wrapper 改动**不**推荐）
+  - **派工 brief 防御**（**降低本 Pitfall 发生概率**）：
+    - **大任务拆批**（按 Pitfall 58 派工预算 3-4 次原则）：**修改主体** / **review_gate + commit** 拆成 2 派——派 1 只跑 patch（不跑 review_gate / crystallize / commit，节省 ~50% 时间）；派 2 单独跑 review_gate + crystallize + commit
+    - brief 显式说"**禁止跑 review_gate / crystallize**"（如果派 1 范围窄），commit 留给派 2
+    - brief 给精确 `git add <files>` + `git commit -m "<msg>"` 命令（按 Pitfall 58 scoped commit 模式）
+    - **不**让派 1 试图一次跑完所有（避免 600s timeout 在 commit 阶段）
+  - **大象派工-恢复-兜底 三段时间线**（2026-06-17 实战模板）：
+    - 派工 brief：~5 min
+    - subagent 跑（含 review_gate/crystallize）：~600s（容易撞 600s 上限）
+    - 超时后大象独立验证 + 报主公：~3 min
+    - 重派 commit 收口（按主公选 A）：~3 min
+    - **总计**：~13 min（含 1 次 600s 浪费）—— 远小于"重做整轮" 的 30+ min 浪费
+  - **不变量**：
+    - **超时 ≠ 失败**：subagent timeout 时文件**可能已经改对**，大象必须独立验证（不要默认"超时 = 需重做"）
+    - **大象不 commit**（SOUL 红线 7）—— 即使改动已验证正确
+    - **大象不静默接受 M 状态**—— 报主公决策（接受 M 状态 = 默认行为是污染 git status）
+    - **派工 brief 显式拆批**（修改 vs 收口）—— 降低 timeout 撞 commit 阶段的概率
+  - **反例信号**（命中其中任一就要警觉 + 应用 4 步恢复）：
+    - `delegate_task` 返回 `status=timeout` + `summary=null` + `api_calls` < 30（未达 max_iterations 限制）
+    - `git status` 仍 M + `git log` 无新 commit（subagent 报"完成"但实际没 commit）
+    - subagent 报告含"5 项验证全过"但 commit hash 缺失（`summary` 字段被 timeout 截断）
+    - 派工 brief 含 50+ 文件批量改 + review_gate + commit（4 件套累计 > 600s 概率高）
+  - **与其他 Pitfall 的对比**：
+    - **Pitfall 41** = "派工后 2 件套 fresh verification"（**派工后**必跑）—— 4 步恢复中的步骤 1/2 是 2 件套的扩展
+    - **Pitfall 46** = "background `notify_on_complete` 不可靠"（**通知层**）—— 与本 Pitfall 互补（subagent timeout 模式不依赖通知）
+    - **Pitfall 58** = "review_gate 错 commit + 派工预算 3-4 次"（**派工前** brief 防御）—— 本 Pitfall 的"派工 brief 拆批"是 Pitfall 58 的应用
+    - **Pitfall 60** = "stdout 缓冲陷阱"（**输出捕获层**）—— 与本 Pitfall 区别：Pitfall 60 是工具输出捕获问题，本 Pitfall 是 subagent 时间预算问题
+    - **Pitfall 61** = "review_gate tier high / 长 diff → macOS OOM"（**review 阶段**）—— 本 Pitfall 是 commit 阶段超时，区别：Pitfall 61 发生在 review 阶段（可能 30-60s 即 SIGKILL），本 Pitfall 发生在 commit 阶段（接近 600s 上限）
+  - **实战背景**（2026-06-17 68f17d30 二次重构）：
+    - 派工 brief：明确 started_at 变量 + rc 分流公共 echo + started_at 变量 + 3 项验证 + review_gate + commit
+    - subagent 跑：28 API call 完成 + diff 13+ / 13- 落到文件 + review_gate 跑过 + crystallize done + 准备 commit 时 600s 撞上限
+    - 大象 4 步恢复：① `git status` 看到 M 68f17d30.sh → ② `git diff` 确认 13+ / 13- 符合 brief + 独立 rc==0 (`true`) / rc!=0 (`false`) 验证 PASS → ③ 大象不 commit（按 SOUL 红线 7）→ ④ 报主公给 3 选项（A 派青龙重做 commit / B 接受 M 状态 / C 主公手动 commit）
 
 ## Pitfall 51：派工后越界 commit 派工隔离诊断 5 步 + 合法 dispatcher 识别（2026-06-16 huben-forward 实战）
 
@@ -934,9 +997,155 @@ L4 朱雀场景（仅特难）：
   - v2 升级 commit `035cce5d` 由 qinglong 跑 review_gate → SKILL.md 更新被 soft guard 拦 → 0 行写入 → subagent 报告"1 file(s) were NOT modified"
   - 大象发现 `git log` / `git show 035cce5d --name-only` 看不到 SKILL.md v2 改动 → 直接 `write_file` 改 + manual commit `74bd4309`（大象 = default = 软保护不触发）
   - v2 升级链路：f141034d (v1) → 035cce5d (v2 算法 by qinglong) → 74bd4309 (v2 文档 by 大象)
-  - commit author 清晰：qingshe → qinglong → loyuruan (大象)
+  | 跨 profile soft guard 阻止 subagent 写其他 profile 的 SKILL.md（qinglong 拦 default；大象可直接改 default，2026-06-17 实战） | 本文件 § Pitfall 62 |
+  | `.hermes/skills/ 缺 __init__.py` → `python3 -m skills.X` 找不到 → `cd $WORKSPACE` 修复（2026-06-17 review_gate crystallize 实战） | 本文件 § Pitfall 63 |
 
-## 按需引用
+  ## Pitfall 63：`.hermes/skills/` 缺 `__init__.py` → `python3 -m skills.X` ModuleNotFoundError，review_gate crystallize 必踩（2026-06-17 实战）
+
+  - **坑**：`/Users/loyuran/.hermes/skills/` 是 5 个 profile 共享的 skill 根目录，但**没有 `__init__.py`** → `python3 -m skills.rainevo.cli` 报 `ModuleNotFoundError: No module named 'skills'`。直接原因：Python 要求 `skills` 必须是 package（`__init__.py` 必须存在）才能从 module path 启动。**间接原因**：SKILL 系统按「namespace package + 入口 sys.path.insert WORKSPACE_ROOT」设计——**模块内部 `import skills.rainevo.scripts.engine` 走得通**（cli.py 顶部自加 `sys.path.insert` workaround），**但 `python3 -m skills.rainevo.cli` 从 module path 启动时不能 resolve `skills`**。
+  - **症状**（review_gate.sh 跑 crystallize 必踩）：
+    - `scripts/review_gate.sh` 跑 `python3 -m skills.rainevo.cli crystallize ...` 报 `ModuleNotFoundError: No module named 'skills'`
+    - `Crystallize fallback failed for autoreview_gate-fallback-...` 写到 stderr
+    - review_gate 整体 PASS（OpenCode 跑 review 没问题），但 crystallize 步骤必失败 → "commit blocked" 警告
+    - 大象 / 执行角色**完全无法用 review_gate 跑 crystallize**，必须 manual commit + 标注
+  - **修法——3 选 1，按可执行性优先**：
+    1. **`cd $WORKSPACE` 前缀给所有 `python3 -m skills.X` 调用**（**实战采用**，2026-06-17 review_gate.sh commit `838a4abd`）：
+       - 根因：`python3 -m skills.rainevo.cli` 启动时 cwd 在哪都不重要——因为 `skills/` 没有 `__init__.py`，cwd 在 `.hermes` 时 Python 把 `skills/` 当 namespace package 才能 `import skills`
+       - 修法：`cd /Users/loyuran/.hermes && python3 -m skills.rainevo.cli ...`（任何 cwd 都能 resolve）
+       - 优点：不改 `skills/` 目录结构（不污染 5 profile 共享的 skills 根）
+       - 缺点：每个 `python3 -m skills.X` 调用都要 `cd` 一次
+    2. **加 `/Users/loyuran/.hermes/skills/__init__.py`**（**根治**，但有风险）：
+       - 根因：让 `skills` 成为真正的 package
+       - 修法：`touch /Users/loyuran/.hermes/skills/__init__.py`
+       - 优点：彻底解决，所有 `python3 -m skills.X` 都走得通
+       - 风险：`skills/` 是 5 profile 共享资产，加 `__init__.py` 可能让 Python 改变 namespace 行为（如某些 subagent 假设 `skills/` 是 implicit namespace package，加 `__init__.py` 后变 explicit package，import 行为可能变化）
+       - 验证：加完跑 5 个 profile 的 LLM 启动（main / qinglong / zhuque / xuanwu / baihu）确认无 namespace 报错
+    3. **改 SKILL 入口加 `sys.path.insert`**（**模块内部已用**，cli.py 已有）：
+       - 不适用 `python3 -m skills.X` 启动场景（subprocess 启动时不执行 cli.py 顶部 import）
+       - 仅适用「`from skills.rainevo.scripts.engine import ...` 在 SKILL 内部」场景
+  - **诊断 3 步**（review_gate 报 crystallize 失败时）：
+    1. 看 stderr 是否含 `ModuleNotFoundError: No module named 'skills'`（确认是 namespace 解析问题，不是 LLM 调用失败）
+    2. `ls /Users/loyuran/.hermes/skills/__init__.py` 不存在（确认 .hermes/skills/ 缺 __init__.py）
+    3. 试 `cd /Users/loyuran/.hermes && python3 -m skills.rainevo.cli --help` 成功（确认 cd $WORKSPACE 修法有效）
+  - **实战修复**（2026-06-17 review_gate.sh commit `838a4abd`）：
+    - `scripts/review_gate.sh` line 517/531 改 `python3 -m skills.rainevo.cli ...` 为 `(cd "$WORKSPACE" && python3 -m skills.rainevo.cli ...)`
+    - 验证：`cd /Users/loyuran/.hermes && scripts/review_gate.sh --tier low --single-review` 输出 `Crystallize: done` ✅
+    - 之前 5 个 commit (f141034d/035cce5d/74bd4309/65cf9153/bf9f3f80) 的 crystallize 都跑 fallback_raw 而非标准 crystallize——这次修复后从下次 commit 开始 crystallize 标准路径跑通
+  - **反例信号**（命中其中任一就要警觉 + 应用修法 1）：
+    - review_gate 报 `ModuleNotFoundError: No module named 'skills'`
+    - `python3 -m skills.rainevo.cli` 任何调用都报 ModuleNotFoundError
+    - `ls /Users/loyuran/.hermes/skills/__init__.py` 不存在
+    - SKILL 入口脚本顶部有 `sys.path.insert(0, WORKSPACE_ROOT)` workaround（说明设计者知道这个限制但 workaround 只在 import 时有效）
+  - **修法选择建议**（按「最小破坏 + 立即可用」原则）：
+    - **首选修法 1**（`cd $WORKSPACE` 前缀）—— 1 行 patch，立即修，不污染 namespace
+    - **不推荐修法 2**（加 `__init__.py`）—— 治本但有 namespace 行为变化风险，**不建议在没完整测试 5 profile 启动的情况下做**
+    - **修法 3 不适用**（cli.py 已用，subprocess 启动不执行）
+  - **修法 1 的具体 patch 模板**（review_gate.sh 适用，其他脚本可类比）：
+    ```bash
+    # 原
+    if python3 -m skills.rainevo.cli crystallize \
+      --task "$RAINEVO_TASK" \
+      --verdict "$verdict_for_cli" \
+      --conclusions "$RAINEVO_CONCLUSIONS" \
+      --domain "$RAINEVO_DOMAIN"; then
+
+    # 改
+    # cd 到 WORKSPACE 让 `python3 -m skills.rainevo.cli` 能找到 `skills` namespace package
+    # (skills/ 没有 __init__.py，必须 cwd 在 .hermes 下才能从 module path 启动)
+    if (cd "$WORKSPACE" && python3 -m skills.rainevo.cli crystallize \
+      --task "$RAINEVO_TASK" \
+      --verdict "$verdict_for_cli" \
+      --conclusions "$RAINEVO_CONCLUSIONS" \
+      --domain "$RAINEVO_DOMAIN"); then
+    ```
+  - **与其他 Pitfall 的对比**：
+    - Pitfall 58 = "review_gate 默认不扫 untracked → M 状态 stale 变更污染 commit"（**路径解析**层）
+    - Pitfall 61 = "review_gate tier high / 长 diff → macOS OOM SIGKILL"（**内存**层）
+    - Pitfall 63 = "`.hermes/skills/` 缺 `__init__.py` → `python3 -m skills.X` ModuleNotFoundError"（**Python module path**层）
+    - 三者覆盖 review_gate 失败的三种根因层（路径 / 内存 / module path）
+  - **实战背景**（2026-06-17 review_gate 修复闭环）：
+    - 5 个 SF commit (f141034d/035cce5d/74bd4309/65cf9153/bf9f3f80) 的 crystallize 全部走 fallback_raw（不是标准 crystallize）——因为 review_gate 跑 `python3 -m skills.rainevo.cli` 必报 ModuleNotFoundError
+    - 大象发现根因（`.hermes/skills/` 缺 `__init__.py`）后用修法 1 patch review_gate.sh → commit `838a4abd` → 验证 `Crystallize: done` ✅
+    - 下次 SF 任何 commit 走 review_gate 时，crystallize 标准路径第一次跑通
+    - 升级点：5 个 profile 启动 / LLM 内部 import / cross-profile import 仍可能踩同类 namespace 解析问题——派朱雀出「profile 启动 / module 解析健康检查」方案（不主推，main 是 namespace 解析不是主路径）
+
+## Pitfall 64：立项 → 朱雀方案 → 青龙执行 → 大象验收 派工链完整模板（2026-06-17 I-001 形态选股 SIGKILL 实战）
+
+- **坑**：主公触发"incident → 立项"流程时，大象已默认走"立项 → 派朱雀 → 派青龙 → 大象 2 件套验收"链路，但**没有显式的 4 段模板**，每段都靠大象临时拼装 → 容易漏段（如漏 fresh verification、漏 path 抽查、漏 retry 块边界）或风格漂移（如朱雀 brief 没显式写"只给建议不执行"、青龙 brief 没显式列陷阱）。
+- **实战背景**（2026-06-17 19:13 ~ 19:46）：主公"立项" → 大象立项登记 19:14 → 派朱雀 19:14~19:40（PLAN_READY 26min）→ 派青龙 19:43~19:46（4 模块 + 2 commit + review_gate PASS，3min）→ 大象 2 件套验收。**全程 33 分钟**。可作为标杆链路的完整范本。
+- **完整派工链 4 段（每段都有不变量）**：
+  1. **大象 立项登记**（5 min）：
+     - **五段式立项文档**（可复用模板，写到 `~/.hermes/incidents/<YYYY-MM-DD-I<NNN>-<short-name>.md`）：
+       1. **一句话结论**（状态行 + 严重度 P0/P1/P2）
+       2. **事实链**（表格 + 原始 log/output 摘录 + 时间戳）
+       3. **已排除假设**（带证据 + 反驳）
+       4. **待评估假设**（优先级排序 + 每条验证方法）
+       5. **派工 Brief 草稿**（目标 profile + 入口命令草稿）
+       6. **大象自检**（不执行、仅汇总证据）
+       7. **下一步选项 A/B/C**（主公决策）
+     - **不变量**：不写代码、不跑业务脚本；不预先 commit；不预设根因；末尾给主公 A/B/C 决策（不直接派）
+  2. **派朱雀**（20-40 min）：
+     - **入口**：`hermes --profile zhuque chat -q "$(cat /tmp/zhuque_brief_<task>.md)" --yolo --cli -Q`
+     - **brief 必含 8 段**（按朱雀能一次到位产出方案为目标）：
+       - 任务定位（朱雀只研究不执行）
+       - 背景（事实摘要 + 关联文档指针）
+       - 关键证据（已采集、可直接读文件验证）
+       - 已排除假设（带证据）
+       - 待评估假设（带优先级）
+       - 需交付的输出（**4 项**：根因 + A/B/C 方案 + 验证设计 + 派青龙清单）
+       - 不变量（**5 项**：朱雀不执行/可验证/可回滚/低风险/不假设 100% 修复）
+       - 输出位置 + 末行 `PLAN_READY` 标志
+     - **朱雀会主动纠正 brief**（实战确认）：曾纠正过"捕获 SIGKILL 不可行（只能 SIGTERM）" + "已排除 OOM 证据不严密"两点。**brief 写得越准，朱雀纠错越少**。
+     - **不变量**：朱雀不改文件、不 commit、不派执行；朱雀方案默认按 `rules/routing.md` 落地（主公 2026-06-15 选 A）
+  3. **派青龙**（5-15 min 实施 + review_gate + commit）：
+     - **入口**：`hermes --profile qinglong chat -q "$(cat /tmp/qinglong_brief_<task>.md)" --yolo --cli -Q`
+     - **brief 必含 6 段**：
+       - 派工决策（主公已确认的 A/B 选项，朱雀方案 A/B/C 中选哪个）
+       - 模块清单（每模块：文件路径/改法/验证/回滚）
+       - 关键陷阱（**派工必标**：跨 profile 兼容/资源清理/推广边界/单位/版本兼容等）
+       - 收口要求（review_gate + commit + 汇报）
+       - 派工边界（**必写**：可做 / 不可做 / 允许改动路径 / 禁止改动路径）
+       - 输出格式（commit hash + 验证结果 + 遗留事项 + 下一步建议）
+     - **青龙会顺手修 brief 之外的相邻坑**（实战确认）：I-001 中青龙在主 brief 之外多 commit `55b4f8ae` 修 silent 误报（命中 `hermes-cron-ops` 坑 12）。**这是优点不是越界**——相邻坑的批量收口更高效。**大象 2 件套 path 抽查要包含这些顺手 commit**（按 Pitfall 41）。
+     - **不变量**：青龙不越界到主 brief 范围外的高后果操作；青龙不调大象代 commit（按 Pitfall 41 + 49）
+  4. **大象 2 件套验收**（1-2 min）：
+     - **件套 1 角色汇报**（青龙回传）：commit hash + 主题 + 文件数 + tier（low/medium/high）+ verdict（PASS/FAIL/WARN）
+     - **件套 2 path 抽查**（大象跑）：
+       - `git show <sha> --stat --name-only` × N commits
+       - 对账 brief 允许/禁止路径
+       - 列 `actual_changed_files` / `outside_allowed` / `hit_forbidden`
+       - 任一 commit 差集/交集非空 → 标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`
+     - **大象不重新跑 review_gate**（已由青龙跑过；按 Pitfall 49）
+     - **大象不 amend / reword 青龙 commit**（按 Pitfall 49）
+     - **验收后向主公汇报**：状态行 + 关键数字 + 验收通过项 + 遗留/下一步
+- **总时长参考**（I-001 实战）：立项 5min + 朱雀 26min + 青龙 3min + 大象验收 1min ≈ **35min 端到端**
+- **可压缩环节**（如时间紧）：
+  - 朱雀 26min 是因为朱雀主动读 evidence + 出 286 行方案——可缩短 brief 长度（如只列路径+输出位置，朱雀自己读文件），但**不**能省根因排序
+  - 青龙 3min 是因为批量 mktemp 改动机械——如只 1-2 文件可压缩到 1min
+  - **不可省**：立项登记 / 朱雀 4 项输出 / 青龙陷阱段 / 大象 2 件套
+- **完整实战范本**：`hermes-cron-ops/references/incidents-2026-06-17-I001-pattern-selector-sigkill.md`（五段式立项文档 / 朱雀 brief 8 段 / 青龙 brief 6 段 / 大象验收 4 步）
+- **与已有 Pitfall 的关系**：
+  - Pitfall 47 = "cron 失败 → 派工不分析"（**派工入口**层：不分析直接派）
+  - Pitfall 55 = "研究/分析任务派朱雀不直分析"（**研究路由**层）
+  - Pitfall 41 + 49 = "派工后 2 件套 + 白虎自驱 commit"（**验收/commit 归属**层）
+  - **本 Pitfall 64 = "立项 派工链完整模板"**（**链式治理**层）——4 段模板 + 4 段不变量 + 总时长参考 + 与已有 Pitfall 的关系
+- **反例信号**（命中其一就要警觉 + 检查派工链是否漏段）：
+  - 大象没建立项文档就派朱雀（漏"立项登记"）
+  - 朱雀 brief 没列"不变量"段（漏"5 项不变量"）
+  - 青龙 brief 没列"陷阱"段（漏"派工必标陷阱"）
+  - 大象派工后没跑 2 件套（漏"path 抽查"）
+  - 立项 → 派执行中间没经过朱雀（漏"朱雀方案"——除非主公明确"直接做"）
+  - 朱雀方案落地后没等主公确认就派青龙（漏"主公决策 A/B/C"——除非主公 2026-06-15 选 A 默认落地）
+- **立项 crystallize 收口**（按主公 2026-06-15 决策"每次任务无论成败都结晶"倾向）：
+  - 立项闭环时按 `rules/gates.md` 第 102 行跑 Rainevo crystallize：domain=`infra`（基础设施/cron）
+  - 总结教训到 `references/incidents-<YYYY-MM-DD>-<incident-id>.md` 形式（参考本 I-001 案例）
+  - 复杂教训额外 patch `hermes-cron-ops` 坑（如 I-001 patch 坑 8a/8b/13/14）
+  - 主公若明示不 crystallize（如"先观察一周再说"）→ 听主公，跳过 crystallize 步骤
+
+| 立项 → 朱雀方案 → 青龙执行 → 大象验收 派工链完整模板（2026-06-17 I-001 实战） | 本文件 § Pitfall 64 |
+| delegate_task 600s 超时卡在 commit 步骤 → 文件已改未 commit 恢复模式（2026-06-17 68f17d30 二次重构实战） | 本文件 § Pitfall 65 |
+
+  ## 按需引用
 
 只在需要时读取：
 
