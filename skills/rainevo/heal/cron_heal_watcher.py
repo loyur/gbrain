@@ -607,7 +607,7 @@ def fetch_recent_runs(job_id: str) -> list[RunRecord]:
     """Compatibility wrapper for callers that only have a job id."""
 
     try:
-        job = next(job for job in load_cron_jobs() if str(job.get("id")) == job_id)
+        job = next(job for job in load_all_jobs() if str(job.get("id")) == job_id)
     except (OSError, json.JSONDecodeError, ValueError, StopIteration) as exc:
         log(f"WARN job={job_id} failed to load local cron run evidence: {exc}")
         return []
