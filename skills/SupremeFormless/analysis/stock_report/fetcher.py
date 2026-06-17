@@ -74,104 +74,21 @@ def _fetch_a_share_history(ts_code: str, start_date: str, end_date: str) -> pd.D
     return pd.DataFrame()
 
 
-def _fetch_hk_history(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """港股日线：tushare pro_hk_daily 优先，Tencent HTTP K-line 兜底。
-
-    tushare pro_hk_daily 需 Tushare Pro 高级积分（>2000），无积分时降级腾讯财经。
-    腾讯港股 K 线没有 qfq（不提供前复权），使用原始日线；港股不分红除权频繁，
-    对长线回测影响有限。
-    """
-    # 1) tushare pro_hk_daily（需积分）
-    try:
-        raw = call_tushare(
-            "pro_hk_daily",
-            ts_code=ts_code,
-            start_date=start_date,
-            end_date=end_date,
-            adj="qfq",
-        )
-        if raw:
-            df = pd.DataFrame(raw)
-            if "trade_date" in df.columns:
-                df["trade_date"] = pd.to_datetime(df["trade_date"])
-            df = df.sort_values("trade_date").reset_index(drop=True)
-            logger.info(f"tushare pro_hk_daily OK: {len(df)} rows for {ts_code}")
-            return df
-    except Exception as e:
-        logger.warning(f"tushare pro_hk_daily failed for {ts_code}: {e}")
-
-    # 2) Tencent HTTP 港股 K-line 兜底
-    try:
-        import requests
-        symbol = ts_code.split(".")[0]
-        tencent_code = f"hk{symbol}"
-        # count: 估算行数 = 1.5 × 天数（A 股交易日 244/年，港股 245/年，+ 节假日缓冲）
-        try:
-            from datetime import datetime as _dt
-            days = (_dt.strptime(end_date, "%Y%m%d") - _dt.strptime(start_date, "%Y%m%d")).days
-            count = max(60, int(days * 0.85))
-        except Exception:
-            count = 365
-        url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={tencent_code},day,,,{count},qfq"
-        resp = requests.get(url, timeout=8)
-        resp.raise_for_status()
-        data = resp.json()
-        klines = (
-            data.get("data", {}).get(tencent_code, {}).get("qfqday", [])
-            or data.get("data", {}).get(tencent_code, {}).get("day", [])
-        )
-        if not klines:
-            logger.warning(f"tencent HK kline empty for {ts_code}")
-            return pd.DataFrame()
-        records = []
-        for row in klines:
-            try:
-                records.append({
-                    "trade_date": pd.to_datetime(row[0]),
-                    "open": float(row[1]),
-                    "close": float(row[2]),
-                    "high": float(row[3]),
-                    "low": float(row[4]),
-                    "volume": float(row[5]) if len(row) > 5 else 0.0,
-                })
-            except (ValueError, IndexError):
-                continue
-        if not records:
-            return pd.DataFrame()
-        df = pd.DataFrame(records).sort_values("trade_date").reset_index(drop=True)
-        # 过滤日期范围
-        try:
-            from datetime import datetime as _dt
-            sd = _dt.strptime(start_date, "%Y%m%d")
-            ed = _dt.strptime(end_date, "%Y%m%d")
-            mask = (df["trade_date"] >= pd.Timestamp(sd)) & (df["trade_date"] <= pd.Timestamp(ed))
-            df = df.loc[mask].reset_index(drop=True)
-        except Exception:
-            pass
-        logger.info(f"tencent HK kline OK: {len(df)} rows for {ts_code}")
-        return df
-    except Exception as e:
-        logger.error(f"tencent HK kline also failed for {ts_code}: {e}")
-    return pd.DataFrame()
-
-
 def _fetch_daily_by_market(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """多市场日线路由：根据 ts_code 后缀选数据源。"""
+    """A 股日线路由：根据 ts_code 后缀选数据源。"""
     _, exchange = _parse_market(ts_code)
     if exchange in ("SH", "SZ", "BJ"):
         return _fetch_a_share_history(ts_code, start_date, end_date)
-    if exchange == "HK":
-        return _fetch_hk_history(ts_code, start_date, end_date)
-    # US/TW 暂不实现（按本次任务范围）
+    # 港股/美股/台湾股 暂不实现（主公主要 A 股）
     logger.warning(f"未实现的市场: {exchange} ({ts_code})，返回空")
     return pd.DataFrame()
 
 
 def fetch_daily(ts_code: str, start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
-    """获取日线行情（前复权），多市场路由。
+    """获取 A 股日线行情（前复权）。
 
     - A 股 (.SH/.SZ/.BJ): tushare daily → akshare fetch_stock_daily
-    - 港股 (.HK): tushare pro_hk_daily → Tencent HTTP K-line
+    - 港股/美股/台湾股: 暂不实现（主公主要 A 股）
 
     Returns:
         DataFrame with columns: trade_date, open, high, low, close, vol, amount, pct_chg
@@ -216,75 +133,12 @@ def _fill_turnover_from_tushare(ts_code: str, result: dict) -> dict:
     return result
 
 
-def _fetch_valuation_hk(ts_code: str) -> dict:
-    """港股估值：DB/tushare 都无 HK 数据，从 Tencent 实时行情拉 pe。
-
-    注：Tencent 港股行情字段顺序与 A 股不同：
-      - A 股模板: index 36 是 PE（_QUOTE_FIELD_NAMES 模板）
-      - 港股实际: index 37 是总市值（HKD），index 39 才是 PE（TTM）
-    """
-    try:
-        import requests
-        symbol = ts_code.split(".")[0]
-        tencent_code = f"hk{symbol}"
-        url = f"https://qt.gtimg.cn/q={tencent_code}"
-        resp = requests.get(url, timeout=5)
-        resp.raise_for_status()
-        resp.encoding = "gbk"
-        line = resp.text.strip()
-        if not line or "=" not in line:
-            return _empty_valuation()
-        content = line.split("=\"", 1)[1].rstrip("\";")
-        fields = content.split("~")
-        # 港股字段位置（实测）：
-        # 3=price, 4=prev_close, 5=open, 6=volume, 31=change, 32=change_pct,
-        # 33=high, 34=low, 35=amount, 36=turnover_volume, 37=total_mv(HKD),
-        # 39=pe_ttm, 40=high52w
-        def _f(idx: int) -> float | None:
-            if idx < len(fields):
-                try:
-                    v = float(fields[idx])
-                    return v if v == v else None  # NaN → None
-                except (ValueError, TypeError):
-                    return None
-            return None
-        pe_val = _f(39)
-        # 过滤异常值：PE 极少超过 1000x，过大视为数据错误
-        if pe_val is not None and abs(pe_val) > 1000:
-            pe_val = None
-        return {
-            "trade_date": None,
-            "pe_ttm": pe_val,
-            "pb": None,  # 腾讯无 PB
-            "total_mv": _f(37),
-            "circ_mv": None,
-            "dv_ratio": None,
-            "turnover_rate": None,  # 港股无 turnover_rate 字段
-            "source": "tencent_hk",
-            "price": _f(3),
-            "prev_close": _f(4),
-        }
-    except Exception as e:
-        logger.warning(f"tencent HK valuation failed for {ts_code}: {e}")
-        return _empty_valuation()
-
-
-def _empty_valuation() -> dict:
-    return {
-        "pe_ttm": None, "pb": None, "total_mv": None, "circ_mv": None,
-        "dv_ratio": None, "turnover_rate": None, "source": None,
-    }
-
-
 def fetch_valuation(ts_code: str) -> dict:
     """获取估值数据（PE/PB/市值）。
 
     - A 股 (.SH/.SZ/.BJ): DB 优先 → tushare daily_basic
-    - 港股 (.HK): Tencent 实时行情 pe（DB/tushare 港股数据缺失）
+    - 港股/美股/台湾股: 暂不实现（主公主要 A 股）
     """
-    _, exchange = _parse_market(ts_code)
-    if exchange == "HK":
-        return _fetch_valuation_hk(ts_code)
     try:
         import psycopg
         from psycopg.rows import dict_row
