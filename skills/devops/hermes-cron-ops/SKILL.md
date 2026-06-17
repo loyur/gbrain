@@ -82,8 +82,19 @@ cronjob(action='run', job_id='<job-id>')
 
 - 对 no_agent 脚本，cron runner 会在后台启动
 - 补跑结果会写入新的 output .md 文件
-- **快速任务**（爬虫、简单脚本）：等 15-30s 后检查新 output
-- **长任务**（虎贲转发有 3000s/12600s 超时）：需要主公知道任务在跑，出结果后飞书推送
+- **核验节奏（不要盲 sleep-then-check）**：用 log 大小判断任务状态，比单 sleep 更可靠
+  ```bash
+  # 0 字节 = wrapper 启动期被 SIGKILL（家族 A）或 mktemp 坑
+  # > 0 字节且持续增长 = 任务在跑
+  # 大小稳定 + output 目录新 .md = 任务完成
+  ls -lt ~/.hermes/logs/cron/no_agent/<job_id>*.log | head -1
+  ```
+- **任务耗时估算（决定等多久再核验）**：
+  - 快速任务（爬虫、cron 状态写库、简单脚本）：**等 30-60s**
+  - 中等任务（每日信息汇总类，5min 量级，如 `daily_info_daily_cron.py`）：**等 3-5 min**——这步踩坑：30s+60s 看不到 output 容易误判
+  - 长任务（虎贲转发 3000s/12600s）：派工后等飞书推送，不要等 output
+- **长任务补跑铁律**：派 1 次补跑后**至少等 10 min** 再考虑派第 2 次——家族 A SIGKILL 会在短窗口内连发，连派反而全失败（详见 pitfall 2a）
+- 详细 recipe：`references/task-state-polling-replay-2026-06-17.md`
 
 ### 5. 核验补跑结果
 
@@ -140,10 +151,105 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
 - 入库条数（纯数字 + 单位"条"）
 - 备注（如"补跑写入/待晚间运行"）
 
+## 工作流: Incident 完整生命周期（立项 → 派朱雀 → 派青龙 → 验收 → Crystallize 收口）
+
+当单次 cron 故障升级为需要结构化治理的事件（连续失败 / OOM / 不可恢复 / 主公明示立项），按"大象立项 → 朱雀方案 → 青龙执行 → 大象验收 → Crystallize 收口"链式治理。完整模板见 `references/incident-lifecycle-2026-06-17.md`。
+
+### 何时升级为 Incident
+
+满足以下任一即升级：
+
+1. **主公明示"立项"**（最优先信号，主公意图明确）
+2. **同执行角色同任务连续失败 ≥3 次**（AGENTS.md 红线 9 → 派朱雀复盘）
+3. **根因不清 + 跨模块（cron + 业务脚本 + DB + 飞书）**
+4. **修复涉及 ~10+ 文件批量改动**（结构性变更）
+5. **同 fingerprint 一周 ≥3 次偶发**（按各陷阱升级阈值）
+
+### 链式治理四步
+
+| 步 | 角色 | 任务 | 产出 |
+|---|---|---|---|
+| 1. 立项 | 大象 | 事实勘察（不修不 commit） | `incidents/YYYY-MM-DD-I<NNN>-<short-name>.md`（事实链 + 已排除 + 待评估 + Brief + 不变量 + 下一步）|
+| 2. 方案 | 朱雀 | 根因 + 治理 A/B/C + 验证 + 派青龙清单 | `incidents/...zhuque-plan.md`（末行 `PLAN_READY`）|
+| 3. 执行 | 青龙 | 按清单落地 + review_gate + commit | N 个 commit（按方案拆 commit）|
+| 4. 验收 | 大象 | git log 对账 + grep 验证 + 识别超规改动 + Crystallize | 立项文档 status=closed（满足关闭条件后）|
+
+### 大象验收 checklist（必做）
+
+```bash
+# 1. 静态检查
+bash -n <改的 wrapper>
+python3 -c "import ast; ast.parse(open('<改的 .py>').read())"
+
+# 2. grep 验证（按方案 §验证 项）
+grep -L 'XXX' ~/.hermes/scripts/cron/no_agent/*.sh   # 应为空
+grep 'XXX' ~/.hermes/.../file                        # 应有命中
+
+# 3. 抽样回归
+cronjob action=run job_id=<job_id>
+ls -lt ~/.hermes/cron/output/<job_id>/*.md | head -2  # 看 silent/ok
+
+# 4. commit 对账（关键：识别超规改动）
+git log --oneline -<N>                                # 看 N 个 commit 是否都在 brief 范围内
+```
+
+**超规改动处理**：发现 brief 之外 commit → 明确标出 → 报主公决策（A 接受 / B 回滚 / C 不处置）。不要默认吞下——2026-06-17 I-001 实测：青龙顺带修 cron-heal-watcher 死引用（合理）但应先报大象。
+
+### Crystallize 收口（链式治理硬步骤，不可跳）
+
+按主公 2026-06-15 决策"每次任务无论成败都结晶"——立项执行后必须 Crystallize，分三步走：
+
+```bash
+# 步 1: 写知识 atoms（domain 三选一：supremeformless / process / infra）
+python3 -m skills.rainevo.cli crystallize \
+  --task "I-NNN <短描述>：<主要改动 1> + <主要改动 2>" \
+  --verdict pass \
+  --conclusions "1.<关键认知 1>;2.<关键认知 2>;3.<关键认知 3>;4.<关键认知 4>;5.<关键认知 5>" \
+  --domain infra
+
+# 步 2 + 3: auto_confirm + retry_pending（routing-brain Pitfall 54 三步管道）
+python3 -m skills.rainevo.cli auto_confirm
+python3 -m skills.rainevo.cli retry_pending
+```
+
+`--conclusions` 应包含：①根因核心认知 ②已根治 commit ref ③防范/治理措施 ④剩余风险 ⑤可推广条件。5 条以内，每条 <100 字符，semicolon 分隔。
+
+**SKILL 状态过期检查**（Crystallize C2/C3 类型必做）：
+
+```bash
+# 查找过时描述（落地后这些"未修 / 待修 / 立项派"应改成"已根治 / 已修 / 已落地"）
+grep -nE '未修|立项派|待修|haven.t been' <skill>.md
+
+# 悬空引用检查（reference 文件指针是否真实存在）
+grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
+```
+
+**立项文档收口**（C5 类型）：在 `incidents/...md` 末尾追加 §9-§12：
+- §9 执行回执（commit 清单 + 验证结果）
+- §10 观察期（起算 + 截止 + 跟踪机制 + 大象巡检节点）
+- §11 关闭条件（5 项全满足才改 status=closed）
+- §12 本次未做但需跟踪的事项（B-perf / A1 推广 / C watchdog 等触发条件 + 升级路径）
+
+### 关键不变量
+
+- **大象不修不 commit** — 立项 + 验收 + 收口 + 派工是核心
+- **朱雀不执行** — 根因 + 方案是核心；config.yaml 已禁用 execution/delegation/messaging/computer_use/cronjob/memory
+- **青龙按清单落地** — 不超规，发现新问题先停报大象
+- **Crystallize 是硬步骤** — 不可跳过；不结晶 = 知识库漏
+- **观察期内不关 incident** — 5 项关闭条件全满足才 status=closed
+- **立项文档 frontmatter status: open**（观察期内不改）
+
+---
+
 ## 重要陷阱
 
 1. **no_agent 静默退出=成功** — `silent (empty output)` 不是失败，是正常行为。成功时不发推送，失败才报。
-2. **cronjob(action='run') 立即返回** — 不会等待任务跑完。核验需等一段时间后检查 output 目录。
+2. **cronjob(action='run') 立即返回** — 不会等待任务跑完。核验用 **log 大小轮询**（见 §4 补跑节奏）+ output 目录变化判断，**不要盲 sleep-then-check-output**。中等任务（5min 量级）必须等 3-5 min。
+2a. **不要在 < 10 min 内派同 job 多次补跑**（2026-06-17 每日信息汇总 20:30 实战）— 第一次补跑仍在跑（脚本 5min 耗时）时，30s+60s 看到 log 0 字节就误判"没跑"派第二次。后果：
+   - 第二次补跑撞家族 A SIGKILL（launchd 偶发杀）
+   - 残留 cmd_file 增多
+   - 飞书可能收到冗余摘要
+   - **修复节奏**：用 log 大小 polling（0 字节=未启动/> 0 字节=在跑/稳定+output 目录新 .md=完成），不要只 sleep。如果 log 持续 0 字节 > 5 min 才考虑派第 2 次，且派前先清残留 cmd_file 防级联（pitfall 8a R3）
 3. **cron 常有多条记录在同一天** — huben-forward-regular 每 2h 跑一次，只看最新那条的 `last_status`。
 4. **虎贲类任务超时正常** — huben-forward-regular 超时 3000s，huben-forward-final 超时 12600s，部分转发超时是设计行为（`rc=124` 被 normalize 为 0）。
 5. **补跑时不要同时起多个同类型长任务** — huben-forward-regular 已有 17:00 定时任务在跑，17:55 再补跑一版，两个进程可能冲突。
@@ -166,6 +272,7 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
      - **修 R3 的策略**：批量改 `XXXXXX.sh` → `XXXXXX`（X 末尾、去后缀），**所有 cron 一次性根治**（2026-06-17 I-001 一次改 41 个 wrapper）→ 切断级联
      - **不变量**：A1（重试）+ R3 修 mktemp 必须**组合**——只做 A1 不做 R3 = 仍然级联失败；只做 R3 不做 A1 = 单次 SIGKILL 仍会暴露
      - **实战案例**：`references/incidents-2026-06-17-I001-pattern-selector-sigkill.md` §0.4 / §R3 / §B-mktemp
+   - **2026-06-17 每日信息汇总边界澄清**：如果 wrapper mktemp 模板是 `prefix.XXXXXX`（**X 在末尾无后缀**，合法模板），且残留 cmd_file 后缀是 `0gl2i9`/`XIw2J7` 等**真随机串**（不是字面 `XXXXXX`），则**不是 mktemp 坑 8a**，而是家族 A launchd 偶发 SIGKILL。修法是 wrapper 加 A1 retry（pitfall 14）+ 清残留，**不要改 mktemp 模板**。判别指纹：log 0 字节 + 残留 cmd_file 字节数 = heredoc 实际命令长度（如 143 字节）→ wrapper 在 cat heredoc 完成后被 SIGKILL；这正是家族 A 在合法 mktemp 模板下的特征。
    - **2026-06-17 形态选股 I001 补充**：`X 未替换` 不只导致 File exists 一种失败模式，另一种是 cmd_file 内容已 cat heredoc 写入并执行，但 cmd_file 启动的 Python 子进程被 SIGKILL（log 200-500 字节含 bash `Killed: 9`）。诊断时不能只凭"X 未替换"就判定为 mktemp File exists 坑——必须先看 run_log 大小再分诊。详见诊断表对应行。
 8b. **`exit -9` 分两家族：A = 0 字节 + 启动期被杀；B = 非零字节 + 运行中段被杀** — 看到 `Killed: 9` 指纹时**先看 run_log 字节数**：
    - **家族 A：0 字节 + 启动期被杀**（经典 launchd-sigkill 案例）→ 先 `grep mktemp wrapper.sh` 确认 wrapper 是否真用 mktemp。如果不用 mktemp（直接用 `date +%Y%m%d_%H%M%S` 命名 run_log / 写 PID 文件 / 完全不创建临时文件），走另一分支：**launchd 偶发 SIGKILL**。诊断步骤：① `grep mktemp` wrapper（确认非 mktemp）→ ② `sysctl kern.memorystatus_vm_pressure_level`（1 = 正常，非 OOM）→ ③ `log show --predicate 'eventMessage CONTAINS "jetsam"' --last 1h`（空 = 非 OOM）→ ④ 手动跑同命令（确认脚本 OK）→ ⑤ `cronjob run` 补跑。**升级阈值**：同 fingerprint（一周内 exit -9 + 0 字节 run_log + wrapper 不用 mktemp）≥3 次才立项；单次/偶发不升级。完整 recipe 见 `references/launchd-sigkill-0byte-run-log-2026-06-17.md`。
@@ -266,3 +373,134 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
       - A2 日志显示 RSS 持续飙升 → A1 解决不了，需第二期 B-perf（缩窗）
       - A3 handler 误捕获 SIGKILL（违反 OS 限制，必为代码错）
     - **实战案例**：`references/incidents-2026-06-17-I001-pattern-selector-sigkill.md` §2 方案 A / §5 派青龙清单
+15. **no_agent 投递规则铁律：成功静默、失败推送 = 项目级 invariant，与上游 scheduler 规则有冲突**（2026-06-17 雪球独立窗口 20:00 推送实战新增，**2026-06-17 20:20 根治 commit `74f12de2`，47/48 wrapper 已落地，48/48 类型 D `68f17d30-5b09-471a-94bd-9087b67428e8.sh` 二次重构完成 + 独立验证 PASS，commit 待补**）：
+    - **状态进度（2026-06-17 20:40 截止）**：✅ **47 wrapper 已根治**（commit `74f12de2`，47 files changed / +51 / -595，message `cron: 让 no_agent 脚本成功时静默`）。✅ **48/48 类型 D `68f17d30-...` 二次重构完成**（started_at 变量 + rc 分流公共 echo，diff `13 insertions / 13 deletions`，独立验证 rc==0 (true) → stdout 0 字节 / rc!=0 (false) → stdout 356 字节 11 行 status=failed 完整摘要 ✅）。⚠️ **commit 待补**：`68f17d30-...` 二次重构由 delegate_task 执行（600s 超时在 commit 步骤），文件已改但 `git status` 仍 `M`；主公 3 选项待决（A 派青龙重做 commit / B 接受 M 状态 / C 主公手动 commit）。
+    - **类型 D 二次重构 diff 模板**（**2026-06-17 20:35 实战新增，68f17d30-... 二次根治**）— 把 11 行公共 echo 按 rc 分流、提取 `started_at` 变量保留精确时刻：
+      ```bash
+      # 原：执行前 echo 5 行 + 执行后 echo 3 行（共 8 行公共，不分 rc 都输出）
+      echo "job_id=$JOB_ID"      # 公共
+      echo "job_name=$JOB_NAME"  # 公共
+      echo "mode=no_agent"       # 公共
+      echo "log=$run_log"        # 公共
+      echo "started_at=$(date -Iseconds)"  # 公共
+      start=$SECONDS
+      /bin/bash "$cmd_file" >"$run_log" 2>&1
+      rc=$?
+      elapsed=$((SECONDS - start))
+      echo "finished_at=$(date -Iseconds)"  # 公共
+      echo "duration_seconds=$elapsed"     # 公共
+      if [ "$rc" -eq 0 ]; then
+        exit 0
+      else
+        echo "status=failed"
+        echo "exit_code=$rc"
+      fi
+      if [ -s "$run_log" ]; then
+        echo "--- output_tail ---"
+        tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+      else
+        echo "output=(empty)"
+      fi
+      exit "$rc"
+
+      # 改后：started_at 提取变量 + 所有 echo 进 rc!=0 分支 + rc==0 直接 exit 0
+      started_at="$(date -Iseconds)"   # 提前存变量
+      start=$SECONDS
+      /bin/bash "$cmd_file" >"$run_log" 2>&1
+      rc=$?
+      elapsed=$((SECONDS - start))
+
+      if [ "$rc" -eq 0 ]; then
+        exit 0      # stdout 空 → scheduler 静默
+      fi
+
+      # rc!=0: 投递完整摘要
+      echo "job_id=$JOB_ID"
+      echo "job_name=$JOB_NAME"
+      echo "mode=no_agent"
+      echo "log=$run_log"
+      echo "started_at=$started_at"   # ← 用变量保留原开始时刻
+      echo "finished_at=$(date -Iseconds)"
+      echo "duration_seconds=$elapsed"
+      echo "status=failed"
+      echo "exit_code=$rc"
+      if [ -s "$run_log" ]; then
+        echo "--- output_tail ---"
+        tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+      else
+        echo "output=(empty)"
+      fi
+      exit "$rc"
+      ```
+    - **类型 D 独立验证 recipe**（**2026-06-17 20:38 实战**）— 不能用原 COMMAND（会真跑业务脚本），复制副本到 /tmp + 注入 `true`/`false` 验证：
+      ```bash
+      # 1. 复制副本（不动原文件）
+      cp ~/.hermes/scripts/cron/no_agent/<id>.sh /tmp/test_<id>.sh
+      chmod +x /tmp/test_<id>.sh
+
+      # 2. python3 改 heredoc COMMAND 块（避免 shell 替换踩坑）
+      python3 << PYEOF
+      p='/tmp/test_<id>.sh'
+      s=open(p).read()
+      # 整个 heredoc 替换为 `true` 或 `false`
+      s=s.replace('<<<HERMES_CRON_COMMAND\n<原 COMMAND>\nHERMES_CRON_COMMAND>>>',
+                  '<<<HERMES_CRON_COMMAND\ntrue\nHERMES_CRON_COMMAND>>>')
+      open(p,'w').write(s)
+      PYEOF
+
+      # 3. 跑 rc==0 路径（注入 true）
+      bash /tmp/test_<id>_ok.sh >/tmp/stdout_ok.txt 2>/tmp/stderr_ok.txt
+      echo "exit=$? stdout=$(wc -c </tmp/stdout_ok.txt) stderr=$(wc -c </tmp/stderr_ok.txt)"
+      # 期望: exit=0, stdout=0 字节, stderr=0 字节
+
+      # 4. 跑 rc!=0 路径（注入 false）
+      bash /tmp/test_<id>_fail.sh >/tmp/stdout_fail.txt 2>/tmp/stderr_fail.txt
+      cat /tmp/stdout_fail.txt   # 期望: 11 行 status=failed 摘要
+      # 期望: exit=1, stdout ~350 字节, 11 行
+
+      # 5. 清理
+      rm -f /tmp/test_<id>*.sh /tmp/stdout_*.txt /tmp/stderr_*.txt
+      ```
+    - **patch 工具踩坑（实测 2026-06-17 20:35）**：用 `sed 's/<substr>/<new>/'` 替换 COMMAND 行时（如 `s/daily_info_daily_cron.py --window morning 2>&1/true 2>&1/`）会**部分替换**导致 COMMAND 变成 `python scripts/true 2>&1` → Python 找不到 scripts/true 文件 → rc=2 + Python can't open file。**正确做法**：用 python3 整体替换 heredoc 块（`cat > "$cmd_file" <<'HERMES_CRON_COMMAND'\n...\nHERMES_CRON_COMMAND` 整个块），不要逐字符/逐 substring 替换 COMMAND 内部。
+    - **项目 invariant（主公明确、memory 已记）**：no_agent cron `rc==0` → 飞书不推送；`rc!=0` → 飞书推送 status+log_tail 摘要。
+    - **上游 scheduler 投递规则**（`hermes-agent/cron/scheduler.py:1398`）：`if not output.strip(): silent` —— **按 stdout 是否为空判断，不看 exit code**。stdout 非空 = 投递，stdout 空 = 静默。
+    - **本地上一轮 fix 的反作用**（commit 55b4f8ae, 2026-06-17）：为治理 silent 误报（pitfall 12），全仓 45 个 no_agent wrapper 在 `rc==0` 路径 `echo "status=ok" + output_tail`。**这直接违反 invariant #15** —— 成功时 stdout 非空 → scheduler 投递 → 飞书收到 `Cronjob Response: job_id=... status=ok ... output_tail=...` 噪音。
+    - **冲突判定**：pitfall 12 的"silent 误报"治理 + pitfall 15 的"成功静默"invariants **互斥**。同一 wrapper 模板不能同时满足"成功时不标 silent"和"成功时不投递"，因为两者的触发条件都是 stdout 是否非空。
+    - **统一设计（朱雀建议方案 A）**：
+      - **wrapper rc==0 分支**：把 status 元数据 **只写到 log 文件**（`echo ... >> "$run_log"`），**不写 stdout** → scheduler 看到 stdout 空 → 标 silent → **不投递**。审计/排查从 `~/.hermes/logs/cron/no_agent/<job_id>_<timestamp>.log` 读。
+      - **wrapper rc!=0 分支**：维持现状，`echo` 到 stdout → scheduler 投递 → 飞书收到失败摘要。
+      - **runner 层补强（可选、长期）**：runner 综合 `last_delivery_error` + 产出文件存在 + stderr 内容判定"实际成功 vs 假 silent"，替代单纯按 stdout 判定。但这要改 hermes 上游，本地无法控制。
+    - **诊断路径**（主公问"为什么成功也推送？"时按此走）：
+      1. `cronjob(action='list', job_id=...)` 看 `last_status` 和 `last_delivery_error`。`last_status="ok"` + 飞书收到摘要 = **本 pitfall** 命中。
+      2. `cat ~/.hermes/logs/cron/no_agent/<job_id>_<timestamp>.log | head -20` 看 wrapper 是否在 `status=ok` 前 echo 了元数据。
+      3. `grep -l 'echo "status=ok"' ~/.hermes/scripts/cron/no_agent/*.sh | wc -l` 量化受 55b4f8ae 影响的 wrapper 数（应=45 左右）。
+      4. **不要改 hermes 上游**（scheduler 规则是"通用设计"，改上游牵涉所有用户；本地模板是我自维护，改本地即可）。
+    - **修法落地**（朱雀建议，**已执行 commit `74f12de2`**）：
+      - 派工 brief 写明：47 个 wrapper 模板指纹（标准 12 行 echo + `tail -20` + `exit 0`）+ 改后模板（`{ ... } >> "$run_log"` 全部 echo 追加到 log 文件、stdout 留空）+ rc!=0 维持原样
+      - **不要**用裸 sed（多行大括号/嵌套易错），推荐 python re.sub 或手工 patch；本轮用 patch 工具逐文件改
+      - **不要**改 hermes-agent 上游（scheduler 规则是通用设计，跨用户影响）
+      - **修后立刻跑一次 0b1d13eceee1.sh** 验证：`exit_code=0` / `stdout=0 字节` / 本地 log 完整写入
+    - **wrapper 4 种结构变种**（**2026-06-17 修 48 wrapper 实战发现**）— 找/修 no_agent wrapper 时**必须**先 ls 一遍确认属于哪种：
+      | 类型 | 数量 | 指纹 | 修法 |
+      |---|---|---|---|
+      | A. 标准模板 | ~43 | `if [ "$rc" -eq 0 ]; then\n  echo "job_id=..."\n  ...\n  echo "--- output_tail ---"\n  tail -n 20 "$run_log"\n  exit 0\nfi` | 直接清空 if 块留 `exit 0` |
+      | B. huben 变种 | 2 (`huben-forward-final.sh`, `huben-forward-regular.sh`) | 同 A 但 `tail -80` + **缺 `exit 0`** | 清空 if 块 + **补 `exit 0`** |
+      | C. fusion-pending-drain | 1 | if 块只有 1 行 `echo "confirmed=...=...=...=..."` + `exit 0` | 清空 echo 留 `exit 0` |
+      | D. 68f17d30 异常结构 | 1 (`68f17d30-5b09-471a-94bd-9087b67428e8.sh`) | **11 行公共 echo 在 if 块之外**（job_id/name/mode/log/started_at + 收尾 finished_at/duration/log_tail），if 块内仅 2 行 `status=ok` + `HERMES_CRON_OK` | **不能只动 if 块**——必须把前后公共 echo 也按 rc 分流到两个分支（**当前未根治**）|
+      - **auto_evolution_dispatcher.sh 不是 no_agent 模板**（是 wrapper 入口），跳过
+    - **派工-验证 闭环**（**2026-06-17 20:00-20:22 实战总结**）— 派 brief 后**大象必须独立验证 subagent self-report**，不要直接转发给主公：
+      1. **commit 验证**：`cd ~/.hermes && git log --oneline -1` → SHA 与 brief 报告一致；`git show --stat HEAD` → 文件数与 brief 一致
+      2. **抽样文件验证**：`sed -n '50,90p' <改的 wrapper>` → if 块内容确实变成 `exit 0`（或目标模板）
+      3. **运行时验证**：手动跑一个低风险 wrapper `bash ~/.hermes/scripts/cron/no_agent/<id>.sh >/tmp/stdout.txt 2>/tmp/stderr.txt` → `stdout bytes=0` 且 `local log` 写入；模拟失败 → `stdout` 有 status=failed
+      4. **报告**给主公时附：commit SHA + 独立验证 stdout/stderr 字节数 + log 文件路径
+      - **不验证 = 让 subagent 的 self-report 蒙混**——历史实战 2026-06-17 20:20 修 47 wrapper 时报告 5 项全过，大象独立验证发现 1 项边界 case D（68f17d30）未达标
+    - **不变量**：
+      - wrapper rc==0 → stdout 必空（哪怕内部有详细元数据，也只能 `>> "$run_log"` 写日志，不能进 stdout）
+      - wrapper rc!=0 → stdout 必非空（status+log_tail 是主公唯一能看到的失败线索）
+      - 同一 wrapper 模板不能混用："成功 echo 到 log、失败 echo 到 stdout" 是**唯一允许**的组合
+      - 派工 brief 写"修 no_agent wrapper 静默"时，**禁止**用"让 cron runner 改判定逻辑"为解决方案（改上游不可控），只走 wrapper 层修复
+    - **反例信号**（命中其一就是踩坑）：
+      - wrapper 改完发现 rc==0 飞书还收 → 检查 `echo "status=ok"` 是否还残留在 stdout
+      - rc!=0 飞书收不到 → 检查失败分支是否 `exit "$rc"` 而非 `exit 0`（误把失败也吞了）
+      - 静默生效但主公看不到审计 → 提醒主公从 `logs/cron/no_agent/*.log` 查（不是从飞书）
+    - **实战案例**：`references/no-agent-silent-vs-noise-2026-06-17.md`（含 scheduler.py:1398 完整规则、wrapper 模板 fingerprint、55b4f8ae commit 反向分析、统一设计 sed 模板、批量修法清单）
