@@ -181,6 +181,42 @@ bash scripts/review_gate.sh --tier medium
 git commit -m "feat(xxx): xxx"
 ```
 
+## review_gate OOM / SIGKILL 降级路径（2026-06-17 实战）
+
+**症状**：review_gate 跑 review 时进程被 SIGKILL（exit -9，signal 9）。根因通常是：
+- macOS jetsam（系统级 OOM 杀进程）
+- review 工具（opencode / codex）需要大内存，触发 jetsam
+- 验证（macOS）：`log show --predicate 'eventMessage contains "killed"' --last 1m`
+
+**降级 3 步**：
+
+1. **降 tier**：`--tier low`（不走 GLM/codex 大 review，只走 opencode low tier）
+2. **跳过二次 review**：`--single-review`（不跑第二次 high-risk codex review）
+3. **manual commit 兜底**：如果还 OOM，按 `gates.md` 第 96 行允许大象收口元规则变更 commit + commit message 标注 `"[review skipped: macOS OOM, tier low+single-review 仍被 SIGKILL]"`
+
+**降级命令**（首选）：
+```bash
+CODEX_REVIEW_PATHS="<files>" \
+CODEX_REVIEW_AUTO_COMMIT_MESSAGE="<msg>" \
+bash scripts/review_gate.sh --tier low --single-review
+```
+
+**manual commit 兜底**（降级还 OOM 时）：
+```bash
+git add <files>
+git commit -m "feat(xxx): <msg> [review skipped: macOS OOM, tier low+single-review 仍被 SIGKILL]"
+```
+
+**踩坑信号**（命中其中任一就要警觉 + 降级）：
+- `~/.hermes/scripts/review_gate.sh` 进程 exit -9（signal 9）—— 不是 exit 1/2/127
+- 4+ 文件改动 + 高 tier（`--tier high`）触发 OOM
+- 同 brief v1 跑通 + v2 改动量不大但 OOM → 怀疑 v2 diff 触发 review 工具内存峰值
+- `ps -p <pid> -o %cpu,%mem,etime` 显示高 %mem + 突然消失 = jetsam 杀进程
+
+**实战背景**（2026-06-17 technical_forecast v2 升级 4 文件 ~80 行 diff）：跑 review_gate 触发 macOS jetsam SIGKILL。改 `--tier low --single-review` 后正常 commit。如果还 OOM，走 manual commit + commit message 标注。
+
+**反例**（不要因为 OOM 跳过 review 直接 commit）：高风险路径（SQL / .env / provider / 凭据 / cron/jobs.json / 实盘 / 删除 / 破坏性 SQL）即使 OOM 也**必须**有 review 记录——manual commit 不算 review 收口，遇到高风险路径应 stop + flag 主公。
+
 ## Pitfalls
 
 ### pathspec 逗号格式已修复（2026-06-16）

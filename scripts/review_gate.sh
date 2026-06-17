@@ -514,11 +514,13 @@ do_rainevo_crystallize_before_commit() {
     fi
   fi
 
-  if python3 -m skills.rainevo.cli crystallize \
+  # cd 到 WORKSPACE 让 `python3 -m skills.rainevo.cli` 能找到 `skills` namespace package
+  # (skills/ 没有 __init__.py，必须 cwd 在 .hermes 下才能从 module path 启动)
+  if (cd "$WORKSPACE" && python3 -m skills.rainevo.cli crystallize \
     --task "$RAINEVO_TASK" \
     --verdict "$verdict_for_cli" \
     --conclusions "$RAINEVO_CONCLUSIONS" \
-    --domain "$RAINEVO_DOMAIN"; then
+    --domain "$RAINEVO_DOMAIN"); then
     echo "Crystallize: done"
     _write_review_gate_receipt "done"
     return 0
@@ -528,7 +530,7 @@ do_rainevo_crystallize_before_commit() {
     local ts source_memory_id
     ts="$(date -u +"%Y%m%dT%H%M%SZ")"
     source_memory_id="$(_rainevo_sanitize_task_for_id "$RAINEVO_TASK")-fallback-${ts}"
-    if python3 -m skills.rainevo.cli write "$RAINEVO_CONCLUSIONS" --source-memory-id "$source_memory_id"; then
+    if (cd "$WORKSPACE" && python3 -m skills.rainevo.cli write "$RAINEVO_CONCLUSIONS" --source-memory-id "$source_memory_id"); then
       echo "Crystallize: fallback_raw_done"
       _write_review_gate_receipt "fallback_raw_done"
       return 0
