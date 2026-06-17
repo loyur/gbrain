@@ -71,7 +71,75 @@ next_run_at = 2026-06-20                 # 还没到下次窗口
 | `feishu auth failed` / `token expired` | 通道配置问题 | 派工青龙查 credentials；青龙失败后朱雀出方案，再交青龙 |
 | `delivery channel not configured` | 配置缺失 | 派工青龙查 channel setup；青龙失败后朱雀出方案，再交青龙 |
 
-## 5. Worked Example（2026-06-15 12:00 巡检）
+## 5. Read 上轮 watcher brief 作为本轮 baseline（高效复用）
+
+`/Users/loyuruan/.hermes/cron/output/cron-heal-watcher/` 目录是 watcher 自己的 brief 落盘区。每 6h watcher 跑一次会留一份 brief_*.md。**本轮巡检第一步**就该先 `ls -lat` 这个目录、读最近 1-2 份 brief：
+
+- 复用上轮已经查过的 git commit hash、heal_state 快照、output md 路径
+- 直接对上轮结论做"是否还成立"判定（fix 已 commit？是否到下次窗口？是否产生新失败？）
+- 大幅减少重复 `git log --all` / `cat output/*` 工具调用
+
+**判定模板**：
+
+```bash
+# 入口动作 1：列上轮 brief
+ls -lat /Users/loyuruan/.hermes/cron/output/cron-heal-watcher/ | head -5
+
+# 入口动作 2：读最近 1 份 brief（最近 6h 一定有一份）
+ls -t /Users/loyuruan/.hermes/cron/output/cron-heal-watcher/brief_*.md | grep -v 'brief_d' | head -1 | xargs cat
+```
+
+**实战（2026-06-17 18:01）**：上轮 06:01 brief 已分析 3 个 error（tushare-ths-member-weekly / huben-forward-final / 821e3498 OOM）+ 1 never_run（unified-upgrader-weekly）。本轮只需：
+1. `jobs.json` 二次确认 `last_status`（3 → 2，821e3498 已 self-recover）
+2. `git log` 二次确认 fix commit 仍在 HEAD
+3. `next_run_at` 是否已到窗口
+
+结论：本轮无新异常，本轮 brief 直接写"沿用上轮结论"。
+
+**Watcher brief 文件名约定**：
+- 标准：`brief_<YYYY-MM-DD_HH-MM>-<num-error-jobs>-error-jobs.md`（如 `brief_2026-06-17_18-01-two-error-jobs.md`）
+- 异常命名：`brief_<job-id>_<topic>.md`（如 `brief_d2a1df47_psycopg.md`、`brief_tushare_ths_member.md`）
+- 命名包含 error-jobs 数量便于 grep 趋势
+
+## 5b. OOM 后 runner 自动重跑成功 — 区分"真自愈"与"runner 重试"
+
+### 现象
+
+`jobs.json.last_status=ok` 但同一天有 ≥ 2 个 output md：
+- 第一个：OOM kill (rc=-9) 或其他致命错误
+- 第二个：silent（empty output）
+
+### 根因
+
+runner 在 OOM kill / 致命错误后会**自动重试一次**。第二次 silent 成功不代表根因已修，只是 runner 用新进程组跑过了。
+
+### 判定准则
+
+| 信号 | 含义 |
+|---|---|
+| 一天 2 次 run、第一次 OOM、第二次 silent ok | runner 重试成功；**下次窗口再观察** |
+| `total_heals=0`（未走 self-heal 路径） | 不是 fix 自愈，是 runner 重试 |
+| `consecutive_failures=0` | 上次错误已被新一次 success 重置 |
+| 下次窗口（6/18 05:20）仍 OOM | 复发 → 升级青龙核查并发/内存 |
+| 下次窗口 ok | 真正自愈（runner 资源窗口期过去了） |
+
+### 与 0 字节 log 早死的区别
+
+| 模式 | 关键证据 | 处理 |
+|---|---|---|
+| OOM 后 runner 重试成功 | 第一次 OOM md + 第二次 silent md | 下次窗口再观察，复发升级 |
+| wrapper 早死（系统压力） | 同窗口 ≥ 2 job 都是 0 字节 | 见 `cron-empty-log-system-pressure.md`，不派工 |
+| `consecutive_failures=0` + `last_status=ok` + 多次 OOM 历史 | OOM 反复但每次都被 runner 重试救回 | **更危险**：表面正常实则脆弱，下次若 runner 不重试就真挂；升级青龙 |
+
+### 实战（2026-06-17 18:01）
+
+821e3498 Wiki 增量路由编译窗口 05:20：
+- 5:23 OOM kill (rc=-9) — output md `2026-06-17_05-23-54.md`
+- 8:01 silent 成功 — output md `2026-06-17_08-01-02.md`
+- jobs.json `last_status=ok`，`consecutive_failures=0`，`total_heals=0`
+- 处置：判定为 runner 重试成功，brief 写"6/18 05:20 再观察 1 次"，不复查 OOM 根因（但 OOM 已自愈过 2 次历史，需关注）
+
+## 6. Worked Example（2026-06-15 12:00 巡检）
 
 **输入**：
 - `jobs.json` 有 1 个 `last_status=error`（tushare-ths-member-weekly）+ 1 个非空 `last_delivery_error`（crawl-04-post-market）
@@ -99,15 +167,16 @@ $ rg -A6 '"tushare-ths-member-weekly":' /Users/loyuruan/.hermes/state/cron_heal_
 
 **输出**：[SILENT] 或简短 Markdown 异常表，**不派青龙**。
 
-## 6. 常见坑
+## 7. 常见坑
 
 - **别只读 `jobs.json.last_status`** — 它是上一次 run 的快照。脚本修了之后这个字段不会自动更新，要等下次 run 跑过才会刷成 "ok"。
 - **别用 `hermes cron runs`** — 这个子命令不存在。只能从 `output/<job-id>/*.md` 读 run 产物。
 - **`last_delivery_error` 不等于任务失败** — 投递 best-effort 模式下，任务跑成功但消息没发出去，照样会写 `last_delivery_error`。
 - **heal_state 有两个 section** — `crontab_jobs`（系统 crontab 跟踪）和 `jobs`（Hermes cron 跟踪），新派工的是 Hermes cron 走 `jobs` 字段。
 - **未提交改动要看 `git status`** — 自愈轮期间青龙的 fix 还没 commit 之前，`cron/jobs.json` 可能被 delivery 写入留下 `M cron/jobs.json` 状态，这不算异常。
+- **OOM 后静默成功 ≠ 根因已修** — runner 会自动重试，看 `total_heals=0` 区分。详见 §5b。
 
-## 7. 多 error job 全扫描 + 根因类修复跨 job 判定
+## 8. 多 error job 全扫描 + 根因类修复跨 job 判定
 
 **陷阱 1：不要只盯最显眼的 error job**
 

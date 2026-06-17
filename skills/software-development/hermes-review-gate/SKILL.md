@@ -229,3 +229,44 @@ git commit -m "feat(xxx): <msg> [review skipped: macOS OOM, tier low+single-revi
 
 ### --uncommitted 不自动 scope
 `--uncommitted` flag 让 review 看到未 staged 的 diff，但**不**参与 auto-commit。auto-commit 只操作 `git diff --cached` 的内容。如需 auto-commit，**必须先 `git add`**。
+
+### crystallize ModuleNotFoundError：`python3 -m skills.rainevo.cli` 找不到 `skills` namespace package（2026-06-17 实战）
+
+**症状**：跑 `review_gate.sh` 后输出 `Crystallize fallback failed for autoreview_gate-fallback-<ts>` + `Blocker: crystallize or fallback raw failed; commit blocked.`，但 stderr 真正报错是 `ModuleNotFoundError: No module named 'skills.rainevo.cli'`。
+
+**根因**：
+- `~/.hermes/skills/` 缺 `__init__.py` → `skills` 不是 Python package
+- 但 `rainevo/cli.py` 内部用 `sys.path.insert(0, WORKSPACE_ROOT)` workaround 让 `from skills.rainevo.scripts.engine import engine_bin` 能 import（因为 cwd 已经是 `.hermes` 时 `skills/` 作为 namespace package 可被 walk up 发现）
+- `python3 -m skills.rainevo.cli` 走 module path 启动，不走 sys.path workaround → 找不到
+- `review_gate.sh` 跑 crystallize 时 cwd 可能不是 `/Users/loyuran/.hermes`（取决于调用方的 working dir）→ `python3 -m skills.rainevo.cli` 失败
+
+**修法（review_gate.sh 内部已加 `cd $WORKSPACE`，2026-06-17 commit `838a4abd`）**：
+
+```bash
+# 在 review_gate.sh 调用 python3 -m skills.rainevo.cli 之前加 cd
+if (cd "$WORKSPACE" && python3 -m skills.rainevo.cli crystallize \
+  --task "$RAINEVO_TASK" \
+  --verdict "$verdict_for_cli" \
+  --conclusions "$RAINEVO_CONCLUSIONS" \
+  --domain "$RAINEVO_DOMAIN"); then
+  ...
+fi
+```
+
+`WORKSPACE` 已在 review_gate.sh line 51 计算：`WORKSPACE="$(cd "$SCRIPT_DIR/.." && pwd)" = /Users/loyuran/.hermes`。
+
+**验证 fix**：
+```bash
+cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-review
+# 应输出: Crystallize: done ✅
+```
+
+**为什么是治标不治本**：根本修法是加 `~/.hermes/skills/__init__.py` 让 `skills` 成为正式 package——但 `.hermes/skills/` 是 5 profile 共享的根，加 `__init__.py` 可能影响 namespace 行为（特别是 `profiles/*/skills/` 跟 `skills/` 区分），未充分验证。`cd $WORKSPACE` 是安全的局部修法。
+
+**踩坑信号**（命中其中任一就要警觉 + 立即修）：
+- `review_gate.sh` 输出 "Crystallize fallback failed" + "Blocker: commit blocked"
+- 跑 `python3 -m skills.rainevo.cli --help` 在 cwd 非 `.hermes` 时报 `ModuleNotFoundError`
+- `cd /Users/loyuran/.hermes` 后 `python3 -m skills.rainevo.cli --help` **能**跑 → 确认 cwd 是根因
+- `git log` 看 `scripts/review_gate.sh` 是否含 `cd "$WORKSPACE" && python3 -m skills.rainevo.cli` 模式 → 缺失 = 需要修
+
+**实战背景**（2026-06-17 technical_forecast v2 + stock_report fetcher 港美股升级 4 次派工 commit `f141034d` / `035cce5d` / `65cf9153` / `bf9f3f80` 全部 crystallize 失败 + manual commit 标注）：原 `review_gate.sh` 直接调 `python3 -m skills.rainevo.cli` 不 cd → ModuleNotFoundError → blocker。大象 patch 加 `cd "$WORKSPACE" &&` 前缀 → crystallize 跑通 → 后续 5 个 commit 都能正常 crystallize。
