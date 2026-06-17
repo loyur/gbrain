@@ -109,6 +109,9 @@ skills/rainevo/wiki_manager/prompts/
 skills/rainevo/gbrain/bin/
 skills/rainevo/gbrain/*.log
 
+# SupremeFormless evening report 产出（不入库，历史已清理）
+skills/SupremeFormless/public/evening_report/
+
 # Dependency and build products
 /lsp/
 __pycache__/
