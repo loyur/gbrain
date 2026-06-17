@@ -25,6 +25,16 @@ start=$SECONDS
 rc=$?
 elapsed=$((SECONDS - start))
 
+# A1: SIGKILL 重试 — 若 exit=-9（SIGKILL），sleep 30s 后重试一次
+if [ "$rc" -eq -9 ] || [ "$rc" -eq 137 ]; then
+  echo "[RETRY] exit -9 (SIGKILL), retrying once in 30s" >> "$run_log"
+  sleep 30
+  start=$SECONDS
+  /bin/bash "$cmd_file" >>"$run_log" 2>&1
+  rc=$?
+  elapsed=$((SECONDS - start))
+fi
+
 
 if [ "$rc" -eq 0 ]; then
   echo "job_id=$JOB_ID"

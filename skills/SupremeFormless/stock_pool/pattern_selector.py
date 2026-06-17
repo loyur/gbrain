@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import resource
+import signal
 import sys
 import time
 import json
@@ -456,6 +458,11 @@ def run(target_date: Optional[date] = None, dry_run: bool = False):
     if target_date is None:
         target_date = date.today()
 
+    # 注意：此 handler 对 SIGKILL 无效（SIGKILL 不可捕获）；
+    # 仅覆盖"若是 SIGTERM（而非 SIGKILL）"的情境并留痕。
+    signal.signal(signal.SIGTERM, lambda *_: (print("[KILLED] by SIGTERM", flush=True), sys.exit(130)))
+    _start = time.time()
+
     conn = psycopg.connect(DB_DSN)
     try:
         trade_date = get_trade_date(conn, target_date)
@@ -464,6 +471,8 @@ def run(target_date: Optional[date] = None, dry_run: bool = False):
             return
         td_str = str(trade_date)
         print(f"[INFO] Trade date: {td_str}")
+
+        print(f"[STAGE] scan_start rss={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}KB")
 
         # 1. 全市场扫描形态
         cur = conn.execute(
@@ -511,6 +520,8 @@ def run(target_date: Optional[date] = None, dry_run: bool = False):
             print(f"[INFO] Scan completed with {scan_errors} errors", file=sys.stderr)
 
         print(f"[INFO] Pattern candidates: {len(candidates)}, errors: {scan_errors}")
+
+        print(f"[STAGE] score_start n={len(candidates)} rss={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}KB elapsed={time.time() - _start:.1f}s")
 
         # 2. 全量补算 PnL 评分
         pnl_date = td_str
@@ -593,6 +604,7 @@ def run(target_date: Optional[date] = None, dry_run: bool = False):
 
 
         # 4. 写入：current + history + stock_pool 兼容层
+        print(f"[STAGE] write_start rss={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}KB elapsed={time.time() - _start:.1f}s")
         if not dry_run:
             run_id = f"pattern_selector:{td_str}:{datetime.now().strftime('%Y%m%d%H%M%S')}"
             print(f"\n[WRITE] 写入形态股票池 current/history + stock_pool 兼容层...")
