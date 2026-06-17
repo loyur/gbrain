@@ -1,6 +1,6 @@
 ---
 name: stock_report
-description: 个股投资研究报告生成模块（4 层架构：Data/Signal/Decision/Report）。对标券商投行标准；CLI 入口 `analysis/stock_report/cli.py <CODE>`，输出 Markdown/HTML。wiki_context.py 完整版已落地（commit d61dca1c，2026-06-17）：4 类市场路径 + frontmatter 3-tier fallback。fetcher.py 多市场路由已落地（commit 2933799f → 2026-06-17 refactor）：A 股/港股/美股/台湾股。港股：tushare pro_hk_daily → Tencent HTTP K-line；美股：yfinance → Tencent HTTP 实时。Scope：SF 主要 A 股（2026-06-17 主公明确），港股/美股/台湾股支持保留但不在主公日常使用范围。
+description: 个股投资研究报告生成模块（4 层架构：Data/Signal/Decision/Report）。对标券商投行标准；CLI 入口 `analysis/stock_report/cli.py <CODE>`，输出 Markdown/HTML。wiki_context.py 完整版已落地（commit d61dca1c，2026-06-17）：4 类市场路径 + frontmatter 3-tier fallback。fetcher.py 多市场路由落地（commit 65cf9153，2026-06-17）：A 股/港股/美股/台湾股。港股：tushare pro_hk_daily → Tencent HTTP K-line；美股：yfinance → Tencent HTTP 实时。Scope：SF 主要 A 股（2026-06-17 主公明确），港股/美股/台湾股支持保留但不在主公日常使用范围。
 version: 1.2.0
 author: 大象
 platforms: [linux, macos]
