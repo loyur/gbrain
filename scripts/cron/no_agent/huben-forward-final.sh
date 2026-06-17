@@ -24,6 +24,15 @@ echo "[$(date -Iseconds)] starting huben-forward-final (timeout 12600s)" > "$run
 export HUBEN_SKIP_CDP_CHECK="${HUBEN_SKIP_CDP_CHECK:-1}"
 source "/Users/loyuruan/.hermes/scripts/cron/lib/huben_health_check.sh"
 
+# Memory pressure pre-check — soft degrade on high pressure to mitigate OOM SIGKILL.
+# macOS kern.memorystatus_vm_pressure_level: 1=normal 2=warn 3=urgent 4=critical
+_mem_lvl="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+echo "[$(date -Iseconds)] mem_pressure_level=$_mem_lvl" >> "$run_log"
+if [ "$_mem_lvl" -ge 3 ] 2>/dev/null; then
+  echo "[$(date -Iseconds)] WARN high memory pressure (level=$_mem_lvl), soft-degrade: capping FORWARD_ZSXQ_LIMIT=80" >> "$run_log"
+  export FORWARD_ZSXQ_LIMIT=80
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc 'set -o pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab; LOG=/Users/loyuruan/.hermes/logs/system_crontab/huben-forward-final.log; FORWARD_DRAIN_ALL=1 FORWARD_SOFT_TIMEOUT=9000 FORWARD_HARD_TIMEOUT=12600 FORWARD_ZSXQ_DELAY_SECONDS=45 FORWARD_ZSXQ_JITTER_SECONDS=5 /bin/bash /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_forward_zsjx.sh > "$LOG" 2>&1; RC=$?; echo "转发日志: $LOG"; echo "---最后20行---"; tail -20 "$LOG" 2>/dev/null | head -20; echo "---"; echo "HERMES_CRON_EXIT huben-forward-final rc=$RC"; exit $RC'
 HERMES_CRON_COMMAND
@@ -32,29 +41,48 @@ chmod +x "$cmd_file"
 started_at="$(date -Iseconds)"
 start=$SECONDS
 _HARD_TIMEOUT=12600
-if command -v gtimeout >/dev/null 2>&1; then
-  # Process-group kill: gtimeout's SIGTERM/SIGKILL only reaches the wrapper
-  # shell, leaving the forwarder (zsh→python→node browser) running past the
-  # hermes cron script_timeout (14400s). Job control (set -m) puts the child
-  # tree in its own process group; after gtimeout returns we kill the whole
-  # group so the hard-timeout actually terminates the forward process tree.
-  set -m
-  gtimeout --kill-after=60 "$_HARD_TIMEOUT" /bin/bash "$cmd_file" >"$run_log" 2>&1 &
-  _grp=$!
-  wait "$_grp" 2>/dev/null
-  rc=$?
-  kill -KILL -"$_grp" 2>/dev/null || true
-  set +m
-else
-  echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
-  /bin/bash "$cmd_file" >"$run_log" 2>&1
+
+# Run the forward command once with gtimeout process-group kill.
+_run_forward_once() {
+  if command -v gtimeout >/dev/null 2>&1; then
+    # Process-group kill: gtimeout's SIGTERM/SIGKILL only reaches the wrapper
+    # shell, leaving the forwarder (zsh→python→node browser) running past the
+    # hermes cron script_timeout (14400s). Job control (set -m) puts the child
+    # tree in its own process group; after gtimeout returns we kill the whole
+    # group so the hard-timeout actually terminates the forward process tree.
+    set -m
+    gtimeout --kill-after=60 "$_HARD_TIMEOUT" /bin/bash "$cmd_file" >>"$run_log" 2>&1 &
+    local _grp=$!
+    wait "$_grp" 2>/dev/null
+    local _rc=$?
+    kill -KILL -"$_grp" 2>/dev/null || true
+    set +m
+    return "$_rc"
+  else
+    echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
+    /bin/bash "$cmd_file" >>"$run_log" 2>&1
+    return $?
+  fi
+}
+
+_run_forward_once
+rc=$?
+
+# A1: SIGKILL 外层重试 — macOS launchd/RunningBoard 偶发 SIGKILL 或瞬时内存压力
+# 可能在运行中段杀进程（family B：非零字节 run_log、forward.log 戛然而止无 traceback）。
+# 转发是幂等的（forwarded_to_huben mark + 幂等查询），重跑会跳过已 mark 的记录从断点
+# 继续，所以重试安全。最多 1 次，不写 while 循环避免长任务叠跑。
+if [ "$rc" -eq -9 ] || [ "$rc" -eq 137 ]; then
+  echo "[$(date -Iseconds)] exit $rc (SIGKILL), retrying once in 30s — forward is idempotent" >> "$run_log"
+  sleep 30
+  _run_forward_once
   rc=$?
 fi
 # gtimeout rc=124 = hard-timeout reached. For final drain-all, partial forward
 # within the budget is the designed behavior (remaining items are picked up by
 # regular rounds), so normalize to success rather than reporting cron failure.
 if [ "${rc:-0}" -eq 124 ]; then
-  echo "[$(date -Iseconds)] hard-timeout ${_HARD_TIMEOUT}s reached, partial forward completed (rc 124->0)" >>"$run_log"
+  echo "[$(date -Iseconds)] hard-timeout ${_HARD_TIMEOUT}s reached, partial forward completed (rc 124->0)" >> "$run_log"
   rc=0
 fi
 elapsed=$((SECONDS - start))

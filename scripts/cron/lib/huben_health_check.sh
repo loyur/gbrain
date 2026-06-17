@@ -40,12 +40,12 @@ _huben_health_check() {
     fi
   fi
 
-  # 3. CDP 端口在听（浏览器 fallback 需要）— 软警告
-  # 主路径是 HTTP API（zsxq-cli），浏览器/CDP 仅作 fallback；
-  # fallback 不可用不应 fail 主路径，仅记一条 WARN 到 stderr。
-  # 仍可通过 HUBEN_SKIP_CDP_CHECK=1 静默该警告。
+  # 3. CDP 端口在听（浏览器 fallback 需要）— 软警告（默认跳过）
+  # CDP 常驻浏览器已退役（API 直发为主路径），chrome_cdp_proxy 不再维护。
+  # 两个 huben wrapper 均显式 HUBEN_SKIP_CDP_CHECK=1；此处默认也跳过，
+  # 仅当显式 HUBEN_SKIP_CDP_CHECK=0 时才检查（保留向后兼容的应急入口）。
   # 端口优先从 FORWARD_BROWSER_CDP_URL 提取，其次从 state/huben_chrome_port 读取。
-  if [[ -z "${HUBEN_SKIP_CDP_CHECK:-}" ]]; then
+  if [[ "${HUBEN_SKIP_CDP_CHECK:-1}" == "0" ]]; then
     local cdp_url="${FORWARD_BROWSER_CDP_URL:-}"
     local cdp_port=""
     if [[ -n "$cdp_url" ]]; then
@@ -102,7 +102,7 @@ except Exception:
     exit 78  # EX_CONFIG
   fi
 
-  echo "[huben_health_check] OK"
+  echo "[huben_health_check] OK" >&2
 }
 
 _huben_health_check
