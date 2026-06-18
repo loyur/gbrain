@@ -146,8 +146,10 @@ run_qingshe_with_timeout() {
         sleep 10
         elapsed=$((elapsed + 10))
     done
+    set +e  # ← I-003 fix-up: wrap wait, prevent non-zero wait rc from triggering set -e early exit
     wait "$qpid" 2>/dev/null
     local rc=$?
+    set -e  # ← I-003 fix-up: restore set -e after wait
     QINGSHE_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
     rm -f "$tmp_out"
     QINGSHE_EXIT=$rc
