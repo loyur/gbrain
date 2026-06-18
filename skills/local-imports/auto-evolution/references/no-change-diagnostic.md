@@ -10,8 +10,8 @@
 
 **鉴别流程** (大象看到 no_change wiki 必跑):
 
-1. `ls reports/agent_artifacts/<date>/trace_*.json 2>/dev/null` → 有 = 路径 A; 无 = 路径 B
-2. `cat reports/agent_artifacts/<date>/qingshe_raw.log` → 完整 stdout = 路径 A; "API call failed" = 路径 B
+1. `ls ~/.hermes/reports/agent_artifacts/<date>/trace_*.json 2>/dev/null` → 有 = 路径 A; 无 = 路径 B
+2. `cat ~/.hermes/reports/agent_artifacts/<date>/qingshe_raw.log` → 完整 stdout = 路径 A; "API call failed" = 路径 B
 3. `awk '/^<date>/' ~/.hermes/logs/llama/llama-27b.log` → 时间窗内有 chat 请求 = 路径 A; 0 请求 = 路径 B (LLM 端没触达, 客户端 SDK 病)
 4. `ls -la ~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/<date>.md` mtime 对比 cron 自然触发时间 → mtime ≈ 自然触发 = 路径 A; mtime ≈ 手动 run 时刻 = 路径 C
 

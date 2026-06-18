@@ -80,7 +80,7 @@ The full command surface (`init-run`, `eval-wiki-compile`, `run-wiki-compile-swe
 ## Daily Flow
 
 1. Pick one target only.
-   - **Before picking, read recent traces.** A proposer that sees past candidates' full traces proposes better next targets than one reading only scores (Meta-Harness, arXiv 2603.28052). Read the most recent 3 days' `reports/agent_artifacts/<date>/trace_*.json` and the `raw_output_log` they point at — look for the stage that failed last time (a `quick_validate` miss means the skill never triggered; a `grader` miss means a required field dropped; a `comparator` loss means a candidate that scored but regressed). The next target should address the most recent unresolved failure mode, not redo a green path.
+   - **Before picking, read recent traces.** A proposer that sees past candidates' full traces proposes better next targets than one reading only scores (Meta-Harness, arXiv 2603.28052). Read the most recent 3 days' `~/.hermes/reports/agent_artifacts/<date>/trace_*.json` and the `raw_output_log` they point at — look for the stage that failed last time (a `quick_validate` miss means the skill never triggered; a `grader` miss means a required field dropped; a `comparator` loss means a candidate that scored but regressed). The next target should address the most recent unresolved failure mode, not redo a green path.
 2. On even Asia/Shanghai dates, choose an optimization target from frequent or high-cost daily workflows.
 3. On odd Asia/Shanghai dates, choose a bugfix target from failures, review findings, cron errors, or repeated manual corrections.
 4. **Confirm execution tools are available.** At minimum one of: `delegate_task`, `terminal`/bash, `cronjob`, or Kanban dispatcher. If none of these tools exist in the current session, switch to **write-only mode**: produce the Brief, write the wiki record as `blocked`, and skip all execution steps (5–7). Do not guess at a fix or fabricate a dispatch.
@@ -107,7 +107,7 @@ Required fields:
 
 - target and risk tier
 - run mode: `daily_cron`, `manual_single`, or `manual_multi_round`
-- **trace_dir** — path to `reports/agent_artifacts/<date>/` holding this run's `trace_*.json`. The wiki record points to traces; it does not inline them. A reader needing the root cause opens the trace, not the wiki.
+- **trace_dir** — path to `~/.hermes/reports/agent_artifacts/<date>/` holding this run's `trace_*.json`. The wiki record points to traces; it does not inline them. A reader needing the root cause opens the trace, not the wiki.
 - per-round summaries for every round attempted in the run
 - final outcome: success, failure, blocked, or no_change
 - changed source or core Markdown files
@@ -123,7 +123,7 @@ Template:
 - mode: <daily_cron|manual_single|manual_multi_round>
 - target: <path or workflow>
 - risk_tier: <low|medium-low|medium-high>
-- trace_dir: <reports/agent_artifacts/<date>/ holding trace_*.json, or none>
+- trace_dir: <~/.hermes/reports/agent_artifacts/<date>/ holding trace_*.json, or none>
 - outcome: <success|failure|blocked|no_change>
 - source_changes/commits: <paths + hashes, or none>
 - no_commit_reason: <reason or none>
@@ -184,7 +184,7 @@ Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，�
    - Record which stage decided, and why, in the trace (§Execution Trace Capture). The stage that decided is the lesson the next run reads.
 8. Keep the patch only when `comparator` decision is `keep` (metric strictly improves or repro fixed).
 9. Restore the snapshot and record discard when any stage fails — write the trace with `decision: restore` and the failing stage's detail. The discard trace is as valuable as the keep trace; do not skip it.
-10. **Write the round's trace** to `reports/agent_artifacts/<date>/trace_<NN>.json` before moving to the gate. No round is complete without a trace file.
+10. **Write the round's trace** to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json` before moving to the gate. No round is complete without a trace file.
 11. Run fresh verification plus `scripts/review_gate.sh --uncommitted` before git landing. For medium-high risk, set `REVIEW_TIER=high` so the unified gate performs double review.
 
 Task notes live under `ai/autoresearch/tasks/`. Runtime artifacts go under `run/autoresearch/` or `reports/agent_artifacts/`.
@@ -221,7 +221,7 @@ Every candidate round writes one trace file. The trace — not the wiki summary 
 
 ### Trace schema
 
-Write to `reports/agent_artifacts/<date>/trace_<NN>.json`. The full JSON schema (with field-by-field rationale and `decision` value semantics) lives in `references/trace-schema.md`. The 28-line schema block is intentionally kept out of this file to keep the long code-block lint quiet and the contract itself close to a single read.
+Write to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json`. The full JSON schema (with field-by-field rationale and `decision` value semantics) lives in `references/trace-schema.md`. The 28-line schema block is intentionally kept out of this file to keep the long code-block lint quiet and the contract itself close to a single read.
 
 ### Trace rules
 
@@ -265,7 +265,8 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **Dispatching without execution tools** — outcome `blocked`, list missing tools, write wiki. See `references/2026-06-13-tool-gap-fallback.md`.
 - **Dispatcher Broken pipe fallback** — When cron dispatcher → qingshe pipeline fails (Broken pipe / 27B down / timeout), fall back to direct `delegate_task` from main session. See `references/dispatcher-fallback-manual-delegate.md`. Verified 2026-06-18 (3 rounds, all successful).
 - **Dispatcher 超时 ≠ qingshe 失败** — dispatcher 的翻译后处理（baihu）可能因 27B Broken pipe 超时，但 qingshe 实际已完成执行（有 trace + commit）。先检查 `trace_*.json` 和 `git log` 再决定是否重跑。见 `references/dispatcher-fallback-manual-delegate.md §场景二`。
-- **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — see `references/ai-wiki-path-anti-pattern.md` (real precedent: 2026-06-11 / 06-12 records polluted the source repo in `3d36729`).
+- **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — See `references/ai-wiki-path-anti-pattern.md` (real precedent: 2026-06-11 / 06-12 records polluted the source repo in `3d36729`).
+- **27B idle sleep causing mid-task Broken pipe** — llama-server `--sleep-idle-seconds 300` 导致长任务中后段 httpx stale connection。prewarm 只保护第一跳，详见 `references/27b-broken-pipe-delegate-path.md`。
 - **Compressing the execution trace to a score/summary** — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
 - **Judging by a single eyeballed number** — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
 - **Skipping the trace for a discard** — `decision: restore` traces are the lessons that stop the next run from proposing the same dead end.
