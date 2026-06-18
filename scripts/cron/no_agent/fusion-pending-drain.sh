@@ -15,6 +15,18 @@ mkdir -p "$LOG_DIR"
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/fusion-pending-drain_${stamp}.log"
 
+# Memory pressure pre-check — soft degrade on high pressure to mitigate OOM SIGKILL.
+# macOS kern.memorystatus_vm_pressure_level: 1=normal 2=warn 3=urgent 4=critical
+echo "[$(date -Iseconds)] starting fusion-pending-drain" > "$run_log"
+_mem_lvl="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+echo "[$(date -Iseconds)] mem_pressure_level=$_mem_lvl" >> "$run_log"
+# Critical memory pressure (level 4): macOS jetsam is actively killing processes.
+# Running drain here guarantees SIGKILL mid-run. Defer to next cron tick instead.
+if [ "$_mem_lvl" -ge 4 ] 2>/dev/null; then
+  echo "[$(date -Iseconds)] SKIP drain: mem_pressure=$_mem_lvl (critical) — deferring to next run" >> "$run_log"
+  exit 0
+fi
+
 # peek pending count — 去除空白后判断，空则静默退出 (no_agent 静默原则)
 pending_count=$(wc -l < "$PENDING_FILE" 2>/dev/null | tr -d '[:space:]')
 pending_count=${pending_count:-0}

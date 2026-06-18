@@ -19,6 +19,21 @@ trap cleanup EXIT
 # Early output to prevent 0-byte diagnostic stalls
 echo "[$(date -Iseconds)] starting huben-forward-regular (timeout 3000s)" > "$run_log"
 
+# Memory pressure pre-check — soft degrade on high pressure to mitigate OOM SIGKILL.
+# macOS kern.memorystatus_vm_pressure_level: 1=normal 2=warn 3=urgent 4=critical
+_mem_lvl="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+echo "[$(date -Iseconds)] mem_pressure_level=$_mem_lvl" >> "$run_log"
+# Critical memory pressure (level 4): macOS jetsam is actively killing processes.
+# Running forward here guarantees SIGKILL mid-run. Defer to next cron tick instead.
+if [ "$_mem_lvl" -ge 4 ] 2>/dev/null; then
+  echo "[$(date -Iseconds)] SKIP forward: mem_pressure=$_mem_lvl (critical) — deferring to next run" >> "$run_log"
+  exit 0
+fi
+if [ "$_mem_lvl" -ge 3 ] 2>/dev/null; then
+  echo "[$(date -Iseconds)] WARN high memory pressure (level=$_mem_lvl), soft-degrade: capping FORWARD_ZSXQ_LIMIT=80" >> "$run_log"
+  export FORWARD_ZSXQ_LIMIT=80
+fi
+
 # Preflight health check — use absolute path so it works regardless of
 # HERMES_HOME pointing to a profile subdirectory (observed qinglong).
 # CDP 常驻已退役（API 直发为主路径），跳过 CDP 端口检查。
