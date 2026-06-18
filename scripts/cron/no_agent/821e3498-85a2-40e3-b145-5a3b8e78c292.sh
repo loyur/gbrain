@@ -25,6 +25,19 @@ start=$SECONDS
 rc=$?
 elapsed=$((SECONDS - start))
 
+# === A1 SIGKILL retry (pitfall 14, 2026-06-18 I-002) ===
+# 一次性 SIGKILL 兜底：家族 B 运行中段被杀（7:57 wiki_compile_router_cron.log 评分中段 returncode -9）
+# 不写 while 循环防叠跑；不依赖 finance/compiled 产物判定（plan 截断时 mtime 不可信）
+# 验证：SIGKILL 1 次内 30s 重试，2 次仍 fail 则让 cron scheduler 报告
+if [ "$rc" -eq -9 ] || [ "$rc" -eq 137 ]; then
+  echo "[A1-retry] $(date -Iseconds) exit -9 (SIGKILL) detected, retrying once in 30s" >>"$run_log"
+  sleep 30
+  start=$SECONDS
+  /bin/bash "$cmd_file" >>"$run_log" 2>&1
+  rc=$?
+  elapsed=$((SECONDS - start))
+  echo "[A1-retry] $(date -Iseconds) retry rc=$rc duration=${elapsed}s" >>"$run_log"
+fi
 
 if [ "$rc" -eq 0 ]; then
   # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
