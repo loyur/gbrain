@@ -17,16 +17,52 @@ _huben_health_check() {
   local now
   now=$(date +%s)
 
-  # 1. Cookies 文件存在且 mtime < 5 天
+  # 1. Cookies 文件存在性、自动刷新与过期检查
   if [[ -z "${HUBEN_SKIP_COOKIE_CHECK:-}" ]]; then
     local cookies_file="${HOME}/.config/zsxq_cookies.json"
     if [[ ! -f "$cookies_file" ]]; then
       errors+=("cookies 文件不存在: $cookies_file")
     else
-      local cookie_mtime cookie_age max_age
+      local cookie_mtime cookie_age
       cookie_mtime=$(stat -f "%m" "$cookies_file" 2>/dev/null || echo 0)
       cookie_age=$(( now - cookie_mtime ))
-      max_age=$(( 5 * 86400 ))
+
+      # 自动刷新：cookies 接近过期（>4天/345600s）时从 Chrome cookie store 刷新
+      local auto_refresh_threshold=$(( 4 * 86400 ))
+      if [[ "$cookie_age" -gt "$auto_refresh_threshold" ]]; then
+        local refreshed=0
+        local new_token
+        new_token=$(python3 -c "
+import browser_cookie3, json, os, datetime
+from pathlib import Path
+try:
+    cj = browser_cookie3.chrome(domain_name='zsxq.com')
+    cookies = {c.name: c.value for c in cj if c.value}
+    if 'zsxq_access_token' not in cookies:
+        exit(1)
+    now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime('%Y-%m-%dT%H:%M:%S+08:00')
+    cookies['domain'] = '.zsxq.com'
+    cookies['updated_at'] = now
+    cookies['source'] = 'chrome_browser_cookie3_refresh'
+    Path('$cookies_file').write_text(json.dumps(cookies, indent=2))
+    print('OK')
+except Exception as e:
+    print(f'FAIL: {e}')
+    exit(1)
+" 2>/dev/null) && refreshed=1 || refreshed=0
+
+        if [[ "$refreshed" -eq 1 ]]; then
+          # 刷新成功，重新计算 mtime
+          cookie_mtime=$(stat -f "%m" "$cookies_file" 2>/dev/null || echo 0)
+          cookie_age=$(( now - cookie_mtime ))
+          echo "[huben_health_check] cookies 自动刷新成功（原 ${cookie_age}s，刷新后 mtime 更新）" >&2
+        else
+          echo "[huben_health_check] WARN: cookies 自动刷新失败（browser_cookie3 不可用或 Chrome 未登录 zsxq.com），继续用 mtime 判断" >&2
+        fi
+      fi
+
+      # 最终过期判断
+      local max_age=$(( 5 * 86400 ))
       if [[ "$cookie_age" -gt "$max_age" ]]; then
         errors+=("cookies 已过期 ${cookie_age}s (>${max_age}s): $cookies_file")
       fi
