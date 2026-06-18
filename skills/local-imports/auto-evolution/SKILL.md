@@ -1,6 +1,6 @@
 ---
 name: auto-evolution
-version: 0.1.0
+version: 0.1.1
 description: |
   Daily auto-evolution workflow using Zhuque for research,
   autoresearch for bounded experiments, the local 27B model tier,
@@ -263,6 +263,8 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **Returning [SILENT] instead of wiki record** — outcome is `no_change` with explanation, never silent.
 - **Unverified write-only records** — verify with `read_file` even in tool-gap fallback.
 - **Dispatching without execution tools** — outcome `blocked`, list missing tools, write wiki. See `references/2026-06-13-tool-gap-fallback.md`.
+- **Dispatcher Broken pipe fallback** — When cron dispatcher → qingshe pipeline fails (Broken pipe / 27B down / timeout), fall back to direct `delegate_task` from main session. See `references/dispatcher-fallback-manual-delegate.md`. Verified 2026-06-18 (3 rounds, all successful).
+- **Dispatcher 超时 ≠ qingshe 失败** — dispatcher 的翻译后处理（baihu）可能因 27B Broken pipe 超时，但 qingshe 实际已完成执行（有 trace + commit）。先检查 `trace_*.json` 和 `git log` 再决定是否重跑。见 `references/dispatcher-fallback-manual-delegate.md §场景二`。
 - **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — see `references/ai-wiki-path-anti-pattern.md` (real precedent: 2026-06-11 / 06-12 records polluted the source repo in `3d36729`).
 - **Compressing the execution trace to a score/summary** — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
 - **Judging by a single eyeballed number** — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
