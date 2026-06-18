@@ -127,34 +127,26 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 
 ## 自检门禁（Self-Check）
 
-以下每个 profile 任务回传 DONE 前必须跑 `qingshe_self_critique.py` 并附 verdict。所有 profile 共享同一个脚本（profile-agnostic 调用），避免技能冗余。
+所有 profile 任务回传 `DONE` 前必须跑 `qingshe_self_critique.py` 并附 verdict。
+所有 profile 共享同一脚本及模板，避免技能冗余。
 
-### qingshe
+### 通用流程
 
-qingshe profile 完整门禁（含独立 skill + 4 件套模板）。具体流程：
+1. **准备 4 件套**：在 `<task_dir>` 下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（模板参考 `profiles/qingshe/skills/qingshe-self-check/templates/`）。
+2. **执行脚本**：
+   ```bash
+   python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py \
+     --work-dir <task_dir> \
+     --output <task_dir>/self_critique_verdict.json
+   ```
+3. **回传 verdict**：将 `PASS` / `PASS_WITH_NOTE` / `FAIL` 附在 `DONE` 回传中。
+4. **失败重试**：若 `verdict=FAIL`，按角色表重试或升级（最多重试 1 次）。
+5. **独立性**：self-check 不替代 `review_gate`，两者独立运行。
 
-1. 填写 4 件套（`profiles/qingshe/skills/qingshe-self-check/templates/` 下的 baseline/intent/candidate/harness）。
-2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir>`。
-3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在回传中。
-4. 若 verdict=FAIL，必须回派 qingshe 重做一次（最多重试 1 次）；再次 FAIL 则升级青龙/朱雀。
-5. self-check 不替代 review_gate，两者独立运行。
+### 角色差异
 
-### qinglong
-
-qinglong profile 任务回传 DONE 前必须跑 self-critique。复用 qingshe 脚本，无独立 4 件套拷贝（参考 qingshe 模板填写）。具体流程：
-
-1. 在任务工作目录下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（参考 `profiles/qingshe/skills/qingshe-self-check/templates/` 下的模板格式）。
-2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir> --output <task_dir>/self_critique_verdict.json`。
-3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在 DONE 回传中。
-4. 若 verdict=FAIL，回派 qinglong 重做一次（最多重试 1 次）；再次 FAIL 则升级朱雀出方案。
-5. self-check 不替代 review_gate，两者独立运行。
-
-### baihu
-
-baihu profile 任务回传 DONE 前必须跑 self-critique。复用 qingshe 脚本，无独立 4 件套拷贝。具体流程：
-
-1. 在任务工作目录下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（参考 `profiles/qingshe/skills/qingshe-self-check/templates/` 下的模板格式）。
-2. 跑 `python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py --work-dir <task_dir> --output <task_dir>/self_critique_verdict.json`。
-3. 输出 verdict（PASS / PASS_WITH_NOTE / FAIL）附在 DONE 回传中。
-4. 若 verdict=FAIL，回派 baihu 重做一次（最多重试 1 次）；再次 FAIL 则升级朱雀出方案。
-5. self-check 不替代 review_gate，两者独立运行。
+| Profile | 模板来源 | 二次 FAIL 升级对象 |
+| :--- | :--- | :--- |
+| **qingshe** | 独立 skill 模板路径 | 青龙 / 朱雀 |
+| **qinglong** | 复用 qingshe 模板 | 朱雀出方案 |
+| **baihu** | 复用 qingshe 模板 | 朱雀出方案 |
