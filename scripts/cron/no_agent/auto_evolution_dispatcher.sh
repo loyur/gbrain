@@ -87,12 +87,12 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 ## 任务
 按 auto-evolution 合约执行今日自动进化：
 1. 读 skills/local-imports/auto-evolution/SKILL.md（或等价路径）
-2. **先回看最近 3 天的 trace**：读 reports/agent_artifacts/<昨日>/trace_*.json 及往前 2 天（若存在）。看每条 trace 的 evaluation 段——哪个 stage 失败（quick_validate=没触发 / grader=缺字段 / comparator=退步）。今日目标应针对最近一个未解决的失败模式，不重复已 green 的路径。
+2. **先回看最近 3 天的 trace**：读 $HOME/.hermes/reports/agent_artifacts/<昨日>/trace_*.json 及往前 2 天（若存在）。看每条 trace 的 evaluation 段——哪个 stage 失败（quick_validate=没触发 / grader=缺字段 / comparator=退步）。今日目标应针对最近一个未解决的失败模式，不重复已 green 的路径。
 3. ${MODE}：偶数日选优化目标，奇数日选修错目标
 4. 执行一个安全目标（source/core_md 范围）
 5. 每个候选走三段评测（quick_validate → grader → comparator），失败 stage 写进 trace
 6. fresh verification + scripts/review_gate.sh
-7. **每轮写 trace** 到 reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
+7. **每轮写 trace** 到 $HOME/.hermes/reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
 8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
 9. 更新 index.md
 
@@ -114,7 +114,7 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 - 终态（DONE/DONE_WITH_CONCERNS/BLOCKED/NO_CHANGE）
 - 目标摘要
 - 三段评测结果（quick_validate/grader/comparator 各自 verdict）
-- trace 文件路径（reports/agent_artifacts/${TODAY}/trace_<NN>.json）
+- trace 文件路径（$HOME/.hermes/reports/agent_artifacts/${TODAY}/trace_<NN>.json）
 - 验证结果
 - commit hash 或 no_commit_reason"
 
