@@ -711,13 +711,17 @@ export function diagnoseEmbedding(modelOverride?: string): EmbeddingDiagnosis {
     tp.models.length === 0 &&
     (recipe.id === 'litellm' || isUserProvided)
   ) {
-    return {
-      ok: false,
-      reason: 'user_provided_model_unset',
-      model: modelStr,
-      provider: parsed.providerId,
-      recipeId: recipe.id,
-    };
+    // User has explicitly configured a non-default embedding model in config → trust it.
+    // The subsequent connection check will verify the model is actually reachable.
+    if (modelStr === DEFAULT_EMBEDDING_MODEL) {
+      return {
+        ok: false,
+        reason: 'user_provided_model_unset',
+        model: modelStr,
+        provider: parsed.providerId,
+        recipeId: recipe.id,
+      };
+    }
   }
 
   const required = recipe.auth_env?.required ?? [];
