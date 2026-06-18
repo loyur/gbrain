@@ -148,3 +148,83 @@ cd /Users/loyuruan && HERMES_PROFILE=<p> HERMES_BRIEF_FILE=/tmp/brief_<p>_<task>
 **关键判断**：`Unknown provider` / `401` / `quota` / `404` 类是**基础设施**，**跨 profile 切换**或**大象接手**，**不**重派同 profile。其它（brief / 模型名 / shell 用法）是**派工 bug**，修 brief 重派。
 
 **修法发源**：2026-06-15 daily_info revert 任务派玄武 → 玄武旧 provider 401 → 跨 profile 改派青龙（`zai/glm-5.2`）→ 跑通。跨 profile 切换的判定标准是"目标 profile 自身 default+fallback 都不可用"——只要**任一**可用就直接派。
+
+## §9 大象派工后 2 件套验收（path 抽查 + git log 对账）— 2026-06-18 新增
+
+派工回传 exit 0 + review_gate PASS **不等于真成功**。大象必须 path 抽查 + git log 对账，且**新增强制项：wrapper bash 函数 set 状态机预检**。
+
+### 标准 2 件套（路径抽查 + git log 对账）
+
+```bash
+# 1. git log 最近 5：是否含新 commit
+git -C <repo> log --oneline -5
+
+# 2. git show <new_commit> --stat：commit 改动是否与 brief 一致
+git -C <repo> show <hash> --stat
+
+# 3. 关键 diff 段人工核对：hunk 是否与 brief 预期完全一致
+git -C <repo> show <hash> -- <target_file>
+
+# 4. git status：working tree 是否有未 commit 改动（青龙 SIGKILL 阻断的指纹）
+git -C <repo> status --short
+```
+
+### 新增强制项 — wrapper bash 函数 set 状态机预检（2026-06-18 I-003 实战教训）
+
+派工涉及**任何 wrapper bash 脚本**（cron / dispatcher / event handler）时，**青龙即使 review_gate PASS + dry-run PASS 也要 path 抽查以下 3 点**：
+
+1. **所有函数内 `wait` / `sleep` / 子进程调用是否在 set -e 期间**
+   ```bash
+   # 找函数定义和 set 状态切换
+   grep -n "set -e\|set +e\|^.*()\|wait \|sleep " <wrapper> | head -30
+   ```
+   **坑**：函数体内 `set -e` 之后调 `wait "$qpid"` 或调用其他会返回非零 rc 的命令 → set -e 触发 → 函数提前 exit → 后续 QINGSHE_OUTPUT/EXIT 全局赋值不执行
+   **实证脚本**：
+   ```bash
+   bash -c '
+   set -e
+   fn() { NONEXISTENT_BIN_X & qpid=$!; wait "$qpid"; QINGSHE_OUTPUT="never"; }
+   fn
+   echo AFTER  # 不打印 = set -e 触发
+   '
+   ```
+
+2. **青龙的 dry-run 报告里 timeout 单元测试覆盖矩阵**
+   - ✅ 覆盖了"启动成功 + 正常退出" → 不够
+   - ✅ 覆盖了"hang 超时 + SIGTERM/SIGKILL" → 不够
+   - ⚠️ **必须覆盖"启动失败 / 路径不对 / profile 不可达"**——这条最常见，set -e bug 高发
+   - 如果 brief 没要求"启动失败"场景验证，**大象必须补验证**（不要信青龙的 PASS 报告）
+
+3. **背景进程阻断 commit 写入的指纹**（2026-06-18 I-003 实战）
+   ```bash
+   # 检查 working tree 是否有 M 但 git log 没有新 commit
+   git -C <repo> status --short | grep "^.M "  # 1 文件 M = SIGKILL 阻断 commit 指纹
+   ```
+   **如果发现 M + commit 不在 log**：青龙 SIGKILL 阻断（与 I-001/I-002 同家族），**不**再派青龙盲补 commit（再 SIGKILL 概率高），立 I-XXX 派朱雀研究 + 大象考虑走朱雀方案里的兜底 commit 路径
+
+### 实战案例
+
+- **2026-06-18 I-003 commit 15c998aa**：`auto_evolution_dispatcher.sh` A-3 函数 line 8 `set -e` 后 line 21 `wait "$qpid"` 在 set -e 期间，hermes 启动失败时 wait 拿 127 → set -e 触发 → 函数体 line 22-25 全部不执行 → QINGSHE_OUTPUT/QINGSHE_EXIT 全局仍空 → dispatcher 退 1 + wiki/raw_log/brief 全不写
+- **青龙 dry-run 报告 PASS 但漏了"启动失败"场景**（只测了"hang + timeout kill"）
+- **fix-up commit 后续被 SIGKILL 阻断 2 次**（proc_4c617382334e exit=-9 + proc_aed4f32bc846 exit=137），朱雀 I-005 立项研究 SIGKILL 家族根因也被 SIGKILL 阻断 1 次
+
+### 不重做路径
+
+如果 2 件套发现 wrapper set 状态机 bug：
+1. **不**让大象直接 commit 改源码（违反红线 7）
+2. **不**再派青龙盲补（再 SIGKILL 概率高 + 同 bug 可能再犯）
+3. **新派青龙 brief 必含"启动失败场景"验证** + 显式 fix-up commit
+4. commit 落地后**再跑 §9 的函数 set 状态机预检**二次验证
+
+## §10 大象持仓操作 SF 环境速查（指针）
+
+主公触发"持仓操作："指令时，大象处理持仓账务前必看 **`references/sf-portfolio-env-pitfalls-2026-06-18.md`**：
+
+- cash_balance / stock_trades schema 漂移（无 balance/action 列）
+- log_capital_event 的 PYTHONPATH 依赖
+- 100 股小零头 cost 真实算法（用扣费后净入账）
+- profit_extraction 符号语义（负数 = 提取）
+- record_trade.py --trade-time 默认值
+- 大象 2 件套验收 4 项对账清单
+
+> **跨 profile 限制**：`supremeformless-portfolio-pool` SKILL.md 在 SupremeFormless sub-profile，default session 内 skill_manage 不可 patch。SF 坑速查存为本 skill 的 references 文档作为大象 default session 备份。

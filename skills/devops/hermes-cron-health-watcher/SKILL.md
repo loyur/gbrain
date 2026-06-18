@@ -26,6 +26,20 @@ no_agent cron runner 执行脚本时 **cwd = 脚本所在目录**（`~/.hermes/s
 - 预防：创建新 no_agent wrapper 时第一条业务命令前必须 `cd "$HERMES_HOME"`。
 - 完整诊断流程、修复模板、批量检查命令详见 `references/cron-no_agent-relative-path-pitfall.md`。
 
+## 单 job rc=-9 SIGKILL = macOS jetsam 杀进程，可参照 huben 三点加固模板跨 job 移植（高频 bug class）
+
+症状：`jobs.json` `last_error` 含 `Script exited with code -9` 或 `output=(empty)` + `logs/cron/no_agent/<job-id>_<stamp>.log` 0 字节 + 业务子任务日志多个 `returncode=-9`，但**同窗口其他 job 正常**。根因：macOS `kern.memorystatus_vm_pressure_level>=4` 时 jetsam 主动 SIGKILL，wrapper 在 write flush 之前被杀。
+
+**关键差异**：与下方「空日志窗口」reference（多 job 系统级压力、不派工）不同——本模式是**单 job 命中 + 共享可移植根因**，必须派青龙；不派会让同根因持续炸到下一个 SIGKILL 窗口。
+
+修复模式（commit 306514ea 的 huben 三点加固，可直接移植）：
+1. preflight `sysctl -n kern.memorystatus_vm_pressure_level`：`>=4` 跳过 + `>=3` soft-degrade（按业务调整降级参数）
+2. early echo 到 run_log 留痕
+3. SIGKILL 诊断：rc=-9/137 时记录 mem_pressure + 业务日志 tail
+4. 幂等重试 1 次（forward 类靠 mark，compile 类靠 `--resume <run_id>`）
+
+**跨 job 移植 dedup**：当 wrapper A 已落地此类 fix、wrapper B 出现同症状时，Brief 应**显式引用 A 的 commit hash** 作为模板，避免青龙重造轮子。完整诊断流程、跨 job 移植模板、soft-degrade 参数映射、实战示例（2026-06-18 Wiki 05:20 → huben 移植）见 `references/cron-sigkill-mem-pressure-fix-pattern.md`。
+
 ## no_agent 嵌套子进程超时（高频 bug class）
 
 cron 报 `last_error="Script timed out after Xs"` 但 `logs/cron/no_agent/<job>_<stamp>.log` 内容显示 `HERMES_CRON_EXIT rc=0` + 业务成功 JSON → **几乎确定是 `subprocess.run` 不杀进程组的孤儿 pgrp**（wrapper 死，zsh/Python 持 fd 续写 run_log）。这是 hermes-agent 上游设计缺陷，影响任何含嵌套子进程的 no_agent 任务。
@@ -102,24 +116,40 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 对每个候选异常必查：
 
 ```bash
-# 1. 用 --all 才能看到其它分支上的 fix(self-heal) commit
+# 1. 查 fix commit（含所有分支）
 git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <wrapper-script-path>
 # 2. 如果 wrapper 调用了共享脚本（如 run_tushare_group.sh），也要查共享脚本的 log
 git -C /Users/loyuruan/.hermes log --all --oneline -10 -- <shared-script-path>
-# 注：state/cron_heal_state.json 自 2026-06-13 起废弃（见上文 §必读证据），不再作为去重依据
+# 3. 关键：验证 fix commit 时间 > last_error 时间（fix 必须 post-failure 才算"已修"）
+# 从 jobs.json 提取 last_error 时间（如 2026-06-13 14:01:48）
+git -C /Users/loyuruan/.hermes log --all --oneline --since="<last_error_iso>" -- <wrapper-or-shared-script-path>
+# 4. 看最新 output 内容
 ls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat
+# 5. 看 working tree 是否相关
 git -C /Users/loyuruan/.hermes status --short
 ```
 
+### fix commit 时间必须 post-failure（dedup 的隐藏前提）
+
+`--all` 会列出历史所有 `fix(self-heal)` commit，但**不能**只看 commit message 关键字就判定"已修"。必须验证 fix commit 时间 > `jobs.json` 中 `last_error` 时间，否则会把"过去某次同类问题的修复"误判为"本次失败已修复"。
+
+- **OK**：fix commit 2026-06-18 11:31，failure 2026-06-18 11:01 → fix post-failure，dedup 命中
+- **NOT OK**：fix commit 2026-06-15，failure 2026-06-18 → fix 是历史同类问题修复，**不一定**能根治本次新错误 → 不能 dedup，按实际错误重新评估
+
 判定（按优先级）：
 
-1. 共享脚本已 `fix(tushare)/fix(self-heal)` commit + `jobs.consecutive_failures=0` + 未到下次窗口 → 写"等下次调度窗口验证"
+1. 共享脚本已 `fix(tushare)/fix(self-heal)` commit + commit 时间 > last_error + `suspended=false` + 未到下次窗口 → 写"等下次调度窗口验证"
 2. wrapper 已 `fix(self-heal)` commit + 同上 → 等验证
 3. 无针对性 commit + 单次失败 + 未到下次窗口 + 无高后果风险 → 等下次窗口（不派工）
 4. 无针对性 commit + 涉及 provider/凭证/高后果 → 升级朱雀研究，不要盲修
 5. 共享脚本只修了**根因类**（如 UTF-8 byte-drop）但未对应当前 job 错误（venv/超时/LLM 鉴权）→ 不算"已修"，按实际错误判定
+6. fix commit 时间 < last_error 时间（历史同类修复）→ 不算"已修本次"，按实际错误重新评估，可能仍需派工
 
 `cron/jobs.json` 被 delivery/runner 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。
+
+`state/cron_heal_state.json` 自 2026-06-13 起废弃，**不**作为派工判断依据；但其 `consecutive_failures` / `suspended` 字段对 dedup 仍可作辅助确认（如看到 `suspended=true` 直接确认 wrapper 已停用）。
+
+全部 error job 命中 dedup（无派工动作）时，报告模板见 `references/dedup-no-dispatch-report-template.md`（异常表 + 逐 job post-failure 论证 + 最早验证窗口 + 升级朱雀触发条件）。
 
 ## 青龙修复 Brief
 

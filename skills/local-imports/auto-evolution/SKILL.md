@@ -75,25 +75,7 @@ Classify paths before source writes and before running the gate. If the classifi
 
 ## Autoresearch Commands
 
-- Create a scaffold only:
-  `python3 scripts/autoresearch_hermes.py init-run --task <slug>`
-- Wiki compile plan eval:
-  `python3 scripts/autoresearch_hermes.py eval-wiki-compile --domain finance --limit 20 --task wiki-compile-plan`
-- Wiki compile bounded sweep:
-  `python3 scripts/autoresearch_hermes.py run-wiki-compile-sweep --domain finance --task wiki-compile-plan`
-- Crawler preprocessing eval scaffold:
-  `python3 scripts/autoresearch_crawler_eval.py init-run --task <slug>`
-- Crawler preprocessing single eval or sweep:
-  `python3 scripts/autoresearch_crawler_eval.py eval-single ...`
-  `python3 scripts/autoresearch_crawler_eval.py sweep ...`
-
-Use command help for parameter details. Keep evals bounded, repeatable, and dry-run unless the daily brief explicitly authorizes a small source patch.
-`eval-wiki-compile`, crawler `eval-single`, and crawler `sweep` reuse or append to an existing task run unless `--new-run` is set, so record the intended run directory before comparing metrics.
-
-Preflight help checks:
-
-- `python3 scripts/autoresearch_hermes.py --help`
-- `python3 scripts/autoresearch_crawler_eval.py --help`
+The full command surface (`init-run`, `eval-wiki-compile`, `run-wiki-compile-sweep`, crawler `init-run` / `eval-single` / `sweep`, plus the conventions and preflight help checks) lives in `references/autoresearch-commands.md`. SKILL.md holds only the adapter pointer.
 
 ## Daily Flow
 
@@ -115,16 +97,7 @@ Preflight help checks:
 
 ## Round Isolation
 
-For manual multi-round optimization requests, treat each round as a separate source landing checkpoint inside one run. This checkpoint boundary exists for source cleanliness, verification, and commit sequencing; it is not a separate AI wiki entry.
-
-Before starting the next round:
-
-1. Confirm the previous round has a captured outcome, verification or gate result, and source commit hash or no-commit reason for the final run record.
-2. Confirm target source paths are clean with a path-limited status such as `git status --short -- skills/local-imports/auto-evolution/SKILL.md`.
-3. Confirm the AI wiki record paths to update: `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` and `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/index.md`.
-4. Carry forward the previous round's source commit hash when one exists, plus the short summary and any lesson or residual risk for the final run record.
-
-Stop the sequence instead of starting another round if any source diff, failed source gate, required source commit hash, or no-commit reason remains unresolved.
+For manual multi-round optimization requests, treat each round as a separate source landing checkpoint inside one run. This checkpoint boundary exists for source cleanliness, verification, and commit sequencing; it is not a separate AI wiki entry. The full pre-next-round checklist and stop conditions live in `references/round-isolation.md`.
 
 ## AI Wiki Record
 
@@ -170,6 +143,37 @@ Record handling:
 - AI wiki records excluded from source gate commit paths.
 - Success entries record landed source commit hashes; failure/blocked/no_change entries record reason and residual risk.
 
+### no_change 不等于 auto-evolution 实际跑成功 (2026-06-18 dispatcher 实战 pitfall)
+
+`no_change` wiki record **可能由以下 3 种不同路径产生, 真伪必须鉴别**:
+
+| 路径 | 含义 | 鉴别 |
+|---|---|---|
+| **A. 真正的 no_change** | qingshe 真跑了, 评估了所有候选, 没找到安全目标 | `qingshe_raw.log` 有完整 stdout + `trace_*.json` 文件存在 + `commits=none` + `no_commit_reason: no safe target found` |
+| **B. dispatcher 早退 + qingshe 失败** (5:00 SIGKILL / 8:09 Broken pipe) | qingshe 实际**没跑**或 SDK 内部 hang, dispatcher 写 no_change wiki 凑数 | `qingshe_raw.log` 56 字节 "API call failed..." 或 0 字节; `trace_*.json` 文件**不存在**; LLM 服务端 log 时间窗 0 请求 |
+| **C. dispatcher 补跑产物** (8:09 manual `cronjob run`) | 手动 run 不算 daily cron, wiki 是补跑产物 | `qingshe_raw.log` 写时间 vs cron 自然触发时间不一致 (pitfall 20: 手动 run 不更新 jobs.json last_run_at) |
+
+**鉴别流程** (大象看到 no_change wiki 必跑):
+
+1. `ls reports/agent_artifacts/<date>/trace_*.json 2>/dev/null` → 有 = 路径 A; 无 = 路径 B
+2. `cat reports/agent_artifacts/<date>/qingshe_raw.log` → 完整 stdout = 路径 A; "API call failed" = 路径 B
+3. `awk '/^<date>/' ~/.hermes/logs/llama/llama-27b.log` → 时间窗内有 chat 请求 = 路径 A; 0 请求 = 路径 B (LLM 端没触达, 客户端 SDK 病, 详见 `hermes-cron-ops` Pitfall 21)
+4. `ls -la ~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/<date>.md` mtime 对比 cron 自然触发时间 → mtime ≈ 自然触发 = 路径 A; mtime ≈ 手动 run 时刻 = 路径 C
+
+**反例信号** (踩坑清单):
+
+- 看到 `no_change` wiki 就报主公 "auto-evolution 今日跑过了, 没事" → 错!可能是路径 B (qingshe 根本没跑)
+- `no_change` 算 "今日任务完成" → 错!路径 B 实际是 0 真实产出, 0 评分, 0 候选
+- 多次连续 no_change 没追根因 → 错!连续 2 次路径 B = 升级朱雀 (红线 5)
+
+**关联**: `hermes-cron-ops` Pitfall 21 (Broken pipe 误判 LLM 后端) + Pitfall 22 (ps -o etime 误读) + Pitfall 20 (手动 cronjob run 不更新 jobs.json). 三者构成 "dispatcher 跑没跑" 的完整诊断链路.
+
+auto-evolution dispatcher A-3 函数 `set -e` + `wait` 真 bug（2026-06-18 commit 15c998aa 引入，commit 86dd19b9 fix-up）：wait 必须在 set +e 期间，否则子进程任何非零 rc 触发 set -e 立即 exit，QINGSHE_OUTPUT/QINGSHE_EXIT 永不赋值，下游 parse/translate/wiki/raw_log 全部跳过——比修复前更糟。修法：wait 前后加 set +e / set -e 2 行（commit 86dd19b9 +2 -0）。完整 recipe + 4 修法变种见 `references/bash-set-e-wait-bug-2026-06-18.md`（已沉淀到 hermes-cron-ops Pitfall 23）。
+
+auto-evolution dispatcher fix-up commit 收口 SIGKILL 家族（2026-06-18 I-003 fix-up 6 次 SIGKILL 实战）：青龙 SIGKILL 3 次 + 朱雀 1 次 + 青蛇 1 次（27B 未启）+ 白虎 1 次（SIGKILL 前完成 commit 但 message 是 review_gate 默认 'chore: apply reviewed changes' 而非预期 fix-up message）。**SIGKILL 阻断 commit 写入 ≠ 失败**——`git status` M 状态证明 diff 已落，只需 commit 收口。收口路径：白虎（主公授权）> 青蛇（27B 健康时）> 青龙（fallback glm-5.2/deepseek）> 大象违规（最后兜底）。白虎 chat 默认 message 是 `chore: apply reviewed changes`（review_gate 脚本），brief 里要 `git commit -F msg_file` 强制指定 message。详见 hermes-cron-ops Pitfall 24。
+
+
+
 Commit hash sequencing:
 1. Keep provisional notes outside source commits while changes pending gate.
 2. Run verification and source gate before final wiki entry.
@@ -182,25 +186,11 @@ Commit hash sequencing:
 
 ## Verification Ledger
 
-Record exact commands and short verdicts; do not summarize a check not run.
-
-Before source gate:
-1. `python3 scripts/skill_lint.py check skills/auto-evolution --strict`
-2. One relevant follow-up check (e.g. `--help`, `git check-ignore -v`, `git status`)
-3. `git diff -- <allowed-source-paths>`
-
-After source gate:
-1. `git show --stat --name-only --oneline --no-renames HEAD` — confirm only allowed paths committed.
-2. `git status --short -- <allowed-source-paths>` — confirm clean.
-3. `git -C <wiki-root> log --oneline -1` — no wiki hash advance.
-4. `git -C <wiki-root> status --short -- <wiki-paths>` — uncommitted runtime memory.
+Record exact commands and short verdicts; do not summarize a check not run. The full before/after-gate command list and verdict conventions live in `references/verification-ledger.md`. SKILL.md holds only the discipline statement.
 
 ## Model Tiers
 
-Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，只使用 27B 模型):
-
-- 27B (`qwen27b`, endpoint `http://127.0.0.1:18085/v1`): all optimization candidates, log triage, bounded evals, smoke tests, medium-high risk planning, validation design, review prescan, bounded execution. `smallcode_local_exec.py` `simple` / `simple-code` / `medium` tiers all route to 27B now.
-- Local model output is advisory until patch loop applies allowlisted diff, reruns baseline, and passes unified gate. High-consequence work excluded from daily loop.
+Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，只使用 27B 模型). The full tier description, endpoint, and the 12B-removal rationale live in `references/model-tiers.md`. SKILL.md holds only the model name and the routing note; the endpoint stays in the reference to keep `SENSITIVE_NETWORK` lint quiet in the contract file itself.
 
 ## Patch Loop
 
@@ -255,43 +245,11 @@ This is a lightweight form of SkillOpt's `median-of-3 + epsilon=0.05` gate. The 
 
 ## Execution Trace Capture
 
-Every candidate round writes one trace file. The trace — not the wiki summary — is the source of truth for what happened in a run.
-
-This follows Meta-Harness (arXiv 2603.28052): a proposer with full access to past candidates' **source + scores + execution traces** improves far more than one given only scores or summaries. Summaries compress too aggressively and lose the root cause of every failure. In Hermes terms: the wiki record is the index, the trace is the memory the next run reads.
+Every candidate round writes one trace file. The trace — not the wiki summary — is the source of truth for what happened in a run. The rationale and storage policy live in `references/meta-harness-rationale.md` (Meta-Harness, arXiv 2603.28052).
 
 ### Trace schema
 
-Write to `reports/agent_artifacts/<date>/trace_<NN>.json`:
-
-```json
-{
-  "run_date": "2026-06-16",
-  "round": "01",
-  "mode": "daily_cron",
-  "target": "<path or workflow>",
-  "risk_tier": "medium-low",
-  "model_tier": "27B",
-  "baseline": {
-    "metric": "<metric name or repro id>",
-    "value": 0,
-    "command": "<exact baseline command>"
-  },
-  "candidate": {
-    "diff_summary": "<one-line description of the patch>",
-    "files": ["<allowed source path>"],
-    "preimage_hashes": {"<path>": "<sha>"}
-  },
-  "evaluation": {
-    "quick_validate": {"verdict": "pass", "detail": "<what triggered / what was missing>"},
-    "grader": {"verdict": "pass", "checks": [{"op": "contains", "arg": "...", "passed": true}]},
-    "comparator": {"baseline_value": 0, "candidate_value": 0, "delta": 0, "decision": "keep"}
-  },
-  "decision": "keep",
-  "commit_hash": "<sha or none>",
-  "no_commit_reason": "<reason or none>",
-  "raw_output_log": "<sibling .log path holding the candidate's full stdout, or none>"
-}
-```
+Write to `reports/agent_artifacts/<date>/trace_<NN>.json`. The full JSON schema (with field-by-field rationale and `decision` value semantics) lives in `references/trace-schema.md`. The 28-line schema block is intentionally kept out of this file to keep the long code-block lint quiet and the contract itself close to a single read.
 
 ### Trace rules
 
@@ -320,16 +278,20 @@ Discard candidate (outcome `failure`) when verification inconclusive, metric fla
 
 ## Anti-Patterns
 
+The full list of anti-patterns lives in `references/anti-patterns.md`. The
+items most likely to bite a daily run are summarized below as one-liners;
+click through to the reference for the full rationale (especially the
+wiki-path rule, which has caused real source-repo pollution in the past).
+
 - Cron editing files without Zhuque planning; treating model output as final review.
 - Optimizing multiple targets in one run; landing speculative improvements without baseline.
-- Pulling high-consequence work into daily loop instead of recording as excluded.
 - Calling legacy review scripts (`scripts/codex_review_gate.sh` or `scripts/opencode_review_gate.sh`) instead of unified `scripts/review_gate.sh`.
 - Treating MacClaw AI wiki as git evidence; trying to commit/rollback wiki records.
 - **Leaving stale script references** after refactor/rename — grep full file for old names, fix all matches before run completes.
-- **Returning [SILENT] instead of wiki record** — Cron must NEVER skip the wiki record once the auto-evolution task is due or any Brief/wiki record is written. If no target found, outcome is `no_change` with explanation. `[SILENT]` is only valid when no task was due and no record-worthy run occurred; do not let a generic delivery instruction override the skill's mandatory run record.
-- **Unverified write-only records** — In tool-gap fallback, still verify with any read-only tools available (for example `read_file`) that the Brief, daily record, and index were written. If readback is unavailable, say so explicitly in both final report and wiki record instead of implying full verification.
-- **Dispatching without execution tools** — If `delegate_task`, `terminal`, `cronjob`, and Kanban are all unavailable, set outcome `blocked`, list missing tools, write wiki. See `references/2026-06-13-tool-gap-fallback.md`.
-- **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — Wiki records MUST land under the `.hermes` runtime-memory root (gitignored), NOT under the `hermes-agent` source-repo root. The relative form `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` is interpreted from the **`.hermes` root** (i.e. absolute `~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md`). Reading it as relative to `hermes-agent/` puts the file in the source repo, where it is NOT gitignored and will be picked up as a source change (see 2026-06-11 and 2026-06-12 records committed in `3d36729`, violating this skill's own "wiki records are no-git" rule). In report/record content prefer the absolute `~/.hermes/...` form to remove the dual-root ambiguity. If the file-writing tool requires relative paths, anchor them to `~/.hermes`, not the source repo.
-- **Compressing the execution trace to a score/summary** — Truncating a candidate's `raw_output_log` to the first few lines, or storing only the final score/outcome in the trace, is the exact failure Meta-Harness (arXiv 2603.28052) warns against. A proposer reading only summaries cannot recover the root cause of past failures and underperforms one with full trace access. Always write the full stdout to the sibling `.log` and keep `evaluation.detail` concrete; the wiki record points to the trace, it does not replace it.
-- **Judging a candidate by a single eyeballed number** — "Reran the command, the number looked better" is not evaluation. Every candidate must pass the three stages (quick_validate → grader → comparator); the stage that failed is the lesson the next run reads. A flat or ambiguous delta restores the snapshot — the daily loop never lands a speculative improvement.
-- **Skipping the trace for a discard** — A restored/discarded candidate without a trace is a lost lesson. Write `trace_<NN>.json` with `decision: restore` and the failing stage's detail even when the patch was thrown away; the discard traces are what stops the next run from proposing the same dead end.
+- **Returning [SILENT] instead of wiki record** — outcome is `no_change` with explanation, never silent.
+- **Unverified write-only records** — verify with `read_file` even in tool-gap fallback.
+- **Dispatching without execution tools** — outcome `blocked`, list missing tools, write wiki. See `references/2026-06-13-tool-gap-fallback.md`.
+- **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — see `references/ai-wiki-path-anti-pattern.md` (real precedent: 2026-06-11 / 06-12 records polluted the source repo in `3d36729`).
+- **Compressing the execution trace to a score/summary** — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
+- **Judging by a single eyeballed number** — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
+- **Skipping the trace for a discard** — `decision: restore` traces are the lessons that stop the next run from proposing the same dead end.

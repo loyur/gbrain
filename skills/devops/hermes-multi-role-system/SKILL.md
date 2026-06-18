@@ -70,7 +70,7 @@ metadata:
 | 角色 | 边界 | 工具链 | 典型任务 |
 |---|---|---|---|
 | **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
-| **白虎** | **仅排查/审查**；不承接执行/修复 | openai-codex OAuth | review dirty 改动 / 风险排查 / 验证 bug 修复 |
+| **白虎** | **仅排查/审查**；不承接执行/修复（**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景）| openai-codex OAuth / deepseek-v4-pro/opencode-go | review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 |
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
 | **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
@@ -628,6 +628,13 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
 10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。
 11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file`（继承自 default profile），足够执行修复；禁用的 `code_execution` 和 `web` 不影响 cron-prompt 路径下的文件/配置修复。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。**主公 2026-06-14 进一步明确**：白虎"review 通过可 auto commit"（无需再转角色），在 `profiles/baihu/SOUL.md` 已固化。
+
+11a. **白虎可做 commit 收口（主公 2026-06-18 I-003 实战授权）**——当 SIGKILL 家族阻断 commit 写入（青龙/青蛇/朱雀全部 SIGKILL），且 diff 已 100% 验证正确时，主公可**明确授权**白虎执行 commit 收口（"派白虎收口"或"让白虎补 commit"）：
+   - **白虎可执行**（满足全部）：① 主公明确授权 ② diff 已 100% 验证正确 ③ brief 极小（<30s） ④ 仅做 `git add` + `git commit` + `git log` 验证
+   - **白虎不可执行**：① 改源码（青龙/青蛇边界） ② amend 改前 commit message ③ 改 27B/SDK/launchd plist（高后果项）
+   - **白虎优势**：用 deepseek-v4-pro/opencode-go 远程 API，**不依赖 27B**；当 27B 不可达导致青蛇/青龙 SIGKILL 时，白虎不受影响
+   - **边界澄清**：白虎 SOUL "可自行修复"（find bug + fix it）仍是本职；"可做 commit 收口"（commit 已有 diff）是 SOUL 的**扩展边界**，由主公明确授权激活
+   - **实战案例**：`skills/devops/hermes-cron-ops/references/sigkill-blocked-commit-recovery-recipe-2026-06-18.md`（含 I-003 4 派工完整链路 + 7 步决策树）
 
 12. **`.gitignore` 目录不需要 review/commit（主公 2026-06-14 明确）。** 白虎/青龙 review brief 标准段：
     - `.hermes/` 仓库 = 主仓库，可 review + commit

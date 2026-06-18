@@ -127,6 +127,33 @@ metadata:
       - **本 Pitfall 13 = "派工前查收：3 件套确认 X 是否已落地"**（**派工前** 任务状态校验）—— 三个 Pitfall 覆盖派工前/后的不同切面（任务状态 / profile config / 派工后验证）
     - **大象 pitfall 编号修正说明**：原 SKILL.md pitfall 编号 1-66 已用；本 Pitfall 13 复用编号（与原 §13 memory drift 合并到 12，本编号 13 顺序追加到末尾）。如未来有冲突重排，统一挪到末尾追加。
 
+## Session restart recovery（主公"刚才重启打断的任务重新派"实战流程，2026-06-18）
+
+当主公触发 session restart / "刚才 X 重新派" / "重启后继续 X" 时，大象**不直接派工**——先按 5 步恢复 in-flight 状态，再给主公选项 + 推荐，最后才派：
+
+1. **看 in-flight 信号**（确认是否真断）：
+   - `todo` —— 重启后通常清空（可作为"已断"信号）
+   - `process list` —— 重启后后台进程清空
+   - `ls /tmp/*brief* /tmp/*q* 2>/dev/null` —— brief 文件可能残留
+   - `git log --oneline -5` —— 看最近 commit 时间戳（已落地任务 vs 未派工）
+2. **session_search 找 in-flight 上下文**：搜最近 session 的"等主公点头"/"3 选 1"/"未决派工"/"选 A/B/C"等关键词，定位未决任务
+3. **给主公状态行 + 关键 + 朱雀建议**（不直接派）：
+   - 状态行：`重启打断未决 N 派工 · <任务名 1> + <任务名 2> · git 状态干净可派`
+   - 关键：每任务 1 行（commit hash / 进展 / 当前状态 / 是否已落地）
+   - 朱雀建议：默认按 memory 派工规则给一个推荐（**X 建议 = X 执行**——贴执行角色，不是朱雀；按 Pitfall 66）
+   - 选项：A / B / C ≤3 个
+4. **主公点头后**才派工（不直接派）
+5. **派工后大象 2 件套验收**（按 Pitfall 41）—— 不重跑 review_gate
+
+**反例信号**（命中其一就是踩坑）：
+
+- 重启后立即派工（不查 in-flight）→ 可能重复派工 / 浪费 subagent
+- session_search 搜不到 in-flight → 用 git log + /tmp 文件查（兜底）
+- 朱雀建议"贴错角色"——大象本能用"朱雀建议"标签（主公 2026-06-17 两次纠正过），**必须贴执行角色**
+- 主公"重新派"指令 → 大象直接派，不先报告状态——失去"主公选项 + 推荐"的关键 gate
+
+**实战**（2026-06-18 本会话）：重启打断 I-002 22:20 wrapper 补修 + I-003 派青龙 dispatcher 改造 2 派工；session_search 找到 3 个相关 session（20260618_081632 / 20260618_080935 / 20260618_075522），识别 2 未决任务；主公"选 B"后写合并 brief 派青龙后台执行。完整重启后流程见 `references/session-restart-recovery-2026-06-18.md`（待沉淀）。
+
 ## 角色速判
 
 | 任务语义 | 角色 | 通道 |
@@ -627,7 +654,7 @@ L4 朱雀场景（仅特难）：
     - Pitfall 55 = "研究/分析任务派朱雀不直分析"（**研究路由**层）——本 Pitfall 是**建议标签归属**层
     - Pitfall 64 = "立项 → 朱雀方案 → 青龙执行 → 大象验收 派工链完整模板"（**链式治理**层）——本 Pitfall 是**收口建议**子层
     - Pitfall 59 = "朱雀限速 → 跨 profile 兜底派 qinglong"（**跨 profile 派工**层）——本 Pitfall 是**建议角色归属**层
-  - **实战背景**：
+  - 实战背景**：
     - 2026-06-17 早间主公第一次纠正"青龙执行任务时朱雀不应被代笔给建议"——memory 写规则后大象仍不彻底理解
     - 2026-06-17 晚间白虎工作区 review 任务中大象又犯——主公再次纠正"按白虎建议处理，选A"
     - **根因**：大象在"白虎提交里没明确给建议"+ "要给主公选 A/B/C"两个场景下，本能地贴"朱雀建议"作为权威建议标签——但执行角色是白虎，建议应来自白虎
@@ -635,6 +662,65 @@ L4 朱雀场景（仅特难）：
       - memory 已 replace"派工后汇报 X 建议时，X 必须 = 实际执行角色"（2026-06-17 晚间）
       - 本 Pitfall 66 落地为 SKILL.md 派工收口汇报格式硬约束
       - 未来派工收口汇报默认"X 建议"中 X = brief 派工对象，禁止代笔
+
+## Pitfall 67：写文件路径 home 拼写错陷阱（2026-06-18 I-005 立项实战新增）
+
+- **坑**：大象用 `write_file` / `patch` 工具写文件时，**用 `~/.hermes/...` 或 `os.path.expanduser('~/.hermes/...')`，不用 hard-code `/Users/loyuran/...`**。HOME=/Users/loyuruan，但 `/Users/loyuran/`（少一个 u）路径**不存在**——拼写漏一个字母 + `write_file` 工具的 `files_modified` / `resolved_path` 字段**也显示少 u 路径**（按原 path 字面回显，不做规范化）→ 大象**信 tool 自报**以为写成功，实际**没**落盘。
+- **症状对（典型，I-005 立项实战）**：
+  - write_file path=`/Users/loyuran/.hermes/incidents/2026-06-18-I005-huben-forward-regular-sigkill.md`（少 u）
+  - tool 返回 "files_modified: /Users/loyuran/.hermes/..." + "resolved_path: /Users/loyuran/.hermes/..."——**自报写成功**
+  - `ls ~/.hermes/incidents/2026-06-18-I005*.md` → **空**（实际没落盘）
+  - `ls /Users/` → 只有 `loyuruan` 目录（`/Users/loyuran` 不存在）
+  - 派朱雀 brief 后朱雀找不到方案输出位置（朱雀自己写时也按 brief 路径）→ 朱雀方案写到错位置或报错
+- **根因机理**：
+  - 用户名 `loyuruan` = 8 字符（l-o-y-u-r-u-a-n），容易漏写一个 `u`（拼成 `loyuran` 6 字符）
+  - macOS HFS+ case-insensitive 但 display 不修正拼写错
+  - `write_file` 工具接收 path 后**不**验证父目录是否存在 / **不**报"No such directory"——只报 `files_modified` 自报成功
+  - `resolved_path` 字段按原 path 字面回显——**不**做路径规范化（不 expand `~`、不检查拼写）
+- **修法——写文件前/后必跑 3 步校验**：
+  1. **写文件用 `~` 不用 hard-code**：
+     ```bash
+     # ✅ 正确
+     write_file(path="~/.hermes/incidents/2026-06-18-I005-huben-forward-regular-sigkill.md")
+     # ❌ 错（少 u 风险）
+     write_file(path="/Users/loyuran/.hermes/incidents/2026-06-18-I005-huben-forward-regular-sigkill.md")
+     ```
+  2. **写完立即 ls 验证**（**必做**，避免 tool 自报"成功"误导）：
+     ```bash
+     ls -la ~/.hermes/incidents/2026-06-18-I005*.md
+     # 期望: 有 1 个文件 + size > 0
+     # 如果空 = 写失败，立即用 `~` 重写
+     ```
+  3. **如果必须 hard-code 绝对路径**（**不**推荐），用 `os.path.expanduser` 校验：
+     ```bash
+     # 终端验证
+     echo "$(realpath ~/.hermes/incidents/2026-06-18-I005-...)"
+     # 期望: /Users/loyuruan/.hermes/...（不是 /Users/loyuran/...）
+     ```
+- **不变量**：
+  - **写文件用 `~/.hermes/...` / `~`**，**不**用 hard-code `/Users/loyuran/...` / `/Users/loyuan/...`（任何 home 拼写都禁）
+  - **写完立即 ls 验证** size > 0 + 父目录真实存在（5 秒成本，避免 3 min 派工后才发现）
+  - **不**信 tool 自报 `files_modified: <path>` / `resolved_path: <path>`——**必须**独立 `ls` 验证
+  - **不**在 brief / 文档 / 派工命令里 hard-code home 绝对路径——派工 brief 用 `~` 或 `os.path.expanduser`
+  - **不**仅凭 tool exit_code=0 判写成功——tool exit_code=0 是工具成功（创建空文件也 0），不是路径正确
+- **反例信号（命中其一就是踩坑）**：
+  - write_file path 含 `/Users/loyuran/`（少 u）→ 立即改用 `~/`
+  - write_file path 含任何 hard-code 绝对 home 路径 → 改用 `~/`
+  - 写完没立即 ls 验证 → 错！tool 自报成功 = 不可信
+  - 派工 brief 含 hard-code 路径（特别是 8 字符用户名）→ 改用 `~`
+  - 报"已落盘"但没 ls 验证 → 错
+  - 看到 `files_modified: /Users/loyuran/...` 自报就当成功 → 必须 ls
+- **实战案例（2026-06-18 I-005 立项）**：
+  - 大象用 `/Users/loyuran/.hermes/incidents/...`（少 u）写 I-005 立项文档
+  - tool 自报 "files_modified: /Users/loyuran/.hermes/incidents/2026-06-18-I005-..." + "resolved_path: /Users/loyuran/.hermes/..."
+  - 大象信 tool 自报 → 派朱雀 brief 也用错路径
+  - 朱雀 PID 4004 启动后 1:09 大象复查 → `ls ~/.hermes/incidents/2026-06-18-I005*.md` 空 → **没落盘**
+  - 紧急用 `/Users/loyuruan/.hermes/incidents/...`（正确）重写 → 落盘 6021 字节
+  - 修复耗时 ~3 min（如果写完立即 ls，5s 就能发现 = 36 倍效率差）
+- **与已有 Pitfall 对比**：
+  - Pitfall 52 = "白虎 dispatcher 默认 repo 错配 → commit 落到 NousResearch 上游"（**dispatcher cwd 错配**层）—— 已写"用 `~` 不用绝对路径"，但**没**展开 home 拼写错陷阱
+  - Pitfall 58 = "review_gate 默认不扫 untracked → M 状态 stale 变更污染 commit"（**路径解析**层）—— 关注 git add 范围，**不**关注绝对路径拼写
+  - **本 Pitfall 67 = "写文件路径 home 拼写错 / 工具自报'成功'不可信"**（**写文件层**）—— 与 pitfall 52 互补覆盖"绝对路径配置"两个独立踩坑模式（cwd 错配 / home 拼写错）
 
 ## Pitfall 51a：派工后 2 件套发现越界 commit 的 5 步诊断（2026-06-16 实战）
 
@@ -905,7 +991,39 @@ L4 朱雀场景（仅特难）：
   - 两者互补：Pitfall 45 是被动修法，Pitfall 56 是主动防御
 - **不更新 memory 即可**（如 memory 漂移信号命中）→ 派工 brief 里写明"memory 漂移检查：<理由>"，派工后 crystallize 时写"profile config 漂移"作为新发现 → 派朱雀或大象更新 memory
 
-## Pitfall 58：review_gate 默认不扫 untracked → M 状态 stale 变更污染 commit；SF 大型实施预留 2-3 次派工缓冲（2026-06-17 实战）
+### Pitfall 56a：派青蛇 (qingshe) 必先 curl 27B /health，27B 不可达必降级青龙（2026-06-18 实战新增）
+
+- **坑**：派青蛇跑极小 commit 收口任务（SIGKILL 阻断 commit 后兜底）→ 青蛇依赖本地 27B（http://127.0.0.1:18085）→ 27B 未启时青蛇进程 SIGKILL / launchd hang → 派工浪费。
+- **真实案例**（2026-06-18 I-003 dispatcher A-3 fix-up）：派青蛇 commit 时 27B 未启动（dispatcher pre-warm 失败 + SF realtime_quote exit -9 已是间接信号）→ 派青蛇 100% SIGKILL 阻断。
+- **修法——派青蛇前 3 步**：
+  1. **`curl -sf --max-time 3 http://127.0.0.1:18085/health`**：必须返回 `{"status":"ok"}` 才派青蛇
+  2. **27B 不可达** → 派**青龙**（`qinglong` 走 `glm-5.2/zai` + `deepseek-v4-flash/deepseek` fallback，**不**受 Z.AI 401 影响）
+  3. **27B 启不来** + 27B 是 SIGKILL 根因（H1b sleep-idle 唤醒期连接不稳）→ 主公授权重启 27B：
+     - `launchctl bootstrap gui/501 ~/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist`
+     - `launchctl kickstart -k gui/501/com.hermes.localmodel.llama-27b`
+     - 等 60-120s（17GB MTP 模型加载）+ 轮询 health
+- **大象间接信号**（27B 可能不可达）：
+  - dispatcher pre-warm WARN：`WARN: 27B pre-warm failed after 3 tries, proceeding anyway`
+  - SF realtime_quote 调失败（exit -9 / HTTP error）
+  - SF 任何依赖本地 LLM 的模块失败
+- **修法变体**（按 LLM 依赖层级排序）：
+  - **青蛇**（27B）→ **青龙**（GLM-5.2/za + deepseek fallback）→ **大象自己收口**（非 LLM 任务如纯 git commit）→ **主公授权重启 27B**（最后兜底）
+- **不变量**：
+  - 派青蛇前**必** curl 27B /health；不靠 dispatcher pre-warm 间接信号
+  - 27B 不可达时**不**派青蛇盲试（100% SIGKILL 浪费）
+  - 重启 27B 是高后果操作（30s 不可用 + 显存常驻），**不**擅自执行——主公授权后才派或大象执行
+  - SIGKILL 阻断 commit 后派工收口时**优先**青蛇（最简），但**先**验 27B 健康
+- **与 Pitfall 56 的对比**：
+  - Pitfall 56 = "派工前必校验 profile config"（**config 维度**）
+  - **本 Pitfall 56a = "派青蛇前必 curl 27B /health"**（**LLM 端点健康维度**）—— 两者互补覆盖派工前的两个独立检查面
+- **实战背景**（2026-06-18 I-003 fix-up 4 派工链路）：
+  - 1st 派青龙 chat fix-up → SIGKILL
+  - 2nd 派青龙 commit-only → SIGKILL
+  - 3rd 计划派青蛇 → 大象**先** curl 27B /health → 空响应 → 27B 未启 → **不**盲派青蛇 → 报主公
+  - 4th 主公授权重启 27B（113s 加载完成）→ 派青蛇 commit → **成功**
+  - **关键**：第 3 步 curl health 节省了一次必然 SIGKILL 的青蛇派工
+
+## Pitfall 51a：派工后 2 件套发现越界 commit 的 5 步诊断（2026-06-16 实战）
 
 - **坑 1（review_gate 错 commit）**：`scripts/review_gate.sh --uncommitted` **默认只扫 M 状态（modified）文件，不扫 ??（untracked）文件**。如果工作区里有 7+ 个无关的 stale M（如其它主题的 SKILL.md / config.yaml 时间戳）但目标文件是新建的 ??，review_gate 会通过 PASS、但 auto-commit **其它 M 状态文件**而非目标 ??——dispatcher 报"成功"但你的目标文件根本没进 commit。
 - **症状**：

@@ -1,10 +1,10 @@
 model:
-  default: glm-5.2
+  default: gpt-5.5
   max_tokens: 32768
-  provider: zai
-fallback_model:
   provider: openai-codex
-  model: gpt-5.5
+fallback_model:
+  provider: zai
+  model: glm-5.2
 agent:
   reasoning_effort: high
   coding_context: focus

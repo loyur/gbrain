@@ -36,7 +36,7 @@
     <string>--prio</string>
     <string>2</string>
     <string>-ub</string>
-    <string>2048</string>
+    <string>512</string>
     <string>-np</string>
     <string>1</string>
     <string>--jinja</string>

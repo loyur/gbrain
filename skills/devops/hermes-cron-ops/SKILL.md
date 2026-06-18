@@ -68,11 +68,13 @@ Script exited with code N
 | `HERMES_CRON_STALE_PID ... cleaning` + `exit_code=1` | 残留 pid lock | 直接补跑即可（launcher 会清 stale pid） |
 | `exit_code=-9` + `CDP 端口未监听` | 浏览器 fallback 不可用 + 进程被 SIGKILL | 补跑试试（可能是偶发超时） |
 | `exit_code=-9` + **run_log 0 字节** + **`/var/folders/.../T/hermes-cron-<job_id>.XXXXXX.sh` 残留** | **mktemp `template.XXXXXX.sh` 撞 File exists → cmd_file 失效 → 整链路 SIGKILL** | 详见下方「mktemp File exists 坑」+ `references/mktemp-residual-file-exists-2026-06-17.md`：清残留 + 补跑 |
+| `exit_code=-9` + **run_log 0 字节** + **wrapper 不用 mktemp**（健康检查输出到 stderr 但 run_log 0 字节）+ **同时间另一 cron 也 SIGKILL** | **macOS 26.5.1 syspolicyd Gatekeeper 评估循环 → 17GB 内存泄漏 → 系统级 cascading SIGKILL**（**重启不能修复**——重启 2h 后复现；触发者进程如 Codex/Cursor/Chrome 反复触发评估，缓存不命中）| 详见 `references/syspolicyd-memory-leak-sigkill-2026-06-18.md`：`ps auxc | sort -k4 -rn` 确认 syspolicyd RSS >5GB → **三步根治**（spctl --master-disable + System Settings 确认 → sudo killall syspolicyd → cron 侧 mem_pressure 防护） |
 | `exit_code=-9` + **run_log 0 字节** + **wrapper 不用 mktemp**（用 `date +%Y%m%d_%H%M%S` 或类似） | **macOS launchd 偶发 SIGKILL**（非 OOM，memory_pressure 正常；Python 启动期被 launchd 杀） | 手动跑同命令确认脚本 OK → 直接补跑；详见 `references/launchd-sigkill-0byte-run-log-2026-06-17.md`；同 fingerprint 一周 ≥3 次再立项 |
 | `exit_code=-9` + **run_log 非零字节**（通常 200-500 字节，单行 bash 报 `<pid> Killed: 9`）+ **wrapper 用了 mktemp 且 X 未替换**（路径中字面出现 `XXXXXX`） | **wrapper mktemp 字面路径陷阱的第三种失败模式**（2026-06-17 形态选股 I001）：cmd_file 内容已成功 cat heredoc 写入并执行，但 Python 子进程在执行中被 SIGKILL；log 显示 bash 报告 `Killed: 9`（pid 来自 cmd_file 启动的 python） | **不是 mktemp File exists**（run_log 非空证明 cmd_file 写入成功）；先排除 OOM（`sysctl kern.memorystatus_vm_pressure_level=1` 即正常）；再判断是否 launchd 偶发 SIGKILL；同 fingerprint 立项阈值同上一行；**坑 8a 描述的"X 未替换 → File exists → cmd_file 空"只是该 fingerprint 的一种失败模式，不应作为唯一判定依据** |
 | `exit_code=1` + `compile (rc=1)` + 审计未通过 | LLM 流水线编译失败 | 补跑重试（provider 临时问题可能自愈） |
 | `Script timed out after Xs` | 超时 | 补跑试试（原耗时超限可能是偶发） |
-| `exit_code=78` + health check FAILED | 健康检查红线过严 | 需青龙/朱雀修，不适合直接补跑 |
+| `exit_code=78` + `cookies 已过期`（>432000s） | huben_health_check cookie 文件 mtime 超 5 天；**health check 已内置 auto-refresh**（commit 531098f1：cookies > 4 天时自动从 Chrome 刷新），此错误应极少触发。触发时说明 browser_cookie3 不可用且 cookies 真 >5 天 | 先确认 health check 版本（grep `auto_refresh_threshold`）：新版→browser_cookie3 可能异常；旧版→手动提取（见 `references/huben-cookie-expiry-false-positive-2026-06-18.md`） |
+| `exit_code=78` + `rate_state` / `zsxq-cli 不在 PATH` / 其他 health check 失败 | huben_health_check 基础设施/配置问题 | 需青龙/朱雀修，不适合直接补跑 |
 
 ### 4. 补跑
 
@@ -368,11 +370,18 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - 当前单 wrapper 验证 ≥1 周（≥5 个交易日 cron 执行）
       - 0 次 SIGKILL 或偶发被 A1 自愈 + 无误伤
       - review_gate 跑过（按 `rules/gates.md`）
+    - **提前推广触发条件**（覆盖"单 wrapper 验证 ≥1 周"等待）：满足任一即应跳过 1 周等待，大象派工 / 主公明示修复时即推广：
+      - **同 fingerprint 在 ≥2 个不同 job 上出现**：I-001 形态选股（家族 B，run_log 非零）后，dispatcher（家族 A，run_log 0 字节）06-18 05:00 同指纹复现 → 推广条件成熟，不必再等 1 周
+      - **主公明示"修复并补跑"或类似修复授权**：主公信号最高优先，绕过观察期
+      - **新 wrapper 类别首次 SIGKILL + 同 OS 已知高风险**：launchd 长跑 / 启动期 runningboard 杀 / hermes 子进程 PID 暴露给 OS → 默认加 A1 不必等观察期
+      - **实战案例**：2026-06-18 主公授权修复 dispatcher，形态选股 ~12h 验证期未满，但 dispatcher 是 I-001 fingerprint 第二 hit → 按本规则提前推广，commit `15cd1153`。详见 `references/dispatcher-a1-sigkill-promotion-2026-06-18.md`
+    - **dispatcher-style A1 重试模板**（不走 mktemp + cmd_file heredoc 的 wrapper）—— 见 `references/dispatcher-a1-sigkill-promotion-2026-06-18.md` §模板变种
     - **反例信号**（命中其一就要警觉 + 检查 A1 推广策略）：
       - 单 wrapper 验证期内出现 A1 误伤（rc==0 被重试）
       - A2 日志显示 RSS 持续飙升 → A1 解决不了，需第二期 B-perf（缩窗）
       - A3 handler 误捕获 SIGKILL（违反 OS 限制，必为代码错）
     - **实战案例**：`references/incidents-2026-06-17-I001-pattern-selector-sigkill.md` §2 方案 A / §5 派青龙清单
+- **A1 提前推广 + dispatcher-style 重试模板**（2026-06-18 dispatcher 实战新增）：`references/dispatcher-a1-sigkill-promotion-2026-06-18.md`
 15. **no_agent 投递规则铁律：成功静默、失败推送 = 项目级 invariant，与上游 scheduler 规则有冲突**（2026-06-17 雪球独立窗口 20:00 推送实战新增，**2026-06-17 20:20 根治 commit `74f12de2`（47/48 wrapper），48/48 类型 D `68f17d30-5b09-471a-94bd-9087b67428e8.sh` 二次重构 commit `04f28fa9`（20:43，13+/13-）**）：
     - **根治状态**：✅ **47 wrapper** 已根治（commit `74f12de2`，47 files / +51 / -595，message `cron: 让 no_agent 脚本成功时静默`）。✅ **48/48 类型 D `68f17d30-...`** 二次重构已 commit（`04f28fa9`，started_at 变量 + rc 分流公共 echo，diff 13+/13-，独立验证 rc==0 (true) → stdout 0 字节 / rc!=0 (false) → stdout 356 字节 11 行 status=failed 完整摘要 PASS）。
     - **类型 D 二次重构 diff 模板**（**2026-06-17 20:35 实战新增，68f17d30-... 二次根治**）— 把 11 行公共 echo 按 rc 分流、提取 `started_at` 变量保留精确时刻：
@@ -607,7 +616,7 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
     - **复发阈值**（避免过度升级）：
       - 同 job 1 周内 SIGKILL 0 字节 ≥3 次 → 立项派朱雀出 OS jettison 治理方案
       - 单次 / 偶发不升级（当前 1 次 = 仅加固 wrapper）
-    - **完整实战记录**（含所有 log show 实证）：`references/macos-jettison-sigkill-23-09-launchd-memory-storm-2026-06-17.md`
+    - **实战案例**：`references/macos-jettison-sigkill-23-09-launchd-memory-storm-2026-06-17.md`（含所有 log show 实证）
     - **反例信号**（命中其一就要警觉 + 立即应用 5 步诊断）：
       - cron 突然 exit -9 + run_log 0 字节 → 不要直接派青龙改业务代码（jettison vs bug 修法方向相反）
       - post-mortem 看到 `pressure_level=1` 就判"非 OOM"→ 大象 2026-06-17 23:09 初勘踩坑；必须看 SIGKILL 时间窗的 launchd 事件密度
@@ -618,3 +627,655 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - Pitfall 13 = "post-mortem 快照不能完全排除运行期瞬时 OOM"（**证据采集**层）
       - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3 修法"（**修法模板**层）
       - **本 Pitfall 18 = "jettison vs bug 鉴别 + 修法方向"**（**根因排序**层）—— 4 个 pitfall 互补覆盖 SIGKILL 全周期（现象→证据→根因→修法）
+
+19. **wiki-compile-router 多窗口共享脚本——SIGKILL 鉴别 + 批量修立项模式**（2026-06-18 05:20 窗口实战新增）—— wiki 编译任务**不是单 cron，是 5-6 个窗口 cron 共享同一脚本**（`scripts/wiki_compile_router.py`）+ 同 wrapper 模板。当其中一个 SIGKILL 失败时，**真实信号识别 + 立项应批量修**，不要只修一个 wrapper：
+    - **cron 集群识别**（5 步）：
+      1. `cronjob list | grep "wiki\|wiki-compile\|wiki-route"` → 找 5-6 个 cron
+      2. 多个 cron 的 `script` 字段指向**同一 .py 脚本**（`wiki_compile_router.py`）
+      3. 多个 cron 的 wrapper 内容基本相同（不同 job_id 但 mktemp 模板一样：`mktemp "${TMPDIR:-/tmp}/hermes-cron-*.XXXXXX"`）
+      4. schedule 不同（01:20 / 05:20 / 09:20 / 13:20 / 17:20 / 21:20 / 22:20 全等级路由窗口）
+      5. 调 `--domains all --tiers all` 共享同一上游
+    - **真伪产出权威指针**（SIGKILL 时必查，**不要看 run_log 字节数**）：
+      - **首推**：`ls -lt skills/rainevo/memory/MacClaw/finance/compiled/` 看 mtime
+        - mtime 早于 cron 触发时间 = **本次任务 0 真实产出**
+        - mtime 接近 cron 触发时间 = 部分成功
+      - **次推**：plan_summary 字段
+        - `python3 -c "import json; json.load(open(plan_path))"` → parse err = SIGKILL 在 JSON 写入中途截断
+      - **不可信**：`wiki_compile_router_cron.log` 字节数（`>> file 2>&1` 累积模式，**全是历史**，新任务 SIGKILL 时本次输出 0 字节但文件 2.3MB）
+      - **不可信**：`state/compile_plans/*.json` 字节数（同上累积模式，**大 ≠ 完整**）
+    - **SIGKILL 截断信号**（3 类**直接**指纹 + 1 类**间接**指纹）：
+      - 直接 1：`output .md` `Script exited with code -9`
+      - 直接 2：state/compile_plans/*.json `json.load()` 报 `JSONDecodeError: Expecting value: line 1 column 2 (char 1)`（**最可靠**——大文件也可能 parse err）
+      - 直接 3：process ps 时 `wiki_compile_router.py` PID 不在（被 SIGKILL 后进程消失）
+      - 间接：finance/compiled/ mtime 早于 cron 触发时间（说明本次任务 0 文件编译完成）
+    - **连派停止阈值**（2026-06-18 05:24 + 07:58 = 2 次 SIGKILL 后**不再派第 3 次补跑**）：
+      - 1 次：直接补跑 + 等 5-10 min 观察
+      - 2 次：停止补跑，等下一次 cron 自然触发做第 3 次观察（pitfall 2a 铁律：连派会触发 jettison 风暴级联 + wrapper 残留 cmd_file 级联）
+      - 3 次：立项派朱雀出 A1 wrapper 重试方案（**必须批量**修整个 cron 集群，不是单 wrapper）
+    - **批量修立项模板**（满足以下**任一**即应派朱雀出批量方案，不是只修一个 wrapper）：
+      - 同 cron 集群 ≥3 次 SIGKILL 失败（**最强烈信号**）
+      - 5 个 cron 共享脚本 + 相同 wrapper 模板 → 立项时 brief 写明"6 wrapper 批量修"
+      - I-001 形态选股已有 A1/A2/A3 经验 → 复用 + 推广到整个集群
+    - **批量修 brief 关键内容**（派朱雀出方案时必含）：
+      - **目标 wrapper 列表**：`ls scripts/cron/no_agent/{job_id}.sh | grep "wiki-compile\|wiki-route\|821e3498\|715139d4\|bed995a5\|f0533c96\|9a016110\|wiki-route-22-20-final"`
+      - **共享脚本**：`scripts/wiki_compile_router.py --domains all --tiers all --json`
+      - **修法**：A1 wrapper 外层 SIGKILL 重试 1 次（pitfall 14 模板）
+      - **验证**：`bash -n` 每个 wrapper + 抽样跑一个 + cronjob run 验证 silent
+      - **观察期**：改完观察 1 周（5 个交易日 cron 执行），≥3 次 SIGKILL 0 误伤才标志"批量修成功"
+    - **不修单 wrapper 的反作用**：
+      - 5 cron 共享脚本 → 修 1 wrapper = 其他 4 个仍裸奔 = 下次 SIGKILL 仍会发生
+      - 派青龙修单 wrapper 浪费 token，且**修了也只解决 1/5 问题**
+      - 立项 brief 必须写"**批量**"，否则青龙可能按 brief 范围只修 1 个
+    - **与已有 Pitfall 对比**：
+      - Pitfall 2a = "不要在 < 10 min 内派同 job 多次补跑"（**节奏**层）
+      - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"（**修法模板**层）
+      - Pitfall 18 = "jettison vs bug 鉴别"（**根因排序**层）
+      - **本 Pitfall 19 = "wiki-compile-router 集群 + 真伪产出鉴别 + 批量修立项"**（**集群模式**层）—— 4 个 pitfall 互补覆盖集群 SIGKILL 全周期（节奏→修法→根因→集群）
+    - **反例信号**（命中其一就是踩坑）：
+      - 看 `wiki_compile_router_cron.log` 2.3MB 就判"任务跑了不少"→ 错！那是历史累积，本次输出 0 字节
+      - 看 `state/compile_plans/*.json` 文件 1.66MB 就判"plan 完成"→ 错！那是 SIGKILL 截断的破损 JSON
+      - 2 次 SIGKILL 后立刻派第 3 次补跑 → 触发 jettison 风暴级联 + wrapper 残留 cmd_file
+      - 立项 brief 写"修 wiki-compile 05:20 wrapper"→ 错！应写"修 wiki-compile 6 窗口 wrapper 集群"
+      - 看 `pressure_level=1` 就判"非 OOM" → 同 pitfall 18，必须看 SIGKILL 时间窗 launchd 事件密度
+    - **实战案例**：2026-06-18 05:20 cron SIGKILL 失败 → 07:58 补跑又 SIGKILL → 2 次后停止连派 → 等 09:20 自然触发观察（08:00 收口汇报主公）
+    - **完整 reference**：`references/wiki-compile-router-cron-cluster-sigkill-2026-06-18.md`（含 6 wrapper 列表 + 真伪产出鉴别 recipe + 立项批量修 Brief 模板）
+20. **手动 `cronjob(action='run')` 不更新 jobs.json 的 `last_status` / `last_run_at` 字段**（2026-06-18 08:09 实战新增）—— 大象手动补跑后,`cronjob(action='list')` 中**仍显示原 last_status / last_run_at**,不反映本次补跑结果。这是诊断陷阱：可能误判"补跑失败"或"补跑未执行",但实际补跑已成功。
+    - **症状**：
+      - 08:00 `cronjob list` 显示 `8ab3eccd` (auto_evolution_dispatcher) `last_status=error` / `last_run_at=2026-06-18T05:09:07`
+      - 08:09 大象手动 `cronjob run` 补跑成功（dispatcher 写 wiki record / brief / qingshe_raw.log 三个产物）
+      - 08:11 大象 `cronjob list` 复查:job 字段未变,**仍 `last_status=error` / `last_run_at=2026-06-18T05:09:07`**
+    - **真相**:`cronjob run` 是手动派工,**绕过 cron scheduler 调度循环**——scheduler 只在定时触发自然跑任务时才更新 `jobs.json` 元数据。手动 `run` 仅同步执行 script + 投递输出,**不**回写元数据。
+    - **核验真伪的 4 个权威指针**(按权威性排序):
+      1. **补跑产物文件**(最权威):补跑脚本写入的文件存在 + mtime 在补跑时间窗 = 补跑成功
+         - dispatcher 例子:`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` 存在 + mtime ≈ 08:09 = 成功
+         - 爬虫例子 `~/.hermes/cron/output/<job_id>/<timestamp>.md` silent = 成功
+      2. **run_log / wrapper 写的 log**:`ls -la <script_log_path>` 看 mtime + 字节数
+      3. **output .md 文件**:silent (empty output) = 成功 / "Script exited with code N" = 失败
+      4. **jobs.json 元数据**(不可信):`last_status` / `last_run_at` 是上次**自然触发**结果,与手动 run 无关
+    - **修法(大象补跑后核验标准流程)**:
+      ```bash
+      # 1. 跑补跑
+      cronjob(action='run', job_id='<id>')
+      # 2. 等 wrapper 跑完(轮询 wrapper 的 log 字节数,见 pitfall 2)
+      # 3. 核验产物(权威指针 #1):
+      ls -la <产物路径>
+      cat <产物路径> | head -20
+      # 4. **不要**直接看 jobs.json 的 last_status——会误导
+      ```
+    - **什么时候 jobs.json 元数据可信?**
+      - ✅ cron 自然触发(05:00 / 08:45 等 schedule 时间)→ scheduler 跑完回写
+      - ❌ 大象手动 `cronjob run` → 不回写,字段保持上次自然触发值
+      - ❌ qinglong 派工修 wrapper 时顺带 `cronjob run` 验证 → 同样不回写
+    - **不变量**:
+      - jobs.json 元数据是"自然触发历史",**不是**"补跑结果"
+      - 补跑结果必须以**实际产物**为准,不是以 jobs.json 字段为准
+      - 看到 `last_status=error` + 实际产物存在 = **补跑成功 + jobs.json 没更新**,不是矛盾
+    - **反例信号**(命中其一就是踩坑):
+      - 补跑后只看 `cronjob list` 就报主公"补跑失败" → 错!产物可能已写入
+      - 主公问"XX 任务今天跑成功没"时,只看 `last_status` → 错!今日手动补跑过的任务 `last_status` 仍是 error
+      - 写"补跑自动 commit 修复了 jobs.json 元数据"→ 错!这与本 pitfall 现象矛盾
+    - **与已有 Pitfall 对比**:
+      - Pitfall 2 = "cronjob(action='run') 立即返回"(**返回时机**层)
+      - Pitfall 15 = "no_agent 投递规则铁律:成功静默、失败推送"(**投递层**)
+      - Pitfall 17 = "one-shot cron 跑完自动清理"(**scheduler 任务生命周期**层)
+      - **本 Pitfall 20 = "手动 cronjob run 不更新 jobs.json 元数据"**(**元数据一致性**层)—— 与 pitfall 17 互补覆盖"自然触发 vs 手动 run"两路径的 jobs.json 行为差异
+21. **Broken pipe 误判为 LLM 后端问题——客户端 SDK aiohttp keep-alive 死连接才是根因**（2026-06-18 auto-evolution dispatcher 5:00 SIGKILL + 8:09 Broken pipe 实战新增, I-003 立项）—— 当 dispatcher / qingshe / 任何 hermes SDK 调 LLM 时报 "API call failed after 3 retries: [Errno 32] Broken pipe" 时,**第一反应是"LLM 后端挂了"是错的**——根因通常是客户端 hermes SDK aiohttp 连接池里 keep-alive 死连接。**LLM 后端可能完全健康**。
+    - **症状对（典型）**：
+      - dispatcher 跑 qingshe 后, qingshe raw_log 写 "API call failed after 3 retries: [Errno 32] Broken pipe"
+      - LLM 后端（27B / qwen / GLM / openai）curl quick chat 完全健康
+      - LLM 服务端 log 时间窗（SIGKILL 前后）**0 聊天请求**——根本**没触达** LLM
+      - qingshe / hermes 进程 `ps -M` 显示 S 状态 0% CPU 0:01 user time
+      - `lsof -p <pid>` 无 socket 与 LLM endpoint 连接, 但 fd 列表里有其他 https 端点 ESTABLISHED（如 阿里云 / 知识星球 / 飞书）
+    - **症状对（反例,不是此坑）**：
+      - LLM 服务端 log 有聊天请求但 5xx 错误 → 是 LLM 后端
+      - LLM curl quick chat 失败（端口未 LISTEN / HTTP 5xx / 超时）→ 是 LLM 后端
+      - dispatcher stderr 有 "Connection refused" + 端口错配 → 是配置问题
+    - **5 步鉴别流程**（看到 Broken pipe / aiohttp / httpx / OpenAI SDK 错误时必跑, 避免误判修 LLM 后端）：
+      1. **curl quick chat 到 LLM endpoint**（5 秒 health check）：
+         ```bash
+         curl -sS -m 5 -X POST <llm_base_url>/v1/chat/completions \
+           -H "Content-Type: application/json" \
+           -d '{"model":"<model>","messages":[{"role":"user","content":"ping"}],"max_tokens":4,"stream":false}' \
+           -w "\nHTTP=%{http_code} time=%{time_total}s\n"
+         # 健康: HTTP 200, response < 5s
+         ```
+      2. **看 LLM 服务端 log 时间窗**（关键权威指针, **不要只看 wrapper log**）：
+         ```bash
+         ls -la ~/.hermes/logs/llama/*.log   # 27B / qwen / GLM
+         awk '/^YYYY-MM-DD HH:MM/{...}' ~/.hermes/logs/llama/*.log   # 拉时间窗
+         grep -iE "error|closed|pipe|reset|timeout" ~/.hermes/logs/llama/*.log
+         # 期望: 时间窗内 0 chat 请求 + 0 error 命中 → 客户端没触达
+         ```
+      3. **`lsof -p <stuck_pid>` 看 client fd**（找死连接在哪）：
+         ```bash
+         lsof -p <pid> | grep -E "TCP|UDP|sock"
+         # 重点: 实际 ESTABLISHED 的 endpoint 是谁
+         # 若 ESTABLISHED 到非 LLM endpoint（飞书 / 知识星球 / 阿里云 / 自建 https）= SDK 死连接在别处
+         ```
+      4. **看 wrapper / dispatcher 的 raw_log 全部内容**（不仅是错误信息）：
+         ```bash
+         cat <wrapper_log>
+         # 看: 错误信息前有没有其他 https 调用栈? SDK 内部 hang 在哪?
+         ```
+      5. **综合判定**：
+         - LLM 健康 + 服务端 0 请求 + client fd 不在 LLM = **客户端 SDK 病,非 LLM 后端**
+         - LLM 健康 + 服务端有请求但 5xx = LLM 临时问题（补跑可自愈）
+         - LLM 不健康 + 服务端 5xx = LLM 后端真挂
+    - **根因机理**（**未确定, I-003 立项待朱雀定根**）：
+      - hermes SDK 用 aiohttp / httpx / OpenAI SDK 长连接 LLM
+      - 长时间空闲后, LLM 服务端 keep-alive timeout 关连接（5min-15min 典型）
+      - SDK 客户端 keep-alive 池不知道连接已关, 下次复用时 write 触发 SIGPIPE/Broken pipe
+      - 3 次重试都走同一死连接 → 3 次 Broken pipe → SDK 内部 hang / 抛错退出
+    - **诊断指纹**（**4 类并存**才算命中, 单类不够）：
+      - **指纹 1**: LLM curl quick chat 0 错误 < 5s
+      - **指纹 2**: LLM 服务端 log 时间窗 0 chat 请求
+      - **指纹 3**: client lsof 无 socket 与 LLM, 但 ESTABLISHED 到其他 https
+      - **指纹 4**: 进程 S 状态 0% CPU sleep + 0 socket 与 LLM + 加载了 aiohttp/websockets 库
+    - **修法方向**（**I-003 朱雀方案未到, 临时不要动手**）：
+      - **A 修 hermes SDK**（推荐, 根治）：改 aiohttp TCPConnector 设 `keepalive_expiry=10` / `force_close=True` / 每次新建连接
+      - **B 修 LLM 后端 keep-alive**（边缘）：调 llama-server 的 `--timeout` / `--keepalive`
+      - **C dispatcher 端加 Broken pipe / hang 检测**（兜底, pitfall 14 A1/A2/A3 模板的扩展）：检测到 Broken pipe 时不调 LLM 重试, 直接 exit 0 + 写 wiki no_change
+    - **不变量**：
+      - **看到 Broken pipe, 先 curl 5 秒 health check, 再判方向**——不要直接修 LLM 后端
+      - **lsof 看 client 实际连接的 endpoint, 不预设是 LLM**——死连接可能在飞书 / 知识星球 / 阿里云
+      - **LLM 服务 log 时间窗搜索 = 唯一权威**——wrapper log 不能证明 LLM 端真的收到请求
+      - **同一执行角色同任务连续 2 次不同形态失败 = 升级朱雀立项**（红线 5: 5:00 SIGKILL 家族 A + 8:09 Broken pipe SDK hang, 两形态同根 = I-003）
+    - **反例信号**（命中其一就是踩坑, 会浪费时间修错方向）：
+      - 看到 Broken pipe 直接 `kill <llm_pid>` 重启 LLM → 错!LLM 端可能健康
+      - 报"LLM 后端挂了" 给主公 → 错!先 5 步鉴别
+      - 反复 `cronjob run` 试补跑 → 错!同根因再试还是 Broken pipe, 浪费 token
+      - 只看 wrapper log / raw_log 判方向 → 错!权威指针是 LLM 服务端 log
+      - 派青龙修 LLM 后端配置 → 错!根因不在 LLM, 在 hermes SDK
+    - **实战案例**：`references/dispatcher-broken-pipe-sdkmistake-pattern-2026-06-18.md`（I-003 立项实战 + 5 步鉴别 + 4 指纹 + 修法方向）
+    - **与已有 Pitfall 对比**：
+      - Pitfall 8a/8b = "mktemp 坑 + SIGKILL 分家族"（**wrapper 层**）
+      - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"（**SIGKILL 修法**）
+      - Pitfall 18 = "jettison vs bug 鉴别"（**根因排序**）
+      - Pitfall 20 = "手动 cronjob run 不更新 jobs.json"（**元数据**）
+      - **本 Pitfall 21 = "Broken pipe 误判 LLM 后端, 实际 SDK 死连接"**（**诊断方向**）—— 5 个 pitfall 互补覆盖"现象分类→修法→根因→元数据→诊断方向"全周期
+22. **ps -o etime 误读陷阱**（2026-06-18 zhuque I-002 8:13 实战新增）—— 大象看到某 PID `etime=06:51` 误以为"hermes 进程卡 6h51m"时,**那可能是 bash wrapper 的 etime, 不是 hermes 进程本身**。bash wrapper 早启动了, 等 hermes 早 exit 后还在等, 看 etime 容易误判。报"X 进程卡 N 小时"前**必看 ppid + 子进程链**。
+    - **典型误判链**：
+      1. `cronjob run` 或 dispatcher 派 hermes → 启动 `bash -lic '... hermes --profile zhuque chat -q ... > /tmp/out.log'` (wrapper)
+      2. wrapper 启动 hermes 子进程 → hermes 跑完 exit (或 9 分钟 SIGINT 死) → wrapper 写 "DONE exit=$?" → wrapper exit
+      3. 但**如果 hermes 进程卡住, wrapper 会一直等**, wrapper etime 持续增长
+      4. 大象看 `ps -o etime -p <wrapper_pid>` → 看到 06:51 → **误判 hermes 卡 7 小时**
+      5. 实际：hermes 进程 9 分钟前就 SIGINT 死了, wrapper 在写 "DONE exit=130" 后正常 exit, 是大象看的时机不对
+    - **4 步鉴别流程**（报"卡 N 小时"前必跑）：
+      1. **看 ppid 和子进程链**（关键, 1 步定位）：
+         ```bash
+         ps -o pid,ppid,etime,stat,command -p <pid>
+         # ppid = 1 → hermes 进程（被 init 接管, 父 wrapper 已死）
+         # ppid = wrapper_pid → wrapper 的子进程, wrapper 还在等
+         ```
+      2. **找实际 hermes 进程**（不是 wrapper）：
+         ```bash
+         pgrep -lf "hermes --profile <profile>" | grep -v grep
+         # 或: pgrep -P <wrapper_pid>  # 看 wrapper 的子进程
+         ```
+      3. **读 wrapper log 的时间戳**（权威指针, log 自己会记）：
+         ```bash
+         head -1 /tmp/<wrapper>_out.log   # session_id 启动时间
+         tail -5 /tmp/<wrapper>_out.log   # "DONE exit=N" 终止时间
+         # 实际 hermes 运行时间 = tail timestamp - head timestamp
+         ```
+      4. **如果 hermes 真卡**（ps S 0% CPU + 长 etime）→ 看 lsof 找 hang 在哪个 fd / 哪个 syscall
+    - **实战案例**（2026-06-18 8:13-8:22 zhuque I-002）：
+      - 大象看 `ps -o etime -p 29091` → 看到 06:51（实际 6h51m 后已 exit, 大象误读时戳）
+      - 报主公"zhuque I-002 跑了 7 小时还在跑, stuck"
+      - 主公选 C 派 I-003
+      - 大象 8:29 复查 → `ps -p 29091` → **etime 空白 = 进程已 exit**
+      - 查 `/tmp/zhuque_I002_out.log` → 50 字节 = `session_id: 20260618_081330_91973c\nDONE exit=130`
+      - 实际：zhuque I-002 跑了 **9 分钟** (8:13:30 → 8:22), SIGINT 死, 没出 plan
+      - 大象初判"7h stuck"是错的, 是把 bash wrapper etime 误当 hermes etime
+    - **不变量**：
+      - **报"X 进程卡 N 小时"前必看 ppid + 子进程链**（1 步定位, 5 秒成本）
+      - **bash wrapper etime ≠ hermes 进程 etime**——不可混用
+      - **/tmp/<wrapper>_out.log 末行 timestamp = hermes 实际终止时间**（最权威）
+      - **"进程卡 N 小时"诊断前必跑 4 步鉴别**——避免误报 incident 升级
+    - **反例信号**（命中其一就是踩坑）：
+      - 看到 PID etime 长就直接报"卡 N 小时" → 错!可能是 wrapper
+      - 派朱雀立项处理"卡 N 小时 stuck" → 浪费朱雀 token, 实际可能已 exit
+      - 看 jobs.json 的 `last_run_at` + 当前时间算"卡多久" → 错!那是上次自然触发时间, 与本次手动 run 无关（pitfall 20）
+      - `kill -9 <wrapper_pid>` 想"救活" stuck 进程 → 错!已经 SIGINT 死的进程救不活, 而且 SIGKILL 不可 trap（pitfall 14 A3）
+    - **与已有 Pitfall 对比**：
+      - Pitfall 2 = "cronjob action=run 立即返回"（**返回时机**）
+      - Pitfall 20 = "手动 cronjob run 不更新 jobs.json"（**元数据**）
+      - **本 Pitfall 22 = "ps -o etime 误读 bash wrapper 为 hermes"**(**进程身份**层)—— 3 个 pitfall 互补覆盖"调度→元数据→进程身份"手动 run 诊断全周期
+      23. **bash 函数内 `set -e` + `wait` 触发非预期 exit**(2026-06-18 I-003 dispatcher A-3 函数实战新增) —— 实现 background + timeout 模式的 bash 函数时,**`wait` 必须在 `set +e` 期间**(或在 `wait ... || rc=$?` 形式下)调用,否则子进程任何非零 exit code 都会触发 set -e 立即 exit,**导致函数后续赋值语句(`QINGSHE_OUTPUT`/`QINGSHE_EXIT`/`rc`)不执行,下游 parse/translate/wiki 写入全跳**——比修复前更糟糕。
+       - **症状对(典型)**:
+         - 后台启动子进程后,函数体内调 `wait "$qpid" 2>/dev/null`
+         - 子进程非正常退出(hermes 命令未找到 / qingshe profile 不可达 / 子进程自身退出码非 0)
+         - wrapper 在 `wait` 之后**静默退出** `exit=子进程退出码`(如 127)
+         - **下游全部跳过**:`$QINGSHE_OUTPUT` / `$QINGSHE_EXIT` 仍是初始空值;`if [ "$QINGSHE_EXIT" -eq -9 ]; then` 不进;`grep`/`write wiki record` 全部跳过
+         - 跑完后 `$BRIEF_DIR` 空(无 raw_log / brief.md / wiki record)—— **比修复前更糟**
+       - **根因机理**:bash 语义下,`set -e` 期间任何命令非零退出都触发 immediate exit(包括 `wait`)。函数继承调用者的 set 选项,不会自动重置。`local QINGSHE_OUTPUT` 之类的 local 声明也不影响 set -e 行为。
+       - **修法**(3 选 1,**推荐方案 A**):
+         - **A. 显式 set +e / set -e 包裹(推荐,最清晰)**:
+           ```bash
+           set +e
+           wait "$qpid" 2>/dev/null
+           local rc=$?
+           set -e
+           QINGSHE_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
+           rm -f "$tmp_out"
+           QINGSHE_EXIT=$rc
+           ```
+         - **B. `|| rc=$?` 兼容写法**(简洁,但 `rc` 必须是 non-local 变量):
+           ```bash
+           wait "$qpid" 2>/dev/null || rc=$?
+           local rc=$?
+           ```
+           ⚠️ `|| local rc=$?` 不可用——`local` 自身非零返回会触发 set -e
+         - **C. `|| true` 兜底(不推荐,丢失 rc)**:
+           ```bash
+           wait "$qpid" 2>/dev/null || true
+           local rc=$?  # 此时 $? 是 true 的 0,不是 wait 的真实 rc
+           ```
+       - **5 行实证 recipe**(任何 wrapper 都能复现):
+         ```bash
+         bash -c '
+         set -euo pipefail
+         sim() {
+             local tmp_out="/tmp/dry_$$"
+             NONEXISTENT_BIN --cli >"$tmp_out" 2>/dev/null &
+             local qpid=$!
+             while kill -0 "$qpid" 2>/dev/null; do sleep 1; done
+             wait "$qpid" 2>/dev/null   # ← set -e 期间,qpid 已死 → wait 拿 127 → exit
+             local rc=$?                # ← 永不执行
+             VAR="$(cat "$tmp_out")"    # ← 永不执行
+         }
+         VAR="init"
+         sim
+         echo "AFTER: VAR=[$VAR]"  # ← 永不执行
+         '
+         # 期望: exit=127 + 0 行 "AFTER" 输出
+         ```
+       - **关键不变量**:
+         - **写新 background + timeout 函数时,wait 必须在 set +e 期间**
+         - `local` 声明 ≠ 取消 set -e——函数体内 set 选项继承自 caller
+         - **A1/A2/A3 三件套 + A-3 background 模式都需遵循此规则**——任何带 `wait` 的 wrapper 都中招
+         - **路径 + dry-run 必跑**(`bash -n` 不够,语法 OK 但语义错,必须实证 dry-run)
+       - **修法 A 的 dispatcher-style 完整 patch**:
+         ```diff
+              local elapsed=0
+              while kill -0 "$qpid" 2>/dev/null; do
+                  ...
+              done
+         +    set +e
+              wait "$qpid" 2>/dev/null
+         +    set -e
+              local rc=$?
+              QINGSHE_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
+              rm -f "$tmp_out"
+              QINGSHE_EXIT=$rc
+         ```
+       - **反例信号(命中其一就是踩坑)**:
+         - 写完 `set -e` 函数含 `wait` 没显式 set +e → 99% 触发本 pitfall
+         - 函数体内 `wait ... || true` 后立即 `local rc=$?` → rc 是 true 的 0,不是 wait 的真实 rc
+         - `bash -n` 验证通过就当完成 → 错!`set -e` + `wait` 语法 OK 语义 fail,必须实证 dry-run
+         - 跑 dispatch 任务出 rc=127/130/137 但**没写产物** → 立即怀疑本 pitfall
+         - 修复前"OK 但不写产物"→ 修复后"OK 写产物"是退步,得看到具体产物落地才算成功
+         - 派工 brief 写"修复 dispatcher A-3 hang" 但**不强调 set -e 治理** → 青龙可能再踩坑
+       - **实战案例**(2026-06-18 I-003 A-3 函数 commit `15c998aa` 引入):
+         - 函数体 line 134-153:`HERMES_PROFILE=qingshe hermes ... &` 后台启动 → `set -e` → `wait` 拿 127 → exit
+         - 大象 2 件套验收时 dry-run 复现:`exit=1` + `$BRIEF_DIR` 空 + 无 wiki record
+         - 5 行 bash 实证(NONEXISTENT_BIN)确认根因
+         - 修法:在 `wait` 前后加 `set +e` / `set -e`(方案 A),1 commit
+       - **全仓 wrapper 排查命令**(找所有含 `wait` 的 wrapper):
+         ```bash
+         grep -lE '^\s*wait ' ~/.hermes/scripts/**/*.sh ~/.hermes/scripts/*.sh ~/.hermes/scripts/cron/no_agent/*.sh 2>/dev/null
+         ```
+       - **派工 brief 防御段(写新 wrapper / 改旧 wrapper 必加)**:
+         ```markdown
+         ### set -e 治理(**Pitfall 23 强制要求**)
+         - 函数内任何 `wait` 调用必须显式 set +e / set -e 包裹
+         - dry-run 必跑:①正常路径 ②失败路径(注入 false / 不可达环境)—— 验证产物存在 + 全局变量已赋值
+         - **不能**凭 `bash -n` 通过就当完成
+         ```
+       - **完整 reproduction + 4 修法变种 + dispatcher patch 模板**:`references/bash-set-e-wait-bug-2026-06-18.md`
+       - **与已有 Pitfall 的对比**:
+         - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"(**SIGKILL 修法**层)—— A-3 函数本身在此坑下被本 Pitfall 23 命中
+         - Pitfall 22 = "ps -o etime 误读 bash wrapper 为 hermes"(**进程身份**层)
+         - **本 Pitfall 23 = "bash `set -e` + `wait` 触发非预期 exit"**(**bash 语义陷阱**层)—— 3 个 Pitfall 互补覆盖 wrapper 编写期的语义陷阱(hang/身份/errexit)
+24. **SIGKILL 阻断 commit 写入(commit 末端 family C, diff 落 working tree 但未 commit)收口 SOP**(2026-06-18 I-003 dispatcher A-3 fix-up 实战新增) —— **SIGKILL 反复阻断长任务末端**(commit 阶段),**不**等于失败——diff 经常已落到 working tree,仅 commit 步骤被 OS 杀。派工前**必**收口 SOP + 派**最简角色**(青蛇/青蛇极小 brief)走非 LLM 路径 / 或 LLM 健康路径。
+    - **症状对(典型)**:
+      - `hermes --profile <p> chat -q <brief> ... > /tmp/out.log 2>&1; echo "DONE exit=$?" >> /tmp/out.log` 返回 `exit=-9`(137)
+      - 进程**不是**卡死,是被 OS SIGKILL 杀
+      - `/tmp/<task>_out.log` 末尾常见 1-2 行(可能含 `DONE exit=-9` 标记)或停在 review 阶段
+      - **`git status` 显示 M <brief 范围内文件>**—— diff 已落,只是没 commit
+      - **`git log` 无新 commit**—— 收口被阻断
+    - **根因机理**:
+      - macOS jetsam 内存压力命中 → 杀长任务末端进程(commit / crystallize 阶段)
+      - launchd RunningBoard 机会性 SIGKILL(launchd 觉得进程"idle"或资源占用高)
+      - 子进程派生后 socket fd 失效(fork 后 pipe 断)
+      - **SIGKILL 不可 trap**——一旦被 SIGKILL,任何 trap cleanup 都不执行
+    - **真实案例**(2026-06-18 09:42 - 09:48 I-003 dispatcher A-3 fix-up):
+      - **1st 派工**(青龙 fix-up chat): 进程 SIGKILL exit=-9,review diff hunk 已生成在 log,diff 落 working tree
+      - **2nd 派工**(青龙 commit-only 极小 brief): 进程 SIGKILL exit=137(`DONE exit=137` 写入),commit 未落地
+      - **3rd 派工**(青蛇 commit 走 27B): 27B 未启 + SIGKILL 阻断,仍然失败
+      - **4th**(主公授权重启 27B): 27B 健康 + 派青蛇 commit,**成功**(`proc_b071e79471eb`)
+    - **收口 4 步 SOP**(SIGKILL 阻断 commit 后必跑):
+      1. **看 `git status` 确认 M 状态**:
+         ```bash
+         cd ~/.hermes && git status --short
+         # 期望: M <brief 范围内文件> —— 证明 diff 已落,仅 commit 未执行
+         ```
+      2. **独立验证 diff 是否正确**(按 brief 核对):
+         - `git diff <file>` 看实际改动
+         - `git diff --stat` 看 +N -M 是否符合 brief 预期
+         - 必要时手动跑 fresh verification(注入 fake rc 模拟)
+      3. **派最简角色 commit**(极小 brief, <30s 完成, **按 SIGKILL 阻断程度升级**):
+         - **首选 青蛇**(`qingshe` 依赖本地 27B): 极简 repo-contained 任务,不需要 subagent 推理
+         - **次选 青龙**(`qinglong` 走 glm-5.2/deepseek fallback): 27B 不可用时
+         - **三选 白虎**(`baihu` 走 deepseek-v4-pro/opencode-go 远程 API,**不依赖 27B**): 青龙 SIGKILL 阻断 ≥2 次 + **主公明确授权**时(2026-06-18 I-003 fix-up 实战:青龙/青蛇/朱雀 全部 SIGKILL 后主公授权白虎,白虎 commit 在 SIGKILL 前意外完成 86dd19b9)
+         - **避免** 朱雀 —— 调研角色,commit 收口不在其边界
+         - **升级触发条件**(满足任一即应换白虎,不等):① 青龙补 commit SIGKILL 2 次 ② 青龙+青蛇 双 SIGKILL ③ 27B 不可达且青龙 fallback 也 SIGKILL ④ 主公明示"派白虎收口"
+      4. **大象不直接 commit** —— 违反 SOUL 红线 7"不写代码、不改配置、不跑业务脚本、不复核、不 commit";**不**用"大象直接 commit"作为收口路径
+    - **`git commit -F msg_file` 抗 SIGKILL 模式**(2026-06-18 I-003 实战新增,**所有 SIGKILL 阻断收口必用**):
+      ```bash
+      # 1. 写 message 到文件(避免 heredoc 长字符串 + 减少 inline 风险)
+      cat > /tmp/I003_fixup_commit_msg.txt <<'MSG_EOF'
+      fix(cron): dispatcher A-3 set -e wait bug fix-up (I-003 follow-up)
+
+      I-003 commit 15c998aa 引入 A-3 函数,set -e 期间 wait 拿非零 rc
+      触发 set -e 提前 exit,导致 hermes 启动失败时 dispatcher 整体
+      exit 1,wiki/raw_log/brief 全不写——比修复前更糟。
+
+      本 fix-up 在 wait 前后各加 1 行 set +e / set -e,wait 拿的 rc
+      不再触发 set -e 退出。diff +2 行无其他改动。
+      MSG_EOF
+
+      # 2. stage + commit 用 -F(不是 -m)
+      git add <file>
+      git commit -F /tmp/I003_fixup_commit_msg.txt
+
+      # 3. 验证
+      git log --oneline -3
+      ```
+      - **优势**:msg 文件预先 atomically 写好,commit 步骤本身极小,大幅降低 SIGKILL 阻断概率
+      - **不写 -m "long string"**:inline 长字符串增加 heredoc 解析 + set -e 风险
+      - **msg 文件路径惯例**:`/tmp/<incident>_commit_msg.txt`(incident 编号,避免冲突)
+    - **27B 重启 recipe**(派青蛇前必跑,主公授权后):
+      ```bash
+      # 1. bootstrap plist
+      launchctl bootstrap gui/501 /Users/loyuruan/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist
+      # 2. kickstart 强制启动(plist RunAtLoad=false,需 kickstart)
+      launchctl kickstart -k gui/501/com.hermes.localmodel.llama-27b
+      # 3. 等待 17GB MTP 模型加载(60-120s),轮询 health
+      for i in $(seq 1 10); do
+          sleep 15
+          h=$(curl -sf --max-time 3 http://127.0.0.1:18085/health 2>/dev/null)
+          if [ -n "$h" ]; then
+              echo "✅ 27B 健康 at ~$((i*15 + 60))s"
+              break
+          fi
+      done
+      # 4. 验证进程 + RSS(预期 20-21GB)
+      ps -o pid,rss,command -p $(pgrep -f "llama-server.*18085" | head -1)
+      ```
+    - **派工 brief 极简模板**(SIGKILL 阻断收口专用):
+      ```markdown
+      ## 任务: dispatcher <X> commit 收口(极小, <30s 完成)
+      - `git status` 当前: `M <file>`(已实测)
+      - diff 预期: <+N -M 摘要>
+      - 必跑: ① `bash -n <file>` ② `git diff --stat <file>` ③ `CODEX_REVIEW_PATHS=<file> bash scripts/review_gate.sh` ④ `git add <file>` + `git commit -m "<msg>"` ⑤ `git log --oneline -3` 验证
+      - 必跑场景 2 dry-run(回归): `PATH=/nonexistent bash <file>; echo exit=$?` 验证 exit=0 + BRIEF_DIR 写产物
+      - 边界: ❌ 禁止再改源码  ❌ 禁止 stage 其他文件  ❌ 禁止 amend 已有 commit
+      - 27B 状态: <已健康 PID XXX / 未启>
+      ```
+    - **27B 依赖门禁**(派青蛇前必跑):
+      - **派青蛇前**:`curl -sf --max-time 3 http://127.0.0.1:18085/health` 必须返回 `{"status":"ok"}`
+      - **27B 未启**: 派青龙走 fallback(`glm-5.2/zai` + `deepseek-v4-flash/deepseek` 独立 provider,不受 Z.AI 401 影响)
+      - **重启 27B**(主公授权后):
+        ```bash
+        launchctl bootstrap gui/501 /Users/loyuruan/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist
+        launchctl kickstart -k gui/501/com.hermes.localmodel.llama-27b
+        # 等 60-120s(17GB MTP 模型加载)+ 轮询 health
+        for i in $(seq 1 10); do
+          sleep 15
+          h=$(curl -sf --max-time 3 http://127.0.0.1:18085/health)
+          [ -n "$h" ] && echo "✅ 27B 健康 at $((i*15))s" && break
+        done
+        ```
+    - **不变量**:
+      - **SIGKILL 阻断 commit ≠ 失败** —— 看 `git status` M 状态确认 diff 已落,再决定收口路径
+      - **大象不 commit 业务改动** —— 即使 diff 100% 验证正确,违反 SOUL 红线 7
+      - **派工前必查 27B 健康** —— 青蛇 SIGKILL 概率与 27B 可达性负相关
+      - **极小 brief 优先** —— SIGKILL 概率与任务长度正相关
+      - **不在 SIGKILL 阻断后立即派同 profile** —— 换最简角色(青蛇)或换 LLM(fallback)
+    - **反例信号**(命中其一就是踩坑):
+      - SIGKILL 阻断后立即派同 profile 重做 → 几乎必再 SIGKILL(同 LLM / 同环境)
+      - 大象直接 commit → 违反 SOUL 红线 7,即使 diff 正确
+      - 派朱雀/白虎做 commit 收口 → 超出角色边界(朱雀=研究, 白虎=审查)
+      - 派青蛇时 27B 未启 → 青蛇 SIGKILL 概率 100%
+      - brief 写"重做整个修改"而非"commit 收口" → 浪费一轮派工
+      - 看到 exit=137 直接放弃 → 错!看 git status M 状态,可能 diff 已落只需 commit
+    - **与已有 Pitfall 对比**:
+      - Pitfall 2a = "不要在 < 10 min 内派同 job 多次补跑"(**节奏**层)
+      - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"(**SIGKILL 修法**层)
+      - Pitfall 18 = "jettison vs bug 鉴别"(**根因**层)
+      - Pitfall 20 = "手动 cronjob run 不更新 jobs.json"(**元数据**层)
+      - Pitfall 23 = "bash set -e + wait 触发非预期 exit"(**bash 语义**层)
+      - **本 Pitfall 24 = "SIGKILL 阻断 commit 写入收口 SOP + 27B 依赖门禁"**(**commit 收口 + LLM 健康**层)—— 6 个 Pitfall 互补覆盖 SIGKILL + 派工 + LLM 健康全周期
+    - **实战案例**：2026-06-18 I-003 dispatcher A-3 fix-up 4 派工完整链路：
+      - 1st 派青龙 chat fix-up（改 dispatcher 源码）：exit=-9 SIGKILL，diff 落 working tree
+      - 2nd 派青龙 chat commit-only（极小 brief，不动源码）：exit=137 SIGKILL，commit 未落
+      - 3rd 派青蛇 commit（27B 未启）：预期 SIGKILL（因 27B 不可达），未执行
+      - 4th：主公授权重启 27B → 27B 健康（113s 加载）→ 派青蛇 commit → **成功**（`proc_b071e79471eb`）
+    - **完整 reproduction + 27B 重启 recipe + 派工极小 brief 模板**：`references/sigkill-blocked-commit-recovery-recipe-2026-06-18.md`（含 4 派工实战链路 + 7 步决策树 + 白虎 commit 边界 + 27B launchctl bootstrap + kickstart 完整命令）
+    25. **重启后 cron auto-recovery vs manual run 决策树 + "我自己来查"工作流 pivot + 背景长任务并行查日志**（2026-06-18 12:19-12:30 实战新增）—— 大象在补跑清单对话中遇到 3 个高频模式，必须分清：
+    - **A. Auto-recovery 已发生**（d2a1df47 12:25 模式）：重启后 cron scheduler 自动补跑了错过窗口 → `last_run_at` 在重启后被更新 + `last_status=ok` → **不**手动补跑
+    - **B. 漏跑但 scheduler 未补**（68f17d30 08:45 模式）：`last_run_at` 仍停在重启前时间 → 手动 `cronjob action=run` 补跑
+    - **C. 跑了但失败**（8ab3eccd / 821e3498 模式）：`last_run_at` 重启后已更新 + `last_status=error` → **先**查错误根因再决定是否值得补跑（很多是持续故障，重跑也 fail）
+    - **auto-recovery vs manual run 5 秒决策法**（**必跑**，避免重复补跑浪费 token / 撞家族 C 二次失败）：
+    ```bash
+    # 1. 看 jobs.json 的 last_run_at 是否在重启后被更新
+    # 重启时间点：uptime 算，或用 launchd.log 时间戳定位
+    # 例：12:19 重启，cron job 排班 12:25 自动触发 → last_run_at 应在 12:19 后
+    cronjob(action='list')  # 看 last_run_at
+    # 2. 分诊：
+    #    last_run_at 在重启后 + status=ok → A 模式，**不**补跑
+    #    last_run_at 仍停在重启前 + 未到下次 schedule → B 模式，cronjob action=run
+    #    last_run_at 在重启后 + status=error → C 模式，先读错误 .md 看根因
+    ```
+    - **重启时间点定位法**（不知道上次重启时间时）：
+    ```bash
+    # 方法 1: uptime（最简单）
+    uptime
+    # 方法 2: launchd 启动时间 = 系统启动时间
+    ps -o pid,etime -p 1
+    # 方法 3: kernel 启动日志
+    log show --predicate 'eventMessage CONTAINS "BOOT_TIME"' --last 24h --style compact 2>/dev/null | tail -3
+    ```
+    - **不变量**：
+    - **last_run_at 在重启后** = scheduler 跑过（成功或失败都算）= 不要再派自然触发窗口的任务
+    - **last_run_at 停在重启前** = scheduler 漏跑 = 手动补跑
+    - **手动 cronjob action=run 不更新 last_run_at**（pitfall 20 已记录）—— 核验补跑结果看产物文件，**不**看 jobs.json
+    - **"我自己来查"工作流 pivot**（**用户明确偏好，2026-06-18 12:24 实战**）—— 主公说"我自己来查"或类似信号时，**立即停止**深挖根因，转为列清单/执行模式：
+    - 立即停手：不再 `log show` / `ps aux` / 查 kernel panic / 查 launchd 日志
+    - 切换：列漏跑清单 / 逐项补跑 / 给主公 A/B/C 选项
+    - **不**回嘴"我建议再查一下 X"或"也许还应该看 Y"——主公意图明确，让出调查权
+    - **不**再 commit 任何诊断性改动——主公要亲自查，**不**用"我已经写了一半"绑架主公
+    - **不变量**：user preference embedding 落在 SKILL.md 而非 memory（因为是"怎么做这类任务"而非"用户是谁"）
+    - **反例信号**（命中其一就是没看清主公意图）：
+      - 主公说"我自己来查"后还继续跑诊断命令 → 错
+      - 主公说"我自己来查"后还说"我先把 X 跑完" → 错
+      - 主公说"你自己做主"但没明确边界 → **应该**问边界，不是直接动手
+    - **背景长任务 + 并行查其他失败日志**（**效率模式，2026-06-18 12:36 实战**）—— no_agent 长任务（5-15 min LLM compile 类）在背景跑时，**不**傻等，**不**轮询间隔太密：
+    - 启动补跑 `cronjob action=run` 后立即返回（pitfall 2）
+    - **不**盲 `sleep 60` 轮询（浪费 token）
+    - **应该**立即并行做：①查其他漏跑项的 error 日志（read_file 读最新 .md）②评估是否值得补跑 ③给主公分诊建议
+    - 等到主公问"那个跑完没"或下一个汇报节点，再用 `ls -lat <output_dir> | head -3` 查产出文件
+    - **反例信号**（命中其一就是效率低下）：
+      - 启动补跑后立即 `sleep 60` 然后查 log → 浪费 60s + 1 个 tool call
+      - 启动补跑后什么都不做等主公问 → 浪费对话轮次
+      - 在 LLM compile 类任务背景跑时尝试 `kill` 进程想加快速度 → 错！会破坏任务一致性
+    - **与已有 Pitfall 对比**：
+    - Pitfall 2a = "不要在 < 10 min 内派同 job 多次补跑"（**节奏**层）
+    - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"（**SIGKILL 修法**层）
+    - Pitfall 20 = "手动 cronjob run 不更新 jobs.json"（**元数据**层）
+    - **本 Pitfall 25 = "auto-recovery vs manual run 决策 + 用户 pivot + 背景长任务并行查"**（**大象工作流效率**层）—— 4 个 pitfall 互补覆盖"补跑时机→修法→元数据→大象工作流"
+    - **实战案例**（**2026-06-18 12:19-12:30 全流程**）：
+    - 12:19 机器重启（根因：syspolicyd 内存压力可能触发系统看门狗）
+    - 12:21 大象盘点：d2a1df47 auto-recovered (12:36) + 68f17d30 漏跑 + 8ab3eccd error + 821e3498 error
+    - 12:24 主公说"我自己来查" → 大象立即停手诊断（不查 syspolicyd / 不查重启根因）
+    - 12:25 大象列漏跑清单 + 主公说"开始"
+    - 12:25 cronjob run 68f17d30（背景启动 LLM compile）
+    - 12:25-12:30 大象并行查 #3 #4 错误 .md（不傻等）→ 报告根因（A 模式：auto-recovered 已无需补 / B 模式：68f17d30 漏跑正在补 / C 模式：8ab3eccd write-only blocked 不值得补）
+    - 12:30 大象同时报告 syspolicyd 4.5GB 紧急状况 + A/B/C 选项给主公
+    - 12:30+ 主公选 A（青蛇执行 sudo killall）→ 立项派工
+    - **完整 reference**：`references/cron-auto-recovery-vs-manual-run-2026-06-18.md`（含三模式 5 秒决策法 + scheduler auto-recover 实测规律 + 重启时间点 5 种定位法 + 跟 pitfall 26 syspolicyd 强假设的联动）
+    26. **重启根因可能由 syspolicyd 触发的强假设**（2026-06-18 12:19 实战新增，待朱雀立项验证）—— 观察 macOS 整机突然重启时，**第一嫌疑是 syspolicyd OOM 后系统看门狗强重启**：
+    - **症状对**（**强信号组合**，命中 ≥3 即派朱雀验证）：
+    - `uptime` < 5 min（刚重启）
+    - `log show --predicate 'eventMessage CONTAINS "previous shutdown"' --last 24h` **空**（无 graceful shutdown 日志）
+    - `locationd` 报 `was started after an unclean shutdown`（**强信号**——只有 OS 强杀/崩溃才报）
+    - `log show --predicate 'eventMessage CONTAINS "panic"' --last 24h` **空**（不是 kernel panic）
+    - 重启后 syspolicyd RSS 在 9 min 内窜到 4.5GB（**极快增长率**——之前观察 17GB in 2h 已经很快，本次 4.5GB in 9 min 表明泄漏在加速）
+    - **根因机理**（**假设，未立项验证**）：
+    - syspolicyd 内存泄漏到 5-17GB → kernel 内存压力 → syspolicyd 自身被杀或死锁 → 系统看门狗（kernel watchdog）判"系统异常" → 强重启
+    - 不走 graceful shutdown 路径 → **没有** "previous shutdown" 日志
+    - 强重启后 launchd 拉起新 syspolicyd → 循环再次开始（重启**不**是修复）
+    - **鉴别 vs 正常重启**（**避免误判为软件更新触发**）：
+    | 维度 | syspolicyd 强重启（假设） | 正常点菜单重启 | 软件更新触发重启 |
+    |---|---|---|---|
+    | previous shutdown 日志 | 空 | 有 | 有 |
+    | locationd unclean shutdown | ✅ 报 | 不报 | 不报 |
+    | syspolicyd RSS（重启后基线） | 80-200MB | 干净 <50MB | 干净 <50MB |
+    | 启动后负载峰值 | 很高（30+） | 较低（5-15） | 中（10-20） |
+    | 重启后 syspolicyd 增长速率 | **快**（9 min → 4.5GB） | 慢（稳定 <100MB） | 慢（稳定 <100MB） |
+    | macOS 系统更新迹象 | 无 | 无 | 有（softwareupdated log） |
+    - **大象在重启诊断时必跑 4 步**（**避免误判为软件更新触发**）：
+    ```bash
+    # 1. uptime（确认刚重启）
+    uptime
+    # 2. previous shutdown 日志（区分 graceful vs 强重启）
+    log show --predicate 'eventMessage CONTAINS "previous shutdown"' --last 24h --style compact 2>/dev/null | head -5
+    # 3. locationd unclean shutdown（强信号）
+    log show --predicate 'eventMessage CONTAINS "unclean shutdown"' --last 24h --style compact 2>/dev/null | head -5
+    # 4. syspolicyd 当前 RSS（确认根因家族）
+    ps -o pid,rss,etime,command -p $(pgrep syspolicyd | head -1)
+    ```
+    - **立项条件**（满足任一即派朱雀验证假设）：
+    - 同 fingerprint 一周 ≥ 3 次
+    - 主公明示"立项查根因"
+    - 重启频率明显上升（之前 1 周 0 次 → 现在 1 天 1 次）
+    - syspolicyd 增长率持续加速（17GB/2h → 4.5GB/9 min）
+    - **不变量**：
+    - **重启后 syspolicyd RSS 80MB+ = 触发者进程重启后立刻运行**（即触发者没被禁止或没自己退出）
+    - **不**仅看 `unclean shutdown` 报就下结论——这只是 OS 强杀的指纹，需要 syspolicyd RSS 数据配合
+    - **不**修 syspolicyd 配置就当根治（pitfall 参考 syspolicyd 引用已记录三步根治只 reset 计数器）
+    - **macOS 26.5.1 syspolicyd 三步根治不解决根因**——killall 只 reset 计数器，触发者（Codex/Cursor/Chrome）重启后立刻又跑 → 9 min 4.5GB
+    - **实战案例**（2026-06-18 12:19，**未立项验证**）：
+    - uptime 1 min
+    - `previous shutdown` 日志空
+    - `locationd was started after an unclean shutdown` 12:19:20.831 报
+    - `panic` 日志空
+    - 重启后 9 min syspolicyd 4.5GB（极快）—— 强假设成立
+    - 主公说"我自己来查"后大象让出调查权，未立项
+    - **实战案例**：`references/syspolicyd-memory-leak-sigkill-2026-06-18.md`（含三步根治不解决根因结论 + 4 步诊断法 + 与软件更新触发重启的鉴别表）
+    27. **同业务类型 wrapper 治理扩散同步检查 + 多 cron 0 字节家族诊断**（2026-06-18 I-005 huben-forward-regular 实战新增）—— 当 SIGKILL 治理（如 A1/A2/A3 三件套）已落地到某 wrapper 时，**同业务类型的其他 wrapper 必须同步治理**——治理扩散是按业务类型批量做，不是按 wrapper 一个个做。同时，**多 cron 任务同 2h 段同时 0 字节 = launchd 内存压力系统性 SIGKILL 整族**，不是单点 bug。
+        - **症状对（典型，I-005 13:00 告警）**：
+          - `huben-forward-final.sh` 6-17 23:00 commit `79c7a78f` 治理范式（A1 SIGKILL 重试 + 124→0 normalization + mem_pressure level≥4 skip + forward.log tail 5 行 diag）
+          - `huben-forward-regular.sh` 6-18 11:00 + 13:00 连续 SIGKILL 失败（exit 137 / **0B** + **225B** run_log 两种症状并存）
+          - 同 2h 段 4 个 cron 任务同时 0 字节家族（huben-forward-regular 11:00 + 68f17d30 12:57 + e42b313e 12:07 + retail-sentiment-a-share-1210 12:16）
+          - 11:00 0B vs 13:00 225B `Killed: 9` line 94 PID 32751 = 家族 A 启动期 vs 家族 B 运行中段（pitfall 8b 分类）的**两种 SIGKILL 症状同时出现**
+          - syspolicyd RSS = 4.4GB（< 5GB 治理阈值）+ mem_pressure = 1 + load avg {6.65 6.10 5.99}（高但 jetsam 阈值不绝对）
+          - SIGKILL 元凶未明（`log show jetsam` 无具体 kill 记录）
+        - **根因机理**（**朱雀方案未到，定根待 I-005 收口**）：
+          - 同 2h 段 4 cron 0 字节家族 = launchd 内存压力 + RunningBoard 机会性 SIGKILL 同步触发（pitfall 18 jettison 风暴模式）
+          - 11:00 0B = 启动期 SIGKILL（家族 A）→ wrapper 启动后立即被 launchd 杀
+          - 13:00 225B = 运行中段 SIGKILL（家族 B）→ forward_zsjx_to_huben.py 在做转发时被 OS 杀
+          - **wrapper 防护不完整 = 偶发 SIGKILL 直接被报 failed**（A1 重试 + 124→0 normalize 都没有 = 治理范式没扩散到 regular）
+        - **诊断 recipe（4 步 + 1 必查 grep）**：
+          1. **同业务类型 wrapper 治理状态同步检查**（**必做**，避免漏修）：
+             ```bash
+             # 1. 找同业务类型 wrapper（grep 业务脚本引用 + 同 prefix）
+             grep -l "run_forward_zsjx.sh\|forward_zsjx_to_huben" ~/.hermes/scripts/cron/no_agent/*.sh
+             # 2. 对每个 wrapper grep A1/A2/A3 三件套的差异（缺一即 vulnerable）
+             for f in <list>; do
+               echo "=== $f ==="
+               echo "  A1 SIGKILL retry: $(grep -c 'rc.*-9\|rc.*137' "$f")"
+               echo "  124→0 normalize: $(grep -c '124.*0' "$f")"
+               echo "  mem_pressure skip: $(grep -c 'mem_pressure\|memory_pressure' "$f")"
+               echo "  forward.log diag: $(grep -c 'forward.log tail\|tail.*forward' "$f")"
+             done
+             # 3. 4 项任意 = 0 = vulnerable，列入改动清单
+             ```
+          2. **同 2h 段 0 字节家族识别**（**必做**，不要只修单 cron）：
+             ```bash
+             # 找 2h 窗口内所有 0 字节 run_log
+             find ~/.hermes/logs/cron/no_agent/ -name "*_<window>*.log" -size 0 -mmin -120
+             # 应≥3 = 系统性 SIGKILL 整族；=1 = 单点 SIGKILL（按家族 B pitfall 8b 走）
+             ```
+          3. **家族 A vs 家族 B 鉴别**（pitfall 8b）：
+             - 0 字节 run_log = 家族 A 启动期被杀
+             - 200-500 字节 + 1 行 `Killed: 9` = 家族 B 运行中段被杀
+             - **两种症状同时出现** = 同一 wrapper 在不同时间点被不同 SIGKILL 路径杀
+          4. **SIGKILL 元凶诊断**（`log show` 实证 + 走 pitfall 18 jettison 鉴别）：
+             ```bash
+             log show --predicate 'eventMessage CONTAINS "jetsam" OR eventMessage CONTAINS "Killed"' --last 1h
+             log show --predicate 'process == "runningboardd" AND eventMessage CONTAINS "Ignoring jetsam"' --last 1h
+             # 家族 A 强信号 = "service inactive" + "Ignoring jetsam update" × N
+             # 家族 B 强信号 = "JETSAM_REASON_MEMORY_IDLE_EXIT" × N
+             ```
+        - **修法方向（I-005 立项派朱雀出方案，按"基线 + 增量"组织）**：
+          - **A 同 wrapper 治理扩散**（必做）：把 `huben-forward-final.sh` 的 4 件套（commit `79c7a78f` 已含 A1 SIGKILL 重试 + 124→0 normalize + mem_pressure skip + forward.log tail diag）**复制**到 `huben-forward-regular.sh`（同 `run_forward_zsjx.sh` + 同 forward_zsjx_to_huben.py）
+          - **B 0 字节家族根因**（按 pitfall 18 jettison vs bug 鉴别）：launchd 内存压力 SIGKILL 整族 → wrapper 修法只能"自愈 + 不报 failed"，**不**能消除 SIGKILL
+          - **C 同步检查其他同 prefix wrapper**（grep 业务脚本引用 → 全部 vulnerable 列出）—— 治理扩散是按业务类型批量做
+          - **D 不动的事**（**不**改 `jobs.json` / `jobs.config.json` schedule / **不**改 `run_forward_zsjx.sh` / **不**改 `forward_zsjx_to_huben.py`）—— 越界
+        - **派工 brief 关键段**（**写新 wrapper SIGKILL 治理扩散工单时**）：
+          ```markdown
+          ### 同业务类型 wrapper 治理扩散（**Pitfall 27 强制要求**）
+          - 必须列出全部同业务类型 wrapper（grep 引用 + 业务类型）
+          - 必查每个 wrapper 的 A1/A2/A3 三件套状态（grep `rc.*-9\|rc.*137\|124.*0\|mem_pressure\|forward.log tail`）
+          - 漏修的标 "vulnerable" 列入改动清单
+          - 改后**统一**验证：3 个 wrapper 跑同一个 dry-run 场景（注入 SIGKILL / 注入 gtimeout 124）
+
+          ### 0 字节家族诊断（**Pitfall 27 强制要求**）
+          - 找 2h 段内 ≥3 个 cron 0 字节 = 系统性 SIGKILL 整族
+          - **不**要按单 cron 修，按家族整修
+          - **不**仅看 1 行 `Killed: 9` 就按业务 bug 修（按 pitfall 18 走 jettison 鉴别）
+          ```
+        - **不变量**：
+          - **同业务类型 wrapper 治理必须同步扩散**——A 修了 B 没修 = 治理无效（B 失败仍报 failed）
+          - **多 cron 同 2h 段 0 字节家族 = launchd 内存压力 SIGKILL 整族**——**不**是单点 bug
+          - **wrapper 三件套（A1/A2/A3）+ 治理扩散必须组合**——只做三件套不做扩散 = 部分 wrapper 仍裸奔
+          - **同业务脚本（run_forward_zsjx.sh / forward_zsjx_to_huben.py）多 wrapper 入口 = 治理必须**复制到每个入口**——`final` 修了 `regular` 没修 = 漏一半
+          - **派工 brief 列"基线 + 增量"**——避免青龙只改单 wrapper 而漏其他同业务 wrapper
+        - **反例信号**（命中其一就是踩坑）：
+          - 修了 1 个 wrapper 就提交 → 业务覆盖不全（同 prefix 其他 wrapper 仍 vulnerable）
+          - 看 1 个 cron 0 字节就单 cron 补跑 → 漏掉同 2h 段 SIGKILL 整族
+          - 看到 1 行 `Killed: 9` 就按业务 bug 修（按 pitfall 18 走 jettison 鉴别）
+          - 修 wrapper 时改 `run_forward_zsjx.sh` / `forward_zsjx_to_huben.py` → 越界（**禁止**改业务脚本）
+          - 派工 brief 不列"同业务类型 wrapper 列表" → 青龙可能只改 1 个
+          - 11:00 0B + 13:00 225B 当两个独立事件处理 → 错！是同一 wrapper 同 2h 段两次 SIGKILL（A/B 家族并存）
+        - **实战案例**：2026-06-18 I-005 huben-forward-regular 11:00 + 13:00 连续 SIGKILL 失败：
+          - 大象 13:00 收告警
+          - evidence pack：jobs.json schedule `0 7-21/2 * * *`（每天 8 次） / wrapper 全文（final 治理范式 vs regular 漏修） / 4 cron 0 字节家族 / system 状态（syspolicyd 4.4GB / mem_pressure=1 / load 6.65）
+          - 立项 I-005（I-001~I-004 已被占用）→ 派朱雀 PID 4004 出方案 A/B/C + 派青龙清单
+          - 朱雀 PLAN_READY 待 20-40 min（本次会话派工后未闭环）
+        - **完整 reference**：`references/incident-I005-huben-forward-regular-sigkill-2026-06-18.md`（I-005 立项 + 派工 + 等朱雀回填——本次会话朱雀方案未到，reference 待补全收口后写入）
+        - **与已有 Pitfall 对比**：
+          - Pitfall 8b = "exit -9 分家族 A/B"（**SIGKILL 现象分类**）
+          - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"（**修法模板**）
+          - Pitfall 18 = "jettison vs bug 鉴别"（**根因排序**）
+          - Pitfall 19 = "wiki-compile-router 集群 + 真伪产出鉴别"（**集群模式**——5 cron 共享脚本批量修）
+          - **本 Pitfall 27 = "同业务类型 wrapper 治理扩散 + 多 cron 0 字节家族"**（**业务治理扩散**层）—— 5 个 pitfall 互补覆盖 SIGKILL 现象→修法→根因→集群→业务扩散全周期
+
+28. **huben_health_check cookie 过期 false positive——token 有效但文件 mtime > 5 天**（2026-06-18 实战新增；**commit 531098f1 已根治**：auto-refresh cookies > 4 天时自动从 Chrome 刷新）—— huben-forward-regular 的 health check 曾只检查 `~/.config/zsxq_cookies.json` 文件 mtime 是否在 5 天内，超期则 `exit 78` 拒绝启动转发。但 **mtime 旧 ≠ token 失效**——token 本身可能仍有效（HTTP 200）。
+    - **症状对**：
+      - `exit_code=78` + stderr `cookies 已过期 432056s (>432000s)` 
+      - token 实际 API dry-run 返回 `HTTP 200`
+      - 文件 mtime 确实 > 5 天
+    - **根因**：health check 只做文件 mtime 硬上限（5 天 × 86400s），不做 HTTP dry-run 验证。
+    - **修法**（大象 4 步，无需青龙/朱雀）：
+      1. 安装 `browser-cookie3`（`pip3 install browser-cookie3`）—— 单次，已有则跳过
+      2. 从 Chrome 提取当前 zsxq token 并写入 `~/.config/zsxq_cookies.json`
+      3. 验证：`bash ~/.hermes/scripts/cron/lib/huben_health_check.sh 2>&1; echo "exit=$?"`
+      4. 下次 cron 自然触发即可恢复——**不**需要手动 `cronjob run`
+    - **不变量**：
+      - mtime 旧 ≠ token 失效——必须先做 HTTP dry-run 确认
+      - token 可能数周不过期（2026-06-18 实测：5 天前提取的 token 仍 HTTP 200）
+      - 如果 token 也确实失效（HTTP 401），需主公手动在 Chrome 登录 zsxq 再提取
+    - **完整 reference**：`references/huben-cookie-expiry-false-positive-2026-06-18.md`

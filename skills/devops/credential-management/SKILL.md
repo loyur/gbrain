@@ -34,6 +34,34 @@ Automated workflows (cron jobs, headless scripts, API integrations) need credent
 
 ---
 
+## Auto-Refresh in Cron Health Checks (Self-Healing)
+
+When a cron job depends on cookies that expire, the health check should **auto-refresh** before the expiration threshold, rather than just failing.
+
+### Pattern (Shell Health Check with browser-cookie3)
+
+Implemented in `huben_health_check.sh` (commit 531098f1):
+
+- **Threshold**: refresh when file mtime > 4 days (345600s)
+- **Fail only when**: refresh fails AND mtime > 5 days (432000s)
+- **Tool**: `browser_cookie3.chrome(domain_name='...')` reads on-disk Chrome SQLite cookie DB directly — no running Chrome needed
+- **Fallback**: if browser_cookie3 is unavailable or Chrome not logged in, falls through to original mtime check
+
+### Rules of thumb
+
+- **Refresh at 80% of expiry window** (4/5 days, 80/100 iterations) — 1 day margin for error
+- **Fall through on refresh failure** — don't silently pass; let the original check still apply
+- **Log the attempt** to stderr (`echo "[huben_health_check] cookies 自动刷新成功" >&2`) so operators can audit
+- **Skip env var**: `HUBEN_SKIP_COOKIE_CHECK=1` to bypass for debugging
+
+### Prerequisites
+
+```bash
+pip3 install browser-cookie3
+```
+
+macOS: one-time Keychain permission dialog may pop when browser-cookie3 first accesses Chrome's cookie DB. Approve it once, then headless works.
+
 ## Chrome Cookie Extraction (macOS)
 
 ### Database Location
