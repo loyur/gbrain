@@ -94,6 +94,26 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 - 验证结果
 - commit hash 或 no_commit_reason"
 
+# --- Pre-warm 27B (wake from --sleep-idle-seconds 300, I-003 H1b) ---
+prewarm_27b() {
+    local max_tries=3
+    local i
+    for i in $(seq 1 $max_tries); do
+        if curl -sf --max-time 10 http://127.0.0.1:18085/health >/dev/null 2>&1; then
+            curl -sf --max-time 30 http://127.0.0.1:18085/v1/chat/completions \
+                -H "Content-Type: application/json" \
+                -d '{"model":"qwen27b","messages":[{"role":"user","content":"ping"}],"max_tokens":1}' \
+                >/dev/null 2>&1
+            log "27B pre-warmed (try $i/$max_tries)"
+            return 0
+        fi
+        sleep 5
+    done
+    log "WARN: 27B pre-warm failed after $max_tries tries, proceeding anyway"
+    return 1
+}
+prewarm_27b
+
 # --- Launch qingshe ---
 log "Launching qingshe for auto-evolution ${TODAY}..."
 ensure_dir "$HOME/.hermes/run"
@@ -103,18 +123,56 @@ QINGSHE_EXIT=0
 
 # Run qingshe with --cli --yolo for non-interactive execution.
 # Preserve the real exit code so failed dispatches are not recorded as success.
-set +e
-QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
-    -z "$BRIEF_PROMPT" \
-    2>>"$QINGSHE_LOG")
-QINGSHE_EXIT=$?
-set -e
+# A3 hang 兜底 (I-003 H1 Layer-2): hermes --cli -q 无 force-exit，hang 后 timeout kill
+# 改用 background + tmp_out 替代 $() 捕获（保留 stdout 完整性）
+QINGSHE_TIMEOUT="${QINGSHE_TIMEOUT:-600}"  # 10min，auto-evolution 正常 3-5min
+run_qingshe_with_timeout() {
+    local prompt="$1"
+    local tmp_out
+    tmp_out="$(mktemp /tmp/qingshe_out.XXXXXX)"
+    set +e
+    HERMES_PROFILE=qingshe hermes --cli --yolo -z "$prompt" >"$tmp_out" 2>>"$QINGSHE_LOG" &
+    local qpid=$!
+    set -e
+    local elapsed=0
+    while kill -0 "$qpid" 2>/dev/null; do
+        if [ "$elapsed" -ge "$QINGSHE_TIMEOUT" ]; then
+            echo "[$(date '+%H:%M:%S')] [TIMEOUT] qingshe PID $qpid exceeded ${QINGSHE_TIMEOUT}s, SIGTERM" >> "$QINGSHE_LOG"
+            kill -TERM "$qpid" 2>/dev/null || true
+            sleep 5
+            kill -9 "$qpid" 2>/dev/null || true  # SIGTERM 5s 仍不退 → SIGKILL
+            break
+        fi
+        sleep 10
+        elapsed=$((elapsed + 10))
+    done
+    wait "$qpid" 2>/dev/null
+    local rc=$?
+    QINGSHE_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
+    rm -f "$tmp_out"
+    QINGSHE_EXIT=$rc
+}
+run_qingshe_with_timeout "$BRIEF_PROMPT"
 
 # A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：qingshe 子进程被 OS 偶发 SIGKILL
 # （家族 A：launchd 启动期 / 家族 B：运行期）时，sleep 30 后重试 1 次
 if [ "$QINGSHE_EXIT" -eq -9 ] || [ "$QINGSHE_EXIT" -eq 137 ]; then
     echo "[$(date '+%H:%M:%S')] [RETRY] qingshe exit -9 (SIGKILL), retrying once in 30s" >> "$QINGSHE_LOG"
     sleep 30
+    set +e
+    QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
+        -z "$BRIEF_PROMPT" \
+        2>>"$QINGSHE_LOG")
+    QINGSHE_EXIT=$?
+    set -e
+fi
+
+# A2-Broken pipe retry (I-003 H1): 检测 Broken pipe/Errno 32 → pre-warm + 重试 1 次
+# 不变量：与 A1 SIGKILL retry 并列，各最多 1 次，不嵌套，不 while 循环
+if echo "$QINGSHE_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
+    echo "[$(date '+%H:%M:%S')] [RETRY] Broken pipe detected, pre-warming 27B + retrying once" >> "$QINGSHE_LOG"
+    prewarm_27b
+    sleep 5
     set +e
     QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
         -z "$BRIEF_PROMPT" \
