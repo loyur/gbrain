@@ -33,15 +33,15 @@ mutating: true
 
 Before starting a daily loop:
 
-1. Confirm the run date in Asia/Shanghai time and choose exactly one target.
-2. If the schedule or last cron result matters, read it with `python3 scripts/hermes_cron_lookup.py --include-crontab` before consulting logs.
-3. Check that the chosen target is not in the excluded high-consequence set from the contract.
-4. **Check tool availability.** Must have at least one of: `delegate_task`, `terminal`/bash, `cronjob`, or Kanban dispatcher. Without these, switch to write-only mode: produce Brief, wiki record as `blocked`, skip execution. Do not fabricate dispatch.
-5. Name allowed source files, baseline, metric/repro, risk/model/review tiers before any write.
-6. Prefer `init-run` scaffolds first. Only run sweeps after the brief sets bounds, stop criteria, and rollback files.
-7. For a new daily baseline, create a fresh run or pass `--new-run`; do not append metrics to an older task run by accident.
-8. For multi-round optimization, reserve one AI wiki experience entry for the completed run, with per-round summaries inside it. The record files are not source commit paths and are not included in the source review gate.
-9. Classify every touched path before writing: `source/core md` paths need the outer review gate and source commit; `wiki/knowledge/memory/runtime record` paths are no-git records and must stay out of commit path env vars.
+1. Confirm run date in Asia/Shanghai time; choose exactly one target (even→optimization, odd→bugfix).
+2. Check last cron result with `python3 scripts/hermes_cron_lookup.py --include-crontab`.
+3. Verify target not in excluded high-consequence set.
+4. **Check tools.** Need at least one of: `delegate_task`, `terminal`, `cronjob`, or Kanban dispatcher. Without these: write-only mode (Brief + wiki `blocked`).
+5. Name allowed files, baseline, metric/repro, risk/model/review tiers before any write.
+6. Prefer `init-run` scaffolds; only sweep after brief sets bounds and rollback files.
+7. Create fresh baseline per day (use `--new-run`).
+8. Multi-round: one wiki entry per run with per-round summaries inside.
+9. Classify every path: `source`/`core_md` → review gate + commit; `wiki`/`memory`/`runtime` → no-git records.
 
 ## Run Modes
 
@@ -59,12 +59,12 @@ When the mode is `manual_multi_round`, each round may have its own source gate a
 
 Classify paths before source writes and before running the gate. If the classification is unclear, stop and record `blocked` instead of guessing.
 
-| Class | Examples | Gate and commit handling |
+| Class | Examples | Gate + commit |
 |---|---|---|
-| `source` | `scripts/*.py`, package code, tests, config that controls executable behavior | Include in `CODEX_REVIEW_PATHS` and `CODEX_REVIEW_AUTO_COMMIT_PATHS`; commit in the outer source repository after the unified gate passes |
-| `core_md` | `skills/local-imports/auto-evolution/SKILL.md`, `rules/*.md`, `AGENTS.md`, `MEMORY.md`, workflow contracts | Include in `CODEX_REVIEW_PATHS` and `CODEX_REVIEW_AUTO_COMMIT_PATHS`; commit in the outer source repository after the unified gate passes |
-| `wiki_record` | `skills/rainevo/memory/**`, `ai/compiled/**`, generated knowledge pages, run notes, memory indexes | Write the record, report the path, and leave it uncommitted; do not include it in source gate or auto-commit env vars |
-| `runtime_artifact` | `run/autoresearch/**`, `reports/agent_artifacts/**`, captured metrics, temporary snapshots | Leave outside source commits unless a separate core workflow explicitly promotes an artifact into source |
+| `source` | `scripts/*.py`, package code, tests, executable config | Include in CODEX_REVIEW_PATHS and AUTO_COMMIT_PATHS; commit after gate passes |
+| `core_md` | `skills/local-imports/auto-evolution/SKILL.md`, `rules/*.md`, `AGENTS.md`, `MEMORY.md`, workflow contracts | Same as `source` |
+| `wiki_record` | `skills/rainevo/memory/**`, `ai/compiled/**`, run notes | Write, report path, leave uncommitted; exclude from gate env vars |
+| `runtime_artifact` | `run/autoresearch/**`, `reports/agent_artifacts/**`, captured metrics, snapshots | Leave outside source commits unless explicitly promoted |
 
 ## Autoresearch Adapter
 
@@ -143,34 +143,11 @@ Record handling:
 - AI wiki records excluded from source gate commit paths.
 - Success entries record landed source commit hashes; failure/blocked/no_change entries record reason and residual risk.
 
-### no_change 不等于 auto-evolution 实际跑成功 (2026-06-18 dispatcher 实战 pitfall)
+### no_change 鉴别与 dispatcher bug 记录
 
-`no_change` wiki record **可能由以下 3 种不同路径产生, 真伪必须鉴别**:
+See `references/no-change-diagnostic.md` for the full 3-path diagnostic table (`A`=true no_change, `B`=dispatcher early-exit, `C`=manual-run artifact), the forensic checklist to distinguish them, the A-3 `set -e` + `wait` bug recipe, and the SIGKILL fix-up commit closure protocol (hermes-cron-ops Pitfall 23/24).
 
-| 路径 | 含义 | 鉴别 |
-|---|---|---|
-| **A. 真正的 no_change** | qingshe 真跑了, 评估了所有候选, 没找到安全目标 | `qingshe_raw.log` 有完整 stdout + `trace_*.json` 文件存在 + `commits=none` + `no_commit_reason: no safe target found` |
-| **B. dispatcher 早退 + qingshe 失败** (5:00 SIGKILL / 8:09 Broken pipe) | qingshe 实际**没跑**或 SDK 内部 hang, dispatcher 写 no_change wiki 凑数 | `qingshe_raw.log` 56 字节 "API call failed..." 或 0 字节; `trace_*.json` 文件**不存在**; LLM 服务端 log 时间窗 0 请求 |
-| **C. dispatcher 补跑产物** (8:09 manual `cronjob run`) | 手动 run 不算 daily cron, wiki 是补跑产物 | `qingshe_raw.log` 写时间 vs cron 自然触发时间不一致 (pitfall 20: 手动 run 不更新 jobs.json last_run_at) |
-
-**鉴别流程** (大象看到 no_change wiki 必跑):
-
-1. `ls reports/agent_artifacts/<date>/trace_*.json 2>/dev/null` → 有 = 路径 A; 无 = 路径 B
-2. `cat reports/agent_artifacts/<date>/qingshe_raw.log` → 完整 stdout = 路径 A; "API call failed" = 路径 B
-3. `awk '/^<date>/' ~/.hermes/logs/llama/llama-27b.log` → 时间窗内有 chat 请求 = 路径 A; 0 请求 = 路径 B (LLM 端没触达, 客户端 SDK 病, 详见 `hermes-cron-ops` Pitfall 21)
-4. `ls -la ~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/<date>.md` mtime 对比 cron 自然触发时间 → mtime ≈ 自然触发 = 路径 A; mtime ≈ 手动 run 时刻 = 路径 C
-
-**反例信号** (踩坑清单):
-
-- 看到 `no_change` wiki 就报主公 "auto-evolution 今日跑过了, 没事" → 错!可能是路径 B (qingshe 根本没跑)
-- `no_change` 算 "今日任务完成" → 错!路径 B 实际是 0 真实产出, 0 评分, 0 候选
-- 多次连续 no_change 没追根因 → 错!连续 2 次路径 B = 升级朱雀 (红线 5)
-
-**关联**: `hermes-cron-ops` Pitfall 21 (Broken pipe 误判 LLM 后端) + Pitfall 22 (ps -o etime 误读) + Pitfall 20 (手动 cronjob run 不更新 jobs.json). 三者构成 "dispatcher 跑没跑" 的完整诊断链路.
-
-auto-evolution dispatcher A-3 函数 `set -e` + `wait` 真 bug（2026-06-18 commit 15c998aa 引入，commit 86dd19b9 fix-up）：wait 必须在 set +e 期间，否则子进程任何非零 rc 触发 set -e 立即 exit，QINGSHE_OUTPUT/QINGSHE_EXIT 永不赋值，下游 parse/translate/wiki/raw_log 全部跳过——比修复前更糟。修法：wait 前后加 set +e / set -e 2 行（commit 86dd19b9 +2 -0）。完整 recipe + 4 修法变种见 `references/bash-set-e-wait-bug-2026-06-18.md`（已沉淀到 hermes-cron-ops Pitfall 23）。
-
-auto-evolution dispatcher fix-up commit 收口 SIGKILL 家族（2026-06-18 I-003 fix-up 6 次 SIGKILL 实战）：青龙 SIGKILL 3 次 + 朱雀 1 次 + 青蛇 1 次（27B 未启）+ 白虎 1 次（SIGKILL 前完成 commit 但 message 是 review_gate 默认 'chore: apply reviewed changes' 而非预期 fix-up message）。**SIGKILL 阻断 commit 写入 ≠ 失败**——`git status` M 状态证明 diff 已落，只需 commit 收口。收口路径：白虎（主公授权）> 青蛇（27B 健康时）> 青龙（fallback glm-5.2/deepseek）> 大象违规（最后兜底）。白虎 chat 默认 message 是 `chore: apply reviewed changes`（review_gate 脚本），brief 里要 `git commit -F msg_file` 强制指定 message。详见 hermes-cron-ops Pitfall 24。
+Key rule: `no_change` does NOT mean the run succeeded. If `trace_*.json` files are absent, qingshe never ran — outcome is `B`, not `A`.
 
 
 
@@ -214,34 +191,29 @@ Task notes live under `ai/autoresearch/tasks/`. Runtime artifacts go under `run/
 
 ## Structured Evaluation
 
-Every candidate patch is judged in three stages before it can land. This replaces the ad-hoc "rerun the same command, eyeball whether the number got better" pattern: the three stages are explicit, repeatable, and leave a record the next run can learn from.
+Every candidate patch is judged in three explicit, repeatable stages — not a single eyeballed number:
 
-| Stage | Question it answers | Fail action |
+| Stage | Question | Fail action |
 |---|---|---|
-| `quick_validate` | Did the skill trigger? Does the output carry the required format/fields? | Discard candidate, no patch applied |
-| `grader` | Does the output satisfy the target's rule checks? | Discard candidate |
-| `comparator` | Is the candidate strictly better than the baseline on the same metric/repro? | Restore snapshot, record discard |
+| `quick_validate` | Did the skill trigger? Output has required format/fields? | Discard candidate |
+| `grader` | Does output satisfy target's rule checks? | Discard candidate |
+| `comparator` | Is candidate strictly better than baseline on same metric/repro? | Restore snapshot, record discard |
 
-Why three stages and not one score: a single pass/fail number cannot tell the next run *why* a candidate failed — whether it never triggered (`quick_validate`), triggered but missed a required field (`grader`), or triggered and scored well yet regressed versus baseline (`comparator`). The stage that failed is the lesson, and it goes into the trace.
+The stage that fails is the lesson the next run reads — a single score cannot tell whether it never triggered (`quick_validate`), triggered but missed a field (`grader`), or scored and regressed (`comparator`).
 
 ### grader rule vocabulary
 
-Reuse the SkillOpt rule vocabulary so future convergence with gbrain's `skill-optimizer` stays cheap — share the vocabulary, do not import gbrain:
+Reuse SkillOpt vocabulary (share, do not import gbrain):
 
-- `contains` — output must include a literal string
-- `regex` — output must match a pattern
-- `section_present` — a named heading/section must appear
-- `max_chars` — output length ceiling
-- `min_citations` — minimum source/reference count (for research-shaped targets)
-- `tool_called` / `tool_not_called` — a specific tool was / was not invoked
+- `contains` / `regex` / `section_present` / `max_chars` / `min_citations` / `tool_called` / `tool_not_called`
 
-Rule checks are deterministic and free. If the target's quality is about sequencing, privacy, or refusal boundaries, hand-add an `llm` judge during brief construction — but default to rules to keep the daily loop bounded.
+Rule checks are deterministic and free. For sequencing/privacy/refusal targets, hand-add an `llm` judge — but default to rules to keep the loop bounded.
 
 ### comparator
 
-The comparator runs the candidate and the baseline on the **same** metric or repro script and records the delta. Keep the candidate only when the delta is strictly positive (metric improves) or the repro is fixed. A flat or ambiguous delta restores the snapshot — the daily loop never lands a speculative improvement.
+Run candidate and baseline on the **same** metric or repro script. Keep only when delta is strictly positive (metric improves) or repro fixed. Flat/ambiguous delta → restore.
 
-This is a lightweight form of SkillOpt's `median-of-3 + epsilon=0.05` gate. The full SkillOpt gate (with train/sel/test split) lives in gbrain's `skill-optimizer` and stays untouched; the daily loop uses a single-shot or at-most-3-shot delta, not the full split, to keep cost and latency bounded.
+This is a lightweight form of SkillOpt's `median-of-3 + epsilon=0.05` gate. Daily loop uses single-shot or at-most-3-shot delta, not the full train/sel/test split.
 
 ## Execution Trace Capture
 
