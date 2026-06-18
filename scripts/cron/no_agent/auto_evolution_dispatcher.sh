@@ -110,6 +110,19 @@ QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
 QINGSHE_EXIT=$?
 set -e
 
+# A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：qingshe 子进程被 OS 偶发 SIGKILL
+# （家族 A：launchd 启动期 / 家族 B：运行期）时，sleep 30 后重试 1 次
+if [ "$QINGSHE_EXIT" -eq -9 ] || [ "$QINGSHE_EXIT" -eq 137 ]; then
+    echo "[$(date '+%H:%M:%S')] [RETRY] qingshe exit -9 (SIGKILL), retrying once in 30s" >> "$QINGSHE_LOG"
+    sleep 30
+    set +e
+    QINGSHE_OUTPUT=$(HERMES_PROFILE=qingshe hermes --cli --yolo \
+        -z "$BRIEF_PROMPT" \
+        2>>"$QINGSHE_LOG")
+    QINGSHE_EXIT=$?
+    set -e
+fi
+
 log "Qingshe exit code: ${QINGSHE_EXIT}"
 
 # --- Parse result ---
