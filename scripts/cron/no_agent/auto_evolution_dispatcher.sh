@@ -181,11 +181,12 @@ check_dispatcher_evidence() {
         return 0
     fi
 
-    # 2. Look for fresh commits (within last 10 minutes)
+    # 2. Look for auto-evolution related commits (within last 10 minutes)
     local recent_commits
-    recent_commits=$(cd "$HOME/.hermes" && git log --oneline --since="10 minutes ago" 2>/dev/null | head -5)
+    recent_commits=$(cd "$HOME/.hermes" && git log --oneline --since="10 minutes ago" \
+        --grep="auto-evolution\|auto_evolution\|auto evolution\|自动进化" 2>/dev/null | head -5)
     if [ -n "$recent_commits" ]; then
-        log "Evidence: found recent commits — qingshe executed successfully"
+        log "Evidence: found recent auto-evolution commits — qingshe executed successfully"
         return 0
     fi
 
@@ -364,18 +365,11 @@ if [ -n "$QINGSHE_OUTPUT" ]; then
 fi
 
 # --- Step 4: Optional baihu translation ---
-# Disabled by default (QINGSHE_BAIHU_TRANSLATE unset). Set to "1" to re-enable.
+# Removed: previously conditional on QINGSHE_BAIHU_TRANSLATE=1 but the
+# call lacked a timeout guard and introduced a second profile/model dependency.
+# Translation is no longer a dispatcher responsibility — qingshe output is
+# written verbatim to wiki. See git history for the removed conditional path.
 TRANSLATED_SUMMARY=""
-if [ "${QINGSHE_BAIHU_TRANSLATE:-0}" = "1" ] && [ -n "$QINGSHE_OUTPUT" ]; then
-    log "Baihu translation enabled — translating..."
-    TRANSLATED_SUMMARY=$(HERMES_PROFILE=baihu hermes --cli --yolo \
-        -z "Translate the following auto-evolution run summary to Chinese. Keep technical terms (commit hash, verification commands, review gate) intact. Output only the Chinese translation, no prefix.
-
-Input:
-${QINGSHE_OUTPUT}" \
-        2>/dev/null || echo "")
-    log "Baihu translation complete."
-fi
 
 # --- Step 5: Write wiki record ---
 log "Writing wiki record to ${WIKI_FILE}..."
