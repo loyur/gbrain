@@ -74,12 +74,9 @@ cron_guard::run_with_sigkill_retry() {
   "$_runner"
   CRON_GUARD_FINAL_RC=$?
   if [ "$CRON_GUARD_FINAL_RC" -eq -9 ] || [ "$CRON_GUARD_FINAL_RC" -eq 137 ]; then
-    local _mem_now; _mem_now="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
-    echo "[$(date -Iseconds)] exit $CRON_GUARD_FINAL_RC (SIGKILL), diag: mem_pressure=$_mem_now" >> "$_run_log"
-    if [ -n "$_diag_log" ] && [ -f "$_diag_log" ]; then
-      echo "  diag_log tail:" >> "$_run_log"
-      tail -5 "$_diag_log" 2>/dev/null | sed 's/^/  | /' >> "$_run_log" || echo "  | (diag_log unreadable)" >> "$_run_log"
-    fi
+    # SIGKILL 瞬间取证：抓系统状态 + 内存大户 + unified log，归因四类机制
+    # （post-mortem mem_pressure=1 无信息量，需抓 top_rss + rss轨迹交叉判断）
+    cron_guard::sigkill_forensics "$_run_log" "$_job_id" "" "$_diag_log"
     echo "[$(date -Iseconds)] retrying once in 30s — $_job_id is idempotent" >> "$_run_log"
     sleep 30
     "$_runner"
@@ -126,4 +123,60 @@ cron_guard::emit_diag() {
 cron_guard::mktemp_safe() {
   local _prefix="$1"
   mktemp "${TMPDIR:-/tmp}/${_prefix}.XXXXXX"
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# rss_sampler_start — 后台 2s 轮询子进程 RSS，画内存轨迹
+#   post-mortem 的 vm_pressure=1 无信息量（Pitfall 13），空 jetsam 日志不能
+#   排除运行期瞬时峰值（Pitfall 18）。唯一能定"瞬时峰值 vs policy kill"的无
+#   sudo 确定性手段是死亡前的 RSS 轨迹：飙升=OOM jetsam，flat=非内存原因。
+#   sampler 跑在父 wrapper 进程树里，子进程被杀时它仍存活，最后一行 RSS 即
+#   死亡前 ~2s 的内存快照。
+# 参数: $1=child_pid  $2=sidecar_log 路径
+# 副作用: 后台启动 sampler，设全局 CRON_GUARD_SAMPLER_PID
+# ─────────────────────────────────────────────────────────────────────────────
+cron_guard::rss_sampler_start() {
+  local _pid="$1" _sidecar="$2"
+  (
+    while kill -0 "$_pid" 2>/dev/null; do
+      printf '%s rss=%s\n' "$(date +%H:%M:%S)" \
+        "$(ps -o rss= -p "$_pid" 2>/dev/null | tr -d ' ')" >> "$_sidecar"
+      sleep 2
+    done
+    printf '%s child_gone rc_probe=%s\n' "$(date +%H:%M:%S)" \
+      "$(kill -0 "$_pid" 2>/dev/null; echo $?)" >> "$_sidecar"
+  ) &
+  CRON_GUARD_SAMPLER_PID=$!
+}
+
+cron_guard::rss_sampler_stop() {
+  [ -n "${CRON_GUARD_SAMPLER_PID:-}" ] && kill "$CRON_GUARD_SAMPLER_PID" 2>/dev/null || true
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# sigkill_forensics — SIGKILL 瞬间取证快照（无 sudo L0）
+#   unified logging 的事故窗口已实证全空（非 runningboardd/jetsam/launchd），
+#   故 SIGKILL 来自 kernel memorystatus 非日志路径或瞬时内存峰值。本函数在
+#   wait 返回 -9/137 的瞬间（retry 之前）抓取决定性证据，交叉归因四类机制。
+# 参数: $1=run_log  $2=job_id  $3=child_pid  $4=rss_sidecar(可选)
+# 副作用: 追加取证快照到 run_log；停 sampler
+# ─────────────────────────────────────────────────────────────────────────────
+cron_guard::sigkill_forensics() {
+  local _rl="$1" _jid="$2" _pid="$3" _sidecar="${4:-}"
+  {
+    echo ""
+    echo "=== SIGKILL_FORENSICS job=$_jid pid=$_pid @ $(date -Iseconds) ==="
+    echo "[mem] pressure=$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null) compressor=$(sysctl -n vm.compressor_mode 2>/dev/null)"
+    echo "[loadavg] $(sysctl -n vm.loadavg 2>/dev/null)"
+    echo "[vm_stat]"; vm_stat 2>/dev/null | head -8
+    echo "[top_rss_KB]"; ps -axo rss,pid,comm 2>/dev/null | sort -rn | head -12
+    if [ -n "$_sidecar" ] && [ -s "$_sidecar" ]; then
+      echo "[rss_trajectory_tail]"; tail -6 "$_sidecar" 2>/dev/null
+    fi
+    echo "[power_darkwake]"; pmset -g log 2>/dev/null | tail -4
+    echo "[unified_log_90s]"; log show --last 90s --style compact 2>/dev/null \
+      --predicate 'process=="runningboardd" OR eventMessage CONTAINS "jetsam" OR eventMessage CONTAINS[c] "killed" OR eventMessage CONTAINS[c] "exhausted"' | tail -30
+    echo "=== END SIGKILL_FORENSICS ==="
+  } >> "$_rl" 2>&1
+  cron_guard::rss_sampler_stop
 }
