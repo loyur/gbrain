@@ -147,10 +147,13 @@ class Housekeeper:
         LOG_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
         if not LOG_DIR.exists():
             return
-        for path in sorted(LOG_DIR.iterdir()):
+        # 递归遍历 logs/ 下所有子目录（llama/ gbrain/ system_crontab/ 等），
+        # 否则子目录里的日志（如 embedding-gte-qwen2-1.5b.log）永远不会被轮转，
+        # 可长跑到数 GB（2026-06-18 实测 8.5GB）。
+        for path in sorted(LOG_DIR.rglob("*")):
             if not path.is_file():
                 continue
-            if path.parent == LOG_ARCHIVE_DIR:
+            if LOG_ARCHIVE_DIR in path.parents or path.parent == LOG_ARCHIVE_DIR:
                 continue
             if path.name.startswith("."):
                 continue
@@ -166,8 +169,11 @@ class Housekeeper:
 
     def _rotate_log_copytruncate(self, path: Path) -> None:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        archive = LOG_ARCHIVE_DIR / f"{path.name}.{ts}.gz"
-        self.actions.append(Action("rotate_log", str(path), f"-> {archive.name}"))
+        # 归档保留相对 logs/ 的子目录结构，避免不同子目录同名 log 互相覆盖。
+        rel = path.relative_to(LOG_DIR)
+        archive = LOG_ARCHIVE_DIR / rel.parent / f"{rel.name}.{ts}.gz"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        self.actions.append(Action("rotate_log", str(path), f"-> {archive.relative_to(LOG_ARCHIVE_DIR)}"))
         if self.dry_run:
             return
         with path.open("rb") as src, gzip.open(archive, "wb") as dst:
@@ -180,14 +186,19 @@ class Housekeeper:
         if not LOG_ARCHIVE_DIR.exists():
             return
         grouped: dict[str, list[tuple[Path, datetime]]] = defaultdict(list)
-        for path in sorted(LOG_ARCHIVE_DIR.iterdir()):
+        # 递归遍历归档目录（rotate_logs 现在按子目录结构归档）。
+        for path in sorted(LOG_ARCHIVE_DIR.rglob("*")):
             if not path.is_file():
                 continue
             match = LOG_ARCHIVE_RE.match(path.name)
             if not match:
                 continue
             ts = datetime.strptime(match.group("ts"), "%Y%m%d_%H%M%S")
-            grouped[match.group("base")].append((path, ts))
+            # 分组 key 用相对归档目录的路径（含子目录），避免不同子目录
+            # 下的同名 log（如 llama/embedding.log 与 gbrain/embedding.log）
+            # 被错误地合并成一组。
+            base_key = str(path.relative_to(LOG_ARCHIVE_DIR).parent / match.group("base"))
+            grouped[base_key].append((path, ts))
 
         now = datetime.now()
         for base, items in grouped.items():
