@@ -14,6 +14,15 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-0417dad0-ca9b-4153-b3b4-e5fef5df
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
+# 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
+source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
+cron_guard::early_stamp "$run_log" "$JOB_ID"
+if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
+  # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
+  exit 0
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/bash -lc 'set -euo pipefail; cd /Users/loyuruan/.hermes && bash scripts/cron/understand_anything_update_sunday.sh'
 HERMES_CRON_COMMAND

@@ -11,7 +11,8 @@ mkdir -p "$LOG_DIR"
 stamp="$(date +%Y%m%d_%H%M%S)"
 run_log="$LOG_DIR/huben-forward-regular_${stamp}.log"
 # macOS mktemp requires X's at end of template; .sh suffix breaks randomization
-# (observed: creates literal ...XXXXXX.sh, so every run collides on same name)
+# (observed: creates literal XXXXXX.sh, so every run collides on same name)
+# 坑8a 修复：模板必须以 .XXXXXX 结尾（无 .sh 后缀），见 cron_guard::mktemp_safe
 cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-huben-forward-regular.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT

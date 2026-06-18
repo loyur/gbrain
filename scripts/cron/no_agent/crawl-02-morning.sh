@@ -14,6 +14,15 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-crawl-02-morning.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
+# 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
+source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
+cron_guard::early_stamp "$run_log" "$JOB_ID"
+if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
+  # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
+  exit 0
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc "mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq jiuyan sina_finance eastmoney_report eastmoney_news fxbaogao jinfutou_zsxq' RUN_XUEQIU_STAGE=0 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-02-morning"
 HERMES_CRON_COMMAND

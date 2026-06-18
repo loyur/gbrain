@@ -14,6 +14,15 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-aa0a51e3-39e9-4772-9cdc-a6d77441
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
+# 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
+source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
+cron_guard::early_stamp "$run_log" "$JOB_ID"
+if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
+  # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
+  exit 0
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc "set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron; cd /Users/loyuruan/.hermes; echo HERMES_CRON_STARTED crawl-07-jinfutou-backfill log=/Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; set +e; JINFUTOU_AUTO_BACKFILL_PREPROCESS=1 JINFUTOU_AUTO_BACKFILL_LIMIT=500 SF_CRAWLER_PREPROCESS_ENABLED=1 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/data/crawlers/zsxq_jinfutou_browser_crawler.py --backfill-preprocess --limit 500 2>&1 | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; rc=${pipestatus[1]}; set -e; echo HERMES_CRAWLER_EXIT crawl-07-jinfutou-backfill rc=$rc at=$(date '+%Y-%m-%dT%H:%M:%S%z') | tee -a /Users/loyuruan/.hermes/logs/system_crontab/crawl-07-jinfutou-backfill.log; exit $rc"
 HERMES_CRON_COMMAND

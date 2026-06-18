@@ -14,6 +14,15 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-3387f249-b906-4486-ba55-e230aa62
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
+# cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
+# 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
+source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
+cron_guard::early_stamp "$run_log" "$JOB_ID"
+if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
+  # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
+  exit 0
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 set -o pipefail; cd /Users/loyuruan/.hermes/skills/SupremeFormless && mkdir -p /Users/loyuruan/.hermes/logs/supremeformless && /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python sentiment/evening_report_fused.py --email 2>&1 | tee -a /Users/loyuruan/.hermes/logs/supremeformless/evening_report_$(date +%Y%m%d).log
 HERMES_CRON_COMMAND
