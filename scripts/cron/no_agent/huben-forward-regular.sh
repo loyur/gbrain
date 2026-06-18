@@ -47,13 +47,50 @@ chmod +x "$cmd_file"
 
 started_at="$(date -Iseconds)"
 start=$SECONDS
-if command -v gtimeout >/dev/null 2>&1; then
-  gtimeout --kill-after=60 3000 /bin/bash "$cmd_file" >"$run_log" 2>&1
-else
-  echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
-  /bin/bash "$cmd_file" >"$run_log" 2>&1
-fi
+_HARD_TIMEOUT=3000
+
+# Run the forward command once with gtimeout process-group kill.
+_run_forward_once() {
+  if command -v gtimeout >/dev/null 2>&1; then
+    # Process-group kill: gtimeout's SIGTERM/SIGKILL only reaches the wrapper
+    # shell, leaving the forwarder (zsh→python→node browser) running past the
+    # hermes cron script_timeout. Job control (set -m) puts the child tree in
+    # its own process group; after gtimeout returns we kill the whole group so
+    # the hard-timeout actually terminates the forward process tree.
+    set -m
+    gtimeout --kill-after=60 "$_HARD_TIMEOUT" /bin/bash "$cmd_file" >>"$run_log" 2>&1 &
+    local _grp=$!
+    wait "$_grp" 2>/dev/null
+    local _rc=$?
+    kill -KILL -"$_grp" 2>/dev/null || true
+    set +m
+    return "$_rc"
+  else
+    echo "[WARN] gtimeout not found, running without hard-timeout wrapper" >>"$run_log"
+    /bin/bash "$cmd_file" >>"$run_log" 2>&1
+    return $?
+  fi
+}
+
+_run_forward_once
 rc=$?
+
+# A1: SIGKILL 外层重试 — macOS launchd/RunningBoard 偶发 SIGKILL 或瞬时内存压力
+# 可能在启动期/运行中段杀进程（I-005：exit 137 / 0 字节 / 225 字节 Killed:9 家族）。
+# 转发是幂等的（forwarded_to_huben mark + 幂等查询），重跑会跳过已 mark 的记录从断点
+# 继续，所以重试安全。最多 1 次，不写 while 循环避免长任务叠跑。
+if [ "$rc" -eq -9 ] || [ "$rc" -eq 137 ]; then
+  _mem_lvl_now="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
+  echo "[$(date -Iseconds)] exit $rc (SIGKILL), diag: mem_pressure=$_mem_lvl_now, forward.log tail:" >> "$run_log"
+  tail -5 /Users/loyuruan/.hermes/logs/system_crontab/huben-forward-regular.log 2>/dev/null | sed 's/^/  | /' >> "$run_log" || echo "  | (forward.log not found)" >> "$run_log"
+  echo "[$(date -Iseconds)] retrying once in 30s — forward is idempotent" >> "$run_log"
+  sleep 30
+  _run_forward_once
+  rc=$?
+fi
+# 注：regular 不做 gtimeout 124→0 normalization（与 final drain-all 语义不同）。
+# regular 是有界轮（FORWARD_ZSXQ_LIMIT=25 ×30s ≈12min，hard-timeout 3000s = 4 倍余量），
+# rc=124 = 真挂起，应报失败告警，不应掩盖。
 elapsed=$((SECONDS - start))
 
 # 成功静默（无输出=不推送），失败才报错

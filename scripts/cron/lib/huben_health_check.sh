@@ -32,7 +32,12 @@ _huben_health_check() {
       if [[ "$cookie_age" -gt "$auto_refresh_threshold" ]]; then
         local refreshed=0
         local new_token
-        new_token=$(python3 -c "
+        # browser_cookie3 only installed in hermes-agent venv (python3.11);
+        # system python3 lacks it → ModuleNotFoundError → refresh always fell
+        # back to mtime. Prefer venv python, fall back to python3.
+        local _py=/Users/loyuruan/hermes-agent/venv/bin/python
+        [[ -x "$_py" ]] || _py=python3
+        new_token=$("$_py" -c "
 import browser_cookie3, json, os, datetime
 from pathlib import Path
 try:
