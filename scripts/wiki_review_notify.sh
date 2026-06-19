@@ -25,7 +25,7 @@ fi
 
 # Has stale pages — format human-readable summary
 echo "$raw" | python3 -c "
-import sys, json
+import sys, json, os
 try:
     d = json.load(sys.stdin)
 except:
@@ -42,8 +42,15 @@ for domain_name, dom in d.get('domains', {}).items():
         continue
     print(f'【{domain_name}】')
     for item in stale[:10]:
-        title = item.get('title', '?')
-        days_old = item.get('days_since_review', '?')
+        # Derive title from path (strip directory + .md suffix)
+        path = item.get('path')
+        if path:
+            title = os.path.splitext(os.path.basename(path))[0] or '?'
+        else:
+            title = '?'
+        # stale_days: number or '?'
+        sd = item.get('stale_days')
+        days_old = sd if isinstance(sd, (int, float)) else '?'
         print(f'  • {title}（{days_old} 天未审）')
     print()
 " 2>/dev/null
