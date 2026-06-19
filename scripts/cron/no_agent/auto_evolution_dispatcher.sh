@@ -172,25 +172,29 @@ run_qingshe_with_timeout() {
 
 # --- Evidence check: before declaring no_change, verify qingshe actually ran ---
 # Look for real trace files or real commits that prove the run happened.
+# IMPORTANT: all evidence checks are RUN-SCOPED — only consider artifacts created
+# AFTER RUN_START_EPOCH (i.e. newer than RUN_MARKER). Stale same-day traces from
+# earlier runs must NOT be counted as success evidence for the current run.
 check_dispatcher_evidence() {
-    # 1. Look for fresh trace files in today's artifacts dir
+    # 1. Look for fresh trace files created after this run started (run-scoped)
     local trace_count
-    trace_count=$(ls "${BRIEF_DIR}"/trace_*.json 2>/dev/null | wc -l)
+    trace_count=$(find "$BRIEF_DIR" -name 'trace_*.json' -newer "$RUN_MARKER" -type f 2>/dev/null | wc -l)
     if [ "$trace_count" -gt 0 ]; then
-        log "Evidence: found $trace_count trace file(s) in ${BRIEF_DIR} — qingshe executed"
+        log "Evidence: found $trace_count fresh trace file(s) (newer than run marker) — qingshe executed"
         return 0
     fi
 
-    # 2. Look for auto-evolution related commits (within last 10 minutes)
+    # 2. Look for auto-evolution related commits since this run started (run-scoped)
     local recent_commits
-    recent_commits=$(cd "$HOME/.hermes" && git log --oneline --since="10 minutes ago" \
+    recent_commits=$(cd "$HOME/.hermes" && git log --oneline --since="@${RUN_START_EPOCH}" \
         --grep="auto-evolution\|auto_evolution\|auto evolution\|自动进化" 2>/dev/null | head -5)
     if [ -n "$recent_commits" ]; then
-        log "Evidence: found recent auto-evolution commits — qingshe executed successfully"
+        log "Evidence: found recent auto-evolution commits since run start — qingshe executed successfully"
         return 0
     fi
 
     # 3. Check if raw_log has meaningful content (not just error messages)
+    #    RAW_LOG is run_id-specific so already run-scoped by path.
     if [ -s "$RAW_LOG" ]; then
         local line_count
         line_count=$(wc -l < "$RAW_LOG")
@@ -203,7 +207,7 @@ check_dispatcher_evidence() {
         fi
     fi
 
-    log "Evidence: no traces, no recent commits, raw_log absent or error-only — qingshe did NOT execute"
+    log "Evidence: no fresh traces, no recent commits, raw_log absent or error-only — qingshe did NOT execute"
     return 1
 }
 
@@ -269,6 +273,14 @@ OUTCOME="no_change"
 COMMIT_HASH=""
 NO_COMMIT_REASON=""
 TARGET_SUMMARY=""
+
+# --- Run-scoped freshness marker (before prewarm) ---
+# Ensures evidence checks (trace files, commits) only consider artifacts
+# created AFTER this run started, preventing stale same-day traces from
+# being misinterpreted as success evidence.
+RUN_START_EPOCH=$(date +%s)
+RUN_MARKER="${BRIEF_DIR}/${RUN_ID:-manual}.start"
+: > "$RUN_MARKER"
 
 # --- Step 1: Pre-warm 27B — BLOCKED on failure ---
 log "Pre-warming 27B..."

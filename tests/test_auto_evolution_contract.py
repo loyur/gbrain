@@ -148,3 +148,195 @@ def test_auto_evolution_dispatcher_captures_full_trace() -> None:
     # the next run's brief must be told to read recent traces (proposer memory)
     assert "trace_*.json" in text
     assert "quick_validate" in text and "grader" in text and "comparator" in text
+
+
+def test_auto_evolution_dispatcher_run_scoped_freshness() -> None:
+    """The dispatcher must use RUN_START_EPOCH + RUN_MARKER for run-scoped evidence,
+    not time-relative windows (10 minutes) or day-relative glob (ls trace_*.json)."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+
+    # Must have run-scoped marker
+    assert "RUN_START_EPOCH=" in text
+    assert "RUN_MARKER=" in text
+
+    # Must NOT use day-relative trace glob (ls trace_*.json without -newer)
+    assert 'ls "${BRIEF_DIR}"/trace_*.json' not in text
+
+    # Must NOT use time-relative commit window
+    assert '--since="10 minutes ago"' not in text
+
+    # Must use find -newer for trace evidence
+    assert "-newer" in text and "trace_*.json" in text
+
+    # Must use @RUN_START_EPOCH for commit evidence
+    assert '--since="@${RUN_START_EPOCH}"' in text
+
+
+def test_auto_evolution_stale_trace_not_counted_as_evidence(tmp_path: Path) -> None:
+    """A stale same-day trace file (mtime before RUN_MARKER) must NOT be counted
+    as success evidence. Only trace files newer than the run marker count."""
+    import datetime
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    # Fake curl: always succeed so prewarm passes
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo '{\"status\":\"ok\"}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: prints NO_CHANGE and exits 0
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo 'NO_CHANGE nothing to do'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    # Create today's BRIEF_DIR with a stale trace file
+    today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).strftime("%Y-%m-%d")
+    brief_dir = tmp_path / "home" / ".hermes" / "reports" / "agent_artifacts" / today
+    brief_dir.mkdir(parents=True)
+
+    # Write a stale trace file, then ensure its mtime is OLD (before the run marker
+    # that the dispatcher will create). Touch it to 2 hours ago.
+    stale_trace = brief_dir / "trace_01.json"
+    stale_trace.write_text(json.dumps({"round": 1, "outcome": "success"}), encoding="utf-8")
+    # Set mtime to 2 hours ago so it's stale
+    old_time = os.path.getmtime(brief_dir) - 7200
+    os.utime(stale_trace, (old_time, old_time))
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    # With stale trace only, dispatcher should NOT upgrade to DONE.
+    # It should stay NO_CHANGE (or BLOCKED if no evidence found).
+    # The key assertion: stale trace must NOT trigger "upgrading to success".
+    assert "Outcome: NO_CHANGE" in result.stdout or "Outcome: BLOCKED" in result.stdout
+    # Must NOT contain the upgrade message
+    assert "upgrading to success" not in result.stderr
+
+
+def test_auto_evolution_run_specific_raw_log_still_evidence(tmp_path: Path) -> None:
+    """The run-specific RAW_LOG (run_id path) must still work as evidence
+    even when no trace files exist. RAW_LOG evidence is checked in the
+    NO_CHANGE final branch — output says NO_CHANGE but RAW_LOG has >3
+    meaningful lines → dispatcher upgrades to DONE."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo '{\"status\":\"ok\"}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: outputs NO_CHANGE keyword (parsed as outcome=no_change)
+    # BUT also produces >3 lines of meaningful output → RAW_LOG captures it all.
+    # The dispatcher's final NO_CHANGE branch calls check_dispatcher_evidence,
+    # which finds RAW_LOG with meaningful content → upgrades to DONE.
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo 'NO_CHANGE nothing to do'\n"
+        "echo 'Auto-evolution completed successfully'\n"
+        "echo 'Target: some optimization'\n"
+        "echo 'Rounds: 3'\n"
+        "echo 'All tests passed'\n"
+        "echo 'Done with evolution cycle'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    # RAW_LOG has >3 meaningful lines → evidence found → should upgrade NO_CHANGE to DONE
+    assert "Outcome: DONE" in result.stdout
+    # Verify raw log was written
+    import datetime as _dt
+    today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).strftime("%Y-%m-%d")
+    raw_logs = list((tmp_path / "home" / ".hermes" / "reports" / "agent_artifacts" / today).glob("*_qingshe_raw.log"))
+    assert raw_logs, "RAW_LOG should have been written"
+    raw_content = raw_logs[0].read_text(encoding="utf-8")
+    assert "Auto-evolution completed successfully" in raw_content
+
+
+def test_auto_evolution_fresh_trace_counted_as_evidence(tmp_path: Path) -> None:
+    """A trace file created AFTER the run marker (fresh) must count as evidence."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo '{\"status\":\"ok\"}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: prints NO_CHANGE, but we'll create a fresh trace file
+    # in a way that simulates qingshe having written one during execution.
+    # Strategy: fake hermes creates a trace file, then dispatcher's evidence check
+    # should find it (since trace mtime > RUN_MARKER mtime).
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "# Create a fresh trace file in BRIEF_DIR\n"
+        "TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)\n"
+        "BRIEF_DIR=\"$HOME/.hermes/reports/agent_artifacts/$TODAY\"\n"
+        "mkdir -p \"$BRIEF_DIR\"\n"
+        "echo '{\"round\":2,\"outcome\":\"success\"}' > \"$BRIEF_DIR/trace_02.json\"\n"
+        "echo 'NO_CHANGE nothing to do'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    # Fresh trace file exists → evidence found → should upgrade to DONE
+    assert "Outcome: DONE" in result.stdout
