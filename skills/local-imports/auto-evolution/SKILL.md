@@ -60,6 +60,21 @@ Choose the run mode before target selection. Do not mix daily cron evidence and 
 
 When the mode is `manual_multi_round`, each round may have its own source gate and source commit, but the AI wiki record is still written once at the end of the run.
 
+### Dispatch strategy: how many runs fit in one 27B session
+
+A single 27B subagent session has a hard context-window limit. Empirical evidence from 2026-06-19: dispatching 7 sequential `manual_single` runs into ONE 27B session hit "13 compacted messages" and the session was auto-aborted mid-run (after Round 02, before Round 03). The total elapsed wall time was ~4.5 hours for what should have been 7 short runs.
+
+**Rule of thumb**:
+- **One target per session**, regardless of mode (`daily_cron`, `manual_single`, `manual_multi_round`). A `manual_multi_round` with N rounds is acceptable in one session only if N is small (≤3) AND each round is brief (no heavy review_gate work in every round).
+- **N independent `manual_single` runs = N sessions**. Do NOT merge them into a single brief and dispatch once.
+- **Symptom of overload**: 27B reports `summary generation was unavailable, this is a best-effort deterministic fallback for N compacted message(s)`. As soon as you see this in `notify_on_complete` output, treat the remaining rounds as lost and re-dispatch from the last confirmed commit.
+- **Dispatch hygiene**:
+  - Before dispatch, run `git log -1 --oneline` and confirm the last commit hash matches the expected last successful round. This is your rollback anchor if the session is auto-aborted.
+  - After dispatch, check `git log --oneline -N` against `N` expected commits. If short, the session died early; re-dispatch the missing rounds.
+  - **For heavy review_gate work** (GLM + Codex + crystallize), plan for ≥10 min per round wall time. A 7-round manual_multi_round with high-tier review per round is realistically 2-3 hours minimum, not 30 min.
+
+If 主公 explicitly says "全部 N 项逐项落地" (N≥4), do **not** dispatch all N in one brief. Pre-write N separate `/tmp/qingshe_F{N}_brief.md` files and dispatch one at a time. Use the sequence: write brief → dispatch → wait for notify_on_complete → write next brief → dispatch next. The orchestration cost (each dispatch ~30 s) is trivial compared to the cost of restarting from a 4-hour context-crash.
+
 ## Path Classification
 
 Classify paths before source writes and before running the gate. If the classification is unclear, stop and record `blocked` instead of guessing.
@@ -326,6 +341,33 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - Compressing the execution trace to a score/summary — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
 - Judging by a single eyeballed number — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
 - Skipping the trace for a discard — `decision: restore` traces are the lessons that stop the next run from proposing the same dead end.
+- **Judging 27B scope from `git status` instead of `git diff --cached`.**
+  When 27B finishes a `manual_single` run, the working tree often contains
+  pre-existing modifications from earlier sessions (e.g. `git stash@{0}:
+  pre-F1-f7: all other work` left over from prior cron runs, profile-config
+  drift, `untracked files` from other workflows). `git status --short` shows
+  ALL of these, so a quick read makes 27B look like it edited 22 files when
+  `git diff --cached --stat` (which only shows the staged portion of 27B's
+  actual commit candidate) shows only the 3 files the brief allowed.
+  **Rule**: before judging 27B out-of-scope, run
+  `git diff --cached --stat` to see exactly what is staged for commit. If the
+  staged set matches the brief's `allowed_files` list, 27B behaved correctly
+  and the rest is pre-existing working-tree noise. Use
+  `git diff --stat HEAD` (vs `git diff --cached --stat`) to see what would
+  actually land if a commit happened right now.
+  **Verified 2026-06-19**: F3 run looked like 22 files changed;
+  `git diff --cached --stat` showed 3 files matching the brief; rest was
+  `stash@{0}` pre-existing work.
+- **Dispatching N independent `manual_single` runs in one 27B session.**
+  A single 27B subagent session has a hard context-window limit. Empirically,
+  7 sequential `manual_single` runs in one session hit "13 compacted
+  messages" and the session was auto-aborted mid-run (after Round 02,
+  before Round 03). Total elapsed wall time was ~4.5 hours for what should
+  have been 7 short runs. **Rule of thumb**: one target per session. If 主公
+  says "全部 N 项逐项落地" with N≥4, pre-write N separate brief files
+  (`/tmp/qingshe_F{N}_brief.md`) and dispatch one at a time using
+  notify_on_complete — do NOT merge into one brief.
+  See SKILL.md §Run Modes → "Dispatch strategy".
 
 ## Pitfalls (实战 2026-06-19 auto-evolution 5 轮 manual_multi_round)
 
@@ -538,3 +580,4 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **27B misreads review_gate error types.** 27B frequently reports "Codex HTTP 401" when the actual output is `fail: no uncommitted changes to review` (fail-closed) or `codex exited with code N`. Always read the full `review_output.txt` in `~/.hermes/reports/review/<timestamp>/` and the codex_review_gate.sh stderr verbatim before trusting 27B's "401" framing. Distinguish: HTTP 401 = auth; "no uncommitted changes" = fail-closed because commit landed already; "exit code N" = something else.
 - **Manual_multi_round trace namespace collides with daily_cron.** Both write to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json`. If daily_cron already wrote `trace_01.json`/`trace_02.json`, manual run cannot reuse those numbers — overwriting is a hard governance violation. **Preflight**: before writing any manual trace, run `ls ~/.hermes/reports/agent_artifacts/<date>/` and if `trace_*.json` exist, archive them to a sub-directory (e.g. `daily_cron_HHMMSS/`) before manual run writes its own `trace_01..05`. Document the archive move in `brief.md`.
 - **Brief file `***` placeholder truncation.** When writing dispatch briefs to `/tmp/*.md`, do NOT use `***` (or other markdown-significant triples like `___`, `<<<`, `>>>`) as token placeholders inside shell commands. Markdown renderers (including the brief reviewer) interpret `***` as bold-italic start/end and truncate the rest of the line. Use `XXX`, `<TOKEN>`, or `__KEY_VAR__` instead. Verified 2026-06-19: writing `Bearer *** \\` in a sed command silently became `Bearer` followed by a continuation marker, breaking the script.
+- **GLM-5.2 misreads bash heredoc-in-$(...) diffs.** When changing `$(cat <<EOF ... EOF)` patterns or any heredoc-in-command-substitution, GLM-5.2 may return FAIL on the review diff, claiming the diff breaks bash syntax or quotes. In the 2026-06-19 review_gate incident, the actual root cause was 3 spurious `)` on heredoc opener lines (preventing the heredoc body from being executed), and the fix was to *remove* those parens — but GLM-5.2 then flagged the removal as "breaks bash syntax" when `bash -n` passed and the same fix is what made GLM-5.2 return HTTP 200 in the first place. **Always take Codex (GPT-5.5) second opinion for shell heredoc changes**, and verify with `bash -n` before trusting either review. See `references/glm-5.2-heredoc-blindspot.md` for full incident details, detection signals, and mitigation.
