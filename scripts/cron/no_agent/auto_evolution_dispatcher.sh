@@ -250,6 +250,19 @@ parse_qingshe_output() {
     elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])NO_CHANGE($|[^a-zA-Z0-9_])'; then
         OUTCOME="no_change"
         NO_COMMIT_REASON="no safe target found"
+    elif echo "$QINGSHE_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
+        # Explicit Broken pipe classification: output is dominated by Broken pipe errors.
+        # After the retry branch (A2, line ~359), if we still get Broken pipe with no
+        # fresh trace/commit evidence, classify as BLOCKED with an explicit reason
+        # rather than falling through to the generic "unrecognized output" path.
+        if check_dispatcher_evidence; then
+            log "WARN: Broken pipe in output but fresh evidence found — treating as success"
+            OUTCOME="success"
+            COMMIT_HASH=$(cd "$HOME/.hermes" && git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "")
+        else
+            OUTCOME="blocked"
+            NO_COMMIT_REASON="qingshe API Broken pipe after retry; no fresh trace/commit evidence for this run"
+        fi
     else
         # No recognized status in output — check evidence before concluding no_change
         if check_dispatcher_evidence; then

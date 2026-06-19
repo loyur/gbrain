@@ -340,3 +340,115 @@ def test_auto_evolution_fresh_trace_counted_as_evidence(tmp_path: Path) -> None:
 
     # Fresh trace file exists → evidence found → should upgrade to DONE
     assert "Outcome: DONE" in result.stdout
+
+
+def test_auto_evolution_broken_pipe_no_evidence_blocked(tmp_path: Path) -> None:
+    """When qingshe output contains ONLY 'Broken pipe' with no fresh trace/commit
+    evidence, dispatcher must classify as BLOCKED with explicit no_commit_reason
+    mentioning 'Broken pipe' — not fall through to generic 'unrecognized output'.
+
+    Setup: fake hermes emits Broken pipe on both attempts (simulating exhausted retry),
+    exits 0, no trace files are created → dispatcher sees Broken pipe + no evidence."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    # Fake curl: always succeed so prewarm passes
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo '{\"status\":\"ok\"}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: emits Broken pipe error, exit 0 (simulates exhausted retry)
+    # The dispatcher's A2 retry branch retries once on Broken pipe, so the fake
+    # must produce Broken pipe on every invocation.
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo 'API call failed after 3 retries: [Errno 32] Broken pipe'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    # Must return nonzero (BLOCKED → exit 1)
+    assert result.returncode == 1, f"Expected exit 1 for BLOCKED, got {result.returncode}. stdout={result.stdout!r}"
+
+    # First line of stdout is BLOCKED
+    first_line = result.stdout.strip().split("\n")[0]
+    assert first_line == "BLOCKED", f"Expected first line 'BLOCKED', got {first_line!r}"
+
+    # Wiki record contains blocked outcome
+    wiki_files = list((tmp_path / "home" / ".hermes").glob("**/自动进化/*.md"))
+    assert wiki_files, "Wiki file not found"
+    wiki_text = wiki_files[0].read_text(encoding="utf-8")
+    assert "outcome: blocked" in wiki_text
+
+    # no_commit_reason explicitly mentions Broken pipe
+    assert "Broken pipe" in result.stdout, "no_commit_reason should mention Broken pipe"
+
+
+def test_auto_evolution_broken_pipe_with_fresh_trace_done(tmp_path: Path) -> None:
+    """When qingshe output contains Broken pipe BUT a fresh trace file exists
+    (created after RUN_MARKER), dispatcher should classify as success/DONE —
+    proving the round 02 freshness mechanism works and doesn't over-classify."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+
+    # Fake curl: always succeed so prewarm passes
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "echo '{\"status\":\"ok\"}'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: emits Broken pipe BUT also creates a fresh trace file.
+    # The trace file is created AFTER the dispatcher's RUN_MARKER (which is
+    # created before prewarm, before the hermes call), so it counts as evidence.
+    fake_hermes = fake_bin / "hermes"
+    fake_hermes.write_text(
+        "#!/usr/bin/env bash\n"
+        "TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)\n"
+        "BRIEF_DIR=\"$HOME/.hermes/reports/agent_artifacts/$TODAY\"\n"
+        "mkdir -p \"$BRIEF_DIR\"\n"
+        "echo '{\"round\":3,\"outcome\":\"success\"}' > \"$BRIEF_DIR/trace_03.json\"\n"
+        "echo 'API call failed after 3 retries: [Errno 32] Broken pipe'\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_hermes.chmod(0o755)
+
+    env = os.environ.copy()
+    env["HOME"] = str(tmp_path / "home")
+    env["PATH"] = f"{fake_bin}{os.pathsep}{env['PATH']}"
+
+    result = subprocess.run(
+        [str(ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh")],
+        env=env,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    # Fresh trace file exists → evidence found → should upgrade to DONE
+    assert "Outcome: DONE" in result.stdout, f"Expected DONE with fresh trace, got stdout={result.stdout!r}"
