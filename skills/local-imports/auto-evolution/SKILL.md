@@ -234,6 +234,11 @@ Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，�
 
 ## Patch Loop
 
+0. **MANDATORY preflight: `scripts/review_gate.sh` must be functional before any write.** Specifically:
+   - Run `bash scripts/review_gate.sh --tier low --uncommitted` on a NO-OP diff (e.g., `touch /tmp/preflight_test_file && rm /tmp/preflight_test_file`) to confirm the gate can complete and reach auto-commit
+   - If gate returns FAIL: STOP. Do not proceed. Do not apply any patch. Escalate to 朱雀 for review_gate diagnosis (per `references/review-gate-outage-playbook.md` from F7)
+   - If gate returns PASS: proceed to step 1
+   - **Exception**: test-only changes (allowed_files all in `tests/`) may proceed with reduced gate, but MUST document the reduced-review path in trace (per Round 01 governance note 2026-06-19)
 1. Name the allowed source files before any write.
 2. Snapshot those files or record exact preimage hashes.
 3. Run the baseline or repro and append the metric.
@@ -302,6 +307,8 @@ Medium-high risk candidates may land only when ALL conditions true:
 3. After-patch result strictly better for metric, fixes repro, or tightens contract without expanding authority.
 4. Patch reversible from preimage/snapshot without touching wiki, memory, runtime, provider, cron, DB, or permissions.
 5. High-tier unified gate passes; landed commit contains only allowed paths.
+
+**Round 1 of 2026-06-19 was the last accepted-without-gate exception. All future medium-high rounds require gate PASS, period.**
 
 Discard candidate (outcome `failure`) when verification inconclusive, metric flat, or diff exceeds allowed files. Mark `blocked` when excluded authority required or cannot separate from no-git records.
 
@@ -581,3 +588,4 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **Manual_multi_round trace namespace collides with daily_cron.** Both write to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json`. If daily_cron already wrote `trace_01.json`/`trace_02.json`, manual run cannot reuse those numbers — overwriting is a hard governance violation. **Preflight**: before writing any manual trace, run `ls ~/.hermes/reports/agent_artifacts/<date>/` and if `trace_*.json` exist, archive them to a sub-directory (e.g. `daily_cron_HHMMSS/`) before manual run writes its own `trace_01..05`. Document the archive move in `brief.md`.
 - **Brief file `***` placeholder truncation.** When writing dispatch briefs to `/tmp/*.md`, do NOT use `***` (or other markdown-significant triples like `___`, `<<<`, `>>>`) as token placeholders inside shell commands. Markdown renderers (including the brief reviewer) interpret `***` as bold-italic start/end and truncate the rest of the line. Use `XXX`, `<TOKEN>`, or `__KEY_VAR__` instead. Verified 2026-06-19: writing `Bearer *** \\` in a sed command silently became `Bearer` followed by a continuation marker, breaking the script.
 - **GLM-5.2 misreads bash heredoc-in-$(...) diffs.** When changing `$(cat <<EOF ... EOF)` patterns or any heredoc-in-command-substitution, GLM-5.2 may return FAIL on the review diff, claiming the diff breaks bash syntax or quotes. In the 2026-06-19 review_gate incident, the actual root cause was 3 spurious `)` on heredoc opener lines (preventing the heredoc body from being executed), and the fix was to *remove* those parens — but GLM-5.2 then flagged the removal as "breaks bash syntax" when `bash -n` passed and the same fix is what made GLM-5.2 return HTTP 200 in the first place. **Always take Codex (GPT-5.5) second opinion for shell heredoc changes**, and verify with `bash -n` before trusting either review. See `references/glm-5.2-heredoc-blindspot.md` for full incident details, detection signals, and mitigation.
+- **27B auto-committing without review_gate PASS** — When the review_gate fails (GLM 422 / Codex 401 / env pollution), 27B MUST NOT attempt `git commit` to unblock itself. This is a governance violation. The run must be PAUSED, escalated to 朱雀, or downgraded to a clearly-labeled reduced-review path. Round 01 of 2026-06-19 manual_multi_round is the LAST allowed exception (accepted because test-only + post-hoc GLM review clean). All future rounds MUST wait for gate.
