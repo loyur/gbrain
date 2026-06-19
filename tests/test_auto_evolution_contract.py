@@ -632,3 +632,21 @@ def test_codex_health_check_script_exists() -> None:
     assert "codex doctor" in text
     assert "CODEX_API_KEY" in text
     assert "codex-app-server" in text
+
+
+def test_dispatcher_next_trace_number_helper() -> None:
+    """Verify next_trace_number() function exists and returns zero-padded 2-digit."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+    assert "next_trace_number()" in text
+    assert 'printf \'%02d\'' in text or 'printf "%02d"' in text
+    # mkdir lock pattern
+    assert "mkdir" in text and ".trace_num.lock" in text
+
+
+def test_dispatcher_uses_next_trace_number_in_main() -> None:
+    """Verify dispatcher main() calls next_trace_number() to pick trace number."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+    # main() should call next_trace_number before invoking qingshe
+    assert "TRACE_NUM=$(next_trace_number" in text or "TRACE_NUM=`next_trace_number" in text

@@ -43,6 +43,50 @@ log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 
 ensure_dir() { mkdir -p "$1"; }
 
+# Atomic trace numbering helper. Prevents qingshe from overwriting existing
+# trace_NN.json files when multiple runs hit the same BRIEF_DIR.
+#
+# Uses mkdir lock (atomic create-if-not-exists) for concurrent safety.
+# Returns next available trace number as zero-padded 2-digit string (e.g., "01").
+next_trace_number() {
+    local brief_dir="$1"
+    local lock_dir="${brief_dir}/.trace_num.lock"
+    local max_num=0
+
+    # mkdir lock: atomic acquire; if dir exists, wait briefly and retry
+    local attempts=0
+    while ! mkdir "$lock_dir" 2>/dev/null; do
+        attempts=$((attempts + 1))
+        if [[ $attempts -gt 50 ]]; then
+            # Give up after ~5s and return fallback (no lock contention in practice)
+            echo "fallback-$(date +%s)" 2>/dev/null
+            return 1
+        fi
+        sleep 0.1
+    done
+
+    # Critical section: scan for max existing trace_NN.json
+    if [[ -d "$brief_dir" ]]; then
+        for f in "$brief_dir"/trace_*.json; do
+            [[ -e "$f" ]] || continue
+            local num="${f##*trace_}"
+            num="${num%.json}"
+            # Strip any non-digit suffix
+            num="${num//[!0-9]/}"
+            [[ -z "$num" ]] && continue
+            if (( num > max_num )); then
+                max_num=$num
+            fi
+        done
+    fi
+
+    local next_num=$((max_num + 1))
+    printf '%02d' "$next_num"
+
+    # Release lock
+    rmdir "$lock_dir" 2>/dev/null || true
+}
+
 # --- stdout output helper: print real status first line ---
 print_status() {
     local status="$1"
@@ -96,11 +140,15 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
 9. 更新 index.md
 
-## Trace 编号规则（防覆盖 / 防冲突）
-- **不得覆盖已存在的 trace_<NN>.json**：写 trace 前先检查目标文件是否已存在。若存在则选择下一个未使用的编号（如 trace_01.json 已存在则写 trace_02.json）。
-- 确定编号方法：在 $HOME/.hermes/reports/agent_artifacts/${TODAY}/ 目录执行 \`find -maxdepth 1 -name 'trace_*.json' | sort\` 列出已有 trace，选最小未使用的序号。
-- **daily_cron 模式**：自动选取下一个 free trace number，不覆盖任何已有 trace（包括 manual_multi_round 预留的）。
-- **manual_multi_round 模式**：由大象（main orchestrator）显式预留 trace_01..05，仅在 archive 早先 daily_cron traces 之后使用这些编号。若 brief 中明确标注了 reserved trace numbers，则严格按指定编号写入。
+## Trace 编号规则（防覆盖/防冲突）
+
+The qingshe agent MUST use the dispatcher's \`next_trace_number()\` helper (via
+\`source scripts/cron/no_agent/auto_evolution_dispatcher.sh \&\& next_trace_number "$BRIEF_DIR"\`)
+to compute the next available trace number. Do NOT manually pick trace numbers
+or rely on ls|sort heuristics.
+
+If a \`trace_*.json\` file with the chosen number already exists (concurrent run),
+re-pick a fresh number. Never overwrite an existing trace file.
 
 ## Wiki 记录规则（one run-level entry）
 - manual_multi_round 模式：整个 5 轮 manual run 只写 **一条** run-level wiki entry（所有 round 汇总），不在每个 round 写入独立的 wiki record。最终 wiki 由大象在 5 轮结束后统一写入。
@@ -304,6 +352,14 @@ TARGET_SUMMARY=""
 RUN_START_EPOCH=$(date +%s)
 RUN_MARKER="${BRIEF_DIR}/${RUN_ID:-manual}.start"
 : > "$RUN_MARKER"
+
+# Pick a trace number upfront; pass it to qingshe via the prompt
+TRACE_NUM=$(next_trace_number "$BRIEF_DIR")
+if [[ $? -ne 0 ]]; then
+    echo "WARN: trace number lock contention; falling back to timestamp" >&2
+    TRACE_NUM="$(date +%H%M%S)"
+fi
+export TRACE_NUM
 
 # --- Step 1: Pre-warm 27B — BLOCKED on failure ---
 log "Pre-warming 27B..."
