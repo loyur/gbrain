@@ -1,7 +1,7 @@
 model:
-  default: deepseek-v4-flash
-  max_tokens: 16384
-  provider: deepseek
+  default: MiniMax-M3
+  max_tokens: 32768
+  provider: minimax
   base_url: https://api.deepseek.com/v1
 providers:
   zai:
@@ -123,7 +123,7 @@ providers:
     models:
       MiniMax-M3:
         context_length: 1000000
-        max_output_tokens: 2048
+        max_output_tokens: 32768
   xunfei:
     name: xunfei
     api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
