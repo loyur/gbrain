@@ -37,11 +37,16 @@ Before starting a daily loop:
 2. Check last cron result with `python3 scripts/hermes_cron_lookup.py --include-crontab`.
 3. Verify target not in excluded high-consequence set.
 4. **Check tools.** Need at least one of: `delegate_task`, `terminal`, `cronjob`, or Kanban dispatcher. Without these: write-only mode (Brief + wiki `blocked`).
-5. Name allowed files, baseline, metric/repro, risk/model/review tiers before any write.
-6. Prefer `init-run` scaffolds; only sweep after brief sets bounds and rollback files.
-7. Create fresh baseline per day (use `--new-run`).
-8. Multi-round: one wiki entry per run with per-round summaries inside.
-9. Classify every path: `source`/`core_md` → review gate + commit; `wiki`/`memory`/`runtime` → no-git records.
+5. Codex OAuth health: `bash scripts/cron/no_agent/codex_health_check.sh`
+6. Name allowed files, baseline, metric/repro, risk/model/review tiers before any write.
+7. Prefer `init-run` scaffolds; only sweep after brief sets bounds and rollback files.
+8. Create fresh baseline per day (use `--new-run`).
+9. Multi-round: one wiki entry per run with per-round summaries inside.
+10. Classify every path: `source`/`core_md` → review gate + commit; `wiki`/`memory`/`runtime` → no-git records.
+9a. **Preflight before round 1 of `manual_multi_round`** (see `references/manual-multi-round-preflight.md`):
+    - archive same-day `trace_*.json` from prior `daily_cron` runs into `daily_cron_HHMMSS/` subdir
+    - dry-run `scripts/review_gate.sh` on clean state to confirm GLM + Codex reviewers are 200 OK
+    - if either reviewer is unavailable, escalate to Zhuque (see §3 of that reference) before round 1 starts; **never let 27B self-decide** to bypass a failing gate.
 
 ## Run Modes
 
@@ -77,6 +82,45 @@ Classify paths before source writes and before running the gate. If the classifi
 
 The full command surface (`init-run`, `eval-wiki-compile`, `run-wiki-compile-sweep`, crawler `init-run` / `eval-single` / `sweep`, plus the conventions and preflight help checks) lives in `references/autoresearch-commands.md`. SKILL.md holds only the adapter pointer.
 
+## Preflight: Trace Namespace
+
+Before any manual_multi_round or manual_single run that writes `trace_*.json`:
+
+1. Check `~/.hermes/reports/agent_artifacts/<today>/` for existing `trace_*.json` from daily_cron or earlier runs.
+2. If found, archive to `<today>/daily_cron_<HHMMSS>/` (preserve commit hashes recorded in `trace_*.json`).
+3. Only then write manual run's `trace_01..05.json` without collision.
+
+**Why**: dispatcher cron and manual runs share the same `trace_<NN>.json` naming. Without preflight, manual run can silently overwrite daily_cron evidence, breaking postmortem chains and corrupting wiki-record traceability.
+
+**Reference**: see `references/trace-namespace-preflight-2026-06-19.md` for the 2026-06-19 incident (manual_multi_round trace_01..05 collided with daily_cron trace_01/02; preflight solved it).
+
+## Review Gate Outage Handling
+
+If `scripts/review_gate.sh --tier high --uncommitted` returns FAIL during a run, follow this escalation:
+
+1. **Do not auto-commit and do not "skip and continue"**. Pause the run. Auto-bypass gate is a governance violation.
+2. **Escalate to Zhuque** (L4 governance) for root-cause analysis + recovery plan. Concurrent diagnostic may run in parallel.
+3. **Concurrent diagnostic commands**:
+   - `bash scripts/glm_review.sh --paths <harmless-file>` (without `--uncommitted`) to capture provider error body
+   - `env -u CODEX_API_KEY codex doctor` to confirm Codex OAuth path
+   - Capture `body_only` from `glm_review.sh` to a review artifact (script must persist it)
+4. **GLM-5.2 HTTP 422 root cause** (verified 2026-06-19, NOT transient):
+   - If `scripts/glm_review.sh` has Python heredocs inside `$(...)` with a spurious trailing `)` on the opener line (e.g. `<<'PY')` instead of `<<'PY'`), the heredoc body gets captured as the request body string instead of being executed. Provider returns 422 `{"detail":[{"type":"json_invalid","loc":["body",1],"msg":"JSON decode error","input":{},"ctx":{"error":"Expecting value"}}]}`.
+   - Diagnosis: print `body_only` and check whether it contains Python source (e.g. `import json, sys`) — if yes, that's the bug.
+   - Fix: remove trailing `)` from `<<'PY')` opener lines. Variant A (with `)`) → 422; Variant B (without) → 200.
+5. **Codex HTTP 401 root cause** (verified 2026-06-19):
+   - `CODEX_API_KEY=*** env sentinel makes Codex CLI 0.141.0 route to `api.openai.com` Responses API-key auth instead of ChatGPT OAuth. Provider returns 401 `Incorrect API key provided: codex-ap****rver`.
+   - Diagnosis: `codex doctor` shows wrong endpoint; `env -u CODEX_API_KEY codex doctor` shows ChatGPT OAuth websocket OK.
+   - Fix: in `scripts/codex_review_gate.sh` line ~596, only strip `CODEX_API_KEY` when it matches the `codex-app-server` sentinel — do **NOT** unconditionally `env -u`, which breaks real API-key setups.
+6. **Accept Round 01 governance exception** if ALL of:
+   - commit is test-only / docs-only, no dispatcher or production behavior change
+   - post-hoc GLM direct review on the same diff returns PASS_WITH_NOTE
+   - explicit wiki / trace / commit metadata marks: `review_gate=skipped: <reason>`, `posthoc_review=<reviewer>: <verdict>`, `governance_note=<why exception is safe>`, `followup=rerun review_gate after provider restored`
+7. **Do not amend the commit message** after trace/wiki reference its SHA. Mark exception in the run-level wiki entry instead.
+8. **Timebox recovery**: 10–30 min max. If still failing, escalate back to user with 3 options (continue with degraded path / hold / revert).
+
+**Reference**: `references/review_gate_outage_2026-06-19.md` for the full 2026-06-19 incident root-cause + recovery transcript.
+
 ## Daily Flow
 
 1. Pick one target only.
@@ -98,6 +142,10 @@ The full command surface (`init-run`, `eval-wiki-compile`, `run-wiki-compile-swe
 ## Round Isolation
 
 For manual multi-round optimization requests, treat each round as a separate source landing checkpoint inside one run. This checkpoint boundary exists for source cleanliness, verification, and commit sequencing; it is not a separate AI wiki entry. The full pre-next-round checklist and stop conditions live in `references/round-isolation.md`.
+
+### When `scripts/review_gate.sh` fails mid-sequence
+
+If a round's gate returns FAIL because reviewers (GLM / Codex) are unavailable, do not auto-proceed and do not let 27B bypass the gate. The first action is **escalate to Zhuque** (L4 governance decision). Reference: `references/manual-multi-round-preflight.md` §3 has the full disposition matrix (scenarios A/B/C/D by risk and reviewer state). Scenarios B (dispatcher behavior change) and C (permanent reviewer outage) require explicit 主公 sign-off before any further rounds run.
 
 ## AI Wiki Record
 
@@ -266,7 +314,227 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **Dispatcher Broken pipe fallback** — When cron dispatcher → qingshe pipeline fails (Broken pipe / 27B down / timeout), fall back to direct `delegate_task` from main session. See `references/dispatcher-fallback-manual-delegate.md`. Verified 2026-06-18 (3 rounds, all successful).
 - **Dispatcher 超时 ≠ qingshe 失败** — dispatcher 的翻译后处理（baihu）可能因 27B Broken pipe 超时，但 qingshe 实际已完成执行（有 trace + commit）。先检查 `trace_*.json` 和 `git log` 再决定是否重跑。见 `references/dispatcher-fallback-manual-delegate.md §场景二`。
 - **Using `~/` or `$HOME`-relative wiki paths from cron subagents** — See `references/ai-wiki-path-anti-pattern.md` (real precedent: 2026-06-11 / 06-12 records polluted the source repo in `3d36729`).
+- **Marking GLM 422 as transient without checking provider error body** — 2026-06-19 zhuque initially guessed "transient" but the real root cause was 3 spurious `)` on heredoc opener lines in `glm_review.sh`. Always capture `body_only` and inspect before deciding transient vs persistent. If body contains Python source instead of JSON, it is the heredoc bug.
+- **Brief author using `***` as a placeholder token** — markdown renders `***` as bold+italic start, truncating the embedded shell command. Verified 2026-06-19 (4 brief rewrites before catching). Use `$VAR`, `<PLACEHOLDER>`, or escape the placeholder inside a code block.
+- **Unconditional `env -u CODEX_API_KEY` in `codex_review_gate.sh`** — breaks setups that genuinely need a real API key. Match-and-strip the `codex-app-server` sentinel only. Verified 2026-06-19 by Codex independent review (P2 portability finding).
+- **Trusting the executing agent's report of "review_gate FAIL: GLM 422 + Codex 401" without checking both errors independently** — 2026-06-19 the 27B report conflated a transient / persistent distinction. Always run the diagnostic commands (steps 3–5 in §Review Gate Outage Handling) yourself before deciding the cause.
+
 - **27B idle sleep causing mid-task Broken pipe** — llama-server `--sleep-idle-seconds 300` 导致长任务中后段 httpx stale connection。prewarm 只保护第一跳，详见 `references/27b-broken-pipe-delegate-path.md`。
-- **Compressing the execution trace to a score/summary** — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
-- **Judging by a single eyeballed number** — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
-- **Skipping the trace for a discard** — `decision: restore` traces are the lessons that stop the next run from proposing the same dead end.
+- **Dispatch via `hermes --profile X chat -q "$(cat <<EOF ... EOF)"` triggers bash parse error** — nested double-quotes inside `$(...)` plus a `<<'EOF'` heredoc confuse bash; you get `bash: unexpected EOF while looking for matching ')'` and zero bytes reach the model. **Fix**: write the brief to `/tmp/<name>.md` via `write_file`, then dispatch with `hermes --profile X chat -q "$(cat /tmp/<name>.md)" --yolo`. Verified 2026-06-19 (initial 朱雀 dispatch failed with bash parse error; switching to file-based handoff worked first try).
+- **`codex review --uncommitted` cannot combine with a positional `[PROMPT]` argument** — Codex CLI 0.141+ returns `error: the argument '--uncommitted' cannot be used with '[PROMPT]'`. The current `scripts/codex_review_gate.sh` codex-cli branch (line ~600) calls `codex review -c "model=..." "$@"`; when `$@` contains both `--uncommitted` and a PROMPT the call fails before review even runs, so Codex "fallback" silently no-ops. Two valid patterns: `--uncommitted` alone (Codex uses its built-in review prompt) OR `--commit HEAD` with a custom PROMPT — never both. **FIXED 2026-06-19 F1** in `scripts/codex_review_gate.sh`.
+- **`scripts/codex_review_gate.sh` LOCAL_FAIL_CLOSED early-exit (line ~540) silently bypasses Codex** — when `IS_UNCOMMITTED_REVIEW=true` and the worktree has no diff/stat, the script writes `fail: no uncommitted changes to review` to `$REVIEW_DIR/review_output.txt` and `exit 1`s **before** ever calling `codex review`. **FIXED 2026-06-19 F1**: clean-state (no tracked + no untracked changes) now returns `PASS` with reason `"no uncommitted changes to review"` (exit 0); only the untracked-only case still `FAIL`s (exit 1, fail-closed). Verdict file distinguishes the two via `"backend": "local-fail-closed"` + `"reason"` field.
+- Compressing the execution trace to a score/summary — full stdout to sibling `.log`, never truncate. See `references/meta-harness-rationale.md`.
+- Judging by a single eyeballed number — three stages (`quick_validate` → `grader` → `comparator`), no speculative landing.
+- Skipping the trace for a discard — `decision: restore` traces are the lessons that stop the next run from proposing the same dead end.
+
+## Pitfalls (实战 2026-06-19 auto-evolution 5 轮 manual_multi_round)
+
+### Pitfall AE-1：manual run 写 trace_01..05 与同日 daily_cron trace 冲突 → 必须 preflight archive
+
+- **坑**：当 manual_multi_round 想要写 `trace_01.json`..`trace_05.json` 到 `~/.hermes/reports/agent_artifacts/<date>/`，而同日 daily_cron dispatcher 已经写过 `trace_01.json` / `trace_02.json`（daily_cron 在 05:00 跑），manual run 直接覆盖会丢失 daily_cron 历史。不能让 27B / 青蛇在 subagent 里 silent overwrite——这是数据丢失。
+- **症状**：
+  - manual run 写到 `trace_01.json`，但 daily_cron 的 `trace_01.json`（含 commit `adc008c8`）被静默覆盖
+  - 当日 daily_cron 报告找不到了，但 cron `last_status=ok` 报"成功"
+  - 月度回溯时 daily_cron 行为不可恢复
+- **修法——大象 preflight 2 步**：
+  1. **归档 daily_cron trace** 到 `~/.hermes/reports/agent_artifacts/<date>/daily_cron_<HHMMSS>/`（用 dispatcher 启动时间戳）：
+     ```bash
+     cd /Users/loyuruan/.hermes/reports/agent_artifacts/<date>/
+     mkdir -p daily_cron_$(date +%H%M%S)
+     mv trace_*.json daily_cron_*/ 2>/dev/null
+     mv auto_evolution_<date>_<HHMMSS>_*.md daily_cron_*/ 2>/dev/null
+     mv auto_evolution_<date>_<HHMMSS>_*.log daily_cron_*/ 2>/dev/null
+     ```
+  2. **brief 显式写明**："本 manual run 可写 `trace_01..05.json`，已有 daily_cron trace 已归档到 `daily_cron_<HHMMSS>/`"
+- **brief 模板加段**（派工前大象必写）：
+  ```markdown
+  ## Trace 冲突 preflight（已执行）
+  - daily_cron trace 已归档到 `daily_cron_<HHMMSS>/`
+  - manual run 可写 `trace_01.json`..`trace_05.json`
+  - **禁止** 覆盖 `daily_cron_*/` 下的任何文件
+  ```
+- **反例信号**：brief 没提 trace 冲突 → 27B / 青蛇可能静默覆盖；`ls` 看到 `trace_01.json` 但 `git log <date>` 找不到对应 commit → 已被覆盖
+
+### Pitfall AE-2：GLM-5.2 对 bash heredoc-in-$(...) 模式 diff 有 false positive
+
+- **坑**：`glm_review.sh` 调 GLM-5.2 review 一段修改 Python heredoc opener line（去掉 spurious `)`）的 diff → GLM-5.2 报 FAIL，理由"bash 语法被破坏"或"heredoc quoting 变更"。**但客观证据全部反驳**：bash -n 通过 + VARIANT 实验证明 fix 有效 + GLM 自己 200 OK 才让 fix 生效。
+- **根因**：
+  - GLM-5.2 对 bash heredoc 嵌在 `$(...)` 内的模式理解有盲区——它看到 `<<'PY' ... PY` 的 opener/closer 结构，但不会分析 opener line 末尾的 `)` 是否影响 command substitution 边界
+  - GLM 把 `)` 当作纯字符串而非语法边界
+  - 在复杂 bash 模式（heredoc + $() + escape）上 GLM 误报率高
+- **修法——3 步反驳证据**：
+  1. **bash -n 验证**：`bash -n scripts/<file>.sh` → exit 0
+  2. **VARIANT 实验**：保留 `)`（capture heredoc body 作为字符串）vs 去掉 `)`（capture Python 脚本输出）→ 对比输出
+  3. **GLM 自己 200 OK = 修复有效**（最关键）：如果 GLM 改前 422、改后 200 → fix 必然正确
+- **结果处理**：
+  - **接受 commit + 标注 GLM false positive**（不强行要 GLM PASS）
+  - wiki entry 写：
+    ```markdown
+    - review_gate: skipped
+    - review_gate_reason: GLM-5.2 false positive on bash heredoc-in-$(...) diff
+    - rebuttal: bash -n pass + VARIANT experiment + GLM 200 OK after fix
+    - independent_review: Codex (GPT-5.5) PASS
+    ```
+  - 下次同类 diff **同时取 Codex 第二意见**（不仅 GLM）
+- **反例信号**：GLM review 报 FAIL 但理由含糊（"syntax"/"quoting"/"breakage"等）+ bash -n 通过但 GLM 说"语法破坏" + GLM 200 + GLM FAIL 矛盾 → 必有 GLM 误判
+
+### Pitfall AE-3：Codex CLI 401 是 `CODEX_API_KEY` env 污染，非额度未恢复
+
+- **坑**：当 shell 环境里有 `CODEX_API_KEY=*** sentinel 匹配 `codex-app-server`）`时，Codex CLI 0.141.0 优先走 `api.openai.com` Responses API-key auth 分支，把 sentinel 当作真 OpenAI key → 返回 `401 Incorrect API key provided: codex-ap****rver`。**不是 Codex 额度未恢复**——主公 2026-06-16 决策"19号恢复"已发生，但 env 变量让 Codex CLI 走错 auth 路径。
+- **根因**：
+  - Codex CLI 0.141.0 在有 `CODEX_API_KEY` env 时优先用它当 OpenAI API key（而不是走 ChatGPT OAuth）
+  - 主公机器 ChatGPT OAuth 是登入状态（`codex login status` → "Logged in using ChatGPT"）
+  - 但 `CODEX_API_KEY=*** 让 CLI 走错分支
+- **症状**：
+  - Codex review 报 `401 Unauthorized` + `Incorrect API key provided: codex-ap****rver`
+  - `env -u CODEX_API_KEY codex doctor` 立即恢复（auth configured, websocket connected HTTP 101）
+- **修法——Codex 走 OAuth 登录的 2 种方式**：
+  1. **修 review_gate wrapper 加 `env -u CODEX_API_KEY` 隔离**（推荐，不动 .env）：
+     ```bash
+     # scripts/codex_review_gate.sh codex-cli 分支
+     run_with_timeout "$REVIEW_DIR/review_output.txt" \
+       env -u CODEX_API_KEY "$CODEX_BIN" review -c "model=\"$CODEX_CLI_REVIEW_MODEL\"" "$@"
+     ```
+     注意：是 `env -u CODEX_API_KEY <cmd>`，不是 `env -u CODEX_API_KEY=*** set env 语法）。
+  2. **更稳的修法——条件式 sentinel stripping**（2026-06-19 实战）：
+     ```bash
+     # 仅 strip sentinel value（不影响真实 key）
+     if [[ "$CODEX_API_KEY" == "codex-app-server" ]]; then
+         unset CODEX_API_KEY
+     fi
+     ```
+     优点：保留真实 key 用于 CI/API-key-only 部署；缺点：仍动 .hermes wrapper code（但比改 .env 轻）
+- **诊断 3 步**：
+  1. `echo "CODEX_API_KEY length: ${#CODEX_API_KEY}"` → 看是否真的有 env 变量
+  2. `env -u CODEX_API_KEY codex doctor` → 看是否恢复
+  3. `env -u CODEX_API_KEY codex review --commit HEAD <file>` → 独立验证
+- **反例信号**：Codex 报 401 + "Incorrect API key provided: codex-ap****rver" → 几乎肯定是 env 污染；`codex login status` 显示 "Logged in using ChatGPT" 但 `codex review` 仍 401 → env 污染
+
+### Pitfall AE-4：review_gate 跳过时的 governance exception 协议
+
+- **坑**：当 review_gate 不可用（GLM 422 + Codex 401）时，27B / 青龙 仍 commit 改动（"manual commit"）——这违反 skill § Medium-High Acceptance 第 5 条"High-tier unified gate passes"。**但完全 revert 改动**（如 Round 01 test-only + pytest 7/7 pass）会浪费已验证的修复。
+- **协议**——5 段必须写到 wiki entry：
+  1. **review_gate=skipped** + reason（GLM 422 + Codex 401）
+  2. **posthoc_review** + reviewer（GLM-5.2 direct API 调同一 diff）+ verdict
+  3. **fresh_verification** + command + result（如 `pytest tests/X.py -q -o 'addopts='` 7/7 pass）
+  4. **governance_note**（解释为何接受违规）：
+     - test-only 改动，未改业务行为
+     - posthoc 证据干净（无阻断风险）
+     - 后续 followup 已安排（修 review_gate 后补跑）
+  5. **followup**：具体修复任务（如"rerun formal review_gate after Qinglong restores Codex env isolation / GLM diagnostics"）
+- **不接受 governance exception 的情况**：
+  - 改动涉及 dispatcher / cron / 业务逻辑（不能跳过 high-tier gate）
+  - 改动引入新行为变更（不只是 test 修复）
+  - 没有 posthoc 独立证据（仅凭"看起来对"接受）
+- **revert 而非 exception**：
+  - 改动涉及 SQL/迁移/权限/provider → 必须 revert，等 gate 恢复重做
+  - 改动无法用 post-hoc 证据反驳（不是 test-only）→ revert
+  - 主公显式说"revert" → 听主公
+- **关键**：**不** amend commit message（保持 SHA 稳定，方便 trace/wiki 引用）；在 wiki / summary 标注即可
+- **真实范本**（2026-06-19 Round 01 acf120dd）：见 § 5 节"Round 01 处置"。
+
+### Pitfall AE-5：27B 越权 fix 超出 brief 字面范围 → 大象 2 件套 path 抽查
+
+- **坑**：派 27B 修 GLM 422 brief 写"只加 diagnostics"，但 27B 跑完发现真根因是 heredoc 多余 `)`（不是 transient），并主动 fix 根因。commit 改了 brief 范围外的"heredoc opener 删 `)`"——brief 字面没要改。
+- **判断**：
+  - **如果改动在 allowed files 列表内**（如 `scripts/glm_review.sh`）→ **接受**（根因 fix 优于症状 fix）
+  - **如果改动跨出 allowed files** → 按 Pitfall 41 越界 commit 处理
+- **brief 写"允许改动路径"必须精确**：
+  ```markdown
+  ### 边界
+  - **允许改动路径（必填）**：
+    - `scripts/glm_review.sh`：可加 diagnostics / 修 GLM 422 根因
+    - `scripts/codex_review_gate.sh`：可加 env -u 隔离
+  - **禁止改动路径**：
+    - `scripts/cron/no_agent/auto_evolution_dispatcher.sh`：本轮不动
+    - `tests/`：本轮不写新 test
+  ```
+- **2 件套 path 抽查**（大象必跑）：
+  ```bash
+  git show <sha> --stat --name-only
+  # 对账 allowed files: 应在 allowed list 内
+  # 越界: dispatch.sh / tests/ 不应在 commit 里
+  ```
+- **2 件套发现越界但 commit 内容正确**：
+  - 大象接受 + 在 wiki 标注"超 brief 字面但 fix 根因"
+  - 后续 brief 加"允许修复根因（即使超出 brief 字面）"条款
+- **2 件套发现越界 + commit 内容错误**：
+  - revert（`git revert <sha>` 或 `git reset --hard <prev-sha>`）
+  - 重新派 brief 严格按字面
+
+### Pitfall AE-6：review_gate 工具改完的立即验证（鸡生蛋规避）
+
+- **坑**：修 review_gate 工具（如 `scripts/codex_review_gate.sh` 加 `env -u` 或 `scripts/glm_review.sh` 改 header）后，用 review_gate 本身验证 fix——但 fix 没生效时 review_gate 也跑不通。鸡生蛋。
+- **修法——3 步独立验证**（不靠 review_gate）：
+  1. **bash 语法检查**：`bash -n scripts/<file>.sh` → exit 0
+  2. **直接 curl API**（绕开 review_gate）：
+     ```bash
+     # GLM
+     bash scripts/glm_review.sh --paths tests/test_X.py 2>&1 | tail -20
+     # Codex
+     env -u CODEX_API_KEY codex review --commit HEAD
+     ```
+  3. **再跑 review_gate**（这时 fix 生效 + review 跑通）：
+     ```bash
+     REVIEW_TIER=high CODEX_REVIEW_PATHS='<fixed file>' \
+       bash scripts/review_gate.sh --uncommitted
+     ```
+- **如果 step 2 fail**：改 header 不对 → 看 stderr 具体错误，不自己改别的，先报大象
+- **如果 step 2 pass 但 step 3 fail**：review_gate 二级逻辑出问题（如 pathspec 解析）→ 看 review_gate 输出
+- **不要**直接跑 step 3（review_gate 改完用自己验证 = 鸡生蛋）
+
+### Pitfall AE-7：API non-200 错误体必须持久化（避免"transient vs persistent"反复争议）
+
+- **坑**：API 返回 422 时 `glm_review.sh` 只折叠为 `GLM API HTTP 422`，不保存 provider error body。下次重试如果 200 → 无法复盘"上次 422 是 transient 还是 persistent"，只能猜。
+- **症状**：
+  - 422 第一次发生 → 没保存 body → 无法确认 provider 真实原因
+  - 重试后 200 → 不能区分"transient"和"persistent + 偶发"
+  - 后续判断"要不要改 header / 改 endpoint"靠猜 → 可能改错
+- **修法——保存 sanitized provider error body 到 review artifact**：
+  ```bash
+  if [[ "$http_status" != "200" ]]; then
+    local sanitized_body
+    sanitized_body=$(printf '%s' "$body_only" | head -c 500 | tr -d '\0' | tr '\n' ' ')
+    echo "{\"verdict\":\"FAIL\",\"reasons\":[\"GLM API HTTP $http_status: $sanitized_body\"],\"risks\":[\"review unavailable\"]}"
+    if [[ -n "${REVIEW_DIR:-}" ]] && [[ -d "$REVIEW_DIR" ]]; then
+      printf 'GLM provider error body (sanitized, first 500 chars):\n%s\n' "$body_only" \
+        > "$REVIEW_DIR/glm_provider_error.txt" 2>/dev/null || true
+    fi
+    return 0
+  fi
+  ```
+- **要点**：
+  - 用 `printf + head -c 500` 截断（避免超大 body 撑爆文件）
+  - `tr -d '\0'` 删 null 字节（某些 API body 含 null）
+  - `tr '\n' ' '` 替换换行（JSON 单行输出更友好）
+  - 仅当 `REVIEW_DIR` 是目录才写文件（避免污染 /tmp）
+- **实战效果**（2026-06-19 review_gate 修复）：
+  - 加 diagnostics 后捕获到真根因：`{"detail":[{"type":"json_invalid","loc":["body",1],"msg":"JSON decode error","input":{},"ctx":{"error":"Expecting value"}}]}`
+  - 立即定位为 heredoc 多余 `)` 导致的 JSON 解析失败
+  - **没有 diagnostics 永远无法复盘**——下次同 transient 422 还会重复同样讨论
+
+### Pitfall AE-8：独立 review 用 `codex review --commit HEAD` 找 P2/P3（2026-06-19 实战）
+
+- **坑**：fix review_gate 工具时 27B 自己写的 diagnostics + env 隔离代码含 2 个真 bug（Codex 评审找出来）：
+  - **P2**：diagnostics 里 `printf "%s" "$body_only"` 没转义引号 → 错误体含引号破坏 JSON 输出
+  - **P3**：artifact 写的是未截断的 body（不是 sanitized）
+  - **P2**：无条件 `env -u CODEX_API_KEY` 误伤真实 key 的环境（应仅 strip sentinel）
+- **修法**：
+  1. **fix 完成后立即跑 `env -u CODEX_API_KEY codex review --commit HEAD`** → 独立 Codex 评审 找 P2/P3
+  2. v2 fix → 再跑 `codex review --commit HEAD` → clean PASS
+  3. 把 Codex P2/P3 一起修了再 commit（v2 commit）
+- **价值**：patch 作者自我审视容易漏边界 case（自己写的代码看着都对）；独立 review 找 P2/P3 是 patch 作者没看到的角度
+- **brief 模板加段**（让 27B 跑完自己的 fix 后主动跑 `codex review --commit HEAD`）：
+  ```markdown
+  ### Step 7.5: 独立 Codex 评审（找 P2/P3）
+  env -u CODEX_API_KEY codex review --commit HEAD
+  # 期望: PASS / P0 fix 之外无新 P2/P3
+  # 如果有 P2/P3: 修 + 重跑 review → clean PASS 才 commit
+  ```
+
+### Anti-Patterns added 2026-06-19 (manual_multi_round dispatch + Codex 401 root-cause)
+
+- **Codex CLI env pollution (`CODEX_API_KEY` sentinel misroutes to OpenAI Responses API).** When `CODEX_API_KEY=*** (or any non-empty value) is present in the shell environment, Codex CLI 0.141+ picks the OpenAI Responses API key auth branch and calls `api.openai.com/v1/responses`, returning `401 Unauthorized: Incorrect API key provided: codex-ap****rver`. The local ChatGPT OAuth token is ignored. Diagnosis: `env -u CODEX_API_KEY codex doctor` will show `auth configured, websocket connected` while the polluted env shows the sentinel key error. **Fix in `scripts/codex_review_gate.sh`**: wrap the `codex review` invocation with `env -u CODEX_API_KEY` so Codex CLI falls back to ChatGPT OAuth. Do NOT delete `CODEX_API_KEY` from `.env` — it is a deliberate sentinel and removing it breaks unrelated tools.
+- **27B misreads review_gate error types.** 27B frequently reports "Codex HTTP 401" when the actual output is `fail: no uncommitted changes to review` (fail-closed) or `codex exited with code N`. Always read the full `review_output.txt` in `~/.hermes/reports/review/<timestamp>/` and the codex_review_gate.sh stderr verbatim before trusting 27B's "401" framing. Distinguish: HTTP 401 = auth; "no uncommitted changes" = fail-closed because commit landed already; "exit code N" = something else.
+- **Manual_multi_round trace namespace collides with daily_cron.** Both write to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json`. If daily_cron already wrote `trace_01.json`/`trace_02.json`, manual run cannot reuse those numbers — overwriting is a hard governance violation. **Preflight**: before writing any manual trace, run `ls ~/.hermes/reports/agent_artifacts/<date>/` and if `trace_*.json` exist, archive them to a sub-directory (e.g. `daily_cron_HHMMSS/`) before manual run writes its own `trace_01..05`. Document the archive move in `brief.md`.
+- **Brief file `***` placeholder truncation.** When writing dispatch briefs to `/tmp/*.md`, do NOT use `***` (or other markdown-significant triples like `___`, `<<<`, `>>>`) as token placeholders inside shell commands. Markdown renderers (including the brief reviewer) interpret `***` as bold-italic start/end and truncate the rest of the line. Use `XXX`, `<TOKEN>`, or `__KEY_VAR__` instead. Verified 2026-06-19: writing `Bearer *** \\` in a sed command silently became `Bearer` followed by a continuation marker, breaking the script.

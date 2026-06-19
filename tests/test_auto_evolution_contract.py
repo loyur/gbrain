@@ -619,3 +619,16 @@ def test_glm_review_empty_pathlist_short_circuit() -> None:
     # With no paths and no pipe, should return PASS with no changes
     assert '"verdict":"PASS"' in result.stdout or '"verdict": "PASS"' in result.stdout, \
         f"Expected PASS for empty paths, got: {result.stdout!r}"
+
+
+def test_codex_health_check_script_exists() -> None:
+    """Verify the Codex OAuth health check script is present and executable."""
+    import os
+    script = ROOT / "scripts" / "cron" / "no_agent" / "codex_health_check.sh"
+    assert script.exists(), f"missing: {script}"
+    assert os.access(script, os.X_OK), f"not executable: {script}"
+    # Output format check
+    text = script.read_text(encoding="utf-8")
+    assert "codex doctor" in text
+    assert "CODEX_API_KEY" in text
+    assert "codex-app-server" in text
