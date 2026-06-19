@@ -206,7 +206,7 @@ call_glm_api() {
   fi
 
   local request_body
-  request_body="$(python3 - "$PROMPT_TEMPLATE" "$user_content" "$GLM_MODEL_NAME" "$GLM_MAX_TOKENS" <<'PY' 2>/dev/null || true)
+  request_body="$(python3 - "$PROMPT_TEMPLATE" "$user_content" "$GLM_MODEL_NAME" "$GLM_MAX_TOKENS" <<'PY' 2>/dev/null || true
 import json, sys
 template, user_content, model, max_tokens = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 payload = {
@@ -245,12 +245,21 @@ PY
   http_status="${http_body##*__HTTP_STATUS__:}"
   body_only="${http_body%__HTTP_STATUS__:*}"
   if [[ "$http_status" != "200" ]]; then
-    echo "{\"verdict\":\"FAIL\",\"reasons\":[\"GLM API HTTP $http_status\"],\"risks\":[\"review unavailable\"]}"
+    local sanitized_body
+    sanitized_body=$(printf '%s' "$body_only" | head -c 500 | tr -d '\0' | tr '\n' ' ')
+    # Build verdict JSON via python3 json.dumps so an error body containing quotes
+    # (e.g. {"error":{"message":"..."}}) cannot break the JSON string. Fallback
+    # omits the body entirely if python3 is unavailable.
+    python3 -c 'import json,sys; print(json.dumps({"verdict":"FAIL","reasons":["GLM API HTTP "+sys.argv[1]+": "+sys.argv[2]],"risks":["review unavailable"]},ensure_ascii=False))' "$http_status" "$sanitized_body" 2>/dev/null \
+      || echo "{\"verdict\":\"FAIL\",\"reasons\":[\"GLM API HTTP $http_status\"],\"risks\":[\"review unavailable\"]}"
+    if [[ -n "${REVIEW_DIR:-}" ]] && [[ -d "$REVIEW_DIR" ]]; then
+      printf 'GLM provider error body (sanitized, first 500 chars):\n%s\n' "$sanitized_body" > "$REVIEW_DIR/glm_provider_error.txt" 2>/dev/null || true
+    fi
     return 0
   fi
 
   local text
-  text="$(python3 - "$body_only" <<'PY' 2>/dev/null || true)
+  text="$(python3 - "$body_only" <<'PY' 2>/dev/null || true
 import json, sys
 try:
     payload = json.loads(sys.argv[1])
@@ -271,7 +280,7 @@ PY
   fi
 
   local json_payload
-  json_payload="$(python3 - "$text" <<'PY' 2>/dev/null || true)
+  json_payload="$(python3 - "$text" <<'PY' 2>/dev/null || true
 import json, sys, re
 text = sys.argv[1].strip()
 text = re.sub(r'^```(?:json)?\s*\n?', '', text, flags=re.MULTILINE)

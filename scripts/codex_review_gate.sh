@@ -593,7 +593,15 @@ case "$CODEX_REVIEW_BACKEND" in
     run_with_timeout "$REVIEW_DIR/review_output.txt" "$HERMES_BIN" -p "$HERMES_REVIEW_AGENT" -m "$HERMES_REVIEW_MODEL" -z "$REVIEW_PROMPT"
     ;;
   codex-cli)
-    run_with_timeout "$REVIEW_DIR/review_output.txt" "$CODEX_BIN" review -c "model=\"$CODEX_CLI_REVIEW_MODEL\"" "$@"
+    # The local Hermes app-server exports CODEX_API_KEY=codex-app-server as a
+    # sentinel; Codex CLI mis-reads it as a real OpenAI Responses API key and
+    # hits api.openai.com 401. Strip it ONLY when it is that sentinel, so a real
+    # API key (CI / API-key-only setups) is preserved.
+    if [[ "${CODEX_API_KEY:-}" == "codex-app-server" ]]; then
+      run_with_timeout "$REVIEW_DIR/review_output.txt" env -u CODEX_API_KEY "$CODEX_BIN" review -c "model=\"$CODEX_CLI_REVIEW_MODEL\"" "$@"
+    else
+      run_with_timeout "$REVIEW_DIR/review_output.txt" "$CODEX_BIN" review -c "model=\"$CODEX_CLI_REVIEW_MODEL\"" "$@"
+    fi
     ;;
   *)
     echo "Unsupported CODEX_REVIEW_BACKEND: $CODEX_REVIEW_BACKEND" > "$REVIEW_DIR/review_output.txt"
