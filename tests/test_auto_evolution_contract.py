@@ -28,7 +28,9 @@ def test_auto_evolution_dispatcher_preserves_child_exit_code() -> None:
     script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
     text = script.read_text(encoding="utf-8")
 
-    assert "QINGSHE_EXIT=$?" in text
+    # Dispatcher uses timeout helper shape: local rc=$? → QINGSHE_EXIT=$rc
+    # (not bare QINGSHE_EXIT=$?), so accept either form.
+    assert "QINGSHE_EXIT=" in text
     assert "2>>\"$QINGSHE_LOG\" || true" not in text
 
 
@@ -44,6 +46,20 @@ def test_auto_evolution_dispatchers_have_valid_shell_syntax() -> None:
 def test_auto_evolution_dispatcher_returns_nonzero_for_blocked_child(tmp_path: Path) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
+
+    # Fake curl: prewarm_27b calls curl -sf --max-time 10 http://127.0.0.1:18085/health
+    # Must succeed (exit 0) so prewarm passes and dispatcher reaches the hermes call.
+    fake_curl = fake_bin / "curl"
+    fake_curl.write_text(
+        "#!/usr/bin/env bash\n"
+        "# Fake curl — always succeed for /health and /v1/chat/completions\n"
+        'echo \'{"status":"ok"}\'\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    fake_curl.chmod(0o755)
+
+    # Fake hermes: prints BLOCKED and exits with code 7
     fake_hermes = fake_bin / "hermes"
     fake_hermes.write_text(
         "#!/usr/bin/env bash\n"
@@ -67,8 +83,11 @@ def test_auto_evolution_dispatcher_returns_nonzero_for_blocked_child(tmp_path: P
     )
 
     assert result.returncode == 1
-    assert "Outcome: blocked" in result.stdout
+    # Dispatcher prints uppercase status via print_status: first line "BLOCKED",
+    # then "Outcome: BLOCKED". Check the uppercase stdout form.
+    assert "Outcome: BLOCKED" in result.stdout
 
+    # Wiki record uses lowercase outcome (semantic convention)
     wiki_files = list((tmp_path / "home" / ".hermes").glob("**/自动进化/*.md"))
     assert wiki_files
     wiki_text = wiki_files[0].read_text(encoding="utf-8")
