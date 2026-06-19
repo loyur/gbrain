@@ -486,3 +486,69 @@ def test_auto_evolution_dispatcher_prompt_manual_multi_round_wiki_once() -> None
     # Must mention one run-level wiki entry concept
     assert "one run-level" in text.lower() or "一条" in text or "只写" in text, \
         "BRIEF_PROMPT missing one-run-level-wiki sequencing rule"
+
+
+def test_no_change_diagnostic_doc_stale_trace_not_evidence() -> None:
+    """The no-change-diagnostic reference doc must state that stale trace files
+    (mtime before run marker) do not count as evidence for the current run."""
+    doc = ROOT / "skills" / "local-imports" / "auto-evolution" / "references" / "no-change-diagnostic.md"
+    text = doc.read_text(encoding="utf-8")
+
+    # Must mention stale trace files not counting as evidence
+    assert "stale trace" in text.lower() or "stale" in text.lower(), \
+        "doc missing stale trace concept"
+    assert "evidence" in text.lower(), \
+        "doc missing evidence concept"
+    # Must say stale trace does NOT count / is NOT evidence
+    assert "不算" in text or "not count" in text.lower() or "does not count" in text.lower() or \
+           "不算当前" in text or "not.*evidence" in text.lower().replace(" ", ""), \
+        "doc must state stale trace does not count as evidence"
+
+
+def test_no_change_diagnostic_doc_broken_pipe_blocked() -> None:
+    """The no-change-diagnostic reference doc must state that exhausted Broken pipe
+    without fresh evidence is classified as BLOCKED, not NO_CHANGE."""
+    doc = ROOT / "skills" / "local-imports" / "auto-evolution" / "references" / "no-change-diagnostic.md"
+    text = doc.read_text(encoding="utf-8")
+
+    # Must mention Broken pipe
+    assert "Broken pipe" in text, \
+        "doc missing Broken pipe reference"
+    # Must say it's BLOCKED, not NO_CHANGE
+    assert "BLOCKED" in text or "blocked" in text, \
+        "doc must classify Broken pipe as BLOCKED"
+    # Must contrast with NO_CHANGE (i.e. say it's NOT no_change)
+    assert "no_change" in text.lower() or "NO_CHANGE" in text, \
+        "doc must mention NO_CHANGE in Broken pipe context"
+
+
+def test_no_change_diagnostic_doc_run_scoped_fresh_evidence() -> None:
+    """The no-change-diagnostic reference doc must describe run-scoped fresh evidence
+    that can override parser failure."""
+    doc = ROOT / "skills" / "local-imports" / "auto-evolution" / "references" / "no-change-diagnostic.md"
+    text = doc.read_text(encoding="utf-8")
+
+    # Must mention run-scoped concept
+    assert "run-scoped" in text.lower() or "run scoped" in text.lower(), \
+        "doc missing run-scoped concept"
+    # Must mention fresh evidence
+    assert "fresh" in text.lower() and "evidence" in text.lower(), \
+        "doc missing fresh evidence concept"
+
+
+def test_no_change_diagnostic_doc_three_path_diagnosis() -> None:
+    """The no-change-diagnostic reference doc must contain explicit three-path
+    diagnosis covering: real no_change, dispatcher early failure, and
+    qingshe success + dispatcher capture failure."""
+    doc = ROOT / "skills" / "local-imports" / "auto-evolution" / "references" / "no-change-diagnostic.md"
+    text = doc.read_text(encoding="utf-8")
+
+    # Three paths must be named
+    assert "真正的 no_change" in text or "real no_change" in text.lower(), \
+        "doc missing path A (real no_change)"
+    assert "dispatcher" in text.lower() and ("早退" in text or "early" in text.lower() or "失败" in text), \
+        "doc missing path B (dispatcher early failure)"
+    assert "qingshe" in text.lower(), \
+        "doc must reference qingshe in three-path context"
+    assert "3" in text and ("路径" in text or "path" in text.lower()), \
+        "doc must mention 3 paths"
