@@ -552,3 +552,70 @@ def test_no_change_diagnostic_doc_three_path_diagnosis() -> None:
         "doc must reference qingshe in three-path context"
     assert "3" in text and ("路径" in text or "path" in text.lower()), \
         "doc must mention 3 paths"
+
+
+def test_glm_review_empty_diff_short_circuit(tmp_path: Path) -> None:
+    """When glm_review.sh is given files with no working-tree changes,
+    it should return PASS without calling the GLM API (empty diff short-circuit).
+
+    Creates a minimal git repo, stages a file, then calls glm_review.sh on it
+    with no working-tree changes — expects PASS short-circuit."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "hello.txt").write_text("hello\n", encoding="utf-8")
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "test@test.com"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "add", "hello.txt"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-m", "init"], check=True, capture_output=True)
+
+    # Now hello.txt is tracked with no working-tree changes
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "glm_review.sh"), "--paths",
+         str(repo / "hello.txt")],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        env={**os.environ, "GLM_API_KEY": ""},  # no API key → would FAIL if called
+    )
+    # Must short-circuit with PASS, not hit the API
+    assert '"verdict":"PASS"' in result.stdout or '"verdict": "PASS"' in result.stdout, \
+        f"Expected PASS short-circuit, got: {result.stdout!r}"
+    assert "no changes to review" in result.stdout, \
+        f"Expected 'no changes to review' message, got: {result.stdout!r}"
+    # Must NOT attempt API call (no GLM-5.2 Review banner)
+    assert ">>> GLM-5.2 Review" not in result.stdout, \
+        "Should not call GLM API when there's no diff"
+
+
+def test_glm_review_tracked_no_change_no_whole_file_dump() -> None:
+    """build_diff_payload should NOT dump the entire file content for a
+    tracked file that simply has no changes. Only untracked/new files get
+    the full-file dump fallback."""
+    script = ROOT / "scripts" / "glm_review.sh"
+    text = script.read_text(encoding="utf-8")
+
+    # The fallback to cat full file must be guarded by an untracked check
+    # (ls-files --others --exclude-standard)
+    assert "ls-files" in text, \
+        "build_diff_payload must check whether file is untracked before dumping full content"
+    assert "--others" in text, \
+        "Must use ls-files --others to detect truly new/untracked files"
+    assert "NEW FILE" in text, \
+        "Full-file dump fallback must still exist for genuinely new files"
+
+
+def test_glm_review_empty_pathlist_short_circuit() -> None:
+    """When no paths are provided (and not reading from stdin), should short-circuit PASS."""
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "glm_review.sh")],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+        input="",  # empty stdin but we're not in pipe mode since no --paths
+    )
+    # With no paths and no pipe, should return PASS with no changes
+    assert '"verdict":"PASS"' in result.stdout or '"verdict": "PASS"' in result.stdout, \
+        f"Expected PASS for empty paths, got: {result.stdout!r}"

@@ -166,9 +166,15 @@ build_diff_payload() {
     fi
     local diff
     diff="$(git -C "$GIT_ROOT" diff --no-color --no-ext-diff -- "$file" 2>/dev/null || true)"
+    # Only dump full file content for truly untracked (new) files — not for
+    # tracked files that simply have no working-tree changes.
     if [[ -z "$diff" && -f "$file" ]]; then
-      diff="+++ NEW FILE: $file +++
+      local git_status
+      git_status="$(git -C "$GIT_ROOT" ls-files --others --exclude-standard -- "$file" 2>/dev/null || true)"
+      if [[ -n "$git_status" ]]; then
+        diff="+++ NEW FILE: $file +++
 $(cat "$file" 2>/dev/null | head -c 20000)"
+      fi
     fi
     [[ -z "$diff" ]] && continue
     payload+="
