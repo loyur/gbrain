@@ -533,8 +533,13 @@ EOF
 
 
 # === Local fail-closed: empty diff/status ===
-# If there is nothing to review, fail locally instead of sending an empty payload.
+# If there is nothing to review, distinguish between:
+#   (A) Clean working tree → PASS with note "no uncommitted changes to review"
+#       (this is a healthy state; reviewers are not needed)
+#   (B) Untracked files present without tracked changes → FAIL (fail-closed;
+#       reviewer cannot assess untracked content)
 LOCAL_FAIL_CLOSED=""
+LOCAL_FAIL_CLOSED_TYPE=""  # "pass" or "fail"
 if [[ "$IS_UNCOMMITTED_REVIEW" == "true" ]]; then
   if [[ -z "$GIT_DIFF" ]]; then
     if [[ -z "$GIT_DIFF_STAT" ]]; then
@@ -547,8 +552,10 @@ if [[ "$IS_UNCOMMITTED_REVIEW" == "true" ]]; then
         if [[ -n "$UNTRACKED_LINES" ]]; then
           LOCAL_FAIL_CLOSED="fail: no tracked or staged changes to review; untracked files present (not covered by review diff):
 $(printf '%s' "$UNTRACKED_LINES")"
+          LOCAL_FAIL_CLOSED_TYPE="fail"
         else
-          LOCAL_FAIL_CLOSED="fail: no uncommitted changes to review"
+          LOCAL_FAIL_CLOSED="pass: no uncommitted changes to review"
+          LOCAL_FAIL_CLOSED_TYPE="pass"
         fi
       fi
     fi
@@ -567,13 +574,20 @@ if [[ -n "$LOCAL_FAIL_CLOSED" ]]; then
     echo "DIFF STAT:"
     echo "$GIT_DIFF_STAT"
   } > "$REVIEW_DIR/review_output.txt"
-  VERDICT="fail"
-  REASON="no reviewable changes (fail-closed)"
+  if [[ "$LOCAL_FAIL_CLOSED_TYPE" == "pass" ]]; then
+    VERDICT="pass"
+    REASON="no uncommitted changes to review"
+    EXIT_CODE=0
+  else
+    VERDICT="fail"
+    REASON="untracked files present without tracked changes (fail-closed)"
+    EXIT_CODE=1
+  fi
   cat > "$VERDICT_FILE" <<EOF
 {
   "verdict": "$VERDICT",
   "reason": "$REASON",
-  "exit_code": 1,
+  "exit_code": $EXIT_CODE,
   "backend": "local-fail-closed",
   "timestamp": "$(date -Iseconds)",
   "review_dir": "$REVIEW_DIR"
@@ -584,7 +598,7 @@ EOF
   echo "---"
   cat "$VERDICT_FILE"
   echo ""
-  exit 1
+  exit $EXIT_CODE
 fi
 
 case "$CODEX_REVIEW_BACKEND" in
