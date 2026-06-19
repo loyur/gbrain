@@ -452,3 +452,37 @@ def test_auto_evolution_broken_pipe_with_fresh_trace_done(tmp_path: Path) -> Non
 
     # Fresh trace file exists → evidence found → should upgrade to DONE
     assert "Outcome: DONE" in result.stdout, f"Expected DONE with fresh trace, got stdout={result.stdout!r}"
+
+
+def test_auto_evolution_dispatcher_prompt_no_overwrite_trace_rule() -> None:
+    """The dispatcher BRIEF_PROMPT must contain an explicit no-overwrite trace
+    rule so qingshe never clobbers an existing trace_<NN>.json file."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+
+    # Must mention overwrite protection (in Chinese or English)
+    assert "不得覆盖" in text or "overwrite" in text.lower(), \
+        "BRIEF_PROMPT missing no-overwrite trace rule"
+
+    # Must mention next free number / selection logic
+    assert "下一个" in text or "next" in text.lower() or "free" in text.lower(), \
+        "BRIEF_PROMPT missing next-free-number trace selection guidance"
+
+    # Must distinguish daily_cron vs manual_multi_round trace behavior
+    assert "daily_cron" in text or "daily" in text.lower(), \
+        "BRIEF_PROMPT missing daily_cron trace mode distinction"
+
+
+def test_auto_evolution_dispatcher_prompt_manual_multi_round_wiki_once() -> None:
+    """The dispatcher BRIEF_PROMPT must contain a run-level wiki sequencing rule
+    for manual_multi_round — only ONE wiki entry per full manual run, not per round."""
+    script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
+    text = script.read_text(encoding="utf-8")
+
+    # Must mention manual_multi_round
+    assert "manual_multi_round" in text, \
+        "BRIEF_PROMPT missing manual_multi_round reference"
+
+    # Must mention one run-level wiki entry concept
+    assert "one run-level" in text.lower() or "一条" in text or "只写" in text, \
+        "BRIEF_PROMPT missing one-run-level-wiki sequencing rule"

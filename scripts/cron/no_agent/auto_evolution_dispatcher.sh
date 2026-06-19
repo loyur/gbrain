@@ -96,6 +96,16 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
 9. 更新 index.md
 
+## Trace 编号规则（防覆盖 / 防冲突）
+- **不得覆盖已存在的 trace_<NN>.json**：写 trace 前先检查目标文件是否已存在。若存在则选择下一个未使用的编号（如 trace_01.json 已存在则写 trace_02.json）。
+- 确定编号方法：在 $HOME/.hermes/reports/agent_artifacts/${TODAY}/ 目录执行 \`find -maxdepth 1 -name 'trace_*.json' | sort\` 列出已有 trace，选最小未使用的序号。
+- **daily_cron 模式**：自动选取下一个 free trace number，不覆盖任何已有 trace（包括 manual_multi_round 预留的）。
+- **manual_multi_round 模式**：由大象（main orchestrator）显式预留 trace_01..05，仅在 archive 早先 daily_cron traces 之后使用这些编号。若 brief 中明确标注了 reserved trace numbers，则严格按指定编号写入。
+
+## Wiki 记录规则（one run-level entry）
+- manual_multi_round 模式：整个 5 轮 manual run 只写 **一条** run-level wiki entry（所有 round 汇总），不在每个 round 写入独立的 wiki record。最终 wiki 由大象在 5 轮结束后统一写入。
+- daily_cron 模式：每轮 dispatcher 写入当日的 wiki record（现有行为不变）。
+
 ## 边界
 - 禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab
 - 青蛇只使用 27B 模型（2026-06-16 主公明确，不再使用 12B）；中低/中高风险统一走 27B(autoresearch)
