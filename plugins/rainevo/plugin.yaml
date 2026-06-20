@@ -1,0 +1,8 @@
+name: rainevo
+description: >-
+  GBrain-backed memory provider — forward RAG via gbrain query, backward
+  capture via gbrain capture, and session crystallization. No extra pip
+  packages required (uses subprocess + gbrain CLI).
+version: "1.0.0"
+author: qinglong
+type: memory
