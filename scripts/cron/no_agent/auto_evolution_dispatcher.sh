@@ -37,6 +37,7 @@ BRIEF_DIR="$HOME/.hermes/reports/agent_artifacts/${TODAY}"
 BRIEF_FILE="${BRIEF_DIR}/${RUN_ID}_brief.md"
 QINGSHE_LOG="$HOME/.hermes/run/auto_evolution_${TODAY}.log"
 RAW_LOG="${BRIEF_DIR}/${RUN_ID}_qingshe_raw.log"
+STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"
 
 # --- Helper ---
 log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
@@ -107,6 +108,30 @@ print_status() {
     echo "Log: ${QINGSHE_LOG}"
 }
 
+# --- Runtime phase/status artifact ---
+# Writes a small JSON snapshot of the current run phase to STATUS_FILE.
+# Purpose: provide concrete runtime evidence of how far the dispatcher got, so
+# post-mortems do NOT misread a 0-byte .start marker as proof of SIGKILL (the
+# marker is created with `: > "$RUN_MARKER"` and is 0-byte by design).
+# Best-effort: a status-write failure never aborts the run (|| true).
+# Runtime artifact only — NOT committed (reports/agent_artifacts is a runtime
+# scratch dir; commit scope is bounded by CODEX_REVIEW_AUTO_COMMIT_PATHS).
+write_status() {
+    local phase="$1"
+    local extra="${2:-}"
+    local ts
+    ts=$(TZ=Asia/Shanghai date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null) || ts="$(date '+%Y-%m-%dT%H:%M:%S')"
+    local qexit="${QINGSHE_EXIT:-}"
+    local outcome="${OUTCOME:-pending}"
+    local tnum="${TRACE_NUM:-}"
+    local mode="${MODE:-}"
+    if [ -z "$qexit" ]; then qexit="null"; fi
+    printf '{"run_id":"%s","phase":"%s","ts":"%s","trace_num":"%s","mode":"%s","qingshe_exit":%s,"outcome":"%s"%s}\n' \
+        "$RUN_ID" "$phase" "$ts" "$tnum" "$mode" "$qexit" "$outcome" "$extra" \
+        > "$STATUS_FILE" 2>/dev/null || true
+    log "status: ${phase}"
+}
+
 # --- Determine mode ---
 if [ "$TODAY_EVEN" -eq 1 ]; then
     MODE="优化日"
@@ -119,6 +144,16 @@ log "Today: ${TODAY}, Run: ${RUN_ID}, Mode: ${MODE}"
 # --- Ensure directories ---
 ensure_dir "$WIKI_DIR"
 ensure_dir "$BRIEF_DIR"
+
+# Preallocate a trace number BEFORE building the brief prompt, so the prompt can
+# embed the concrete TRACE_NUM and qingshe never needs to source this dispatcher
+# (no main guard -> sourcing re-runs the whole script -> deterministic recursion).
+TRACE_NUM=$(next_trace_number "$BRIEF_DIR")
+if [[ $? -ne 0 ]]; then
+    echo "WARN: trace number lock contention; falling back to timestamp" >&2
+    TRACE_NUM="$(date +%H%M%S)"
+fi
+export TRACE_NUM
 
 # --- Build brief prompt ---
 # Meta-Harness (arXiv 2603.28052): a proposer that reads past candidates' full
@@ -142,13 +177,14 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 
 ## Trace 编号规则（防覆盖/防冲突）
 
-The qingshe agent MUST use the dispatcher's \`next_trace_number()\` helper (via
-\`source scripts/cron/no_agent/auto_evolution_dispatcher.sh \&\& next_trace_number "$BRIEF_DIR"\`)
-to compute the next available trace number. Do NOT manually pick trace numbers
-or rely on ls|sort heuristics.
+Dispatcher has preallocated TRACE_NUM=${TRACE_NUM}; write trace_${TRACE_NUM}.json
+and sibling trace_${TRACE_NUM}.log. Do NOT manually pick trace numbers or rely on
+ls|sort heuristics.
 
-If a \`trace_*.json\` file with the chosen number already exists (concurrent run),
-re-pick a fresh number. Never overwrite an existing trace file.
+Do NOT source auto_evolution_dispatcher.sh — it has no main guard, so sourcing it
+re-runs the entire dispatcher (deterministic recursion). If trace_${TRACE_NUM}.json
+already exists (concurrent run), re-pick by scanning trace_*.json for the max NN
+and adding 1. Never overwrite an existing trace file.
 
 ## Wiki 记录规则（one run-level entry）
 - manual_multi_round 模式：整个 5 轮 manual run 只写 **一条** run-level wiki entry（所有 round 汇总），不在每个 round 写入独立的 wiki record。最终 wiki 由大象在 5 轮结束后统一写入。
@@ -352,21 +388,22 @@ TARGET_SUMMARY=""
 RUN_START_EPOCH=$(date +%s)
 RUN_MARKER="${BRIEF_DIR}/${RUN_ID:-manual}.start"
 : > "$RUN_MARKER"
+# Runtime status: marker created. The .start file is intentionally 0-byte
+# (`: > "$RUN_MARKER"`), so a 0-byte marker ALONE is NOT evidence of SIGKILL —
+# it is the normal post-creation state. Phase progression lives in STATUS_FILE.
+write_status "marker_created"
 
-# Pick a trace number upfront; pass it to qingshe via the prompt
-TRACE_NUM=$(next_trace_number "$BRIEF_DIR")
-if [[ $? -ne 0 ]]; then
-    echo "WARN: trace number lock contention; falling back to timestamp" >&2
-    TRACE_NUM="$(date +%H%M%S)"
-fi
-export TRACE_NUM
+# TRACE_NUM was preallocated before BRIEF_PROMPT (see "Ensure directories") so
+# the prompt embeds the concrete number; qingshe must NOT source this script.
 
 # --- Step 1: Pre-warm 27B — BLOCKED on failure ---
 log "Pre-warming 27B..."
+write_status "prewarm_start"
 if ! prewarm_27b; then
     log "27B pre-warm failed → BLOCKED"
     OUTCOME="blocked"
     NO_COMMIT_REASON="27B pre-warm failed after 3 tries"
+    write_status "prewarm_failed"
     # Write minimal wiki record for the blocked run
     ensure_dir "$WIKI_DIR"
     cat > "$WIKI_FILE" << WIKI_END
@@ -414,6 +451,7 @@ IDX_END
 fi
 
 log "27B pre-warm successful"
+write_status "prewarm_ok"
 
 # --- Step 2: Launch qingshe ---
 log "Launching qingshe for auto-evolution ${TODAY}..."
@@ -421,6 +459,7 @@ ensure_dir "$HOME/.hermes/run"
 
 # A3 hang 兜底 (I-003 H1 Layer-2): hermes --cli -q 无 force-exit，hang 后 timeout kill
 # 改用 background + tmp_out 替代 $() 捕获（保留 stdout 完整性）
+write_status "qingshe_spawned"
 run_qingshe_with_timeout "$BRIEF_PROMPT"
 
 # A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：qingshe 子进程被 OS 偶发 SIGKILL
@@ -443,6 +482,7 @@ if [ "$QINGSHE_EXIT" -eq 0 ] && echo "$QINGSHE_OUTPUT" | grep -qiE 'Broken pipe|
 fi
 
 log "Qingshe exit code: ${QINGSHE_EXIT}"
+write_status "qingshe_wait_done"
 
 # --- Step 3: Parse result ---
 parse_qingshe_output
@@ -538,6 +578,7 @@ fi
 # --- Deliver to stdout (cron will capture) ---
 # First line is the real status: DONE / DONE_WITH_CONCERNS / BLOCKED / NO_CHANGE
 if [ "$OUTCOME" = "success" ]; then
+    write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\""
     # Determine if DONE or DONE_WITH_CONCERNS
     if echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
         print_status "DONE_WITH_CONCERNS"
@@ -545,6 +586,7 @@ if [ "$OUTCOME" = "success" ]; then
         print_status "DONE"
     fi
 elif [ "$OUTCOME" = "blocked" ]; then
+    write_status "final_blocked"
     print_status "BLOCKED"
     exit 1
 else
@@ -552,9 +594,11 @@ else
     if check_dispatcher_evidence; then
         # qingshe actually ran but output parsing fell through
         log "WARN: outcome no_change but execution evidence exists — upgrading to success"
+        write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\",\"note\":\"upgraded_from_no_change\""
         print_status "DONE"
         exit 0
     else
+        write_status "final_no_change"
         print_status "NO_CHANGE"
         exit 0
     fi
