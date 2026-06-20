@@ -166,7 +166,7 @@ providers:
         max_output_tokens: 8192
   llama:
     name: llama
-    api: http://127.0.0.1:18088/v1
+    api: http://127.0.0.1:11434/v1
     key_env: LLAMA_API_KEY
     transport: chat_completions
     default_model: hermes-embedding-gte-qwen2-1.5b-1536
@@ -888,7 +888,7 @@ custom_providers:
       context_length: 65536
       max_output_tokens: 8192
 - name: llama
-  base_url: http://127.0.0.1:18088/v1
+  base_url: http://127.0.0.1:11434/v1
   key_env: LLAMA_API_KEY
   api_mode: chat_completions
   model: hermes-embedding-gte-qwen2-1.5b-1536
