@@ -144,7 +144,7 @@ components:
     version_cmd: "git -C ~/.understand-anything/candidate/repo rev-parse HEAD"
     latest_cmd: "git -C ~/.understand-anything/candidate/repo fetch origin && git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD"
     update_cmd: "git -C ~/.understand-anything/candidate/repo merge --ff-only origin/HEAD"
-    smoke_cmd: "plugin paths exist; active not switched"
+    smoke_cmd: 'test -d ~/.understand-anything/candidate/repo/.git && [ "$(git -C ~/.understand-anything/candidate/repo rev-parse HEAD)" = "$(git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD)" ] && [ "$(git -C ~/.understand-anything/repo rev-parse --show-toplevel)" != "$(git -C ~/.understand-anything/candidate/repo rev-parse --show-toplevel)" ]'
     rollback_cmd: "git -C ~/.understand-anything/candidate/repo checkout <old_commit>"
     notes: "只更新 candidate；独立 cron 0417dad0 周日 01:20 写入"
 
