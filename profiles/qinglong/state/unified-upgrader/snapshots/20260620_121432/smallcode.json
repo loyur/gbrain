@@ -1,0 +1,11 @@
+{
+  "run_id": "20260620_121432",
+  "component": "smallcode",
+  "type": "npm",
+  "timestamp": "2026-06-20T12:14:36.243241+08:00",
+  "old_version": "/opt/homebrew/lib\n\u2514\u2500\u2500 smallcode@1.6.0",
+  "update_cmd": "npm install -g smallcode@latest",
+  "rollback_cmd": "npm install -g smallcode@<old>",
+  "smoke_cmd": "smallcode --version",
+  "npm_version_before": "/opt/homebrew/lib\n\u2514\u2500\u2500 smallcode@1.6.0"
+}

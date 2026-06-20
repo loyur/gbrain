@@ -1,0 +1,12 @@
+{
+  "run_id": "20260620_121408",
+  "component": "understand-anything-candidate",
+  "type": "git",
+  "timestamp": "2026-06-20T12:14:10.058098+08:00",
+  "old_version": "09ede1917ffd043e6d5bbc8a80b45760814c2d7f",
+  "update_cmd": "git -C ~/.understand-anything/candidate/repo merge --ff-only origin/HEAD",
+  "rollback_cmd": "git -C ~/.understand-anything/candidate/repo checkout <old_commit>",
+  "smoke_cmd": "test -d ~/.understand-anything/candidate/repo/.git && [ \"$(git -C ~/.understand-anything/candidate/repo rev-parse HEAD)\" = \"$(git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD)\" ] && [ \"$(git -C ~/.understand-anything/repo rev-parse --show-toplevel)\" != \"$(git -C ~/.understand-anything/candidate/repo rev-parse --show-toplevel)\" ]",
+  "git_commit_before": "09ede1917ffd043e6d5bbc8a80b45760814c2d7f",
+  "git_status_before": ""
+}
