@@ -258,6 +258,51 @@ element.innerHTML = userInput;
 element.textContent = userInput;
 ```
 
+## Deep Parallel Review (Alternative to Step 5)
+
+For more thorough analysis before the final pre-commit gate — especially for large or complex diffs — use the **parallel 3-reviewer pattern** instead of the single-reviewer subagent in Step 5. This spawns three focused reviewers (code reuse, code quality, efficiency) concurrently to catch cross-file issues that a single reviewer might miss.
+
+### When to Use
+- Diff exceeds ~100 lines or crosses multiple modules
+- User says "simplify", "review my code", or "clean up"
+- You want reuse detection (avoid re-implementing existing utilities)
+- Performance/efficiency concerns are in scope
+
+### The Pattern
+
+1. **Get the diff** (same as Step 1)
+2. **Spawn 3 concurrent reviewers** via `delegate_task` batch mode:
+
+```python
+delegate_task(tasks=[
+    {
+        "goal": "Review this diff for code reuse problems. Search utility modules and shared helpers for existing functions the new code duplicates.",
+        "context": f"Diff:\\n{diff}\\n\\nRepo: {repo_path}",
+        "toolsets": ["terminal", "file"]
+    },
+    {
+        "goal": "Review this diff for code quality: redundant state, parameter sprawl, copy-paste variation, leaky abstractions.",
+        "context": f"Diff:\\n{diff}",
+        "toolsets": ["terminal", "file"]
+    },
+    {
+        "goal": "Review this diff for efficiency: unnecessary work, N+1 patterns, missed concurrency, hot-path bloat.",
+        "context": f"Diff:\\n{diff}",
+        "toolsets": ["terminal", "file"]
+    }
+])
+```
+
+3. **Aggregate findings** — dedupe, resolve conflicts (correctness > readability > micro-perf)
+4. **Apply fixes** via `patch` / `write_file`
+5. **Verify** — run targeted tests, check no regressions
+
+### Dry Run Mode
+
+If user says "don't change anything / just report", run the three reviewers, present findings, apply nothing, and ask before acting.
+
+See `references/parallel-review-pattern.md` for full details and reviewer prompts.
+
 ## Integration with Other Skills
 
 **subagent-driven-development:** Run this after EACH task as the quality gate.

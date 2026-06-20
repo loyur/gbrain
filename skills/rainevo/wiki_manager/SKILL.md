@@ -87,7 +87,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 详见 `references/template-architecture.md`。
 
-## ⚠️ Pitfall — 模板/代码更新不自动触发存量重编译
+### ⚠️ Pitfall — 模板/代码更新不自动触发存量重编译
 
 所有已存在的 compiled 页面（如 `002600.SZ-领益智造.md`、`300724.SZ-捷佳伟创.md`）**不会因模板升级或流水线优化而自动重编译**。P0-P7 全部 ✅ 只影响新 raw 入库后的增量编译。
 
@@ -98,6 +98,45 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 **诊断**：见 `references/template-compliance-audit.md`。
 **修复流程**：见 `references/stock-recompile-procedure.md`。
+
+## 读取端系统（2026-06-18 朱雀方案→青龙落地）
+
+为实现知识库读取端的系统性使用，新增以下基础设施（不依赖 gbrain，直接文件系统扫描）：
+
+**配套的 Stale Wiki 派工工作流**（响应 `wiki-review-notify` cron 推送的 `>N 天未审` 列表 → 派玄武审 + 编译）：见 `references/stale-review-dispatch-workflow.md`（含 brief 模板、路径/git 边界、2-step 工作流、派工不变量）。
+
+### 脚本
+
+| 脚本 | 功能 |
+|------|------|
+| `scripts/rainevo_reading/finance_manifest.py` | 扫描 MacClaw finance/compiled/ 下所有 .md，输出 JSON manifest（含 path/category/title/domain/updated/stock_code/tags/confidence/size/mtime 等 15 字段） |
+| `scripts/rainevo_reading/finance_daily_brief.sh` | 读取昨日每日信息汇总 + hot.md + manifest，生成 readable 简报；无内容静默退出 |
+| `scripts/rainevo_reading/finance_change_push.py` | 增量检测新增/更新页面，按 watchlist 命中/风险词/category 阈值打分排序；支持 --dry-run |
+| `scripts/rainevo_reading/finance_topic_report.py` | 按 topic（AI算力/稀土/持仓/政策/QMT）过滤 manifest + 输出结构化 markdown 报告 |
+
+### 状态文件
+
+| 文件 | 用途 |
+|------|------|
+| `state/rainevo_reading/finance_compiled_manifest.json` | 全量 compiled 元数据（3,824 entries，自动更新） |
+| `state/rainevo_reading/push_last_seen.json` | 变更推送去重状态 |
+| `state/rainevo_reading/watchlist.yaml` | 持仓代码/关注主题/风险词阈值 |
+
+### Cron
+
+| Cron | 调度 | 投递 |
+|------|------|------|
+| `rainevo-finance-daily-brief` | 08:00 工作日 | Feishu |
+| `rainevo-finance-change-push` | 每 2h | Feishu |
+
+### 读取端规则
+
+详见 `rules/retrieval-reflex-finance.md`——当主公问题含 A 股代码、finance 类别、持仓、个股名称时，大象自动：查 manifest 精确命中 → 查 gbrain 补召回 → 注入 top 3-5 片段到回答（不全文预加载）。
+
+**读取端 vs 写入端关系**：
+- 写入端（Wiki 编译 cron + fusion drain）= 每日持续向 vault 写 compiled 页面
+- 读取端（以上脚本 + cron）= 从 vault 读 compiled 页面，推送到 Feishu / 注入会话上下文
+- 读取端不改写入端任何 cron 或流水线
 
 ## Pipeline Path Reference
 
@@ -152,6 +191,45 @@ ls ~/.hermes/logs/gateway.log 2>/dev/null | xargs wc -l 2>/dev/null
 ### 报告格式
 
 向主公汇报时用表格（如上），不要列原始命令输出。只报告结论和下一步建议。
+
+## Quick Read-Side Check — 知识库读取端健康速查
+
+当主公问「知识库有最近产出吗」「gbrain 正常吗」「能读了没有」时，按以下步骤快速诊断。
+
+### 检查清单
+
+```bash
+# 1. vault 规模统计
+find ~/.hermes/skills/rainevo/memory/MacClaw -type f -name "*.md" | wc -l
+find ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled -type f -name "*.md" | wc -l
+
+# 2. 最近 24h 更新的 compiled 页面
+find ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled -type f -name "*.md" -mtime -1 | sort
+
+# 3. gbrain CLI 健康
+~/.hermes/skills/rainevo/scripts/gbrain_exec.sh doctor --fast --json 2>/dev/null
+
+# 4. gbrain MCP server
+lsof -nP -iTCP:3133 -sTCP:LISTEN 2>/dev/null
+
+# 5. hot.md 和 index.md（编译产出的最近记录）
+head -30 ~/.hermes/skills/rainevo/memory/MacClaw/finance/hot.md
+head -30 ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md
+```
+
+### 典型诊断模式
+
+| 观测结果 | 结论 | 下一步 |
+|----------|------|--------|
+| gbrain CLI 不返回 / symlink 损坏 | gbrain 不可用 | 见 `references/gbrain-read-side-state.md` §修复路径 |
+| gbrain MCP 端口未监听 | MCP 服务未启动 | 检查 default profile MCP 配置 + bun 进程 |
+| gbrain index date < vault 最新文件 mtime | 索引落后 | FS 是 freshness authority，gbrain 只做补充召回 |
+| hot.md 无最近 24h 文件 | 写入端未产出 | 检查 wiki 编译流水线（走上方 Quick Status Check） |
+| hot.md 有最近文件但永不被读取 | 读取端缺口 | 见 `references/gbrain-read-side-state.md` §实施优先级 |
+
+### 关键参考
+
+详见 `references/gbrain-read-side-state.md`（含 vault 规模统计、gbrain 修复路径、推荐读取架构、实施优先级）。
 
 ### ⚠️ Pitfall — macOS provenance blocks shell file operations (mv/cp/rm)
 
@@ -820,3 +898,67 @@ python3 -m skills.rainevo.wiki_manager --help
 python3 skills/rainevo/scripts/wiki.py --help
 python3 -m skills.rainevo.cli wiki --help
 ```
+
+## `notify-review` JSON contract
+
+`notify-review` is the only `wiki_manager` subcommand consumed by an external cron script (`scripts/wiki_review_notify.sh`). It emits a **stable JSON shape** — when writing or fixing any consumer, **read the actual JSON output first**, not the consumer's expectations.
+
+### Canonical output (verified 2026-06-19)
+
+```bash
+python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20
+```
+
+```json
+{
+  "date": "YYYYMMDD",
+  "days_threshold": <int>,
+  "total_stale": <int>,
+  "top_stale": [ {"domain": "...", "path": "...md", "updated": "...", "stale_days": <int>} ],
+  "domains": {
+    "<domain_name>": {
+      "domain": "<domain_name>",
+      "date": "YYYYMMDD",
+      "days_threshold": <int>,
+      "total_stale": <int>,
+      "top_stale": [ {"path": "...md", "updated": "...", "stale_days": <int>} ]
+    }
+  }
+}
+```
+
+**Item fields that exist**: `path` (relative vault path, includes `.md`), `stale_days` (int), `updated` (string). At the root `top_stale` items, `domain` is also present; inside `domains.<name>.top_stale` it's omitted.
+
+**Item fields that DO NOT exist** (consumer trap): `title`, `days_since_review`, `name`, `filename`. A consumer reading these will silently fall back to its `?` default — no error, no warning, just garbage output.
+
+**Derive title from `path`**: `Path(item["path"]).stem` or `os.path.splitext(os.path.basename(item["path"]))[0]`.
+
+For the full schema, edge-case handling, robust consumer template, and 2026-06-16→18 bug write-up, see **`references/notify-review-contract.md`**.
+
+### ⚠️ Pitfall — Producer/consumer contract drift on `notify-review`
+
+**Symptom**: `scripts/wiki_review_notify.sh` cron output for 3 consecutive days (2026-06-16, 17, 18) was:
+```
+📋 Wiki 待审提醒（>14天未审）共 5 篇
+【finance】
+  • ?（? 天未审）
+  • ?（? 天未审）
+  ...
+```
+
+**Root cause**: The script read `item.get('title', '?')` and `item.get('days_since_review', '?')` — neither field is emitted by `notify-review`. Both `.get()` calls returned the default `'?'`. Cron fired normally (exit 0), so no alert — garbage just delivered to Feishu for 3 days.
+
+**Why the trap is silent**:
+- Producer doesn't warn on missing fields — just emits canonical shape
+- Consumer's `.get(key, default)` swallows the missing-field case
+- Output looks syntactically correct (right emoji, right count, right domain header)
+- Cron exit code is 0 — no failure signal
+
+**Prevention** (when writing or fixing ANY consumer of a `wiki_manager` subcommand):
+1. **Verify the contract first**: `python -m skills.rainevo.wiki_manager <subcommand>` and inspect actual JSON before touching the consumer
+2. **Read `references/notify-review-contract.md`** if writing a `notify-review` consumer
+3. **Add defensive checks**: validate field types (`isinstance(sd, (int, float))`), handle `None`/missing path
+4. **Add a fresh verification step** that checks output contains real values, not just `?` — `grep -E '\?（\? 天未审）' <output>` should return zero matches
+5. **If changing the producer**, grep all consumers first: `grep -rl 'item.get\|json.load\|json.loads' ~/.hermes/scripts/ ~/.hermes/skills/*/scripts/ | xargs grep -l 'wiki_manager'` to find every script reading this contract — update them in the same commit
+
+**Cross-reference**: The reference copy at `skills/software-development/hermes-config-mgmt/scripts/wiki_review_notify.sh` (3-line raw-JSON echo) is **not** the cron entry — the cron entry is the formatted 49-line version at `scripts/wiki_review_notify.sh`. If you change the contract, update the reference copy too (or remove it to prevent confusion).

@@ -26,6 +26,41 @@ no_agent cron runner 执行脚本时 **cwd = 脚本所在目录**（`~/.hermes/s
 - 预防：创建新 no_agent wrapper 时第一条业务命令前必须 `cd "$HERMES_HOME"`。
 - 完整诊断流程、修复模板、批量检查命令详见 `references/cron-no_agent-relative-path-pitfall.md`。
 
+## cron job `script` 字段前导 `scripts/` 陷阱（与 cd 陷阱同症状、不同根因）
+
+cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo.sh`（带前导 `scripts/`），scheduler `_get_hermes_home() / "scripts" / script` 拼接后变 `HERMES_HOME/scripts/scripts/rainevo_reading/foo.sh`，报 `Script not found: .../scripts/scripts/...`。
+
+**与 cd 陷阱的关键区别**：cd 陷阱是 wrapper 内 `python3` 相对路径错位（修 wrapper）；本陷阱是 job **配置层** `script` 字段本身错位（修 jobs.json 或修创建 cron job 的 plan 模板）。症状都是路径里多一层 `scripts/`，但前者用 `rg 'scripts/cron/no_agent/scripts'` 命中（cwd 在 wrapper 目录），后者用 `rg 'scripts/scripts/'` 命中（无 `cron/no_agent/`，单纯双 `scripts/`）。
+
+- **诊断**：`last_error` 含 `Script not found: .../scripts/scripts/...` + jobs.json 中对应 job 的 `script` 字段以 `scripts/` 开头 → 命中本陷阱。
+- **修复**：将 jobs.json 中该 job 的 `script` 字段去掉前导 `scripts/`（改为 `rainevo_reading/foo.sh`）。同时检查创建该 job 的 plan / 模板（如朱雀/青龙派工的执行 brief），把错误的 `script: scripts/...` 改成 `script: ...`，避免下次再用同一模板又造出坏 job。
+- **预防**：cron 创建 brief / 配置模板中 `script:` 字段一律用相对 `HERMES_HOME/scripts/` 的路径（**不含** `scripts/` 前缀）。
+- **dedup sub-pattern（jobs.json 经验性修正）**：当 `last_error` 报 `scripts/scripts/` 路径，但当前 jobs.json 的 `script` 字段已经不带前导 `scripts/`（即 `(scripts_dir / script).resolve()` 路径上文件已存在），说明 jobs.json 在失败后被手动修正。无需派青龙，**等下次调度窗口验证**；若同 fingerprint 复发，升级青龙修 cron 创建链路 + plan 模板。
+- **dedup 正向佐证：curator 备份取证**（关键诊断步骤）：当 jobs.json 经验性修正 dedup 命中时，**`skills/.curator_backups/<timestamp>/cron-jobs.json` 是确认「修正前值」的关键证据**。该目录按时间戳存有 jobs.json 的历史快照（每次 cron curator 备份触发时写入），对比备份中**创建时**的 `script` 字段值与当前 jobs.json 值：若备份里是 `scripts/rainevo_reading/...`（带前导）而当前是 `rainevo_reading/...`（无前导），则强证明「post-fix / pre-error」是真实手动修正而非分析错误。**没有 curator 备份佐证的 dedup 判别只是经验推断，有 curator 佐证则是闭环证据**。取证命令：
+  ```bash
+  ls -dt /Users/loyuruan/.hermes/skills/.curator_backups/*/cron-jobs.json | head -3
+  # 在最新一份备份中查目标 job：
+  python3 -c "
+  import json
+  with open('<最新备份路径>/cron-jobs.json') as f: bk=json.load(f)
+  for j in bk['jobs']:
+      if j['id']=='0bea68e1a538': print('BACKUP script:', repr(j.get('script')))
+  "
+  ```
+- **实战（2026-06-19 12:00 巡检）**：命中 `0bea68e1a538` rainevo-finance-daily-brief——jobs.json 当前 `script: raineescript`（无前导）已自愈；`profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板仍错写 `script: scripts/rainevo_reading/finance_daily_brief.sh`，下轮复发需升级青龙修创建链路。
+- **实战（2026-06-19 18:00 巡检）**：同一 fingerprint 第 2 次连续命中（12:00 → 18:00）。last_run_at=2026-06-19T08:00:56、last_error 与 12:00 一致（双 `scripts/` 路径错误），但当前 jobs.json `script` 字段已无前导 → 仍是经验性修正 dedup，不是「同 fingerprint 复发」。维持「等下次窗口验证」，未到 2026-06-22 08:00 周一 schedule 不重复派工。**判别要点**：跨 watcher 周期看到同一 last_error 时，先比对「last_error 时间戳 vs jobs.json `script` 字段当前值 vs 首次修正时间戳」再判 dedup；若 last_error pre-fix / jobs.json post-fix / 未到下次窗口 → 纯 dedup；只有 post-fix 仍 fail 才升级青龙。完整跨周期观察记录见 `references/cron-job-script-field-leading-prefix-pitfall.md` 「实战案例 18:00 巡检」一节。
+- **实战（2026-06-20 00:00 巡检）**：同 fingerprint 第 3 轮稳定命中 dedup（12:00 / 18:00 / 00:00 连续 3 个 6h 周期）。关键观察：jobs.json 整个 6/19 无新 run（schedule `0 8 * * 1-5` 下次 = 6/22 08:00），last_error 一直是 6/19 08:00 pre-fix 数据，last_status 字段未刷新。**旁证 `c6ae4bc14bc2` (rainevo-finance-change-push) 同结构 job 2 天内 16 次成功执行**，确认当前 jobs.json 路径解析机制无 bug，问题确实在已修正的 0bea68e1a538 个案。**本轮同时命中 3 型 dedup**（Type A 自愈 commit / Type B jobs.json 经验性修正 / Type C 首次调度未到点）—— 6h 巡检的"低噪声常态"。闭环触发条件：6/22 08:00 跑成功 → 主动派青龙修 `profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板（预防性不等复发）；若 6/22 仍 fail → 升级青龙同步修 script 字段 + plan 模板。
+- **实战（2026-06-20 06:00 巡检）**：同 fingerprint 第 4 轮稳定命中 dedup。**新增正向取证**：用 `skills/.curator_backups/2026-06-18T13-19-53Z/cron-jobs.json`（创建时刻）对比当前 jobs.json，确认备份里 `script: 'scripts/rainevo_reading/finance_daily_brief.sh'`（**带前导**）而当前 `script: 'rainevo_reading/finance_daily_brief.sh'`（**无前导**）——给「post-fix dedup」判别加上闭环证据，从经验推断升级为正向佐证。**3 个旁证叠加**：① curator 备份证明创建时字段错位 ② 同结构兄弟 job `c6ae4bc14bc2` 当日 06:00 已成功执行 ③ 脚本本身手动 `bash` 执行 exit 0 + 输出正常简报。`tushare-ths-member-weekly` 同步命中 Type A dedup（fix commit `210d0dec` gbk fallback，今日 14:00 ~8h 后验证），新增 `codex-health-check-daily` 命中 Type C dedup（`87a40002 (2026-06-19 F3)` 新建，next 2026-06-21 02:00 未到首调窗口）。
+
+## cron-heal-watcher 自指失败：provider 余额类 402（非代码可修，必走 dedup）
+
+白虎 cron-heal-watcher 自己报 `last_error: RuntimeError: Error code: 402 - {'error': {'message': 'Insufficient Balance', 'type': 'unknown_error', 'code': 'invalid_request_error'}}` 时，是当前 active 模型的 provider 账户余额耗尽，**非代码可修**，派青龙无效。
+
+- **诊断**：jobs.json 中 `id=4ea7577b-fdc6-4592-9a13-91c6a80fbdcc` 的 `last_error` 含 `Insufficient Balance` / `402` / `invalid_request_error`；当前 watcher 跑通说明已切换到有余额的 fallback 模型或余额已恢复。
+- **dedup**：`consecutive_failures=1`（单次），未到 suspend 阈值，**不派青龙、不派朱雀**，等下次 6h 窗口观察；若下轮再次 402 连续 ≥3 次才升级主公确认 provider 充值策略。
+- **与 LLM provider 级联失败的区别**：provider 级联失败是**某个 job** 用的多模型流水线（主模型空 + 降级 401），本模式是**watcher 自己**用的 active 模型 402；前者升级朱雀查 credential，后者只能等主公充值或切换 fallback。
+- **实战**：2026-06-19 12:00 巡检命中 `4ea7577b` 自指——06:00 报 402（balance 耗尽），12:00 watcher（本轮）用 fallback 模型成功跑通，next_run_at=2026-06-19 18:00 验证。
+
 ## 单 job rc=-9 SIGKILL = macOS jetsam 杀进程，可参照 huben 三点加固模板跨 job 移植（高频 bug class）
 
 症状：`jobs.json` `last_error` 含 `Script exited with code -9` 或 `output=(empty)` + `logs/cron/no_agent/<job-id>_<stamp>.log` 0 字节 + 业务子任务日志多个 `returncode=-9`，但**同窗口其他 job 正常**。根因：macOS `kern.memorystatus_vm_pressure_level>=4` 时 jetsam 主动 SIGKILL，wrapper 在 write flush 之前被杀。
@@ -89,7 +124,12 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 
 ### 3. 扫 enabled 但无 `last_run_at` 且无 output
 
-如果 `next_run_at` 未到或 job 刚创建，这是正常排班。如果 `next_run_at` 已过期且无 output，说明 runner 可能未触发，需要派青龙排查。
+如果 `next_run_at` 未到或 job 刚创建，这是正常排班（**Type C dedup：首次调度未到点**，不派工；典型如刚注册 6 天的 `unified-upgrader-weekly`，schedule `0 7 * * 6` 下次 = 注册后第一个周六 07:00，6h 巡检时 last_run_at=null 是正常的）。如果 `next_run_at` 已过期且无 output，说明 runner 可能未触发，需要派青龙排查。
+
+**Type C 判别要点**：
+- createdAtMs 与当前时间的差值 × schedule 频次 < 1 → 首次调度窗口未到（不派工）
+- 旁证：jobs.json 字段完整（payload.kind=noAgentScript、script 存在）、脚本文件存在、heal_state 无对应条目（job 太新未被 heal 组件跟踪）
+- 反例：job 注册已超过 2 个 schedule 周期但 last_run_at 仍 null → runner 漏触发，派青龙排查 runner
 
 ### 4. 报告自愈状态
 

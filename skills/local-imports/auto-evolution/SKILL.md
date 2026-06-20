@@ -636,10 +636,65 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **反例信号**：dispatcher BRIEF_PROMPT 含 `source.*dispatcher` 指令而无 main guard
 - **实战案例**：commit `37c27606` (2026-06-19) 引入 + commit `31b3220c` (2026-06-20) 移除
 
+## 时效铁律与新 Pitfalls（2026-06-20 实战）
+
+### 时效铁律（主公 2026-06-20 固化）
+**派工后立即 review+commit**：subagent 回执 1 turn 内跑 review_gate + auto-commit + trace+wiki，**不堆**。27B/青龙/朱雀 跑完产物堆 working tree = governance violation。
+- **实施**：subagent 退出 → 大象立即 `CODEX_REVIEW_PATHS=<allowed> CODEX_REVIEW_AUTO_COMMIT_PATHS=<allowed> bash scripts/review_gate.sh --uncommitted` → PASS → auto-commit → trace+wiki
+- **反例信号**：subagent 回执后大象报"派了 X，等下项" → X 已完成 review+commit 才报下一步，不应 wait
+
+### Preflight: hermes version 检查（2026-06-20 实战）
+派工前必跑 `hermes --version` + 对比上游；hermes 升级（0.16 → 0.17）会 kill 在跑派工进程，导致回执前 commit 丢失。
+- **实施**：派工前看 `~/.hermes/state.db` mtime + `git log --oneline -1` 对比；如 30 min 内 hermes 版本变 → 暂停派工，等下个 session
+- **实战**：2026-06-20 09:13 E3 commit `31b3220c` 后主公升级 hermes 0.17 → PID 36608 派工进程死 → E3 重派时 working tree 139 M 残留（含 hermes 0.17 自带 untracked + M）
+
+### Pitfall AE-9: marker-only SIGKILL false-positive（2026-06-20 E3 实战）
+`scripts/cron/no_agent/auto_evolution_dispatcher.sh` line `: > "$RUN_MARKER"` 设计上就是创建 0 字节文件；**0 字节 .start marker ≠ SIGKILL 充分证据**。
+- **症状**：dispatcher 启动后无 trace/wiki 输出 + fallback playbook 报 SIGKILL
+- **反例**：launchd log 04:55-05:15 时间窗内 hermes/qingshe 无 SIGKILL；Python PID 18035 启动后 29 min 仍活 = qingshe 实际跑通
+- **家族分类**：不是家族 A/B/jettison，是**其他 / marker-only false-positive + observability gap**
+- **修法**：
+  1. dispatcher 加 `STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"` + `write_status()` helper（runtime artifact，不 commit）
+  2. 8 阶段写入：marker_created / prewarm_start / prewarm_ok / prewarm_failed / qingshe_spawned / qingshe_wait_done / final_success / final_blocked / final_no_change
+  3. fallback gate 加硬规则：必须满足以下任一才 fallback：
+     - cron output `rc -9/137`
+     - launchd hermes/qingshe `exited due to SIGKILL`
+     - status.json phase 超阈值无变化 + qpid 不存在 + trace/commit 无增长
+     - QINGSHE_TIMEOUT + 60s 仍无 final status
+  4. 同步更新 `references/dispatcher-fallback-manual-delegate.md` 加"禁止 marker-only 判 SIGKILL"硬规则
+- **实战**：E3 commit `31b3220c`（朱雀 ROOT_CAUSE_FOUND + 青龙落地）
+- **完整方案**：`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
+
+### Pitfall AE-10: 27B 越界 commit（2026-06-20 E1 实战）
+27B 跑 manual_single 时，若 working tree 有 pre-existing M（hermes 0.17 update 残留等），27B 默认 stage 全部 M → commit 含 brief 范围外改动 = governance violation。
+- **症状**：commit 含 +200 ~+300 行额外改动（如 hermes 0.17 自带的 SKILL.md version bump + Brief 模板段）
+- **根因**：27B 没遵守 §Pitfall "Judging 27B scope from `git status`" 规则；commit 时把 working tree M 全部 stage
+- **修法**：brief 显式强化（**已加到 patch_loop brief 模板**）：
+  ```
+  ## 边界（防 27B 越界 commit）
+  - `git diff --cached --stat` 必须只看 allowed_files
+  - commit 前验证：`git show --stat` 应 = `git diff --cached --stat` = allowed_files 列表
+  - 不允许 stage 任何 working tree 其他 M（含 hermes 0.17 update 残留的 SKILL.md version bump 等）
+  - 改 working tree 已有 ~20~139 M（hermes 0.17 update 残留），但 commit 只 stage allowed_files
+  ```
+- **实战**：E1 commit `ef99ef16` 含 routing-brain SKILL.md +316 -3（Brief Guard ~35 行 + hermes 0.17 v1.16 ~282 行）= 主公选 A 接受（v1.16 已 commit 净收益）
+- **2 件套验证硬要求**：commit 后立即 `git show --stat HEAD` 验证只动 allowed_files；如发现越界 → 报主公决策（A 接受 / B' reset 拆 hunk / D amend message / E amend fixup）
+- **不变量**：B' 路线需大象 `git reset --soft HEAD^` 拆 hunk → 红线 7 边界，需主公明示授权
+
+### Pitfall AE-11: bash source 无 main guard（2026-06-20 E3 实战）
+prompt 要求 qingshe `source scripts/cron/no_agent/auto_evolution_dispatcher.sh && next_trace_number "$BRIEF_DIR"` → bash source 无 main guard 会执行全脚本 main path → 确定性递归。
+- **症状**：qingshe 严格遵循 prompt 时会触发递归 dispatcher/qingshe（虽然 2026-06-20 没真触发，但下次必爆）
+- **根因**：37c27606 commit 新增的 prompt 片段要求 qingshe source dispatcher
+- **修法**：
+  - 删除 `source scripts/cron/no_agent/auto_evolution_dispatcher.sh && next_trace_number ...` 字样
+  - 改用 dispatcher 预分配的 `TRACE_NUM=${TRACE_NUM}`，prompt 明确写 "Dispatcher has preallocated TRACE_NUM"
+  - prompt 显式写 "Do NOT source auto_evolution_dispatcher.sh"
+- **实战**：E3 commit `31b3220c` 删除 unsafe source + 加 TRACE_NUM 预分配段
+
 ## References
 
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
-- [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)
+- [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (`init-run`, `eval`, `sweep`, preflight help checks)
 - [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — manual delegate_task fallback when dispatcher is broken
 - [references/dispatch-strategy.md](references/dispatch-strategy.md) — dispatch strategy three-part guard index: brief guard + idempotency + 27B scope check
 - [references/dispatcher-marker-only-sigkill-false-positive.md](references/dispatcher-marker-only-sigkill-false-positive.md) — 2026-06-20 E3 root-cause + fix pattern: marker-only SIGKILL false positive + bash source recursive risk + STATUS_FILE heartbeat recipe (commit `31b3220c`)

@@ -198,3 +198,4 @@ Also request: open `Application → Cookies → <domain>` in DevTools and copy a
 ## References
 
 - `references/chrome-cookie-extraction.md` — detailed Chrome cookie extraction procedure with code examples
+- `references/env-key-extraction.md` — extracting API keys from `.env` in shell scripts for long-running background processes (avoids bash `*** ` glob expansion)

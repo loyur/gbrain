@@ -1279,3 +1279,115 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - token 可能数周不过期（2026-06-18 实测：5 天前提取的 token 仍 HTTP 200）
       - 如果 token 也确实失效（HTTP 401），需主公手动在 Chrome 登录 zsxq 再提取
     - **完整 reference**：`references/huben-cookie-expiry-false-positive-2026-06-18.md`
+30. **dispatcher 0 字节 start marker 误判 SIGKILL — marker-only false positive**（2026-06-20 E3 实战新增，参考 `skills/local-imports/auto-evolution/references/dispatcher-marker-only-sigkill-false-positive.md`）— 当 dispatcher cron 写 start marker（`: > "$RUN_MARKER"` truncate/create 0-byte 文件）+ 后续没立刻写产物时，fallback 路径可能误判为 SIGKILL。但 0 字节 marker 是设计的预期输出，**不是** SIGKILL 充分证据。**诊断指纹**（命中 ≥3 即 marker-only false positive）：
+    1. start marker 0 字节且 mtime 等于脚本预期启动时间
+    2. launchd 时间窗（SIGKILL 时刻 ±60s）无 hermes/qingshe/auto_evolution `exited due to SIGKILL`
+    3. 同时段 SIGKILL 是其他无关进程（如 mdworker.shared sent by mds[121]）
+    4. 有 Python/子进程 PID 在 marker mtime 附近启动并持续活动 10+ 分钟
+    **修法**（dispatcher 侧 + fallback 侧组合）：
+    - dispatcher 加 `STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"` 心跳；write_status() helper 在 marker_created/prewarm_start/prewarm_ok/prewarm_failed/qingshe_spawned/qingshe_wait_done/final_* 9 阶段写入
+    - fallback gate 加硬规则：禁止 marker-only 判 SIGKILL；必须满足 (cron output rc=-9/137) OR (launchd hermes/qingshe SIGKILL) OR (status timeout + qpid dead + no trace/commit) **三者之一**才触发 manual_single
+    - BRIEF_PROMPT 显式 "DO NOT source auto_evolution_dispatcher.sh" 防递归
+    **不修后果**：每天 5:00 走 fallback 浪费 30-40 min；backup manual_single 跟真 run 撞产物。
+    **同 fingerprint 已发生**：2026-06-20 05:00（commit `31b3220c` 修复）；2026-06-19 22:11 dispatcher.sh 改动后同类风险。
+    **反例信号**（命中其一就是踩坑）：
+    - dispatcher 启动后只看到 0 字节 start marker 就报"SIGKILL"
+    - cron output `last_status=ok` + 实际无产物（jobs.json 元数据 + 产物文件分离诊断）
+    - 派朱雀研究"dispatcher SIGKILL"前**必**先 grep 0 字节 marker 是否设计预期（`grep ": > .*MARKER" <wrapper>`）
+    - 派工 brief 写"修 dispatcher SIGKILL"但**不**要求加 STATUS_FILE 心跳 → 错过根治
+
+30. **cronjob `script` 字段不要带 `scripts/` 前缀 — Hermes base 已是 `~/.hermes/scripts/`**（2026-06-19 rainees-finance-daily-brief 实战新增）—— 当 cron job 报 `Script not found: /Users/loyuran/.hermes/scripts/scripts/<path>` 时,根因是创建 job 时 `script` 字段多写了 `scripts/` 前缀;与同 family 的正确 job 对比即可确认。修法用 `cronjob update`,**不**手改 jobs.json。
+
+31. **marker-only SIGKILL false-positive — 0 字节 .start marker 不是 SIGKILL 充分证据**（2026-06-20 E3 dispatcher 实战新增）—— `scripts/cron/no_agent/auto_evolution_dispatcher.sh` line `: > "$RUN_MARKER"` 设计上就是创建 0 字节文件；fallback playbook 把 0 字节 marker 当 SIGKILL 充分证据会误判，浪费 30-40 min daily_cron fallback。
+    - **症状对（典型 false-positive）**：
+      - dispatcher 启动 → 0 字节 .start marker 落盘
+      - 无 trace / 无 wiki / 无 commit 输出
+      - fallback playbook 触发 manual_single（误判 SIGKILL）
+      - 实际：launchd log 04:55-05:15 时间窗内 hermes/qingshe 无 SIGKILL；Python PID 18035 启动后 29 min 仍活
+    - **反例信号（命中即 false-positive）**：
+      - `log show --predicate 'eventMessage CONTAINS "hermes-cron" OR eventMessage CONTAINS "auto_evolution"' --start "<window>" --end "<window>"` 输出空（hermes/qingshe 无 SIGKILL）
+      - SIGKILL 命中的是 `com.apple.mdworker.shared`，由 mds[121] 发送（macOS Spotlight 内部）
+      - 有 Python PID 在 .start 后 1-2 min 启动并持续活动（qingshe 实际跑通）
+      - `kern.memorystatus_vm_pressure_level=1`（postmortem 正常，非 OOM）
+    - **家族分类**：不是家族 A / B / jettison，是**其他 / marker-only false-positive + observability gap**
+    - **修法**：
+      1. dispatcher 加 `STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"` + `write_status()` helper（runtime artifact，不 commit）
+      2. 8 阶段写入：marker_created / prewarm_start / prewarm_ok / prewarm_failed / qingshe_spawned / qingshe_wait_done / final_success / final_blocked / final_no_change
+      3. fallback gate 加硬规则：必须满足以下任一才 fallback：
+         - cron output `rc -9/137`
+         - launchd hermes/qingshe `exited due to SIGKILL`
+         - status.json phase 超阈值无变化 + qpid 不存在 + trace/commit 无增长
+         - QINGSHE_TIMEOUT + 60s 仍无 final status
+      4. 同步更新 `skills/local-imports/auto-evolution/references/dispatcher-fallback-manual-delegate.md` 加"禁止 marker-only 判 SIGKILL"硬规则
+    - **不变量**：
+      - 0 字节 .start marker = "run 已进入 marker_created 阶段"，不是 SIGKILL
+      - 单独 0 字节 marker ≠ SIGKILL 充分证据
+      - fallback 必须有 ≥1 个硬规则满足才能触发（不允许 marker-only）
+    - **实战案例**：2026-06-20 05:00:05 dispatcher 启动 → fallback 误判 SIGKILL → 大象走 manual_single → 朱雀 30 min ROOT_CAUSE_FOUND → 修法 dispatch commit `31b3220c`
+    - **完整方案 wiki**：`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
+    - **与已有 Pitfall 对比**：
+      - Pitfall 8b = "exit -9 分家族 A/B"（**SIGKILL 现象分类**层）
+      - Pitfall 18 = "jettison vs bug 鉴别"（**根因排序**层）
+      - Pitfall 21 = "Broken pipe 误判 LLM 后端"（**诊断方向**层）
+      - **本 Pitfall 31 = "marker-only false-positive"**（**控制面证据不足**层）—— 与其他 SIGKILL 分类互补
+    - **症状对(典型)**:
+      - `last_status="error"`
+      - `last_error="Script not found: /Users/loyuran/.hermes/scripts/scripts/rainevo_reading/finance_daily_brief.sh"`(路径中 `scripts/` 重复)
+      - 脚本文件实际存在:`ls ~/.hermes/scripts/rainevo_reading/finance_daily_brief.sh` 正常
+      - 同 family 兄弟 job(同 `rainevo-finance-change-push`)的 `script` 字段是 `rainevo_reading/finance_change_push.py`(无 `scripts/` 前缀,正常格式)
+    - **根因机理**:
+      - Hermes cron scheduler 把 `script` 字段当**相对路径**拼到 base `~/.hermes/scripts/` 之后
+      - 创建 job 时(主公/大象误以为 `pwd` 视角需要写完整路径)多写了 `scripts/`
+      - 结果: `~/.hermes/scripts/` + `scripts/rainevo_reading/finance_daily_brief.sh` = `~/.hermes/scripts/scripts/rainevo_reading/finance_daily_brief.sh`
+      - **没人会**因为这个错误想到去查 `script` 字段;先 `ls` 文件存在 + 看 `last_error` 路径明显错(双重 `scripts/`)就锁定了
+    - **3 步修法(大象直接做,不需要青龙/朱雀)**:
+      1. **查同 family 兄弟 job 的 `script` 字段格式**(最有效的诊断 + 确认正确格式):
+         ```bash
+         cronjob(action='list') | grep -A1 "<同 family 前缀>"
+         # 例: rainees-finance-* 两个 job 对比
+         # rainees-finance-daily-brief:  scripts/rainevo_reading/finance_daily_brief.sh   ← 错(双重 scripts/)
+         # rainees-finance-change-push: rainees_reading/finance_change_push.py             ← 对(单一相对路径)
+         ```
+      2. **`cronjob update` 修正**(用 `cronjob` 工具, **不**手改 jobs.json):
+         ```bash
+         cronjob(action='update', job_id='<id>', script='<相对路径,无 scripts/ 前缀>')
+         ```
+      3. **验证**(API 返回 success 即生效):
+         ```bash
+         cronjob(action='list') | grep -A1 "<job_name>"
+         # 确认 script 字段已改
+         # 顺便看 last_error 还在 → 下次自然触发后才会被覆盖
+         ```
+    - **不变量**:
+      - `cronjob` `script` 字段 = 相对 `~/.hermes/scripts/` 的路径(去掉 `scripts/` 前缀)
+      - **不**写完整路径(那是 `pwd` 视角的产物)
+      - 修法永远用 `cronjob update` 或 `cronjob create` 重做,**不**直接编辑 `~/.hermes/cron/jobs.json`(那是 scheduler 内部 state,手改可能不被 reload 或下次创建时被覆盖)
+      - `last_error` 里的 `scripts/scripts/` 是本 pitfall 的**唯一指纹**
+      - `cron/jobs.json` 在 `.gitignore` 内(line 72: `/cron/jobs.json`),修复**不**需要 commit
+    - **反例信号**(命中其一就是踩坑):
+      - 看 `last_error` 路径猜"脚本可能没安装" → 错! `ls` 在就说明是路径配置错
+      - 报"去青龙重装一下脚本" → 错! 修 cron 配置即可,不是脚本本身
+      - 直接手改 `~/.hermes/cron/jobs.json` → 错! 走 `cronjob update` 工具更稳
+      - 改完 `cronjob run` 补跑验证 → 可但**不必要**;`script` 字段对错从 jobs.json 一眼可见,等下次自然触发即可
+      - 修完想 `cronjob create` 重建 job → 错! `update` 即可,**不**重置 last_run_at / created_at 等历史元数据
+    - **实战案例**(2026-06-19 rainees-finance-daily-brief):
+      - 失败: `Script not found: /Users/loyuran/.hermes/scripts/scripts/rainevo_reading/finance_daily_brief.sh`
+      - 兄弟对比: `rainevo-finance-change-push` 的 `script` 字段是 `rainevo_reading/finance_change_push.py` ✓
+      - 修法: `cronjob(action='update', job_id='0bea68e1a538', script='rainevo_reading/finance_daily_brief.sh')`
+      - 验证: API 返回 `script: rainees_reading/finance_daily_brief.sh` ✓
+      - 下次触发: 2026-06-22 周一 08:00(周五无需手动 run,避免重复推送)
+    - **全仓同 fingerprint 排查命令**(大象发现 1 个 job 命中后,扫全仓其他是否同坑):
+      ```bash
+      # 方法 1: 从 jobs.json 直接 grep 双重 scripts/
+      grep -nE '"script": "scripts/' ~/.hermes/cron/jobs.json
+      # 方法 2: 通过 cronjob list (但 API 输出不直接含 path,可读 jobs.json)
+      ```
+    - **新建 cron job checklist(避免本坑再次出现)**:
+      - [ ] `script` 字段 = 相对 `~/.hermes/scripts/` 的路径
+      - [ ] **不**带 `scripts/` 前缀
+      - [ ] 创建后立即 `cronjob(action='list')` 看 script 字段已写入
+      - [ ] 对比同 family 兄弟 job 的 `script` 字段格式
+    - **与已有 Pitfall 对比**:
+      - Pitfall 9 = "同一执行角色同任务连续失败 ≥3 次 → 升级朱雀"(升级阈值)
+      - Pitfall 20 = "手动 `cronjob run` 不更新 jobs.json"(元数据)
+      - **本 Pitfall 29 = "script 字段前缀陷阱 + 同 family 对比诊断"**(**配置层**)—— 3 个 pitfall 互补覆盖"升级阈值→元数据→配置"

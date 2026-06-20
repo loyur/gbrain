@@ -278,10 +278,35 @@ Going forward, every `gbrain put` call auto-creates and reconciles links via the
 auto-link post-hook (default on; disable: `gbrain config set auto_link false`).
 So link-extract is mostly a one-time backfill. timeline-extract should be re-run
 after bulk imports or content edits that add new dated entries.
-
 ### Embedding freshness
+
 Chunks without embeddings, or chunks embedded with an old model.
-- For large embedding refreshes (>1000 chunks), use nohup:
+
+**`gbrain embed --stale`** — refresh embeddings for pages changed since last embed.
+
+Flags and behavior:
+- `--batch-size N` — chunks per batch (default 32; 64 for faster throughput)
+- `--max-concurrent N` — parallel batch workers (default 1; 2 for parallel)
+- **Wall-clock budget**: hard-capped at 30 min (1800000ms). Exits cleanly (exit 0) when exceeded — not a crash.
+- **Partial index**: supports resume via `content_chunks_stale_idx` — re-running picks up where it left off.
+- **Timeout errors**: individual page timeouts are non-fatal; rerun retries them.
+- **Throughput**: ~3,700 chunks / 30 min (~124 chunks/min) with --batch-size 64 --max-concurrent 2.
+
+Invocation:
+```bash
+gbrain embed --stale --batch-size 64 --max-concurrent 2
+```
+For large backlogs (50K+ stale chunks, ~4-5 runs needed), run as a background process and poll:
+```bash
+# Start
+unset LLAMA_API_KEY; gbrain embed --stale --batch-size 64 --max-concurrent 2 &
+# Monitor
+psql -d gbrain -c "SELECT count(*) AS total, count(embedding) AS embedded, count(*) - count(embedding) AS stale FROM content_chunks;"
+```
+
+**Config vs memory discipline**: memory may claim an embedding model switch was done, but always verify against the actual config on disk (`~/.gbrain/config.json`) and DB schema (`\d content_chunks`). If `embedding_model` and `embedding_dimensions` in config don't match the vector dimension in the DB table, there's an inconsistency — do not assume memory is current for infrastructure state.
+
+**For large embedding refreshes** (>1000 chunks), use nohup:
   `nohup gbrain embed refresh > /tmp/gbrain-embed.log 2>&1 &`
 - Then check progress: `tail -1 /tmp/gbrain-embed.log`
 

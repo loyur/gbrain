@@ -501,6 +501,63 @@ for g in json.load(sys.stdin):
     print(f\"  {g['id']}  {g['description'] or '(no desc)':40}  {files}\")"
 ```
 
+## 11. Codebase Inspection (pygount)
+
+Analyze repositories for lines of code, language breakdown, file counts, and code-vs-comment ratios using `pygount`.
+
+### Quick Start
+
+```bash
+pip install --break-system-packages pygount 2>/dev/null || pip install pygount
+
+cd /path/to/repo
+pygount --format=summary \
+  --folders-to-skip=".git,node_modules,venv,.venv,__pycache__,.cache,dist,build,.next,.tox,.eggs" \
+  .
+```
+
+### Common Exclusions by Project Type
+
+```bash
+# Python
+--folders-to-skip=".git,venv,.venv,__pycache__,.cache,dist,build,.tox,.eggs,.mypy_cache"
+
+# JavaScript/TypeScript
+--folders-to-skip=".git,node_modules,dist,build,.next,.cache,.turbo,coverage"
+
+# General catch-all
+--folders-to-skip=".git,node_modules,venv,.venv,__pycache__,.cache,dist,build,.next,.tox,vendor"
+```
+
+### Filter by Language
+
+```bash
+# Only Python
+pygount --suffix=py --format=summary .
+
+# Python and YAML
+pygount --suffix=py,yaml,yml --format=summary .
+```
+
+### Output Formats
+
+```bash
+pygount --format=summary .     # Table (recommended)
+pygount --format=json .        # Programmatic
+```
+
+### Interpretation
+
+Summary columns: **Language** | **Files** | **Code** | **Comment** | **%**
+
+Pseudo-languages: `__empty__` (empty files), `__binary__` (images, compiled), `__generated__`, `__duplicate__`, `__unknown__`.
+
+### Pitfalls
+
+- **Always exclude `.git`, `node_modules`, `venv`** — without `--folders-to-skip`, pygount crawls everything and may hang
+- **Markdown shows 0 code lines** — pygount classifies all Markdown as comments (expected)
+- **Large monorepos** — use `--suffix` to target specific languages
+
 ## Quick Reference Table
 
 | Action | gh | git + curl |

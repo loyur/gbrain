@@ -72,7 +72,7 @@ metadata:
 | **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
 | **白虎** | **仅排查/审查**；不承接执行/修复（**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景）| openai-codex OAuth / deepseek-v4-pro/opencode-go | review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 |
 | **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
-| **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成 | 自带 review gate + commit 闭环 | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 |
+| **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成；**仅次于朱雀的第二强模型**（GLM-5.2 1M ctx，主公 2026-06-18 授权全工具） | web, code_execution, delegation, cronjob, messaging, clarify, memory, session_search；timeout=1800s；禁 browser/vision/image_gen/tts/computer_use | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 / 方案设计兜底（朱雀 429 时） |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
 | **朱雀** | **顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出**（2026-06-15 主公重新明确）：无执行/提交/外部副作用权限；不接手执行型任务 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 失败复盘 |
 
@@ -371,12 +371,26 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 示例（各 `~/.hermes/profiles/<name>/config.yaml`，仅 override 差异字段）：
 
 ```yaml
-# 青龙 — 高难度云端
+# 青龙 — 高难度云端（仅次于朱雀的第二强模型 GLM-5.2 1M ctx）
 model:
-  default: minimax/MiniMax-M3
-  provider: custom:minimax
+  default: glm-5.2
+  provider: zai
+fallback_model:
+  provider: deepseek
+  model: deepseek-v4-flash
 agent:
-  reasoning_effort: high
+  reasoning_effort: none
+  coding_context: focus
+  disabled_toolsets:
+  - browser
+  - vision
+  - image_gen
+  - tts
+  - computer_use
+memory:
+  memory_enabled: true
+delegation:
+  child_timeout_seconds: 1800
 
 # 朱雀 — 研究方案
 model:
@@ -583,7 +597,21 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
 1. **环境变量**：`HERMES_CRON_SESSION=1` 确认是 cron 会话；`HERMES_CRON_AUTO_DELIVER_PLATFORM` / `HERMES_CRON_AUTO_DELIVER_CHAT_ID` 指示投递目标；但目前**没有** `HERMES_CRON_JOB_ID` 环境变量。
 2. **output 目录时间戳**：`ls -lt ~/.hermes/cron/output/` 按修改时间排序，最近创建的子目录即当前或刚完成的 job。
 3. **jobs.json 调度匹配**：解析 `~/.hermes/cron/jobs.json` 的 cron expr，与当前时间比对，找出匹配的 job。
-4. **无任务时返回 `[SILENT]`**：如果 prompt 只有 cron header 没有具体任务指令，且环境变量也无法定位到特定 job，直接返回 `[SILENT]`（系统会抑制投递）。不要凭空生成报告或猜测任务。
+4. **空 env vars + 时间匹配非 default job = agentTurn 路由失败信号**：如果 `HERMES_CRON_JOB` 为空（所有 CRON env 变量均未设置），但当前时间匹配某 `agentTurn` 类型 cron job 的 schedule，且该 job 的 `agentId != "main"`（如 qingshe/baihu/xuanwu/qinglong），**即命中 agentTurn 路由失败模式**——scheduler 始终在 default profile 执行，未传递 job context。
+
+   诊断指纹（全部命中才算确认）：
+   - `HERMES_CRON_JOB` 为空（所有 cron 环境变量未设置）
+   - 当前时间 ≈ 某 `agentTurn` job 的 cron expr（±5 min）
+   - 该 job 的 `agentId != "main"`
+   - 该 job 的 output 目录**无当日新文件**（`ls ~/.hermes/cron/output/<id>/` 无今天的 `.md`）
+   - jobs.json 中其 `next_run_at` 可能错误跳过当天（如周四排班但 next_run_at 跳到周五）
+
+   确认命中后的处理：
+   - **不**返回 `[SILENT]`（不是"无任务"，是有任务但路由失败）
+   - **输出诊断报告**：哪个 job 被跳过 + 计划的执行角色 + output 目录年龄 + 上次运行时间
+   - **建议**：转 no_agent（纯脚本 job）或用 `hermes --profile <目标>` 手动补跑
+
+5. **无匹配任务时返回 `[SILENT]`**：如果步骤 1-4 都定位不到具体 job，说明无任务需处理，直接返回 `[SILENT]`。
 
 ```python
 # 诊断速查命令
@@ -591,9 +619,17 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
 import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.upper()]
 # 最近 output
 # ls -lt ~/.hermes/cron/output/ | head -5
-# 当前时间匹配的 job
-# python3 -c "import json; ... match cron expr against now"
+# 当前时间匹配的 job（含 non-main agentId）
+# python3 -c "import json, croniter, datetime; ..."
 ```
+
+#### 实战案例：2026-06-18 21:30 评分效果验证-闭环 路由失败
+
+- 当前时间：2026-06-18 21:30 CST（周四），全部 CRON env 为空
+- jobs.json 匹配：`a8fc70e87d0d`（评分效果验证-闭环），schedule `30 21 * * 1-5`，`agentId: qingshe`，`kind: agentTurn`
+- output 目录：`cron/output/a8fc70e87d0d/` — 最新文件为 `2026-06-17_21-30-47.md`（周三），**无周四文件**
+- jobs.json 中 `next_run_at` 显示 `2026-06-19T21:30`（周五）—— 跳过周四
+- 结论：agentTurn dispatch 失败，job 未在 qingshe profile 上线
 
 ## 陷阱
 
@@ -642,7 +678,26 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
     - `MacClaw / profiles/` 不在 git 范围 → 跳过
     - review_gate 的 `git add -f` 视为违规（主公规则"gitignore 的不 commit"）。
 
-12. **`mcp_servers` 配置在模型/provider 迁移时被意外删除。** 这是最隐蔽的故障模式——gateway 日志报 401 token 过期或 `Error parsing JSON response`，实际根因是 `~/.hermes/config.yaml` 的 `mcp_servers` 段在 profile 切换或 `hermes config set` 批量操作时被覆盖了。诊断方法：
+12a. **`hermes --profile <name> chat -q "$(cat <<'BRIEF' ... BRIEF)"` 会触发 bash EOF 解析错误**——heredoc 嵌在 `$(...)` 里、且 BRIEF 内容含双引号/反引号/反斜杠时，bash 提前 EOF，hermes 进程 exit code 2 + 报错 `bash: unexpected EOF while looking for matching`)'` / `syntax error: unexpected end of file`。
+
+**修法（标准做法）**：把 Brief 写到临时文件，再用 `cat` 读：
+
+```bash
+# 1. write_file 先写 Brief
+# 2. 派工
+hermes --profile <name> chat -q "$(cat /tmp/<brief>.md)" --yolo 2>&1 | tail -N
+```
+
+或者把 Brief 嵌到 `.hermes/profile/<name>/SOUL.md` 的脚手架里、用 `hermes --profile <name> cron` / Kanban 派——但临时文件 `cat` 是最低成本、最稳的。
+
+**案例（2026-06-19 止损 sweep 实战）**：朱雀方案派工时用 `$(cat <<'BRIEF' ... BRIEF)`，因 Brief 含 markdown 表格/反引号，bash 解析挂；改 write_file 到 `/tmp/stop_loss_brief.md` + `hermes --profile zhuque chat -q "$(cat /tmp/stop_loss_brief.md)"` 成功。Brief > 2KB 几乎一定会踩。
+
+**派工 checklist**（自检派工命令前）：
+- [ ] Brief > 1KB → 走文件，不要嵌在 `$(cat <<...)` 里
+- [ ] Brief 含反引号/反斜杠/双引号 → 走文件
+- [ ] 短 Brief（<500 字节）且无特殊字符 → 可直接 `-q "..."` 嵌
+
+13. **`mcp_servers` 配置在模型/provider 迁移时被意外删除。** 这是最隐蔽的故障模式——gateway 日志报 401 token 过期或 `Error parsing JSON response`，实际根因是 `~/.hermes/config.yaml` 的 `mcp_servers` 段在 profile 切换或 `hermes config set` 批量操作时被覆盖了。诊断方法：
 
     ```bash
     # 1. 检查当前是否有 mcp_servers

@@ -1,4 +1,3 @@
-# ~/.hermes/profiles/qingshe/config.yaml — 仅 override
 model:
   default: qwen27b
   max_tokens: 32768
@@ -31,4 +30,7 @@ delegation:
   inherit_mcp_toolsets: false
 skills:
   external_dirs:
-    - ~/.hermes/skills/
+  - ~/.hermes/skills/
+onboarding:
+  seen:
+    tool_progress_prompt: true
