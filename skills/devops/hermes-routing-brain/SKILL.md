@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.17.0
+version: 1.18.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -19,6 +19,7 @@ metadata:
 
 - **修复 brief**（派 青蛇/青龙/玄武 做 bug 修复 / cron 错误修复）→ `templates/fix_brief.md`
 - **研究 brief**（派 朱雀 做根因研究 / 跨模块方案设计 / 技术取舍）→ `templates/zhuque_research_brief.md`（**2026-06-20 新增**）
+- **9 字段结构化 brief**（执行类任务，scope 清晰、路径可枚举）→ `templates/brief.md` + `scripts/render_brief.py`（**2026-06-20 新增**）
 
 派工命令固定模式（避免 auto-evolution skill Pitfall 6-19 反复踩）：
 
@@ -65,6 +66,36 @@ if [[ "$n_items" -ge 5 || "$n_kw" -ge 5 ]]; then echo "BLOCK: N>=5 → 拆成 N 
 - brief 是单一任务 → 正常派工
 
 **Cross-ref**：auto-evolution SKILL.md §Run Modes → "Dispatch strategy" 有完整 N≥5 context compaction 实证 + dispatch hygiene 规则；`references/manual-single-preflight.md` + `references/dispatch-strategy.md` 含 brief guard + idempotency + 27B scope check 三件套。本段是大象侧的**前置 guard**（派工前主动 check），auto-evolution 段是执行侧的**经验规则**。
+
+---
+
+## §Brief Template：9 字段结构化 brief（2026-06-20 落地）
+
+> 背景：大象每次派工手工拼 9 字段 brief（scope/risk_tier/allowed_files/forbidden_files/implementation/verification/source_gate/no_commit_reason/final_output），每次重复 ~500 字符浪费 context。O2 决策树跑通后，字段可由决策树步骤直接填充 → `render_brief.py` 渲染 → 派工。
+
+**模板文件**：`templates/brief.md`（9 字段定义 + YAML 输入格式 + 字段填写要点 + 渲染/派工流程）
+**渲染脚本**：`scripts/render_brief.py`（YAML → markdown brief）
+
+**何时用 9 字段 brief vs 自由 brief**：
+
+| 场景 | 模板 | 适用 |
+|------|------|------|
+| 执行类任务，scope 清晰、路径可枚举 | `templates/brief.md` + `render_brief.py` | 本次及未来同类派工 |
+| cron/脚本 bug 修复 | `templates/fix_brief.md` | 侧重报错原文 + 根因 + 日志路径 |
+| 朱雀根因研究/方案设计 | `templates/zhuque_research_brief.md` | 侧重证据 + 5 段必填输出 |
+
+**渲染 + 派工流程**：
+
+```bash
+# 1. 大象填 9 字段 YAML
+# 2. 渲染
+python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/render_brief.py \
+    --yaml /tmp/brief_input.yaml --output /tmp/<profile>_<target>_brief.md
+# 3. 派工
+hermes --profile <profile> chat -q "$(cat /tmp/<profile>_<target>_brief.md)" --yolo
+```
+
+**Pitfall**：brief 写到 `/tmp/`，不用 heredoc 嵌 `$(...)`（同 §Brief Guard 上方要点）。
 
 ---
 
