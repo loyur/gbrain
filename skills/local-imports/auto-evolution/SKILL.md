@@ -155,7 +155,7 @@ If `scripts/review_gate.sh --tier high --uncommitted` returns FAIL during a run,
 5. **Codex HTTP 401 root cause** (verified 2026-06-19):
    - `CODEX_API_KEY=*** env sentinel makes Codex CLI 0.141.0 route to `api.openai.com` Responses API-key auth instead of ChatGPT OAuth. Provider returns 401 `Incorrect API key provided: codex-ap****rver`.
    - Diagnosis: `codex doctor` shows wrong endpoint; `env -u CODEX_API_KEY codex doctor` shows ChatGPT OAuth websocket OK.
-   - Fix: in `scripts/codex_review_gate.sh` line ~596, only strip `CODEX_API_KEY` when it matches the `codex-app-server` sentinel — do **NOT** unconditionally `env -u`, which breaks real API-key setups.
+   - Fix: 不得直接调用 `scripts/codex_review_gate.sh`；统一通过 `scripts/review_gate.sh`。原修复 line ~596: only strip `CODEX_API_KEY` when it matches the `codex-app-server` sentinel — do **NOT** unconditionally `env -u`, which breaks real API-key setups.
 6. **Accept Round 01 governance exception** if ALL of:
    - commit is test-only / docs-only, no dispatcher or production behavior change
    - post-hoc GLM direct review on the same diff returns PASS_WITH_NOTE
@@ -486,7 +486,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **修法——Codex 走 OAuth 登录的 2 种方式**：
   1. **修 review_gate wrapper 加 `env -u CODEX_API_KEY` 隔离**（推荐，不动 .env）：
      ```bash
-     # scripts/codex_review_gate.sh codex-cli 分支
+     # 禁止直接调用 codex_review_gate.sh。codex-cli 分支（统一用 review_gate.sh）
      run_with_timeout "$REVIEW_DIR/review_output.txt" \
        env -u CODEX_API_KEY "$CODEX_BIN" review -c "model=\"$CODEX_CLI_REVIEW_MODEL\"" "$@"
      ```
@@ -539,7 +539,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
   ### 边界
   - **允许改动路径（必填）**：
     - `scripts/glm_review.sh`：可加 diagnostics / 修 GLM 422 根因
-    - `scripts/codex_review_gate.sh`：可加 env -u 隔离
+    - `scripts/codex_review_gate.sh`：禁止直接调用。可改为 review_gate.sh wrapper 中添加 env -u 隔离
   - **禁止改动路径**：
     - `scripts/cron/no_agent/auto_evolution_dispatcher.sh`：本轮不动
     - `tests/`：本轮不写新 test
@@ -559,7 +559,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 
 ### Pitfall AE-6：review_gate 工具改完的立即验证（鸡生蛋规避）
 
-- **坑**：修 review_gate 工具（如 `scripts/codex_review_gate.sh` 加 `env -u` 或 `scripts/glm_review.sh` 改 header）后，用 review_gate 本身验证 fix——但 fix 没生效时 review_gate 也跑不通。鸡生蛋。
+- **坑**：不得直接修改旧 gate 脚本（如 `scripts/codex_review_gate.sh` 加 `env -u` 或 `scripts/glm_review.sh` 改 header）后用自身验证——fix 没生效时 gate 也跑不通。鸡生蛋。
 - **修法——3 步独立验证**（不靠 review_gate）：
   1. **bash 语法检查**：`bash -n scripts/<file>.sh` → exit 0
   2. **直接 curl API**（绕开 review_gate）：
