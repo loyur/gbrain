@@ -61,6 +61,8 @@ Choose the run mode before target selection. Do not mix daily cron evidence and 
 
 When the mode is `manual_multi_round`, each round may have its own source gate and source commit, but the AI wiki record is still written once at the end of the run.
 
+> **Cross-ref (2026-06-20)**: 大象派工前的 brief-level guard 见 `skills/devops/hermes-routing-brain/SKILL.md` §Brief Guard — 检测 brief N≥5 项/轮并建议拆成 N 个 manual_single 串行，避免本节 §Dispatch strategy 所述 27B context compaction 中断。执行侧三件套（brief guard + idempotency + 27B scope check）见 `references/manual-single-preflight.md` 与 `references/dispatch-strategy.md`。
+
 ### manual_single idempotency guard (prevent duplicate commit on re-dispatch)
 
 When the same `manual_single` brief is re-dispatched to the 27B tier (a cron retry, a dispatcher timeout that actually succeeded, or a human re-trigger), the 27B has no built-in memory that it already landed the change. Without a guard it re-applies the same patch and produces a **duplicate commit**. This guard runs **after the brief is received but BEFORE fresh verification / the Patch Loop** — it is the earliest check, because its whole point is to avoid redoing finished work.
@@ -639,6 +641,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
 - [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)
 - [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — manual delegate_task fallback when dispatcher is broken
+- [references/dispatch-strategy.md](references/dispatch-strategy.md) — dispatch strategy three-part guard index: brief guard + idempotency + 27B scope check
 - [references/dispatcher-marker-only-sigkill-false-positive.md](references/dispatcher-marker-only-sigkill-false-positive.md) — 2026-06-20 E3 root-cause + fix pattern: marker-only SIGKILL false positive + bash source recursive risk + STATUS_FILE heartbeat recipe (commit `31b3220c`)
 - [references/glm-5.2-heredoc-blindspot.md](references/glm-5.2-heredoc-blindspot.md) — GLM-5.2 blind spot on bash heredoc-in-$(...) diffs
 - [references/manual-multi-round-preflight.md](references/manual-multi-round-preflight.md) — preflight checklist + gate failure disposition matrix

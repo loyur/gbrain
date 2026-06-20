@@ -1,7 +1,7 @@
 ---
 name: hermes-routing-brain
 description: 大象派工决策的轻量入口 skill。只保留语义分类、难度判定、通道选择、派工载体和 Brief 模板；历史事故与长案例按需读 references。
-version: 1.14.0
+version: 1.16.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -12,6 +12,61 @@ metadata:
 # Hermes Routing Brain
 
 > 轻量入口。收到需要派工的任务时加载；默认不加载历史 pitfall 归档。
+
+## 派工 Brief 模板（2026-06-20 落地）
+
+派工前必选对模板，按目标 profile 加载：
+
+- **修复 brief**（派 青蛇/青龙/玄武 做 bug 修复 / cron 错误修复）→ `templates/fix_brief.md`
+- **研究 brief**（派 朱雀 做根因研究 / 跨模块方案设计 / 技术取舍）→ `templates/zhuque_research_brief.md`（**2026-06-20 新增**）
+
+派工命令固定模式（避免 auto-evolution skill Pitfall 6-19 反复踩）：
+
+```bash
+hermes --profile <profile> chat -q "$(cat /tmp/<brief_filename>.md)" --yolo
+```
+
+要点（违反任何一条都会复盘踩坑）：
+
+- brief 写到 `/tmp/<brief>.md`，**不**用 heredoc 嵌 `$(...)`（auto-evolution skill 已记录：nested double-quote + `<<'EOF'` 触发 bash parse error）
+- brief 内**不**含 `***` placeholder（markdown 渲染会把 `***` 当粗斜体开始，截断嵌入的 shell 命令）
+- 用 `terminal(background=true) + notify_on_complete=true` 跑（auto-evolution skill 派工载体）
+- trace_dir 已有 trace 时 brief 内**显式说明** trace 编号起点（避免覆盖 daily_cron trace_01/02）
+
+---
+
+## §Brief Guard：27B context compaction 防护（2026-06-20 落地）
+
+> 2026-06-19 实战事故：manual_multi_round 7 项在 F2 被 "13 compacted messages" 中断（auto-evolution skill Pitfall AE + §Dispatch strategy 已记）。大象靠记忆判断"N≥5 不合并派工"不可靠——需要**派工前 doc-level 主动 check**。
+
+**触发时机**：大象写好 / 读到 brief（自己的或朱雀方案转化的），**派工前**主动 grep brief 内容检测 N≥5。
+
+**检测逻辑**（5 行伪代码）：
+
+```bash
+BRIEF_FILE=/tmp/<brief>.md
+n_items=$(grep -cE '^[0-9]+\.\s' "$BRIEF_FILE")                         # numbered list 计数
+n_kw=$(grep -ioE '([5-9]|[1-9][0-9]+)\s*(项|轮|round)' "$BRIEF_FILE" | grep -oE '[0-9]+' | head -1)
+if [[ "$n_items" -ge 5 || "$n_kw" -ge 5 ]]; then echo "BLOCK: N>=5 → 拆成 N 个 manual_single 串行"; fi
+```
+
+**命中后大象动作**：
+
+1. **拒绝直接派工**（不分流到任何角色）
+2. **输出建议文案**：
+   "Brief 检测到 N≥5 项/轮，27B 单 session context 会在 mid-run 被 compaction 中断（2026-06-19 实证：7 项在 F2 中断）。建议拆成 N 个 manual_single 串行：逐项写 brief → 逐项派工 → 逐项 review_gate+commit。"
+3. **拆分模板**：每个 manual_single brief 引用前一项 commit 为基线，brief 写 `/tmp/qingshe_F{i}_brief.md`（i=1..N）
+4. **串行派工序列**：write brief F1 → dispatch → notify_on_complete → review_gate+commit → write brief F2 → ...
+
+**不命中的情况**（正常派工）：
+
+- brief 只含 1-4 项 → 正常分流派工
+- brief 明确写 "N≤3 rounds, each brief" → 正常 manual_multi_round 派工
+- brief 是单一任务 → 正常派工
+
+**Cross-ref**：auto-evolution SKILL.md §Run Modes → "Dispatch strategy" 有完整 N≥5 context compaction 实证 + dispatch hygiene 规则；`references/manual-single-preflight.md` + `references/dispatch-strategy.md` 含 brief guard + idempotency + 27B scope check 三件套。本段是大象侧的**前置 guard**（派工前主动 check），auto-evolution 段是执行侧的**经验规则**。
+
+---
 
 ## 规则分层原则（主公 2026-06-17 固化）
 
@@ -173,6 +228,70 @@ metadata:
 
 **主公选 A 后（2026-06-15 永久）**：朱雀任何方案（含高后果）都直接落地，**不再主公拍板**。唯一例外：方案歧义 / 元规则变更 / 与已 commit 规则冲突时仍 ask 主公。详见 `references/zhuque-plan-direct-landing-2026-06-15.md`。
 
+## 数据复用型追问分流（已有数据 → 大象直接答，2026-06-19 止损 sweep 实战）
+
+主公追问已有 sweep / 分析报告（如 "X% vs Y% 对比"、"精细到 0.1%"、"短中长分别"、"严格最优 vs 实用最优"）时，**已有数据 → 大象直接答**，**不派执行角色重跑**（避免 30+ min 浪费）。
+
+### 决策表
+
+| 追问类型 | 数据是否已有 | 动作 | 耗时 |
+|---|---|---|---|
+| 已有 stop_pct / 维度内对比/分组（如 5%/6%/7%） | ✅ csv/json 全量 | **大象直接读 + filter + groupby** | <1 min |
+| 新精细网格（0.1% 步长、5.5-7.5% 11 点等） | ❌ 未跑 | 派青蛇（L2）扩展 grid 重跑，**只跑相关 bucket** 提速 | 5-15 min |
+| 替代算法（ATR/trailing 等） | ❌ 需新实现 | 派朱雀出方案 + 青龙执行（L4） | 30+ min |
+| 跨报告对比（如 sweep vs MA stop） | 看 csv 是否同口径 | 大象直接读两份 csv 对齐过滤 | <1 min |
+
+### Pitfall — 已有数据不重跑
+
+`backtest/reports/<sweep>_<date>_trades.csv` 等通常含 stop_pct × lot × bucket 全量（如 11 stop_pct × 1914 lot = 21054 行），足以覆盖绝大多数对比/分组问题。
+
+**避免**：派朱雀 + 青龙重新跑 sweep 浪费 30+ min（朱雀方案 + 青龙跑 + review_gate + commit）。
+**做**：pandas 读 csv → filter bucket → groupby stop_pct → agg 指标，**大象直接答**。
+
+### 复用脚本骨架
+
+```python
+import pandas as pd
+df = pd.read_csv("<sweep>_<date>_trades.csv")
+m = (df["stop_mode"]=="fixed") & (df["trigger_mode"]=="close_next_open") & (df["slippage_rate"]==0.0005)
+df = df[m]
+# 按需 filter holding_bucket / vol_bucket / year / ts_code
+# groupby stop_pct, agg {total_pnl=net_pnl.sum(), win_rate=(net_pnl>0).mean(),
+#                         stop_hit=(exit_reason=='stop_loss').mean(), max_dd, sharpe}
+```
+
+### 报告三层结论（避免主公拿单点当真）
+
+sweep 报告"最优点"是单点，但实战应区分：
+
+- **严格最优**：网格内 PnL/夏普/胜率三冠（可能非整数，如 7.4%）
+- **实用最优**：整数 stop_pct + 落在高原创内（CV<1% 平坦区，如 7.0%）
+- **分水岭**：某指标突变点（中线盈亏分水岭 6.3% / 短线 PnL 峰）
+
+**主公通常要"实用最优 + 分水岭信息"**，**不要机械取严格最优**——报告里要明确三层，避免主公拿非整数当答案。
+
+### 二次追问的派工边界（实测范式）
+
+| 主公问 | 动作 | 耗时 |
+|---|---|---|
+| "5%/6%/7% 各自效果" | 大象直答（filter+groupby） | <1 min |
+| "X% 精细到 0.1%" / "6.2% 怎么样" | 派青蛇跑细网格（只跑相关 bucket） | 5-15 min |
+| "X% 是最优吗" | 大象直答 26 点表（已在 sweep 报告） | <1 min |
+| "ATR vs fixed" | L4：朱雀方案 + 青龙执行 | 30+ min |
+| "扩展到 20+ stop_pct" | 派青蛇扩展 grid（保留已有，只跑新增） | 10-20 min |
+
+### 反例信号（命中其一就要警觉 + 立即复用 csv）
+
+- 大象准备派朱雀/青龙重跑已有 sweep（30+ min 浪费）
+- 主公问 "X vs Y" 但 sweep 报告里已有 X 和 Y 数据
+- 大象没看 `_trades.csv` / `_report.json` 就开始派工
+- 报告给单点最优但没说明高原创/分水岭
+- 大象用"朱雀建议"代笔（按 Pitfall 66，**主公问"X 最优吗"答案必须大象直答，不挂朱雀标签**——除非主公明示）
+
+### 实战背景
+
+2026-06-19 止损 sweep：主公连续 3 次追问（"5%/6%/7% 各自效果" → "6.2% 精细度" → "6.3% 最优吗"）。前两次大象直答 trades.csv + 派青蛇跑细网格，第三次大象直接答"严格按 26 点 sweep 7.4% 是 PnL/夏普/胜率三冠，6.3% 是分水岭"。3 次追问 < 5 min 完成，无重跑浪费。
+
 ## 难度判定（四级，主公 2026-06-16）
 
 | 维度 | L1 简单 0 | L2 中等 1 | L3 困难 2 | L4 特难 3 |
@@ -241,6 +360,27 @@ L4 朱雀场景（仅特难）：
 - 角色：<青蛇/青龙/朱雀/玄武/白虎>
 - 通道：<直派/方案/执行/审查/cron>
 - 载体：<delegate_task/Kanban/hermes --profile/cronjob/无法派工>
+
+### 用户约束（朱雀派工必填）
+> 派朱雀时，**必须**从 memory / user profile / rules 收集主公已知偏好作为硬约束传给方案。
+> 朱雀方案以技术最优为默认推荐，但主公偏好约束**优先级高于**技术最优（如"偏好本地 > 零代码修改"）。
+
+- **已知主公偏好**：
+  - `<偏好 A>`（如"优先使用本地/已有订阅，不另付费"）
+  - `<偏好 B>`（如"不改源码优先于配置变更"）
+  - 来源：memory / user profile / 历史指令
+- **约束优先级**（如适用）：
+  - `<约束 1>` > `<约束 2>` > `<约束 3>`——按主公历史纠正排列
+- **本 brief 已包含的约束**：
+  - `<列 1-3 条>`：本条约束在本 brief 中如何体现（如"brief 已写 '主公偏好本地' → 本地方案 ≥ 云端方案"）
+- **未传递的约束风险**：
+  - 如果本段未填 → 朱雀可能按"纯技术最优"推荐，与主公偏好冲突 → 主公纠正 → 重派
+
+**反例**（2026-06-18 gbrain embedding 切回本地实战）：
+- 朱雀约束方案推荐 Zhipu cloud（零代码修改）> 本地 llama-server（改源码）
+- 主公纠正"要用本地 embedding，怎么改云端了"
+- 根因：brief 未列出"主公偏好本地 > 零代码修改"作为硬约束
+- 应填：`本地 > 云端（主公历史指令）`
 
 ### 边界
 - **允许改动路径（必填）**：
@@ -607,6 +747,38 @@ L4 朱雀场景（仅特难）：
   - 派工 brief：明确 started_at 变量 + rc 分流公共 echo + started_at 变量 + 3 项验证 + review_gate + commit
   - subagent 跑：28 API call 完成 + diff 13+ / 13- 落到文件 + review_gate 跑过 + crystallize done + 准备 commit 时 600s 撞上限
   - 大象 4 步恢复：① `git status` 看到 M 68f17d30.sh → ② `git diff` 确认 13+ / 13- 符合 brief + 独立 rc==0 (`true`) / rc!=0 (`false`) 验证 PASS → ③ 大象不 commit（按 SOUL 红线 7）→ ④ 报主公给 3 选项（A 派青龙重做 commit / B 接受 M 状态 / C 主公手动 commit）
+
+## Pitfall 68：执行角色回传"残留风险"必须主动清理后再 DONE（2026-06-18 实战新增）
+
+- **坑**：青龙/白虎/青蛇执行方案后，回传报告带 `residual_risks` 字段（如"翻译条件路径未加超时"/"evidence 窗口可能误匹配"等）。大象收口时只做 2 件套 + 状态行汇报主公 → 主公说"残留风险也处理一下" → 需再派一轮清理。**残留风险不处理 = 收口未完成**。
+- **真实案例**（2026-06-18 auto-evolution 方案 A 执行）：
+  - 青龙执行 dispatcher 韧性加固，回传 3 条残留风险：
+    1. baihu 翻译条件路径保留（QINGSHE_BAIHU_TRANSLATE=1 时启用）但无超时保护
+    2. evidence check 10 分钟窗口可能误匹配手动 commit
+    3. mock/fake hermes 路径 shadow 验证未做
+  - 大象收口汇报时只列了"残留风险" → 主公说"残留风险也处理一下"
+  - 大象再派一轮清理：移除翻译条件路径代码 + 收紧 evidence grep 到 auto-evolution 相关 commit → review_gate + commit (`e5b3fd16`)
+- **修法**——执行角色回传带 `residual_risks` 时，大象收口前必须：
+  1. **分类**（看每条风险的性质）：
+     - **代码风险**（条件路径/死代码/超时缺口/边界未保护）→ **同轮清理**：直接 patch 或派简修 → review_gate + commit
+     - **验证风险**（mock 未做/edge case 未测）→ **接受 + 记录**：收口时标注"已知验证缺口，不阻断"
+     - **环境风险**（27B 断连/provider 限速等基础设施）→ **报主公**：不自己修
+  2. **代码风险必须处理**（不留给主公说"处理一下"）：
+     - 每一条代码风险直接改（patch / write_file）
+     - bash -n / static constraint verify
+     - review_gate + commit（独立 commit，不 amend 执行角色的 commit）
+     - 验证后合并到收口汇报的"已处理残留风险"段
+  3. **验证风险标注**（不在代码中修，但收口汇报显式标注原因）
+- **brief 防御**——派工 brief 加段要求执行角色：
+  - 代码风险尽量在本轮同 commit 修
+  - 验证风险可标注但不应有代码风险遗留
+  - 不可离的代码风险写明原因（"需朱雀决策/需主公授权/scope 限制"）
+- **不变量**：
+  - 代码风险必须同轮清理——不留给主公再纠正
+  - 验证风险必须标注——不在代码中修但要明确标注"已知，未修"
+  - 大象不提交业务 commit（SOUL 红线 7）——清理只改配置/路径/超时/边界
+  - 清理 commit 独立于执行角色 commit——便于 path 抽查区分两组改动
+- **反例信号**：执行角色回传含 `residual_risks` 段 → 逐条分类处理后再报主公 DONE
 
 ## Pitfall 66：派工后收口汇报"X 建议"标签的 X 必须 = 实际执行角色，禁止代笔"朱雀建议"（2026-06-17 主公两次纠正）
 
@@ -1322,9 +1494,10 @@ L4 朱雀场景（仅特难）：
      - **不变量**：不写代码、不跑业务脚本；不预先 commit；不预设根因；末尾给主公 A/B/C 决策（不直接派）
   2. **派朱雀**（20-40 min）：
      - **入口**：`hermes --profile zhuque chat -q "$(cat /tmp/zhuque_brief_<task>.md)" --yolo --cli -Q`
-     - **brief 必含 8 段**（按朱雀能一次到位产出方案为目标）：
+     - **brief 必含 9 段**（按朱雀能一次到位产出方案为目标）：
        - 任务定位（朱雀只研究不执行）
        - 背景（事实摘要 + 关联文档指针）
+       - **用户约束（必填）**：从 memory / user profile 收集主公已知偏好作为硬约束，参考 Brief 模板 §用户约束（朱雀派工必填）。**必须**显式列出会改变推荐优先级的偏好（如"主公偏好本地 > 零代码修改"）
        - 关键证据（已采集、可直接读文件验证）
        - 已排除假设（带证据）
        - 待评估假设（带优先级）
@@ -1415,6 +1588,146 @@ L4 朱雀场景（仅特难）：
 | 派工后 2 件套发现越界 commit 的 5 步诊断（dispatcher self-audit 不可信，2026-06-16 实战） | 本文件 § Pitfall 51a |
 | 派工完成后发现阻塞项 → 先派朱雀后给 A/B/C（2026-06-16 实战） | 本文件 § Pitfall 51b |
 | `.hermes/skills/` 缺 `__init__.py` → `python3 -m skills.X` ModuleNotFoundError（review_gate crystallize 必踩，2026-06-17 实战） | 本文件 § Pitfall 63 |
-| 立项 → 朱雀方案 → 青龙执行 → 大象验收 派工链完整模板（2026-06-17 I-001 实战） | 本文件 § Pitfall 64 |
+| 立案 → 朱雀方案 → 青龙执行 → 大象验收 派工链完整模板（2026-06-17 I-001 实战） | 本文件 § Pitfall 64 |
+| Gbrain 本地 Embedding 基础设施踩坑（LLAMA_API_KEY 环境变量覆盖 --api-key、gbrain auto-launch 继承 env、切换后端完整工作流） | `references/gbrain-embed-bootstrap-known-issues.md` |
 | delegate_task 600s 超时卡在 commit 步骤 → 文件已改未 commit 恢复模式（2026-06-17 68f17d30 二次重构实战） | 本文件 § Pitfall 65 |
 | 大象收口汇报"X 建议"标签的 X 必须 = 实际执行角色，禁止代笔"朱雀建议"（2026-06-17 实战 + 主公两次纠正） | 本文件 § Pitfall 66 |
+## Pitfall 70：派工 Brief 传参用 heredoc 嵌 `$()` 必爆 bash EOF → 必须先写文件再 `$(cat <path>)`（2026-06-19 实战新增）
+
+- **坑**：`hermes --profile <p> chat -q "$(cat <<'BRIEF' ... BRIEF)"` 的嵌套组合（heredoc + command substitution）在 bash 解析阶段爆 `bash: unexpected EOF while looking for matching ')'` 或 `bash: unexpected end of file`。**dispatcher 完全没启动**（无 stdout / 立即 exit code 2），大象看到 "Background process started" 但实际**派工从未发生**。
+- **症状**：
+  - `terminal(background=true)` 返回 `Background process started` + `exit_code=0`（wrapper 成功）
+  - 实际派工命令**立即**返回非 0（exit code 2 = bash 解析错）
+  - `process(action='poll')` 立即 status=completed / exit_code=2
+  - 输出尾部含 `bash: unexpected EOF while looking for matching ')'` 或 `bash: unexpected end of file`
+  - 主公可能数小时才发现 "朱雀没跑"
+- **真实案例**（2026-06-19 止损 sweep 派 zhuque 实战）：
+  - 大象派 zhuque 第一次：`hermes --profile zhuque chat -q "$(cat <<'BRIEF' ... BRIEF)" --yolo` 嵌了 heredoc
+  - 派工命令 exit code 2 + 输出尾部 `bash: unexpected EOF while looking for matching ')'`
+  - 修法：`write_file` 写 brief 到 `/tmp/stop_loss_brief.md` → `hermes --profile zhuque chat -q "$(cat /tmp/stop_loss_brief.md)" --yolo` → 成功
+- **根因机理**：
+  - bash 的 command substitution `$()` 与 heredoc `<<'BRIEF'` 在嵌套时**容易错配**——尤其是 brief 体内含 `)`、单引号、反引号、美元符号、中文时
+  - bash 4.x 之后对嵌套更严格，heredoc body 内出现 `)` 会让 `$()` 提前闭合
+  - `<<'BRIEF'`（带引号）的目的是禁止 body 内变量展开，但**不**防 `)` / 嵌套语法错
+  - 错用后 bash 在解析阶段就退出，**dispatcher wrapper 都没启动**，只看到 "Background process started" 是 wrapper 层的伪成功
+- **修法——Brief 必须先写文件再读，3 步固定**：
+  1. **`write_file` 写 brief** 到 `/tmp/<task>-brief.md`（避免任何 shell 转义/嵌套问题）
+     ```python
+     write_file(path="/tmp/<task>-brief.md", content="<完整 brief>")
+     ```
+  2. **派工命令**用 `$(cat <file>)`（**纯** command substitution，无 heredoc）：
+     ```bash
+     hermes --profile <p> chat -q "$(cat /tmp/<task>-brief.md)" --yolo --cli -Q
+     ```
+  3. **写完立即 cat 验证**（防御性，~3 秒）：
+     ```bash
+     head -3 /tmp/<task>-brief.md && wc -l /tmp/<task>-brief.md
+     ```
+- **反例信号**（命中其一就要警觉 + 改用 file 模式）：
+  - 派工命令含 `chat -q "$(cat <<'BRIEF' ... BRIEF)"` 或 `<<EOF` 嵌套
+  - 派工命令含 `heredoc` + `$()` 同时出现
+  - brief 体超过 5 行（多行 + 嵌套 + 容易爆）
+  - brief 体含 `)`、反引号、shell 特殊字符
+  - 派工输出尾部含 `bash: unexpected EOF` / `syntax error: unexpected end of file`
+  - `process(action='poll')` 立即 status=completed / exit_code=2（**不要**只信 wrapper 层的 "Background process started"）
+- **不变量**：
+  - **Brief 必先写文件**（`write_file` 工具），不直接用 `cat <<EOF` 嵌到派工命令里
+  - 派工命令的 brief 来源只能是 `$(cat <file>)` 形式（纯 command substitution）
+  - 写完 brief 必 `head` / `wc -l` 验证（不靠 write_file 工具自报）
+  - 派工后必看 `process(action='poll')` 的实际 exit_code（不靠 wrapper 层的 "Background process started" 伪成功）
+- **与已有 Pitfall 的对比**：
+  - **Pitfall 57** = "hermes CLI 派工 flag 错误（`-z` vs `-q`）"（**flag 维度**）—— 本 Pitfall 是 **brief 传参**维度
+  - **Pitfall 60** = "hermes chat 长任务 stdout 缓冲陷阱"（**输出捕获**层）—— 本 Pitfall 是**输入组装**层
+  - **Pitfall 65** = "delegate_task 600s 超时卡在 commit 步骤"（**subagent 端**）—— 本 Pitfall 是**bash 端**解析错
+  - 三 Pitfall 互补覆盖派工命令生命周期的不同切面（flag / 输入组装 / 输出捕获 / subagent 端）
+- **实战背景**（2026-06-19 止损 sweep 派 zhuque）：
+  - 大象 brief 含多行 markdown + 中文 + `)` + 嵌套引号
+  - 派工：`hermes --profile zhuque chat -q "$(cat <<'BRIEF' ...)"` 嵌 heredoc
+  - bash 立即 exit code 2，输出尾部 `bash: unexpected EOF while looking for matching ')'`
+  - 大象改用 `write_file` 写 `/tmp/stop_loss_brief.md` → `$(cat /tmp/stop_loss_brief.md)` → 派工成功
+  - 浪费 ~3 min（第二次派工前才发现 wrapper 伪成功）
+
+| 派工 Brief 传参用 heredoc 嵌 `$()` 必爆 bash EOF → 必须先写文件再 `$(cat <path>)`（2026-06-19 实战） | 本文件 § Pitfall 70 |
+
+## Pitfall 71：Brief 写脚本含 token 必用 `***` 占位符 → markdown 截断 sed/heredoc → 必须 Python 脚本 + 运行期 .replace（2026-06-19 实战新增）
+
+- **坑**：大象写派工 brief 时，brief 体里要包含"修改某个含 `$API_KEY_VALUE` / `*** 的 sed 命令"——大象本能用 `***` 或类似字符代替 token 字面（怕泄露）。但 markdown 渲染把 `*** token` 解析为粗体+斜体的开始标记，**截断该行**——sed 命令在 markdown 渲染后变成 `sed -i '' 's|pattern|*** <BREAK>`，bash 解析直接报 `syntax error`。派工后 27B 拿到截断的 brief 完全跑不动。
+- **症状**：
+  - 大象 `write_file` brief 含 `***` 占位
+  - `read_file` 读出来发现 `***` 之后整行被截断
+  - 派工后 27B 报 `bash: syntax error: unexpected end of file`
+  - 或 sed 命令缺闭合引号直接报 `unterminated 's' command`
+- **真实案例**（2026-06-19 review_gate 修复 brief 实战）：
+  - 大象 brief 用 `***` 占 token 隐藏 GLM review.sh header 里的 `*** 4 次写 brief，4 次都被 markdown 截断
+  - 最后用 Python 脚本（brief 中含完整 python 脚本）+ `new_template.replace('***, '$API_KEY_VALUE')` 在 python 运行期替换 → 完美解决
+- **修法——3 选 1**：
+  1. **Python 脚本 + 运行期 .replace**（**实战采用**）：
+     ```python
+     # brief 里的 Python 脚本
+     old = '-H "x-api-key: $API_KEY_VALUE" \\'
+     new_template = '-H "Authorization: Bearer *** \\'  # 写入时字面包含 ***
+     new = new_template.replace('***', '$API_KEY_VALUE')  # 运行期替换
+     ```
+     优点：brief 文件里含 `***`（无 markdown 截断），python 替换为真实 `$API_KEY_VALUE` 字面，bash 执行时 bash 展开为真实 token
+  2. **完全不用占位符，直接写 `$API_KEY_VALUE` 字面**（推荐）：
+     ```bash
+     sed -i '' 's|x-api-key: \$API_KEY_VALUE|Authorization: Bearer *** scripts/glm_review.sh
+     ```
+     sed search 部分用 `\$` 转义避免 bash 展开 $API_KEY_VALUE；replace 部分保持字面 `$API_K...bash 不会在 sed 操作时展开
+     优点：最直接，无 placeholder 风险
+  3. **dquote 嵌单引号 + 多次 escape**（不推荐，容易错）：
+     ```bash
+     sed -i '' 's|x-api-key: '"'"'\$API_KEY_VALUE'"'"'|Authorization: Bearer *** shell 嵌套引号复杂，易错
+     ```
+- **不变量**：
+  - 写 brief 含 token / `$VAR` 引用时，**绝**不 用 `***` 或 `XXX` 或 `<token>` 等占位符
+  - 直接用字面 `$VAR` 即可——bash 不会在 sed/python 操作时展开，bash 执行脚本时才会展开
+  - 如必须用占位符（避免 token 在 brief 里裸跑），用 `.replace('***', '$VAR')` 在运行期替换
+  - **写完 brief 必 `head` / `read_file` 验证**：`head -50 /tmp/<task>-brief.md | grep -n '***'` → 出现就改
+- **反例信号**（命中其一就要警觉 + 改用字面 `$VAR`）：
+  - brief 文件含 `***` 字符（不论是否被 markdown 截断）
+  - sed / heredoc 命令末尾是 `*** bash 解析必爆
+  - 派工后 27B 报 `bash: syntax error` / `unterminated` / `unexpected EOF`
+  - brief 文件 read 出来发现 `***` 后整行消失
+- **与已有 Pitfall 对比**：
+  - Pitfall 70 = "Brief heredoc 嵌 `$()` 必爆 bash EOF"（**shell 嵌套语法**层）
+  - Pitfall 71（本 Pitfall）= "Brief 用 `***` 占位 → markdown 截断 sed"（**markdown 渲染**层）
+  - 两 Pitfall 互补：Pitfall 70 是 shell 解析层；Pitfall 71 是 markdown 渲染层
+- **实战背景**（2026-06-19 review_gate 修复 brief）：
+  - 大象 brief 4 次重写都用 `***` 占位 → 4 次都被截断
+  - 浪费 ~5 min（每次重写 + read_file 验证 + 写 brief）
+  - 最终改用 Python 脚本（brief 内含完整 python） + `new_template.replace('***, '$API_KEY_VALUE')` → 1 次过
+  - 教训：以后写 brief 含脚本命令，**直接用字面 `$VAR`**，**绝**不 用 `***` 占位
+
+## Pitfall 72：改 review_gate / 鉴权/凭证类工具的派工必加 sentinel detection 步骤（2026-06-19 实战新增）
+
+- **坑**：派 27B 修 review_gate 工具（GLM 422 + Codex 401）时，brief 写"加 `env -u CODEX_API_KEY` 隔离"——但**不**告诉 27B 检查 `CODEX_API_KEY` 是否真实 key（用户 API key）vs sentinel（`codex-app-server` placeholder）。如果 27B 无条件 `env -u`，**会误伤真实 key 环境**（CI / API-key-only 部署）。
+- **真实案例**（2026-06-19 Codex 401 修复）：
+  - 27B 跑完发现无条件 `env -u CODEX_API_KEY` 误伤真实 key → 主动改为**条件式 sentinel stripping**（`if [[ "$CODEX_API_KEY" == "codex-app-server" ]]; then unset CODEX_API_KEY; fi`）
+  - 这个偏离 brief 字面但**严格更优**——保留真实 key 兼容 CI
+- **修法——派工前 brief 显式列 sentinel / placeholder 模式**：
+  ```markdown
+  ### Sentinel 探测（先做再改）
+  - 检查 `CODEX_API_KEY` 实际值：是真实 key（`sk-xxx...`）还是 sentinel（`***` / `codex-app-server`）？
+  - 仅 strip sentinel；不 strip 真实 key（避免误伤 CI/API-key-only 部署）
+  - 条件式：`if [[ "$CODEX_API_KEY" == "<sentinel_value>" ]]; then unset CODEX_API_KEY; fi`
+  ```
+- **3 类高后果改动 brief 必加"防误伤"段**：
+  1. **鉴权/凭证/认证类**（review_gate / oauth / token / api_key）：
+     - 加 sentinel detection
+     - 加"仅 strip sentinel，不动真实 key"
+  2. **路径类**（CRITICAL_PATH / default_path / fallback_path）：
+     - 加"区分用户 path vs system path"
+     - 加"preserve user override"
+  3. **配置类**（default_model / fallback_provider / timeout）：
+     - 加"区分 user config vs system default"
+     - 加"preserve user explicit value"
+- **与 Pitfall 62 对比**：
+  - Pitfall 62 = "跨 profile soft guard 阻止 subagent 写其他 profile 的 SKILL.md"（**文件边界**层）
+  - Pitfall 72（本 Pitfall）= "改鉴权工具的派工必加 sentinel detection"（**误伤防御**层）
+  - 两者都涉及 subagent 越界但**方向不同**：Pitfall 62 是 subagent 越界写（被拦）；Pitfall 72 是 subagent 改工具时可能误伤（防御）
+- **实战背景**（2026-06-19 review_gate 修复）：
+  - 大象 brief 写"无条件 `env -u CODEX_API_KEY`" → 27B 主动改条件式 → 避免 CI 误伤
+  - 浪费 ~3 min（重写 brief 解释 sentinel 探测）
+  - 教训：以后改鉴权/凭证/配置类工具，brief 必加"sentinel detection"段
+
