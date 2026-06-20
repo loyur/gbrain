@@ -186,6 +186,36 @@ def _is_trivial(text: str) -> bool:
     return bool(_TRIVIAL_RE.match(text))
 
 
+# #6: Medium-value assistant max length
+_SYNC_MEDIUM_ASST_LEN = 1000
+
+
+def _is_high_value_turn(user_content: str) -> bool:
+    """Classify turn by content importance.
+
+    High-value (full capture):
+      - user message >200 chars
+      - contains decision/analysis/business-critical keywords
+      - contains digits (suggesting numbers/data)
+    Medium-value (assistant capped at 1000 chars): everything else.
+    Low-value turns are already filtered by _is_trivial() in sync_turn.
+    """
+    text = (user_content or "").strip()
+    if len(text) > 200:
+        return True
+    # Keywords suggesting decisions, analysis, proposals
+    keywords = ["建议", "决定", "方案", "决策", "分析", "结论", "总结",
+                "recommend", "decide", "decision", "proposal", "summary",
+                "analyze", "conclusion", "plan"]
+    for kw in keywords:
+        if kw in text:
+            return True
+    # Contains digits -> likely contains numbers/data
+    if re.search(r"\d{2,}", text):
+        return True
+    return False
+
+
 def _clean_for_capture(text: str) -> str:
     """Strip injected context tags from content before writing."""
     return _CONTEXT_TAG_RE.sub("", text or "").strip()
@@ -330,7 +360,11 @@ class RainevoMemoryProvider(MemoryProvider):
         self._prefetch_thread: Optional[threading.Thread] = None
 
         # Sync (background capture)
-        self._sync_thread: Optional[threading.Thread] = None
+        self._sync_queue: List[tuple] = []        # #1: pending queue
+        self._sync_queue_lock = threading.Lock()  # #1: queue lock
+        self._sync_worker: Optional[threading.Thread] = None  # #1: single worker
+        self._sync_worker_stop = threading.Event()  # #1: graceful shutdown
+        self._sync_fail_count: int = 0           # #3: consecutive failure counter
         self._sync_lock = threading.Lock()
         self._turn_count: int = 0
         self._session_slug: str = ""
@@ -358,6 +392,17 @@ class RainevoMemoryProvider(MemoryProvider):
             f"hermes-session/{_today_str()}/{_short_sid(session_id)}"
         )
         self._turn_count = 0
+        # #1: Reset sync worker state on re-initialize.
+        self._sync_fail_count = 0
+        self._sync_queue.clear()
+        self._sync_worker_stop.clear()
+        if not self._sync_worker or not self._sync_worker.is_alive():
+            self._sync_worker = threading.Thread(
+                target=self._sync_worker_loop,
+                daemon=True,
+                name="rainevo-sync-worker",
+            )
+            self._sync_worker.start()
         logger.debug(
             "Rainevo initialized: session=%s slug=%s write=%s",
             session_id, self._session_slug, self._write_enabled,
@@ -413,7 +458,10 @@ class RainevoMemoryProvider(MemoryProvider):
         session_id: str = "",
         messages: Optional[List[Dict[str, Any]]] = None,
     ) -> None:
-        """Persist a valuable turn via read→merge→write (non-blocking)."""
+        """Persist a valuable turn via read→merge→write (non-blocking).
+
+        Uses a single worker thread + queue to guarantee turn ordering.
+        """
         if not self._write_enabled:
             return
 
@@ -423,34 +471,68 @@ class RainevoMemoryProvider(MemoryProvider):
         if _is_trivial(user_content) and len(assistant_content) < _SYNC_MIN_ASSISTANT_LEN:
             return
 
+        # #6: Capture granularity — classify turn value.
+        is_high_value = _is_high_value_turn(user_content)
+
         # Thread-safe turn counter.
         with self._sync_lock:
             self._turn_count += 1
             turn_num = self._turn_count
 
-        slug = self._session_slug
         user_c = _clean_for_capture(user_content)[:_SYNC_MAX_CONTENT_LEN]
         asst_c = _clean_for_capture(assistant_content)[:_SYNC_MAX_CONTENT_LEN]
+
+        # #6: Truncate assistant content based on value tier.
+        if not is_high_value:
+            # Medium-value: assistant summary capped at 1000 chars.
+            asst_c = asst_c[:_SYNC_MEDIUM_ASST_LEN]
+
         turn_entry = _format_turn_entry(turn_num, user_c, asst_c)
 
-        def _sync():
+        # #1: Enqueue for serial processing by single worker.
+        with self._sync_queue_lock:
+            self._sync_queue.append((self._session_slug, turn_entry))
+
+        # Ensure worker is running.
+        if not self._sync_worker or not self._sync_worker.is_alive():
+            self._sync_worker = threading.Thread(
+                target=self._sync_worker_loop,
+                daemon=True,
+                name="rainevo-sync-worker",
+            )
+            self._sync_worker.start()
+
+    def _sync_worker_loop(self) -> None:
+        """Background worker: consume sync queue one item at a time."""
+        while not self._sync_worker_stop.is_set():
+            item: Optional[tuple] = None
+            with self._sync_queue_lock:
+                if self._sync_queue:
+                    item = self._sync_queue.pop(0)
+            if item is None:
+                # No work — brief sleep to avoid busy-wait.
+                self._sync_worker_stop.wait(timeout=1.0)
+                continue
+            slug, turn_entry = item
             try:
-                # Read existing session page (fail-open → empty body).
+                # Read existing session page (fail-open -> empty body).
                 existing = _gbrain_get(slug)
                 body = existing if existing else ""
-                # Merge and write back (capture overwrites = last-write-wins).
+                # Merge and write back.
                 merged = (body + "\n\n" + turn_entry) if body else turn_entry
                 _gbrain_capture(slug, merged)
+                # #3: Reset failure counter on success.
+                self._sync_fail_count = 0
             except Exception as exc:
-                logger.warning("Rainevo sync_turn failed: %s", exc)
-
-        # Serialize syncs to preserve turn ordering.
-        if self._sync_thread and self._sync_thread.is_alive():
-            self._sync_thread.join(timeout=5.0)
-        self._sync_thread = threading.Thread(
-            target=_sync, daemon=True, name="rainevo-sync"
-        )
-        self._sync_thread.start()
+                self._sync_fail_count += 1
+                # #3: Consecutive failure alert.
+                if self._sync_fail_count >= 3:
+                    logger.error(
+                        "Rainevo sync: %d consecutive failures (latest: %s)",
+                        self._sync_fail_count, exc,
+                    )
+                else:
+                    logger.warning("Rainevo sync_turn failed: %s", exc)
 
     # -- Session crystallization --------------------------------------------
 
@@ -460,8 +542,11 @@ class RainevoMemoryProvider(MemoryProvider):
             return
 
         # Flush any pending sync first.
-        if self._sync_thread and self._sync_thread.is_alive():
-            self._sync_thread.join(timeout=5.0)
+        # Wait for sync worker to drain.
+        if self._sync_worker and self._sync_worker.is_alive():
+            # Give worker a moment to catch up.
+            self._sync_worker_stop.set()
+            self._sync_worker.join(timeout=5.0)
 
         try:
             summary = _extract_session_summary(messages)
@@ -469,8 +554,18 @@ class RainevoMemoryProvider(MemoryProvider):
                 f"hermes-session/{_today_str()}/"
                 f"crystallization-{_short_sid(self._session_id)}"
             )
-            _gbrain_capture(slug, summary)
-            logger.debug("Rainevo crystallized session to %s", slug)
+            # #7: Check if slug already exists — append rather than overwrite.
+            existing = _gbrain_get(slug)
+            if existing:
+                # Append with a section separator.
+                merged = existing.rstrip() + "\n\n---\n\n" + summary
+                _gbrain_capture(slug, merged)
+                logger.debug(
+                    "Rainevo crystallized (appended) to %s", slug
+                )
+            else:
+                _gbrain_capture(slug, summary)
+                logger.debug("Rainevo crystallized session to %s", slug)
         except Exception as exc:
             logger.warning("Rainevo on_session_end failed: %s", exc)
 
@@ -531,9 +626,29 @@ class RainevoMemoryProvider(MemoryProvider):
     # -- Lifecycle -----------------------------------------------------------
 
     def shutdown(self) -> None:
-        for t in (self._prefetch_thread, self._sync_thread):
-            if t and t.is_alive():
-                t.join(timeout=5.0)
+        # #1: Signal worker to stop.
+        self._sync_worker_stop.set()
+        if self._sync_worker and self._sync_worker.is_alive():
+            self._sync_worker.join(timeout=5.0)
+        # Drain remaining queue items in current thread.
+        while True:
+            item: Optional[tuple] = None
+            with self._sync_queue_lock:
+                if self._sync_queue:
+                    item = self._sync_queue.pop(0)
+            if item is None:
+                break
+            slug, turn_entry = item
+            try:
+                existing = _gbrain_get(slug)
+                body = existing if existing else ""
+                merged = (body + "\n\n" + turn_entry) if body else turn_entry
+                _gbrain_capture(slug, merged)
+            except Exception as exc:
+                logger.warning("Rainevo shutdown drain failed: %s", exc)
+                break
+        if self._prefetch_thread and self._prefetch_thread.is_alive():
+            self._prefetch_thread.join(timeout=5.0)
 
 
 # ---------------------------------------------------------------------------
