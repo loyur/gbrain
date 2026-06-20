@@ -39,6 +39,8 @@ _DEFAULT_QUERY_LIMIT = 5        # number of results to retrieve
 _SYNC_MIN_ASSISTANT_LEN = 50    # skip turns with very short assistant output
 _SYNC_MAX_CONTENT_LEN = 20_000  # cap per-turn capture (chars)
 _MAX_SESSION_SUMMARY_TURNS = 40 # cap turns included in crystallization
+_SESSION_PAGE_MAX_CHARS = 50_000  # #3: cap per session page
+_CAPTURE_CONDENSE_THRESHOLD = 500  # #3: content above this gets condensed
 
 # Messages not worth capturing (trivial acknowledgements).
 _TRIVIAL_RE = re.compile(
@@ -196,8 +198,9 @@ def _format_prefetch_context(results: List[Dict]) -> str:
         total += len(line)
     if not lines:
         return ""
+    # #7: Include source tag for visibility.
     intro = (
-        "Background context from the rainevo knowledge base. "
+        "📚 知识库命中 — Background context from the rainevo knowledge base. "
         "Use silently when relevant; do not force it into the conversation."
     )
     body = "\n".join(lines)
@@ -257,12 +260,67 @@ def _short_sid(session_id: str) -> str:
     return sid[:12] if sid else "default"
 
 
+def _condense_for_capture(text: str) -> str:
+    """Condense long content to key points (#3 capture granularity).
+
+    Preserves lines containing numbers, decision keywords, or substantial
+    content; drops repetitive low-signal filler.
+    """
+    if len(text) <= _CAPTURE_CONDENSE_THRESHOLD:
+        return text
+    lines = text.strip().split("\n")
+    key_lines: List[str] = []
+    _condense_kws = [
+        "结论", "决定", "方案", "决策", "分析", "总结", "结果",
+        "conclusion", "decision", "result", "summary", "plan",
+    ]
+    for line in lines:
+        s = line.strip()
+        if not s:
+            continue
+        # Keep lines with digits, keywords, or the first few lines.
+        if (re.search(r"\d", s)
+                or any(kw in s.lower() for kw in _condense_kws)
+                or len(key_lines) < 3):
+            key_lines.append(s[:200])
+        if len(key_lines) >= 10:
+            break
+    if not key_lines:
+        return text[:_CAPTURE_CONDENSE_THRESHOLD]
+    return "Key points:\n" + "\n".join(key_lines)
+
+
+def _merge_session_page(existing: str, new_entry: str) -> str:
+    """Merge new entry into existing session page, enforcing page cap (#3).
+
+    When the combined page exceeds _SESSION_PAGE_MAX_CHARS, trims oldest
+    content from the front to stay within budget.
+    """
+    combined = (existing + "\n\n" + new_entry) if existing else new_entry
+    if len(combined) <= _SESSION_PAGE_MAX_CHARS:
+        return combined
+    # Keep the tail (most recent turns); trim oldest from the front.
+    keep = combined[-_SESSION_PAGE_MAX_CHARS:]
+    # Try to start from a heading boundary for clean markdown.
+    boundary = keep.find("\n## ")
+    if boundary != -1:
+        keep = keep[boundary + 1:]
+    return keep.strip()
+
+
 def _format_turn_entry(
     turn_num: int, user_content: str, assistant_content: str
 ) -> str:
-    """Format a single turn as markdown for the session page."""
-    user_content = _clean_for_capture(user_content)[:_SYNC_MAX_CONTENT_LEN]
-    assistant_content = _clean_for_capture(assistant_content)[:_SYNC_MAX_CONTENT_LEN]
+    """Format a single turn as markdown for the session page.
+
+    Long content is condensed to key points (#3 capture granularity).
+    """
+    user_content = _condense_for_capture(
+        _clean_for_capture(user_content)[:_SYNC_MAX_CONTENT_LEN]
+    )
+    assistant_content = _condense_for_capture(
+        _clean_for_capture(assistant_content)[:_SYNC_MAX_CONTENT_LEN]
+    )
     ts = datetime.now().strftime("%H:%M:%S")
     return (
         f"## Turn {turn_num} ({ts})\n\n"
@@ -595,7 +653,7 @@ class RainevoMemoryProvider(MemoryProvider):
                 existing = _gbrain_get(slug)
                 body = existing if existing else ""
                 # Merge and write back.
-                merged = (body + "\n\n" + turn_entry) if body else turn_entry
+                merged = _merge_session_page(body, turn_entry)
                 _gbrain_capture(slug, merged)
                 # #3: Reset failure counter on success.
                 self._sync_fail_count = 0
@@ -609,6 +667,37 @@ class RainevoMemoryProvider(MemoryProvider):
                     )
                 else:
                     logger.warning("Rainevo sync_turn failed: %s", exc)
+
+    def _drain_sync_queue(self, timeout: float = 10.0) -> bool:
+        """Process all pending queue items in the calling thread (#1).
+
+        Returns True if the queue was fully drained within *timeout*.
+        """
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            item: Optional[tuple] = None
+            with self._sync_queue_lock:
+                if self._sync_queue:
+                    item = self._sync_queue.pop(0)
+            if item is None:
+                return True
+            slug, turn_entry = item
+            try:
+                existing = _gbrain_get(slug)
+                body = existing if existing else ""
+                merged = _merge_session_page(body, turn_entry)
+                _gbrain_capture(slug, merged)
+                self._sync_fail_count = 0
+            except Exception as exc:
+                self._sync_fail_count += 1
+                if self._sync_fail_count >= 3:
+                    logger.error(
+                        "Rainevo drain: %d consecutive failures (latest: %s)",
+                        self._sync_fail_count, exc,
+                    )
+                else:
+                    logger.warning("Rainevo drain failed: %s", exc)
+        return len(self._sync_queue) == 0
 
     # -- Session crystallization --------------------------------------------
 
@@ -673,7 +762,7 @@ class RainevoMemoryProvider(MemoryProvider):
                     # #9: expand=true -> fetch full page content
                     if expand:
                         full = _gbrain_get(r["slug"])
-                        item["content_full"] = (full or "")[:2000]
+                        item["full_content"] = (full or "")[:2000]
                     items.append(item)
                 return json.dumps({"results": items, "count": len(items)})
             except Exception as exc:
@@ -723,7 +812,7 @@ class RainevoMemoryProvider(MemoryProvider):
             try:
                 existing = _gbrain_get(slug)
                 body = existing if existing else ""
-                merged = (body + "\n\n" + turn_entry) if body else turn_entry
+                merged = _merge_session_page(body, turn_entry)
                 _gbrain_capture(slug, merged)
             except Exception as exc:
                 logger.warning("Rainevo shutdown drain failed: %s", exc)
