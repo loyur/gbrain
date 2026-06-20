@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -155,12 +156,37 @@ def _strip_frontmatter(text: str) -> str:
 
 
 def _format_prefetch_context(results: List[Dict]) -> str:
-    """Turn parsed query results into a compact context string."""
+    """Turn parsed query results into a compact context string.
+
+    Prioritizes recent (last 24h) hermes-session/ pages when budget allows.
+    """
     if not results:
         return ""
+    # #5: Sort — recent session pages first, then by score descending.
+    now = datetime.now()
+    session_results = [r for r in results
+                       if r.get("slug", "").startswith("hermes-session/")]
+    other_results = [r for r in results
+                     if not r.get("slug", "").startswith("hermes-session/")]
+
+    def _recency_sort_key(r: Dict) -> float:
+        slug = r.get("slug", "")
+        try:
+            parts = slug.split("/")
+            if len(parts) >= 3:
+                d = datetime.strptime(parts[1], "%Y-%m-%d")
+                return abs((now - d).total_seconds())
+        except (ValueError, IndexError):
+            pass
+        return 0.0
+
+    session_results.sort(key=_recency_sort_key)
+    other_results.sort(key=lambda r: -r.get("score", 0))
+    sorted_results = session_results + other_results
+
     lines: List[str] = []
     total = 0
-    for r in results:
+    for r in sorted_results:
         slug = r.get("slug", "")
         snippet = (r.get("content", "") or "")[:200]
         line = f"- [{slug}] {snippet}".rstrip()
@@ -299,7 +325,8 @@ RAINEVO_QUERY_SCHEMA = {
     "name": "rainevo_query",
     "description": (
         "Search the rainevo knowledge base (GBrain) by semantic similarity. "
-        "Returns relevant pages ranked by relevance."
+        "Returns relevant pages ranked by relevance. "
+        "Set expand=true to retrieve full page content."
     ),
     "parameters": {
         "type": "object",
@@ -311,6 +338,13 @@ RAINEVO_QUERY_SCHEMA = {
             "limit": {
                 "type": "integer",
                 "description": "Max results (default 5, max 20).",
+            },
+            "expand": {
+                "type": "boolean",
+                "description": (
+                    "When true, also return the full page content "
+                    "(first 2000 chars) via a separate gbrain get call."
+                ),
             },
         },
         "required": ["query"],
@@ -358,6 +392,9 @@ class RainevoMemoryProvider(MemoryProvider):
         self._prefetch_result: str = ""
         self._prefetch_lock = threading.Lock()
         self._prefetch_thread: Optional[threading.Thread] = None
+        self._prefetch_skip_counter: int = 0   # #4: empty-result backoff
+        self._prefetch_empty_count: int = 0    # #4: empty-result count
+        self._prefetch_query_cache: Dict[str, float] = {}  # #4: dedup cache
 
         # Sync (background capture)
         self._sync_queue: List[tuple] = []        # #1: pending queue
@@ -396,6 +433,10 @@ class RainevoMemoryProvider(MemoryProvider):
         self._sync_fail_count = 0
         self._sync_queue.clear()
         self._sync_worker_stop.clear()
+        # #4: Reset prefetch rate-limiting state.
+        self._prefetch_empty_count = 0
+        self._prefetch_skip_counter = 0
+        self._prefetch_query_cache.clear()
         if not self._sync_worker or not self._sync_worker.is_alive():
             self._sync_worker = threading.Thread(
                 target=self._sync_worker_loop,
@@ -434,10 +475,45 @@ class RainevoMemoryProvider(MemoryProvider):
         if not query or not query.strip():
             return
 
+        # #4b: Skip trivial queries.
+        if _is_trivial(query):
+            return
+
+        # #4a: Dedup — skip same query within 5-minute window.
+        now = time.time()
+        cached_ts = self._prefetch_query_cache.get(query)
+        if cached_ts and (now - cached_ts) < 300:
+            return
+        self._prefetch_query_cache[query] = now
+        # Evict stale entries (keep cache bounded).
+        stale_keys = [k for k, v in self._prefetch_query_cache.items()
+                      if (now - v) > 300]
+        for k in stale_keys:
+            del self._prefetch_query_cache[k]
+
+        # #4c: Empty-result backoff — skip if in cooldown.
+        if self._prefetch_skip_counter > 0:
+            self._prefetch_skip_counter -= 1
+            return
+        if self._prefetch_empty_count >= 2:
+            self._prefetch_empty_count = 0
+            self._prefetch_skip_counter = 5
+            return
+
         def _run():
             try:
                 results = _gbrain_query(query)
+                # #4c: Track empty results for backoff.
+                if not results:
+                    self._prefetch_empty_count += 1
+                else:
+                    self._prefetch_empty_count = 0
                 ctx = _format_prefetch_context(results)
+                # #8: Prefetch visibility log.
+                logger.info(
+                    "Rainevo prefetch: %d results, %d chars ctx",
+                    len(results), len(ctx),
+                )
                 with self._prefetch_lock:
                     self._prefetch_result = ctx
             except Exception as exc:
@@ -582,18 +658,23 @@ class RainevoMemoryProvider(MemoryProvider):
             if not query:
                 return tool_error("Missing required parameter: query")
             limit = min(int(args.get("limit", _DEFAULT_QUERY_LIMIT)), 20)
+            expand = bool(args.get("expand", False))
             try:
                 results = _gbrain_query(query, limit=limit)
                 if not results:
                     return json.dumps({"result": "No relevant pages found."})
-                items = [
-                    {
+                items = []
+                for r in results:
+                    item: Dict[str, Any] = {
                         "slug": r["slug"],
                         "score": round(r["score"], 4),
                         "content": r["content"][:500],
                     }
-                    for r in results
-                ]
+                    # #9: expand=true -> fetch full page content
+                    if expand:
+                        full = _gbrain_get(r["slug"])
+                        item["content_full"] = (full or "")[:2000]
+                    items.append(item)
                 return json.dumps({"results": items, "count": len(items)})
             except Exception as exc:
                 return tool_error(f"Search failed: {exc}")
