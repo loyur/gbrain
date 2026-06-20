@@ -91,7 +91,48 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - 跨 profile 副本同步：`~/.hermes/profiles/<x>/skills/...` 的 dev 副本常含同一脚本（如 `run_forward_zsjx.sh`），其路径/venv/模型可能与默认不同（`workspace/` vs `skills/`、`.venv/bin/python` vs `venvs/hermes-runtime/bin/python`、`openclaw-smallcode-qwen36-27b-mtp` vs `qwen27b`），**只动注释**，不动行为差异字段。
 - 跨 profile patch 需 `cross_profile=true` 显式开启 soft guard 绕过；`profiles/**` 在 `.gitignore:44` gitignored，跨 profile 编辑不会被 git 跟踪。
 - review_gate 处理：预存 uncommitted 改动在场时，用 `CODEX_REVIEW_PATHS="<本次改动文件>"` 精确 scope review + auto-commit，避免误把别人未提交修改一起 commit。
-- 完整诊断流程、修复模板、跨 profile 同步陷阱、review_gate scope 命令、worked example 详见 `references/cron-fallback-vs-mainpath-health-check.md`。
+- **共因多 job 时合并派工**（`run_tushare_group.sh` 是 `f3287833` + `tushare-ths-member-weekly` 共用脚本，根因在 line 187 时只修一次即同时根治）。
+
+## unified-upgrader registry.yaml `smoke_cmd` 字段被当 shell 命令执行（高频 bug class — 2026-06-20 新增）
+
+症状：cron `last_error` 含 `Script exited with code 2` + stderr 多行 `/bin/sh: <word>: command not found`（典型：`plugin`、`active`、`paths`、`exist`），且 jobs.json `last_error` 含 `rc=127`。unified-upgrader 这类基于 registry.yaml 驱动 cli 的 cron 任务，wrapper 跑 `python3 skills/<x>/cli.py run --all` 时调用 `run_smoke()` → `run_cmd(smoke_cmd, timeout=30)` 把 `smoke_cmd` 字段当 shell 命令直接执行。
+
+根因：registry.yaml 某个组件的 `smoke_cmd: "<english phrase>"` 字段值是**描述性英文短语**而不是合法 shell 命令。典型如：
+
+```yaml
+- name: understand-anything-candidate
+  smoke_cmd: "plugin paths exist; active not switched"   # BUG：注释文字
+```
+
+`cli.py` `run_smoke()` 不区分"真命令" vs "描述文字" → `run_cmd("plugin paths exist; active not switched", timeout=30)` → shell 用 `;` 拆分为多个命令 `plugin` / `paths` / `active` / `exist` → 全部 rc=127。
+
+**次生伤害**（2026-06-20 命中）：unified-upgrader cli 在 smoke 失败时把整个 batch rollback → 已成功更新的 npm 组件（smallcode v1.6.0 / codegraph 1.0.1 / opencode 1.17.8 / claude-code 2.1.183）被一并回滚 → 整个 cron job 报 rc=2。即使 `understand-anything-candidate` 是唯一 smoke 失败组件，rollback 范围会扩大。
+
+诊断两步：
+1. `last_error` 含 `rc=127` + 多个 `<word>: command not found` 模式 → 命中本陷阱
+2. 找 `scripts/cron/<job>.sh` 调用 `python3 skills/<x>/cli.py`，跳到 `cli.py:run_smoke()` 的 `run_cmd(smoke_cmd)`，对照 `skills/<x>/registry.yaml` 每个组件的 `smoke_cmd` 字段；必须是合法 shell 命令（如 `<tool> --version`、`test -d <path>`），不能是英文短语
+
+修复模式：
+- 把 `smoke_cmd` 改成等价的可执行命令，例如：
+  ```yaml
+  smoke_cmd: 'test -d ~/.understand-anything/candidate/repo/.git && [ "$(git -C ~/.understand-anything/candidate/repo rev-parse HEAD)" = "$(git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD)" ]'
+  ```
+- 或最小合规：cli.py 已有短路 `if not smoke_cmd or smoke_cmd in ("n/a", ""): return True, "no smoke test defined"`，把无效描述改成 `"n/a"`（跳过 smoke test）也行
+- 不要把"被影响的 4 个 npm 组件 rollback"算作根因；根因只在 `understand-anything-candidate.smoke_cmd`
+
+预防：
+- 新组件加 registry 时，smoke_cmd 必须能直接 `bash -c "<smoke_cmd>"` 跑通才提交
+- 加 yaml lint 校验：`smoke_cmd: "<english phrase>"` 整行报错 "smoke_cmd must be a valid shell command or 'n/a'"
+- 跨组件批量扫描命令：
+  ```bash
+  for f in skills/*/registry.yaml; do
+    rg 'smoke_cmd:\s*"[^"]*[a-z]{4,}\s+[a-z]{4,}[^"]*"' "$f"
+  done
+  ```
+
+实战（2026-06-20 12:00 巡检）：
+- 命中 `unified-upgrader-weekly` rc=2 → 已派青龙修复（PID 56516，session proc_48f1338b2bad）
+- 完整诊断 + 字节级取证 + 修复模板 + batch rollback 副作用分析详见 `references/cron-unified-upgrader-malformed-smoke-cmd.md`
 
 ## 必读证据
 

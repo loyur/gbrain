@@ -33,3 +33,4 @@ skills:
 onboarding:
   seen:
     tool_progress_prompt: true
+    openclaw_residue_cleanup: true
