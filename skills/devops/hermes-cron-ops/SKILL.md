@@ -1387,7 +1387,86 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - [ ] **不**带 `scripts/` 前缀
       - [ ] 创建后立即 `cronjob(action='list')` 看 script 字段已写入
       - [ ] 对比同 family 兄弟 job 的 `script` 字段格式
-    - **与已有 Pitfall 对比**:
-      - Pitfall 9 = "同一执行角色同任务连续失败 ≥3 次 → 升级朱雀"(升级阈值)
-      - Pitfall 20 = "手动 `cronjob run` 不更新 jobs.json"(元数据)
+    - **与已有 Pitfall 对比**：
+      - Pitfall 9 = ...
+      - Pitfall 20 = ...
       - **本 Pitfall 29 = "script 字段前缀陷阱 + 同 family 对比诊断"**(**配置层**)—— 3 个 pitfall 互补覆盖"升级阈值→元数据→配置"
+
+    ### 30. **dispatcher SIGKILL marker-only false-positive + observability gap**（2026-06-20 E3 实战新增，**新家族分类**）
+
+    **坑**：dispatcher 启动后 wrapper 视角"成功"但 qingshe 实际未跑通，fallback 误把 0 字节 `.start` marker 当 SIGKILL 充分证据，每天走 fallback 浪费 30-40 min。同时存在独立的 code-level bug（commit 37c27606 prompt 让 qingshe `source dispatcher` 无 main guard → 递归隐患）。
+
+    **症状对**（2026-06-20 05:00:05 实战）：
+    - `last_status="ok"` + `last_run_at=05:29:06`（wrapper 视角成功）+ 0 字节 start marker + **无产物**（brief/raw_log/wiki 全没写）
+    - launchd log 时间窗 `hermes-cron` / `auto_evolution` 过滤 → **空**（hermes/qingshe 实际无 SIGKILL）
+    - SIGKILL 命中的是 `com.apple.mdworker.shared`，由 mds[121] 杀（macOS Spotlight 内部）
+    - Python PID 18035 在 05:00:12 启动 → 05:29:21 仍活（**反证 qingshe 启动失败**）
+    - `kern.memorystatus_vm_pressure_level=1`（不是 OOM）
+
+    **家族分类**（新增）：**其他 / marker-only false-positive + observability gap**——不是家族 A（启动期 0 字节 kill）、不是家族 B（运行中段 `Killed: 9`）、不是 jettison（无 hermes/qingshe SIGKILL）。
+
+    **根因**：
+    - `: > "$RUN_MARKER"` 设计上就是 open/truncate 0 字节（marker 本意是"run 已进入 phase"，**不是** SIGKILL 证据）
+    - dispatcher 没写 phase/status/qpid 心跳——只看 marker 无法区分 5 种状态：
+      1. 刚启动，仍在 prewarm
+      2. qingshe 已启动并仍在跑
+      3. parent shell 已死但 qingshe orphan 仍在跑
+      4. 真 SIGKILL
+      5. qingshe 已产出 trace 但 dispatcher stdout 未收口
+    - fallback playbook 没要求用 launchd SIGKILL / qpid / trace growth 三者之一作为硬证据
+
+    **独立 code-level bug**：commit 37c27606 prompt 让 qingshe 执行 `source scripts/cron/no_agent/auto_evolution_dispatcher.sh && next_trace_number "$BRIEF_DIR"`——bash source 无 main guard 会执行全脚本 main path，是**确定性递归隐患**（今天日志没证明已触发，但下次 qingshe 严格执行 prompt 必爆）。
+
+    **修法**（**已 commit `31b3220c`**）：
+    1. dispatcher.sh BRIEF_PROMPT 改：
+       - 删 `source dispatcher && next_trace_number` 字样
+       - 明确写 `Dispatcher has preallocated TRACE_NUM=${TRACE_NUM}`
+       - 明确写 `Do NOT source auto_evolution_dispatcher.sh`
+    2. 新增 `STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"` + `write_status()` helper（runtime artifact 不入 git）
+    3. 9 个阶段写入：marker_created / prewarm_start / prewarm_ok / prewarm_failed / qingshe_spawned / qingshe_wait_done / final_success / final_blocked / final_no_change
+    4. fallback gate 加硬规则——禁止 marker-only 判 SIGKILL，必须满足以下任一：
+       - cron output 明确 `Script exited with code -9/137`
+       - launchd log 有 hermes/qingshe/目标 PID `exited due to SIGKILL`
+       - status.json phase 超阈值无变化 + qpid 不存在 + trace/commit 无增长
+       - 超过 QINGSHE_TIMEOUT + 60s 仍无 final status
+
+    **不修后果**：
+    - daily_cron 每天 5:00 都可能 SIGKILL 误判 → fallback 路径浪费 30-40 min/天
+    - qingshe 严格遵循 37c27606 prompt → 下次递归 dispatcher 链路
+    - wrapper 视角"成功"但产物全无 → 大象反复误派 manual_single
+
+    **诊断 5 步**（任何 dispatcher SIGKILL 必跑）：
+    ```bash
+    # 1. start marker 字节数（0 字节不充分）
+    ls -la /Users/loyuruan/.hermes/reports/agent_artifacts/<date>/auto_evolution_<date>_*.start
+
+    # 2. launchd hermes/qingshe 过滤
+    log show --predicate 'eventMessage CONTAINS "hermes-cron" OR eventMessage CONTAINS "auto_evolution"' --start "<window>" --end "<window>" --style compact
+
+    # 3. SIGKILL 全量（看是不是 mdworker 等无关进程）
+    log show --predicate 'eventMessage CONTAINS "exited due to SIGKILL"' --start "<window>" --end "<window>" --style compact
+
+    # 4. 反证：Python PID 存活时间
+    log show --predicate 'process == "Python" AND eventMessage CONTAINS "Retrieve User"' --start "<window>" --end "<window>"
+
+    # 5. postmortem pressure（辅助）
+    sysctl kern.memorystatus_vm_pressure_level
+    ```
+
+    **实战案例**：2026-06-20 E3 朱雀研究完整时间线 + 修法 + 验证见 `skills/local-imports/auto-evolution/references/dispatcher-sigkill-marker-only-false-positive-2026-06-20.md`（15848 字节 wiki + commit `31b3220c`）。
+
+    **与已有 Pitfall 对比**：
+    - Pitfall 8a (mktemp 字面路径) — wrapper 早期退出
+    - Pitfall 8b (SIGKILL 分家族 A/B) — SIGKILL 现象分类
+    - Pitfall 18 (jettison vs bug 鉴别) — 根因排序
+    - Pitfall 19 (wiki-compile-router 集群) — 集群 SIGKILL
+    - Pitfall 27 (同业务类型 wrapper 治理扩散) — 业务扩散
+    - **本 Pitfall 30 (marker-only false-positive 2026-06-20)** — **observability gap + fallback 误判 + prompt 递归隐患**
+
+    6 个 pitfall 互补覆盖 SIGKILL 现象分类 → wrapper 早期退出 → jettison 根因 → 集群模式 → 业务扩散 → observability gap 全周期。
+
+    **反例信号**（命中其一就是踩坑）：
+    - 看到 0 字节 `.start` marker 直接判 dispatcher SIGKILL → **错**（marker 设计上 0 字节）
+    - fallback 触发后只查 wrapper stdout / 业务日志 → **错**（权威指针是 launchd log + status.json）
+    - 不验证 status.json 9 阶段是否齐全就改 dispatcher → **错**（必须先看现有 observability 状态）
+    - prompt 含 `source <dispatcher>` 字样没察觉 → **下次递归隐患**

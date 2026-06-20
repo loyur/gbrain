@@ -691,11 +691,81 @@ prompt 要求 qingshe `source scripts/cron/no_agent/auto_evolution_dispatcher.sh
   - prompt 显式写 "Do NOT source auto_evolution_dispatcher.sh"
 - **实战**：E3 commit `31b3220c` 删除 unsafe source + 加 TRACE_NUM 预分配段
 
+## Pitfalls (实战 2026-06-20 dispatcher SIGKILL 根因复盘 + 6 commits 落地)
+
+### AE-9：27B mixed commit 含 pre-existing working tree M（commit 越界复发）
+
+**坑**：派工 brief 不显式说明 working tree M（hermes 升级残留 / 第三方工具残留），27B 跑 `git add -A` / `git add .` 时把 pre-existing M 全部 stage + commit，污染 brief 范围外的文件。commit hash N 含的 file count 远超 brief allowed_files；commit message 只描述 brief 任务，但实际 diff 含无关改动。
+
+**症状对**（2026-06-20 E1 ef99ef16 实战）：
+- 派 E1 brief 让 27B 改 `skills/devops/hermes-routing-brain/SKILL.md` 加 §Brief Guard 段
+- commit ef99ef16 实际含 +316 -3 改动（净增 +316 行）vs brief 预期 ~35 行
+- 含 hermes 0.17 update 残留（v1.14.0 → v1.16.0 + 新增"派工 Brief 模板"段 ~282 行）
+- commit message `add brief guard for N>=5 manual_multi_round` 只描述 Brief Guard，**未提 v1.16 update**
+
+**根因**：auto-evolution §Pitfall AE-5 强调 "Use `git diff --cached --stat` (which only shows the staged portion of 27B's actual commit candidate)"——但 E1 27B 用 `git add -A` 把全部 M 一起 stage，**没**遵守 AE-5 的 `git diff --cached` 判 scope 原则。
+
+**修法——brief 模板防御段**（**新派工 brief 必加**）：
+1. **显式列 working tree M 数**（如 `working tree 已有 ~20 M (hermes 0.17 update 残留)`）
+2. **显式禁 `git add -A` / `git add .`**——只用 `git add <allowed_files>` 或 `git add -u <tracked>`
+3. **显式要求 2 件套 path 抽查**——`git show --stat HEAD` 确认只动 allowed_files + working tree M 数不变
+4. **commit message 准确性**——message 应包含 working tree 残留（如有）的来源说明（如 `+ hermes 0.17 update v1.16 routing-brain`）
+
+**不修后果**：commit message 与实际 diff 不一致；git history 混合不同性质改动；git bisect / rebase 难；后续 amend message 需主公明示授权大象 amend。
+
+**反例信号**（命中其一就是踩坑）：
+- 27B commit `git show --stat HEAD` 显示文件数 > brief allowed_files 数
+- working tree 残留 M 在 commit 后消失 = pre-existing 被 commit
+- commit message 与 git show 实际 diff 描述不符
+
+**实战案例**：2026-06-20 E1 commit ef99ef16（routing-brain SKILL.md +316 行 = 35 行 Brief Guard + 281 行 v1.16 update 残留）；主公选 A 接受（commit 留，message 不完美但功能正确）。后续 O2 cd11b4af / O1 21c78505 27B 守规矩只 stage allowed_files = AE-9 防御有效。
+
+---
+
+### AE-10：派工后立即 review+commit 时效铁律（主公 2026-06-20 固化）
+
+**铁律**：subagent（27B / 青龙 / 朱雀 / 青蛇 / 白虎）回执后，**1 turn 内**必须跑完以下 4 步：
+1. 读 stdout + commit hash 解析
+2. `git show --stat <commit_hash>` 验证只动 allowed_files（2 件套 path 抽查）
+3. 跑 `CODEX_REVIEW_PATHS=<allowed_files> bash scripts/review_gate.sh --uncommitted` (defensive double check)
+4. 立即派下一项 subagent（不 idle 等）
+
+**不堆** = governance violation（主公 2026-06-20 指令）：
+- 27B / 青龙 / 朱雀 跑完产物堆在 working tree = 不允许
+- 派工链 N 项串行时，每项 subagent 回执 → 1 turn 内 review_gate + auto-commit + trace + wiki
+- "等等再 commit" = 错；"先派下一项再补 commit" = 错
+
+**实测**（2026-06-20 6 commits 落地）：
+- E3 31b3220c → E9 2ff0f531 → E1 ef99ef16 → O2 cd11b4af → O1 21c78505 → hermes 0.17 2602e31d
+- 6 commits 平均 <2 min review+commit 延迟
+- 无 commit 堆压（每项回执立即收口）
+
+**修法**——大象派工后**绝不**做：
+- ❌ 静默等下一个通知（应该 1 turn 内立即 review+commit）
+- ❌ "先看看其他事再回来 commit"（应该立即）
+- ❌ "等主公确认再 commit"（除非主公 pivot 信号说要等）
+- ❌ 把 review_gate 拖到下个 turn（应该当 turn 跑）
+
+**反例信号**（命中其一就是踩坑）：
+- subagent 回执后超过 1 turn 还没跑 review_gate
+- working tree 有上一轮 subagent 的未 commit 改动
+- git log 显示有 subagent 跑过但没 commit
+
+**与已有 Pitfall 对比**：
+- §"Patch Loop step 0 MANDATORY preflight" — **派工前**门禁（review_gate functional check）
+- AE-10 — **派工后**门禁（subagent 回执 1 turn 内收口）
+- §"Source Gate Scope" — commit 时 CODEX_REVIEW_PATHS 限定
+- 3 段互补：preflight（派工前） → 派工中（subagent 跑） → 收口（AE-10 派工后）
+
+---
+
 ## References
 
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
-- [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (`init-run`, `eval`, `sweep`, preflight help checks)
-- [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — manual delegate_task fallback when dispatcher is broken
+- [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)
+- [references/dispatch-preflight-checklist.md](references/dispatch-preflight-checklist.md) — 派工前 5 步 preflight（brief 文件存在性 / working tree 状态 / trace 编号，2026-06-20 固化）
+- [references/27b-mixed-commit-avoidance.md](references/27b-mixed-commit-avoidance.md) — 27B mixed commit 案例（E1 ef99ef16 含 v1.16 残留）+ reconcile best practice（004d2ca0 33 vs 58 untracked）
+- [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — dispatcher broken pipe fallback paths
 - [references/dispatch-strategy.md](references/dispatch-strategy.md) — dispatch strategy three-part guard index: brief guard + idempotency + 27B scope check
 - [references/dispatcher-marker-only-sigkill-false-positive.md](references/dispatcher-marker-only-sigkill-false-positive.md) — 2026-06-20 E3 root-cause + fix pattern: marker-only SIGKILL false positive + bash source recursive risk + STATUS_FILE heartbeat recipe (commit `31b3220c`)
 - [references/glm-5.2-heredoc-blindspot.md](references/glm-5.2-heredoc-blindspot.md) — GLM-5.2 blind spot on bash heredoc-in-$(...) diffs
