@@ -48,6 +48,22 @@ paths.py
 !/profiles/*/skills/
 !/profiles/*/skills/*
 !/profiles/*/skills/**/*
+
+# profiles/*/ runtime cache — reduce untracked (14 rules)
+profiles/*/.skills_prompt_snapshot.json
+profiles/*/.update_check
+profiles/*/bin/
+profiles/*/cache/
+profiles/*/lsp/
+profiles/*/memories/
+profiles/*/models_dev_cache.json
+profiles/*/processes.json
+profiles/*/reports/
+profiles/*/sessions/
+profiles/*/skills/.bundled_manifest
+profiles/*/skills/.curator_state
+profiles/*/skills/.usage.json
+profiles/*/skills/.usage.json.lock
 /run/
 /state/
 /sessions/
