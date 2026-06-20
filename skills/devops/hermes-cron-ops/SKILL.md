@@ -787,6 +787,11 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - 只看 wrapper log / raw_log 判方向 → 错!权威指针是 LLM 服务端 log
       - 派青龙修 LLM 后端配置 → 错!根因不在 LLM, 在 hermes SDK
     - **实战案例**：`references/dispatcher-broken-pipe-sdkmistake-pattern-2026-06-18.md`（I-003 立项实战 + 5 步鉴别 + 4 指纹 + 修法方向）
+    - **Cross-ref to auto-evolution retry-with-backoff (E2 收口)**: 27B 稳定性三件套之一。当 27B llama-server 长期空闲后 httpx keep-alive 死连接触发的 Broken pipe, auto-evolution §Patch Loop step 8a 已实现 retry-with-backoff（sleep 30s → retry once; 2 次仍 Broken pipe → BLOCKED + 不 commit）。**本 pitfall 21 负责诊断方向（客户端 SDK 病 vs LLM 后端病）；auto-evolution §8a 负责执行侧重试策略。** 二者互补：
+      - 诊断走本 pitfall 5 步鉴别（先 curl health check 排除 LLM 后端）
+      - 执行侧 retry 走 auto-evolution §Patch Loop 8a
+      - 持续 2 次仍 Broken pipe → auto-evolution 判 `BLOCKED`, 不 commit; 本 pitfall 表明应升级朱雀（I-003 已立项）
+    - **Note**: 本 pitfall 不修改 hermes SDK（上游源码）、不修改 dispatcher（E3 已硬 commit 31b3220c）。修法方向：若诊断后确认客户端病且 auto-evolution retry 仍失败, 等朱雀方案, 临时不开工。
     - **与已有 Pitfall 对比**：
       - Pitfall 8a/8b = "mktemp 坑 + SIGKILL 分家族"（**wrapper 层**）
       - Pitfall 14 = "SIGKILL 三件套 A1/A2/A3"（**SIGKILL 修法**）

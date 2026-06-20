@@ -281,6 +281,20 @@ Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，�
    - Record which stage decided, and why, in the trace (§Execution Trace Capture). The stage that decided is the lesson the next run reads.
 8. Keep the patch only when `comparator` decision is `keep` (metric strictly improves or repro fixed).
 9. Restore the snapshot and record discard when any stage fails — write the trace with `decision: restore` and the failing stage's detail. The discard trace is as valuable as the keep trace; do not skip it.
+8a. **27B Broken pipe retry-with-backoff** (E2 收口, cross-ref pitfall 21 + `references/27b-broken-pipe-delegate-path.md`).
+    When a 27B model call (llama-server via httpx/aiohttp keep-alive) produces `[Errno 32] Broken pipe`, httpx `ConnectionError`, or `API call failed after N retries`:
+    - Do NOT treat this as a candidate failure (`exit 0` immediately). The Broken pipe is a client-side keep-alive stale-connection issue, not a model/eval failure.
+    - **Retry once with backoff**:
+      ```bash
+      if [[ "$rc" -eq -9 || "$rc" -eq 137 ]] || echo "$stderr" | grep -qi "Broken pipe\|ConnectionError\|API call failed after"; then
+        echo "[RETRY] Broken pipe, sleeping 30s then retrying once" >> "$run_log"
+        sleep 30
+        # retry the model call / evaluation step
+      fi
+      ```
+    - **2 consecutive Broken pipe failures** → do NOT keep the candidate. Outcome `BLOCKED`, write wiki record with `reason: 27B_broken_pipe_persistent`, and do NOT commit.
+    - Equivalent pitfall 14 A1 template (SIGKILL retry) extended for Broken pipe detection.
+    - **Diagnostic cross-ref**: See `hermes-cron-ops SKILL.md §Pitfall 21` for the full 5-step Broken pipe vs LLM-backend differentiation. The key invariant: `curl quick chat 200` + `LLM server log 0 chat requests` in the time window = client-side stale connection, NOT a model failure.
 10. **Write the round's trace** to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json` before moving to the gate. No round is complete without a trace file.
 11. Run fresh verification plus `scripts/review_gate.sh --uncommitted` before git landing. For medium-high risk, set `REVIEW_TIER=high` so the unified gate performs double review.
 12. **【派工后立即 review+commit · 时效铁律，主公 2026-06-20 固化】** Subagent 回执 1 turn 内立即触发 review_gate + auto-commit + trace+wiki。**不堆**——产物在 working tree 堆着不收 = governance violation。回执 polling 不算"立即"（notify_on_complete 触发的同一 turn 内执行 review_gate + commit 即合规）。反例：subagent 跑完报告"已 DONE"但大象等下一会话才 review_gate → governance violation。
@@ -759,6 +773,186 @@ prompt 要求 qingshe `source scripts/cron/no_agent/auto_evolution_dispatcher.sh
 
 ---
 
+### AE-11: 派工命令 cd 路径必须与 brief **逐字符**一致（2026-06-20 Ollama embedding 派工实战）
+
+**坑**：大象 write_file brief 时按 `/Users/loyuran/.hermes` 双 n 路径写；但派工 terminal command `cd /Users/loyuran/.hermes` 打**单 n**（手误）→ bash `cd` 失败 → exit 1 → background process 立即退，**无 commit 风险但浪费 1 turn + 主公状态报告错位**。
+
+**症状对**：
+- `bash: cd: /Users/loyuran/.hermes: No such file or directory`
+- background process exit code 1（**不**是 SIGKILL 137/143）
+- process log 头几行是 cd 失败（**不**是 27B 启动）
+- 无 trace_*.json / 无 wiki record / 无 commit
+
+**反例 vs 真正 SIGKILL**：
+- cd 路径错 → exit 1，立即退，无产物
+- SIGKILL → exit 137（128 + 9），有部分产物（如 trace_01.json 但无 commit）
+
+**修法——大象派工命令模板强制 `$HOME`**（消除手误）：
+```bash
+# 反例（手误单 n）：
+cd /Users/loyuran/.hermes && hermes --profile X chat -q "$(cat /tmp/brief.md)" --yolo
+
+# 推荐（用 $HOME 或与 brief 完全一致）：
+cd "$HOME/.hermes" && hermes --profile X chat -q "$(cat /tmp/brief.md)" --yolo
+# 或绝对路径：
+cd /Users/loyuran/.hermes && ...
+```
+
+**预防**（**派工前 5 秒检查**）：
+```bash
+pwd   # 当前 cwd
+ls "$HOME/.hermes" 2>&1 | head -2  # 验证 HOME/.hermes 存在
+# brief 中的 `<cd path>` 与 派工 command 中的 `cd <path>` 必须**逐字符**一致
+```
+
+**反例信号**（命中其一就是踩坑）：
+- 派工命令 exit 1 + 输出 `bash: cd: ...: No such file or directory`
+- background process log 头几行是 cd 失败
+- 无 trace / 无 wiki record
+- 主公系统提示 `Bash exited with code 1` 而**不**是 137/143
+
+**实战案例**：2026-06-20 12:54 派 2 M 残留 commit → brief 写双 n → 派工命令打单 n → bash 失败 → 立即 SIGTERM + 重派（cd 路径修双 n）→ commit a014db00 落地。
+
+**教训**：大象派工命令的 cd 路径必须**逐字符**与 brief 中的 `<cd path>` 一致；用 `$HOME/.hermes` 变量或自动 `pwd` 检测消除手误。
+
+---
+
+### AE-12: brief `no_commit_reason` 必须**严格**明确——tracked file 改动 = 必须 commit（2026-06-20 Ollama embedding 派工实战）
+
+**坑**：大象写青龙 Ollama embedding brief 时，在 `no_commit_reason` 段写 "This is local service/config/launchd state remediation, not repo source change. Do not commit."——主公质疑"青龙为何不 commit？review 没通过吗？"——大象**误判**了 config.yaml 改 base_url 和 7 plist 删除都是**非 source 改动**。
+
+**症状对**：
+- 主公问"青龙为何不 commit？review 没通过吗"
+- brief `no_commit_reason` 段理由含糊（如 "local service config remediation" / "infra state" / "config only"）
+- 27B 按 brief 不 commit → **违反主公 2026-06-20 固化新规"派工后立即 review+commit"**
+
+**反例**（错误判断"no commit"边界）：
+- ❌ "config 改动不 commit"（**错**——tracked file in git 必须 commit）
+- ❌ "launchd plist 删除不 commit"（**错**——tracked file 删除必须 commit）
+- ❌ "local service remediation 不 commit"（**错**——只要改了 tracked file 就必须 commit）
+
+**正确判断**（"no commit" 真的边界）：
+1. 改动范围仅在 .gitignore 拒绝的路径（如 `reports/agent_artifacts/` runtime / `wiki/memory/`）
+2. 改动范围仅在 Ollama local model store（如 `~/.ollama/models/`——不是 git repo）
+3. 改动范围仅在 daemon 状态（如 `~/.ollama/` runtime state）
+4. 改动范围仅在 hermes runtime state（如 `~/.hermes/state/` / `~/.hermes/sessions/`——在 .gitignore）
+5. 改动全部是**运行时副作用**（如 ollama serve 启动 — **不**改文件）
+
+**修法——brief `commit_required` 段模板**（**派 tracked file 改动 brief 必加**）：
+```markdown
+commit_required: yes
+- **必须 commit source 改动**（按主公 2026-06-20 固化新规"派工后立即 review+commit"）：
+  - 1 commit 包含 N 类改动（list 出每个 allowed_file 改什么）
+  - commit message: <type>(scope): <subject>
+  - CODEX_REVIEW_PATHS 限定为 <allowed_files 列表>
+  - CODEX_REVIEW_AUTO_COMMIT_PATHS 与上同
+  - 跑 scripts/review_gate.sh 后 PASS → auto commit
+  - 2 件套 path 抽查：git show --stat HEAD 确认只动 allowed_files
+- **不** commit runtime artifacts（reports/agent_artifacts/ 等）
+- **不** commit 27B / gbrain.mcp plist（forbidden）
+no_commit_reason:
+- 只在 review_gate FAIL / allowed_files 之外有冲突 / 任务真未完成时**不** commit；否则必须 commit
+```
+
+**反例信号**（命中其一就是踩坑）：
+- brief `no_commit_reason` 段写"local service config remediation" / "infra state" / "config only" 等含糊理由
+- 改的内容包含 tracked file（如 config.yaml / SKILL.md / *.plist）但 brief 说"do not commit"
+- 主公质疑"为什么 X 不 commit" → 大象应立即识别 brief 错误，重派
+
+**实战案例**：2026-06-20 Ollama embedding → 大象第一次 brief `no_commit_reason: This is local service/config/launchd state remediation, not repo source change. Do not commit.` → 主公问"青龙为何不 commit" → 大象识别错误 → SIGTERM + 改 brief 加 `commit_required: yes` → 重派 → commit `95792fef` 落地（8 files +2 -280）。
+
+**教训**：**tracked file 改动 = 必须 commit**。"config 改动" / "launchd 改动" 都不是 no_commit 的合理理由——都是 git tracked source 改动。大象写 brief 时**严格**区分 tracked vs runtime（runtime = reports/ / state/ / sessions/ / wiki/memory/）。
+
+---
+
+### AE-13: 派工前**必**先 write_file brief 再 cat 引用——空 brief 事故防御（2026-06-20 白虎审查派工实战）
+
+**坑**：大象派工 terminal command `hermes --profile X chat -q "$(cat /tmp/<brief>.md)" --yolo` 时，**未先 write_file** `/tmp/<brief>.md` → `cat` 失败（文件不存在）→ bash `$(...)` 扩展为空字符串 → hermes 收到空 brief → 27B 启动 chat session 立即退（无任务，"Goodbye!"）→ process `already_exited, exit_code=0`。
+
+**症状对**：
+- process 启动后 exit 0（**不**是 1）—— 27B 收到空 brief 后正常退出
+- process log 显示 "Welcome to Hermes Agent!" + `baihu ❯` + "Goodbye!" 模板（无任务）
+- **无** trace_*.json / **无** wiki record / **无** commit
+- `ls /tmp/<brief>.md` → No such file or directory
+
+**反例 vs 派工成功**：
+- 派工成功：process uptime > 30s + log 显示 `📋 plan update N/N ✓` + `commit hash: abc123`
+- 空 brief 失败：process uptime < 5s + log 显示 "Welcome" → "Goodbye!" + exit 0
+
+**根因**：大象派工命令模板写错（**未**先 write_file）——**只**写了派工 terminal command，没分两步。
+
+**修法——派工命令模板强制 2 步**：
+```bash
+# Step 1: write_file brief（always first）
+write_file(path="/tmp/<brief>.md", content="<brief>")
+
+# Step 2: 派工 terminal command（after write_file confirmed）
+terminal(background=true, command='cd "$HOME/.hermes" && hermes --profile X chat -q "$(cat /tmp/<brief>.md)" --yolo', notify_on_complete=true)
+```
+
+**预防**（**派工前 5 秒检查**）：
+```bash
+test -f /tmp/<brief>.md && echo "OK brief exists" || echo "MISSING brief — write_file first!"
+```
+
+**反例信号**（命中其一就是踩坑）：
+- process log 显示 "Welcome" + "Goodbye!" 模板（< 5s uptime）
+- `ls /tmp/<brief>.md` 失败
+- main 看到自己派工 command 没先 write_file
+- background process exit 0 + 无产物 + 无 commit
+
+**实战案例**：2026-06-20 白虎审查 7 commits → 大象派工命令 `cat /tmp/baihu_audit_7_commits_brief.md` 但 brief **未 write_file** → 空 brief → 27B 退 → 延迟通知"空 brief 进程已退" → write_file 正确 brief + 重派 → 白虎审查报告落地。
+
+**教训**：大象派工 terminal command **强制 2 步**：(1) write_file brief 到 `/tmp/<brief>.md`，(2) 派工 terminal command cat 引用。**不**写 step 1 = 必然空 brief 事故。
+
+---
+
+### AE-14: Crystallize `--conclusions` 最多 5 条原子结论（cli 限制，2026-06-20 收口实战）
+
+**坑**：大象跑 `python3 -m skills.rainevo.cli crystallize --conclusions "<6 条 semicolon 分隔>"` 时，超出 5 条限制 → cli 报错 `{"ok": false, "error": "--conclusions 最多允许 5 条原子结论"}` → atoms **未**入 pending queue → 任务未真正 Crystallize 闭环。
+
+**症状对**：
+- cli 输出 `{"ok": false, "error": "--conclusions 最多允许 5 条原子结论"}`
+- `atoms_added: 0`（**没**真入 queue）
+- main 误以为 Crystallize 成功，实际 pending_fusion_write.jsonl 没新增
+
+**根因**：cli `--conclusions` 解析 semicolon 分隔字符串成原子结论，超 5 条 → fail-closed。
+
+**修法——Crystallize conclusions 严格 5 条以内**：
+```python
+# 反例（7 条超出）：
+--conclusions "9 commits落地;2M残留;Ollama替代18088 dim=1536 PASS;新规派工后立即review+commit;剩余profiles/baihu 27 untracked;profiles/baihu/config.yaml M;hermes-cron-health-watcher SKILL.md M"
+
+# 推荐（5 条精简 atom，每条 <120 字符）：
+--conclusions "9 commits全部落地;2M残留a014db00含Pitfall 30 dispatcher SIGKILL+AE-9 mixed commit;Ollama替代18088 dim=1536 PASS(27B主动发现brief漏列的~/.gbrain/config.json);新规派工后立即review+commit全程验证;剩余profiles/baihu 27 untracked per .gitignore设计"
+```
+
+**5 条组织模板**（按 hermes-cron-ops §Crystallize 规则）：
+1. **核心 commit / 落地状态**（如"9 commits 全部落地"）
+2. **关键 pitfall / 教训**（如"2M 残留 commit 含 dispatcher SIGKILL + mixed commit"）
+3. **技术发现**（如"Ollama 替代 18088 dim=1536 PASS"）
+4. **流程 / 治理教训**（如"新规派工后立即 review+commit"）
+5. **剩余风险 / 待处理**（如"profiles/baihu 27 untracked per .gitignore 设计"）
+
+**预防**（**跑 Crystallize 前数 semicolon**）：
+```bash
+conclusions="<brief>"
+n=$(echo "$conclusions" | grep -o ";" | wc -l)
+[[ $n -le 4 ]] && echo "OK ≤ 5 atom conclusions" || echo "EXCEED $((n+1)) > 5 — trim!"
+```
+
+**反例信号**：
+- cli 输出 `{"ok": false, "error": "--conclusions 最多允许 5 条原子结论"}`
+- `atoms_added: 0` 但 exit 0
+- pending_fusion_write.jsonl mtime 没更新
+- 多次 Crystallize 重复跑 → 同 content 排队
+
+**实战案例**：2026-06-20 Ollama embedding 收口 → 大象第一次写 7 条 conclusions → cli 报错 → 改 5 条精简 atom → atoms_added=5 → pending queue 入。
+
+**教训**：Crystallize `--conclusions` **最多 5 条**（semicolon 分隔）；主公凝练时**严格**按 5 段模板（commit / pitfall / 技术 / 流程 / 风险），每条 <120 字符。
+
+---
+
 ## References
 
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
@@ -767,8 +961,10 @@ prompt 要求 qingshe `source scripts/cron/no_agent/auto_evolution_dispatcher.sh
 - [references/27b-mixed-commit-avoidance.md](references/27b-mixed-commit-avoidance.md) — 27B mixed commit 案例（E1 ef99ef16 含 v1.16 残留）+ reconcile best practice（004d2ca0 33 vs 58 untracked）
 - [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — dispatcher broken pipe fallback paths
 - [references/dispatch-strategy.md](references/dispatch-strategy.md) — dispatch strategy three-part guard index: brief guard + idempotency + 27B scope check
+- [references/ollama-embedding-replacement-2026-06-20.md](references/ollama-embedding-replacement-2026-06-20.md) — E2 Ollama embedding 替代 llama-server 18088 完整 recipe + 27B 主动发现 brief 漏列的 `~/.gbrain/config.json` + qwen2 GGUF pooling_type 修复（2026-06-20）
 - [references/dispatcher-marker-only-sigkill-false-positive.md](references/dispatcher-marker-only-sigkill-false-positive.md) — 2026-06-20 E3 root-cause + fix pattern: marker-only SIGKILL false positive + bash source recursive risk + STATUS_FILE heartbeat recipe (commit `31b3220c`)
 - [references/glm-5.2-heredoc-blindspot.md](references/glm-5.2-heredoc-blindspot.md) — GLM-5.2 blind spot on bash heredoc-in-$(...) diffs
+- [references/hermes-upgrade-residue-handling.md](references/hermes-upgrade-residue-handling.md) — 5-step recovery when `hermes update` drops 139 M + 121 untracked into working tree; prevents 27B mixed commit (E1 lesson, 2026-06-20)
 - [references/manual-multi-round-preflight.md](references/manual-multi-round-preflight.md) — preflight checklist + gate failure disposition matrix
 - [references/manual-single-preflight.md](references/manual-single-preflight.md) — manual_single idempotency guard + brief guard + 27B scope check (prevent duplicate commit on re-dispatch)
 - [references/meta-harness-rationale.md](references/meta-harness-rationale.md) — trace capture rationale (Meta-Harness, arXiv 2603.28052)
