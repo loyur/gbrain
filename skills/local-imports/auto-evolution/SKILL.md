@@ -38,6 +38,7 @@ Before starting a daily loop:
 3. Verify target not in excluded high-consequence set.
 4. **Check tools.** Need at least one of: `delegate_task`, `terminal`, `cronjob`, or Kanban dispatcher. Without these: write-only mode (Brief + wiki `blocked`).
 5. Codex OAuth health: `bash scripts/cron/no_agent/codex_health_check.sh`
+6. **Hermes binary stability**: 在派长 subagent (`hermes --profile X chat -q ...`) 前快照 `hermes --version`。**任何 in-flight subagent 期间若 hermes 二进制被替换（brew upgrade / hermes update / 系统更新触发重启），subagent 会被 SIGKILL**。若主公已知即将升级，要么 (a) 等 subagent 完成，要么 (b) 用 snapshot 二进制派工，要么 (c) 接受 subagent 中断 + 重派。检测：`pgrep -fl "hermes.*chat.*--yolo" | grep -v grep` 列当前 in-flight subagent；如有 + 主公宣布升级 → 主动告诉主公 subagent 会被 kill。
 6. Name allowed files, baseline, metric/repro, risk/model/review tiers before any write.
 7. Prefer `init-run` scaffolds; only sweep after brief sets bounds and rollback files.
 8. Create fresh baseline per day (use `--new-run`).
@@ -59,6 +60,32 @@ Choose the run mode before target selection. Do not mix daily cron evidence and 
 | `manual_multi_round` | One user-requested target with several sequential landing checkpoints | One run-level entry after the full request completes, with one short summary per round and no per-round wiki entries |
 
 When the mode is `manual_multi_round`, each round may have its own source gate and source commit, but the AI wiki record is still written once at the end of the run.
+
+### manual_single idempotency guard (prevent duplicate commit on re-dispatch)
+
+When the same `manual_single` brief is re-dispatched to the 27B tier (a cron retry, a dispatcher timeout that actually succeeded, or a human re-trigger), the 27B has no built-in memory that it already landed the change. Without a guard it re-applies the same patch and produces a **duplicate commit**. This guard runs **after the brief is received but BEFORE fresh verification / the Patch Loop** — it is the earliest check, because its whole point is to avoid redoing finished work.
+
+**Check (pseudocode):**
+
+```bash
+# After brief received, before any write:
+if [[ -n "${brief_expected_commit_hash:-}" ]]; then
+  last=$(git log --oneline -1 -- <allowed_files>)
+  if [[ "$last" == *"$brief_expected_commit_hash"* ]]; then
+    echo "already done at $brief_expected_commit_hash, skip re-dispatch"
+    exit 0   # outcome=no_change, reason="already landed at <hash>"
+  fi
+fi
+```
+
+**Rules:**
+- The guard keys on `brief.expected_commit_hash` (the hash the brief expects to produce or match) scoped to the brief's `allowed_files`. If the last commit touching `allowed_files` already carries that hash, the work is already landed — do NOT re-dispatch, report `already done at <hash>`, and exit 0.
+- If the brief carries no `expected_commit_hash`, the guard is a no-op (first run, or brief author omitted the field). Log `no expected_commit_hash in brief, idempotency guard skipped` in the trace and proceed normally.
+- `exit 0` here means outcome `no_change` with reason `already landed at <hash>` — NOT `success`. Write the wiki entry accordingly so the run is auditable as `guard fired, no duplicate work`.
+- Scope the `git log` to `allowed_files` only (not the whole repo), so an unrelated later commit on another path does not falsely satisfy the guard.
+- This guard complements (does not replace) the §Patch Loop step 0 MANDATORY preflight and the fresh verification in step 11. It fires earliest — before any write.
+
+**Why `git log -- <allowed_files>` and not `git status`:** per Anti-Pattern / Pitfall AE-5, the working tree routinely carries pre-existing M files from other sessions (e.g. hermes update residue). `git status` reflects that noise; `git log -- <allowed_files>` reflects only what has actually landed on the allowed paths, which is exactly the signal the idempotency guard needs. See `references/manual-single-preflight.md` for the full triple (idempotency + brief guard + 27B scope check).
 
 ### Dispatch strategy: how many runs fit in one 27B session
 
@@ -254,6 +281,7 @@ Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，�
 9. Restore the snapshot and record discard when any stage fails — write the trace with `decision: restore` and the failing stage's detail. The discard trace is as valuable as the keep trace; do not skip it.
 10. **Write the round's trace** to `~/.hermes/reports/agent_artifacts/<date>/trace_<NN>.json` before moving to the gate. No round is complete without a trace file.
 11. Run fresh verification plus `scripts/review_gate.sh --uncommitted` before git landing. For medium-high risk, set `REVIEW_TIER=high` so the unified gate performs double review.
+12. **【派工后立即 review+commit · 时效铁律，主公 2026-06-20 固化】** Subagent 回执 1 turn 内立即触发 review_gate + auto-commit + trace+wiki。**不堆**——产物在 working tree 堆着不收 = governance violation。回执 polling 不算"立即"（notify_on_complete 触发的同一 turn 内执行 review_gate + commit 即合规）。反例：subagent 跑完报告"已 DONE"但大象等下一会话才 review_gate → governance violation。
 
 Task notes live under `ai/autoresearch/tasks/`. Runtime artifacts go under `run/autoresearch/` or `reports/agent_artifacts/`.
 
@@ -339,6 +367,8 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - **Marking GLM 422 as transient without checking provider error body** — 2026-06-19 zhuque initially guessed "transient" but the real root cause was 3 spurious `)` on heredoc opener lines in `glm_review.sh`. Always capture `body_only` and inspect before deciding transient vs persistent. If body contains Python source instead of JSON, it is the heredoc bug.
 - **Brief author using `***` as a placeholder token** — markdown renders `***` as bold+italic start, truncating the embedded shell command. Verified 2026-06-19 (4 brief rewrites before catching). Use `$VAR`, `<PLACEHOLDER>`, or escape the placeholder inside a code block.
 - **Unconditional `env -u CODEX_API_KEY` in `codex_review_gate.sh`** — breaks setups that genuinely need a real API key. Match-and-strip the `codex-app-server` sentinel only. Verified 2026-06-19 by Codex independent review (P2 portability finding).
+- **Treating 0-byte start marker as SIGKILL evidence in dispatcher fallback** — 2026-06-20 E3 root-cause: line `: > "$RUN_MARKER"` (truncate/create 0-byte file) is the design output of run-scoped freshness marker, NOT SIGKILL evidence. fallback path that triggers manual_single on "marker exists + no trace past timeout" misclassifies every healthy run. **Diagnostic fingerprint** (any ≥3 confirms): (a) start marker exists, exactly 0 bytes, mtime = expected launch time; (b) `log show hermes-cron \| auto_evolution` window has NO hermes/qingshe SIGKILL; (c) actual SIGKILL hits in the window are unrelated (e.g. `mdworker.shared sent by mds[121]`); (d) Python/child PID launched near marker mtime and lived for many minutes. **Fix**: dispatcher must write `STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"` heartbeat at phases `marker_created / prewarm_start / prewarm_ok / prewarm_failed / qingshe_spawned / qingshe_wait_done / final_*`; fallback gate must require (cron output rc=-9/137) OR (launchd hermes/qingshe SIGKILL) OR (status timeout + qpid dead + no trace/commit) before triggering manual_single. Full recipe: `references/dispatcher-marker-only-sigkill-false-positive.md`. Fixed by commit `31b3220c`.
+
 - **Trusting the executing agent's report of "review_gate FAIL: GLM 422 + Codex 401" without checking both errors independently** — 2026-06-19 the 27B report conflated a transient / persistent distinction. Always run the diagnostic commands (steps 3–5 in §Review Gate Outage Handling) yourself before deciding the cause.
 
 - **27B idle sleep causing mid-task Broken pipe** — llama-server `--sleep-idle-seconds 300` 导致长任务中后段 httpx stale connection。prewarm 只保护第一跳，详见 `references/27b-broken-pipe-delegate-path.md`。
@@ -591,13 +621,28 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - `manual-multi-round-boundaries.md` — N≥5 round cap, context-compaction warning, anti-pattern detection (2026-06-19 incident)` for full incident details, detection signals, and mitigation.
 - **27B auto-committing without review_gate PASS** — When the review_gate fails (GLM 422 / Codex 401 / env pollution), 27B MUST NOT attempt `git commit` to unblock itself. This is a governance violation. The run must be PAUSED, escalated to 朱雀, or downgraded to a clearly-labeled reduced-review path. Round 01 of 2026-06-19 manual_multi_round is the LAST allowed exception (accepted because test-only + post-hoc GLM review clean). All future rounds MUST wait for gate.
 
+### Pitfall AE-9：dispatcher BRIEF_PROMPT 让 qingshe `source dispatcher.sh` = 递归隐患（commit 37c27606 引入）
+
+- **坑**：dispatcher 在 BRIEF_PROMPT 写 `source scripts/cron/no_agent/auto_evolution_dispatcher.sh && next_trace_number "$BRIEF_DIR"` 让 qingshe 获取 trace helper。但 dispatcher.sh **没有 main guard**（如 `if [[ "${BASH_SOURCE[0]}" == "$0" ]]`），`source` 会执行整个 main path 而不仅是函数定义。若 qingshe 严格遵循 prompt，会触发 dispatcher → qingshe → dispatcher 递归。
+- **症状**（实测可触发）：第二个 `auto_evolution_*.start` marker 出现；qingshe 因 source 后控制流乱掉 hang/异常退出；trace_*.json 写入歧义。
+- **修法（4 选 1）**：
+    1. dispatcher 预分配 `TRACE_NUM=$(next_trace_number "$BRIEF_DIR")` 并 export → BRIEF_PROMPT 改为 "Dispatcher has preallocated TRACE_NUM=${TRACE_NUM}; write trace_${TRACE_NUM}.json directly. DO NOT source auto_evolution_dispatcher.sh."
+    2. helper 函数移到独立 `_lib.sh`（无 main）→ qingshe 只 source 这个
+    3. dispatcher.sh 加 main guard：`if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then main "$@"; fi`
+    4. dispatcher 改用 pipe/heredoc 把 TRACE_NUM 传给 qingshe stdin，**不**让 qingshe 执行 dispatcher 任何部分
+- **检测命令**（派工前必跑）：`grep -rn 'source.*auto_evolution_dispatcher' skills/ scripts/cron/no_agent/` → 应为空
+- **反例信号**：dispatcher BRIEF_PROMPT 含 `source.*dispatcher` 指令而无 main guard
+- **实战案例**：commit `37c27606` (2026-06-19) 引入 + commit `31b3220c` (2026-06-20) 移除
+
 ## References
 
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
 - [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)
-- [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — dispatcher broken pipe fallback paths
+- [references/dispatcher-fallback-manual-delegate.md](references/dispatcher-fallback-manual-delegate.md) — manual delegate_task fallback when dispatcher is broken
+- [references/dispatcher-marker-only-sigkill-false-positive.md](references/dispatcher-marker-only-sigkill-false-positive.md) — 2026-06-20 E3 root-cause + fix pattern: marker-only SIGKILL false positive + bash source recursive risk + STATUS_FILE heartbeat recipe (commit `31b3220c`)
 - [references/glm-5.2-heredoc-blindspot.md](references/glm-5.2-heredoc-blindspot.md) — GLM-5.2 blind spot on bash heredoc-in-$(...) diffs
 - [references/manual-multi-round-preflight.md](references/manual-multi-round-preflight.md) — preflight checklist + gate failure disposition matrix
+- [references/manual-single-preflight.md](references/manual-single-preflight.md) — manual_single idempotency guard + brief guard + 27B scope check (prevent duplicate commit on re-dispatch)
 - [references/meta-harness-rationale.md](references/meta-harness-rationale.md) — trace capture rationale (Meta-Harness, arXiv 2603.28052)
 - [references/model-tiers.md](references/model-tiers.md) — model tier description, endpoint, 12B-removal rationale
 - [references/no-change-diagnostic.md](references/no-change-diagnostic.md) — three-path diagnostic for dispatcher no_change classifications
