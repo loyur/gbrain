@@ -360,40 +360,6 @@ def _update_recent_index(
     dry_run: bool = False,
     limit: int = 20,
 ) -> dict[str, Any]:
-    index_path = target_root / "index.md"
-    recent_pages = sorted(
-        pages,
-        key=lambda item: _page_updated_sort_key(item["path"], item["frontmatter"]),
-        reverse=True,
-    )[:limit]
-    lines = ["## 最近更新"]
-    for item in recent_pages:
-        rel = _obsidian_link_target(_wiki_relative(item["path"]))
-        updated = str(item["frontmatter"].get("updated") or "").strip() or "unknown"
-        category = str(item["frontmatter"].get("category") or "").strip() or "未分类"
-        lines.append(f"- [[{rel}|{item['title']}]] — {category} — {updated}")
-    content = "\n".join(lines)
-    category_content = _build_category_index_content(pages)
-    stats_content = _build_stats_index_content(pages)
-
-    if index_path.exists():
-        frontmatter, body = load_markdown(index_path)
-    else:
-        frontmatter = normalize_frontmatter(
-            frontmatter={},
-            title=f"{domain.upper()} Compiled 索引",
-            domain=domain,
-            category=None,
-            doc_type="index",
-            generated_by="wiki_manager",
-        )
-        body = f"# {domain.upper()} Compiled 索引\n"
-    new_body = _replace_marked_section(body, CROSS_REF_INDEX_START, CROSS_REF_INDEX_END, content)
-    new_body = _replace_marked_section(new_body, CATEGORY_INDEX_START, CATEGORY_INDEX_END, category_content)
-    new_body = _replace_marked_section(new_body, STATS_INDEX_START, STATS_INDEX_END, stats_content)
-    if new_body == body:
-        return {"updated": False, "path": _wiki_relative(index_path)}
-    if not dry_run:
-        frontmatter["updated"] = today_str()
-        index_path.write_text(dump_markdown(frontmatter, new_body), encoding="utf-8")
-    return {"updated": True, "path": _wiki_relative(index_path), "count": len(recent_pages)}
+    # 不再生成 compiled/index.md 中间层索引；
+    # "最近更新/分类/统计"由 update_hot_index.py 写入域根 index.md 统一管理。
+    return {"updated": False, "path": f"{domain}/compiled/index.md", "skipped": "middle-layer index disabled"}

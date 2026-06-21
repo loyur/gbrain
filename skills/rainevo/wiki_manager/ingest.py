@@ -268,8 +268,8 @@ def _classify_file(
 ) -> tuple[str, str]:
     """推断 domain 和 category。
 
-    微信入口要求入库的文件、图片、文档统一作为小作文原始素材处理：
-    先完整写入 finance/raw/小作文/，再触发 wiki compile 编译到
+    微信入口要求入库的文件、图片、文档统一作为原始素材处理：
+    先完整写入 finance/raw/每日信息汇总/，再触发 wiki compile 编译到
     finance/compiled/每日信息汇总/。stock_info 只作为 frontmatter 辅助信息，
     不再改变 raw 落点。
 

@@ -173,7 +173,7 @@ def _build_sector_index(root: Path) -> dict[str, list[Path]]:
 
 def _raw_ref_path(source: Path) -> str:
     rel = source.relative_to(ROOT).as_posix()
-    return f"finance/raw/finance_raw/{rel}"
+    return f"finance/raw/行业基本面研究/{rel}"
 
 
 def _extract_headmatter_and_text(path: Path) -> tuple[dict[str, Any], str]:

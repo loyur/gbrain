@@ -117,73 +117,35 @@ def build_indexes(config: DomainConfig) -> dict[str, Any]:
     top_entries: list[str] = []
     created: list[str] = []
 
+    # 只统计各板块页面数；不再生成板块级 index/README（域根 index 直接指向板块目录）
     for category in config.categories:
         category_dir = ensure_dir(config.compiled_dir / category)
-        page_entries: list[tuple[str, str]] = []
-        for page in sorted(category_dir.rglob("*.md")):
-            if page.name in {"index.md", "README.md"}:
-                continue
-            fm, body = load_markdown(page)
-            title = markdown_title(fm, body, page.stem)
-            page_entries.append((title, page.relative_to(config.root_dir).as_posix()))
-        category_index = category_dir / _category_index_name(config)
-        fm = normalize_frontmatter(
-            frontmatter={},
-            title=f"{category}索引",
-            domain=config.domain,
-            category=category,
-            doc_type="index",
-            generated_by="wiki_manager",
+        page_count = sum(
+            1 for page in category_dir.rglob("*.md")
+            if page.name not in {"index.md", "README.md"}
         )
-        fm["updated"] = today_str()
-        category_index.write_text(dump_markdown(fm, _category_index_content(config, category, page_entries)), encoding="utf-8")
-        created.append(category_index.relative_to(config.root_dir).as_posix())
-        top_entries.append(f"- [[compiled/{category}/{category_index.name}|{category}]]（{len(page_entries)}篇）")
+        top_entries.append(f"- [[compiled/{category}/|{category}]]（{page_count}篇）")
 
-    compiled_index = config.compiled_dir / "index.md"
-    compiled_fm = normalize_frontmatter(
-        frontmatter={},
-        title=f"{config.domain.upper()} Compiled 索引",
-        domain=config.domain,
-        category=None,
-        doc_type="index",
-        generated_by="wiki_manager",
-    )
-    compiled_fm["updated"] = today_str()
-    compiled_body = "\n".join([f"# {config.domain.upper()} Compiled 索引", "", "## 板块导航", "", *top_entries, ""])
-    compiled_index.write_text(dump_markdown(compiled_fm, compiled_body), encoding="utf-8")
-    created.append(compiled_index.relative_to(config.root_dir).as_posix())
+    # raw 目录清单（从文件系统实际扫描，含 code-owned 独有目录）
+    raw_root = config.root_dir / "raw"
+    raw_dirs = sorted(
+        p.name for p in raw_root.iterdir() if p.is_dir() and not p.name.startswith(".")
+    ) if raw_root.exists() else []
+    raw_entries = [f"- `raw/{d}/`" for d in raw_dirs]
 
-    compiled_log = config.compiled_dir / "log.md"
-    compiled_log_fm = normalize_frontmatter(
-        frontmatter={},
-        title=f"{config.domain.upper()} Compiled 日志",
-        domain=config.domain,
-        category=None,
-        doc_type="log",
-        generated_by="wiki_manager",
-    )
-    compiled_log_fm["updated"] = today_str()
-    compiled_log_body = "\n".join([
-        f"# {config.domain.upper()} Compiled 日志",
-        "",
-        f"- 最近重建日期：{today_str()}",
-        f"- 板块数量：{len(config.categories)}",
-        "",
-    ])
-    compiled_log.write_text(dump_markdown(compiled_log_fm, compiled_log_body), encoding="utf-8")
-    created.append(compiled_log.relative_to(config.root_dir).as_posix())
-
+    # 域根 index.md —— 唯一保留的索引层
     root_index_body = "\n".join([
         f"# {config.domain.upper()} 知识库索引",
         "",
-        "## 编译板块",
+        "> ⚠️ **目录冻结**：以下 raw/compiled 目录为权威基准，未经主公授权不得新增/删除/改名。",
+        "",
+        "## 编译板块（compiled）",
         "",
         *top_entries,
         "",
-        "## 原始素材",
+        "## 原始素材目录（raw）",
         "",
-        f"- [[raw/|{config.domain.upper()} raw 目录]]",
+        *raw_entries,
         "",
     ])
     root_index_fm = normalize_frontmatter(
@@ -197,6 +159,27 @@ def build_indexes(config: DomainConfig) -> dict[str, Any]:
     root_index_fm["updated"] = today_str()
     config.root_index.write_text(dump_markdown(root_index_fm, root_index_body), encoding="utf-8")
     created.append(config.root_index.relative_to(config.root_dir).as_posix())
+
+    # 域根 log.md —— 唯一保留的日志层
+    root_log_body = "\n".join([
+        f"# {config.domain.upper()} 知识库日志",
+        "",
+        f"- 最近重建日期：{today_str()}",
+        f"- 板块数量：{len(config.categories)}",
+        "",
+    ])
+    root_log_fm = normalize_frontmatter(
+        frontmatter={},
+        title=f"{config.domain.upper()} 知识库日志",
+        domain=config.domain,
+        category=None,
+        doc_type="log",
+        generated_by="wiki_manager",
+    )
+    root_log_fm["updated"] = today_str()
+    config.root_log.write_text(dump_markdown(root_log_fm, root_log_body), encoding="utf-8")
+    created.append(config.root_log.relative_to(config.root_dir).as_posix())
+
     return {"domain": config.domain, "updated_indexes": created}
 
 

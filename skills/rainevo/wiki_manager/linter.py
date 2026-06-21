@@ -39,14 +39,8 @@ def _lint_domain(config: DomainConfig) -> dict[str, Any]:
         if "# " not in body:
             issues.append({"path": rel, "issue": "missing H1 title"})
 
-    category_index_name = "README.md" if config.domain == "finance" else "index.md"
-    for required in [
-        config.root_index,
-        config.root_log,
-        compiled_root / "index.md",
-        compiled_root / "log.md",
-        *[(compiled_root / category / category_index_name) for category in config.categories],
-    ]:
+    # 只要求域根 index.md + log.md 存在；中间层（compiled/ 板块级）index 不再生成
+    for required in [config.root_index, config.root_log]:
         if required.exists():
             continue
         issues.append({"path": str(required.relative_to(config.root_dir)), "issue": "missing expected index/log file"})

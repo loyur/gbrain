@@ -193,6 +193,13 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
 
 - **扩展性**：未来其他只发通知不执行的 cron（如 `unified-upgrader` 等）也可按此模式——主公收到通知 → 指派角色 → 大象生成对应 Brief 派工。
 
+### wiki-review-notify → 自动派玄武（Planned，2026-06-21 方案已确认）
+
+**当前**：no_agent 脚本推飞书通知 → 主公看到 → 手动指示派玄武。
+**计划改造**：cron 改为 agent 模式，有 stale 页面时自动 `hermes --profile xuanwu` 派玄武审+编，无 stale 则静默不推通知。
+**安全边界不变**：玄武只改 frontmatter 时间戳，N>10 走 Kanban 分批。
+**排队状态**：待 skill-index 落地后单独派青龙执行。
+
 ## 工作流: Incident 完整生命周期（立项 → 派朱雀 → 派青龙 → 验收 → Crystallize 收口）
 
 当单次 cron 故障升级为需要结构化治理的事件（连续失败 / OOM / 不可恢复 / 主公明示立项），按"大象立项 → 朱雀方案 → 青龙执行 → 大象验收 → Crystallize 收口"链式治理。完整模板见 `references/incident-lifecycle-2026-06-17.md`。
