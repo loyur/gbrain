@@ -1,6 +1,6 @@
 ---
 name: skillopt-workflow
-version: 1.3.0
+version: 1.4.0
 description: 在 Hermes 本地环境中运行 gbrain SkillOpt 的操作实践——benchmark 创建、API key 治理解析、路径消歧、模块层级处理，以及后续优化全链路。
 triggers:
   - "创建 SkillOpt benchmark"
@@ -22,35 +22,46 @@ brain_first: exempt
 
 SkillOpt 需要 LLM 调用。gbrain 默认走 Anthropic/OpenAI，但本环境使用 **DeepSeek**（OpenAI 兼容）作为主要 provider。
 
-#### DeepSeek 完整配置（2026-06-21 验证可运行）
+#### DeepSeek 完整配置 — Anthropic 兼容端点（2026-06-21 验证）
+
+> **关键发现（2026-06-21）**：DeepSeek 官方支持 Anthropic Messages API 格式，和 gbrain toolLoop 原生兼容。端点：`https://api.deepseek.com/anthropic`。gbrain 的 toolLoop 主体为 Anthropic 格式开发，使用此端点可获得最佳兼容性。
+
+#### 方法 A（默认）：OpenAI 兼容端点 — toolLoop 兼容性有限
 
 ```bash
-# 1. 设置 DEEPSEEK_API_KEY（gbrain 读这个环境变量）
-source ~/.hermes/.env  # Hermes 的 API keys 在 .env 中
+source ~/.hermes/.env
 export DEEPSEEK_API_KEY="$DEEPSEEK_PRO_API_KEY"
-
-# 2. 注册 deepseek provider base URL
-gbrain config set provider_base_urls '{"ollama":"http://127.0.0.1:11434/v1","llama-server":"http://127.0.0.1:11434/v1","deepseek":"https://api.deepseek.com/v1"}'
-
-# 3. 配置模型 tiers（所有三个都必须在运行前设置）
-gbrain config set models.tier.deep "deepseek:deepseek-chat"         # optimizer — 反射 + 提出编辑
-gbrain config set models.tier.subagent "deepseek:deepseek-chat"     # target — 执行 skill rollout
-gbrain config set models.tier.reasoning "deepseek:deepseek-reasoner" # judge — 评分
-
-# 4. 验证
-gbrain config get models.tier.deep
-gbrain config get models.tier.subagent
-gbrain config get models.tier.reasoning
-gbrain config get provider_base_urls
+gbrain config set provider_base_urls '{"deepseek":"https://api.deepseek.com/v1"}'
+gbrain config set models.tier.deep "deepseek:deepseek-chat"
+gbrain config set models.tier.subagent "deepseek:deepseek-chat"
+gbrain config set models.tier.reasoning "deepseek:deepseek-reasoner"
 ```
 
-> **⚠️ 定价修复（关键）**：gbrain skillopt 的 `--max-cost-usd` 会触发 `budget-tracker.ts` 中的定价查找。默认 `lookupPricing` 只查 `ANTHROPIC_PRICING`（仅含 Claude 模型），deepseek/zai 等自定义 provider 会命中 "no pricing entry" 错误。**必须在 `src/core/budget/budget-tracker.ts` 中补上 `canonicalLookup` 兜底**：
-> - 导入：`import { canonicalLookup } from '../model-pricing.ts';`
+#### 方法 B（推荐）：Anthropic 兼容端点 — toolLoop 原生兼容
+
+```bash
+source ~/.hermes/.env
+export ANTHROPIC_API_KEY="$DEEPSEEK_PRO_API_KEY"
+gbrain config set provider_base_urls '{"anthropic":"https://api.deepseek.com/anthropic"}'
+gbrain config set models.tier.deep "anthropic:deepseek-v4-pro"
+gbrain config set models.tier.subagent "anthropic:deepseek-v4-pro"
+gbrain config set models.tier.reasoning "anthropic:deepseek-v4-pro"
+```
+
+> **⚠️ 定价修复（关键）**：gbrain skillopt 的 `--max-cost-usd` 会触发 `budget-tracker.ts` 中的定价查找。默认 `lookupPricing` 只查 `ANTHROPIC_PRICING`（仅含 Claude 模型），deepseek/zai 等自定义 provider 会命中 `no pricing entry` 错误。**必须在 `src/core/budget/budget-tracker.ts` 中补上 `canonicalLookup` 兜底**：
+> - 导入：`import { canonicalLookup } from '../model-pricing.ts'`
 > - 在 `lookupPricing` 函数末尾（rerank 分支之后）加：
->   ```typescript
+>   ```
 >   const canonical = canonicalLookup(modelId);
 >   if (canonical) return canonical;
 >   ```
+> 
+> **使用 Anthropic 兼容端点时，还需在 CANONICAL_PRICING 中补定价条目**：在 `model-pricing.ts` 的末尾（deepseek 区块之后）添加：
+> ```
+> anthropic:deepseek-v4-pro:  { input: 0.14, output: 0.28 }
+> anthropic:deepseek-v4-flash: { input: 0.07, output: 0.14 }
+> ```
+>
 > 详见 `references/skillopt-pricing-fix-2026-06-21.md`。
 
 #### Docker Desktop 限额与替代方案

@@ -453,6 +453,32 @@ delegate_task(
 
 **约束：** 每个 batch 最多 3 个并发子任务（用户级别限制）。
 
+### 朱雀方案→青龙逐任务串行执行模式（L4→L3 标准链路）
+
+当主公说"让朱雀出方案" + "让青龙逐一落地"时，标准执行链路：
+
+1. **大象写 Brief → 派朱雀（hermes --profile zhuque）**
+   - Brief 写入临时文件（避免 bash EOF 解析错误）
+   - 朱雀输出方案到 `.hermes/plans/<timestamp>-<topic>.md`
+
+2. **大象读方案 → 拆为 N 个串行 Task**
+   - 按朱雀方案的 Task 优先级（Task 0, 1, 2, ...）
+   - 每个 Task 用 `delegate_task` 单独派青龙执行（非 batch）
+   - 每个 Task 内包含验证命令（python -c / smoke test）
+
+3. **每个 Task 独立 review + commit**
+   - 青龙执行完后自动跑 review_gate.sh + commit
+   - 每步可回滚
+
+4. **关键路径原则**
+   - "先改 import 再删旧包"型任务：import 改完必须 `python -c` 验证通过才继续
+   - 前一个 Task 失败/阻塞时，不继续下一个 Task，先汇报主公
+
+**参考案例：2026-06-21 个股分析模块重构。** 9 个 Task 串行执行，共 7 个 commit，12 小时完成 ~5000 行模块重构。
+
+**适合场景：** 大重构、模块拆分、跨文件多步骤变更（"朱雀方案→逐 Task 串行青龙执行"链）。
+**不适合场景：** 紧急修复、确定性脚本、独立原子变更（这些直派青蛇/青龙更快）。
+
 ### Kanban（多 profile/长任务）
 
 ```python

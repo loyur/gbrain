@@ -151,6 +151,10 @@ gbrain doctor --fast
 - **Zhipu balance:** Test first with `gbrain providers test --model zhipu:embedding-3 --type embedding` to verify sufficient credits.
 - **API key env var mismatch:** `LLAMA_API_KEY` vs `LLAMA_SERVER_API_KEY` — the recipe checks the latter but the server reads the former.
 
+### Diagnose: Check Current Config First
+
+When crystallize/embedding fails with "model not found", check `~/.gbrain/config.json` IMMEDIATELY — the current config may differ from your cached assumption. On 2026-06-21, config had `ollama:bge-m3` (1024d) but I reported the old `gte-Qwen2-1.5B` error without verifying first.
+
 ## References
 
 - `references/embedding-provider-migration.md` — Full migration reference with provider-specific recipes and troubleshooting table
