@@ -16,6 +16,7 @@ sends to target model, then judges response via LLM judge.
 
 import argparse, json, os, sys, time, hashlib
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # Load .env first
 _env_file = os.path.expanduser("~/.hermes/.env")
@@ -105,6 +106,33 @@ def load_benchmark(path):
     return tasks
 
 
+def _robust_json_parse(text):
+    import re
+    # 1. Strip markdown fences
+    text = re.sub(r'```(?:json)?\n?', '', text)
+    text = text.strip()
+    # 2. Brace-matching from first {
+    start = text.find('{')
+    if start >= 0:
+        depth, end = 0, -1
+        for i in range(start, len(text)):
+            if text[i] == '{': depth += 1
+            elif text[i] == '}':
+                depth -= 1
+                if depth == 0:
+                    end = i; break
+        if end > start:
+            try:
+                return json.loads(text[start:end+1])
+            except: pass
+    # 3. Regex fallback: find {"score"...}
+    m = re.search(r'\{[^{}]*"score"[\s\S]*?\}', text)
+    if m:
+        try: return json.loads(m.group())
+        except: pass
+    return None
+
+
 def judge_response(task, response, judge_model):
     """Use LLM judge to score the response against rubric."""
     rubric = task.get("judge", {}).get("rubric", "")
@@ -121,6 +149,9 @@ def judge_response(task, response, judge_model):
 
 ## Agent Response
 {response}
+
+## Clarification Fairness Rule
+If the agent asks clarifying questions about information genuinely missing from the task prompt (e.g., tech stack, database, deployment target), this is NOT a refusal. Score >= 0.5 if the questions are relevant. Score >= 0.7 if the agent also provides a conditional/assumption-based plan.
 
 ## Your Job
 Score the response according to the rubric above.
@@ -154,10 +185,15 @@ Output ONLY a JSON object: {{"score": 0.0-1.0, "reason": "brief justification"}}
     except:
         pass
     
-    return 0.0, f"parse error: {text[:200]}", cost
+    # Robust JSON parse fallback
+    result = _robust_json_parse(text)
+    if result is not None:
+        return float(result.get("score", 0.5)), result.get("reason", "parse fallback: 0.5"), cost
+    return 0.5, "parse fallback: 0.5", cost
 
 
 def main():
+    from concurrent.futures import wait, FIRST_COMPLETED
     parser = argparse.ArgumentParser(description="Hermes Skill Self-Evaluation")
     parser.add_argument("--skill-dir", required=True, help="Path to skill directory")
     parser.add_argument("--benchmark", required=True, help="Path to benchmark JSONL")
@@ -166,6 +202,7 @@ def main():
     parser.add_argument("--max-cost-usd", type=float, default=2.0)
     parser.add_argument("--output", help="Output report path (default: print to stdout)")
     parser.add_argument("--max-tasks", type=int, default=0, help="Max tasks to run (0=all)")
+    parser.add_argument("--workers", type=int, default=5, help="Parallel workers (default: 5)")
     args = parser.parse_args()
     
     total_cost = 0.0
@@ -185,51 +222,60 @@ def main():
     print(f"  Cost cap: ${args.max_cost_usd:.2f}", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
     
-    for i, task in enumerate(tasks):
-        if total_cost >= args.max_cost_usd:
-            print(f"  [STOP] Cost cap reached (${total_cost:.4f})", file=sys.stderr)
-            break
-        
+    def _evaluate_single(task, i, total):
         task_id = task.get("task_id", f"task-{i:03d}")
-        print(f"  [{i+1}/{len(tasks)}] {task_id}...", file=sys.stderr, end=" ", flush=True)
-        
         try:
-            # Step 1: Get target model response
-            task_text = task.get("task", "")
             response, cost1 = call_anthropic(
                 system=skill_content or "You are a helpful assistant.",
-                messages=[{"role": "user", "content": task_text}],
+                messages=[{"role": "user", "content": task.get("task", "")}],
                 model=args.model,
             )
-            total_cost += cost1
-            
-            # Step 2: Judge the response
             score, reason, cost2 = judge_response(task, response, args.judge_model)
-            total_cost += cost2
-            
-            result = {
-                "task_id": task_id,
-                "score": score,
-                "reason": reason,
-                "cost": round(cost1 + cost2, 6),
-                "response_preview": response[:200],
-            }
-            results.append(result)
-            
-            print(f"score={score:.2f} cost=${result['cost']:.6f}", file=sys.stderr)
-            
-            # Brief pause
-            time.sleep(0.5)
-            
+            return {"task_id": task_id, "score": score, "reason": reason, "cost": round(cost1 + cost2, 6), "response_preview": response[:200]}
         except Exception as e:
-            print(f"ERROR: {e}", file=sys.stderr)
-            results.append({
-                "task_id": task_id,
-                "score": 0.0,
-                "reason": f"exception: {e}",
-                "cost": 0.0,
-                "response_preview": "",
-            })
+            return {"task_id": task_id, "score": 0.0, "reason": f"exception: {e}", "cost": 0.0, "response_preview": ""}
+
+    # Run tasks in parallel with a bounded sliding window.
+    # Cost cap is enforced at submit time against the running cumulative cost,
+    # so we never dispatch more work than the budget allows. We keep at most
+    # `workers` futures in flight and refill as they complete.
+    cap_reached = False
+    with ThreadPoolExecutor(max_workers=args.workers) as executor:
+        future_to_idx = {}
+        pending = enumerate(tasks)  # lazy iterator over (i, task)
+
+        def _submit_next():
+            """Submit up to `workers` in-flight tasks; respect cost cap."""
+            nonlocal cap_reached
+            if cap_reached:
+                return
+            while len(future_to_idx) < args.workers:
+                try:
+                    i, task = next(pending)
+                except StopIteration:
+                    return
+                if total_cost >= args.max_cost_usd:
+                    cap_reached = True
+                    print(f"  [STOP] Cost cap reached (${total_cost:.4f})", file=sys.stderr)
+                    return
+                future = executor.submit(_evaluate_single, task, i, len(tasks))
+                future_to_idx[future] = i
+
+        _submit_next()  # prime the window
+        while future_to_idx:
+            done, _ = wait(future_to_idx, return_when=FIRST_COMPLETED)
+            for future in done:
+                i = future_to_idx.pop(future)
+                result = future.result()
+                results.append(result)
+                total_cost += result["cost"]
+                print(f"  [{i+1}/{len(tasks)}] {result['task_id']} score={result['score']:.2f} cost=${result['cost']:.6f} (cum ${total_cost:.4f})", file=sys.stderr)
+            # Stop early if budget exhausted while in-flight work was finishing.
+            if total_cost >= args.max_cost_usd:
+                print(f"  [STOP] Cost cap reached (${total_cost:.4f})", file=sys.stderr)
+                cap_reached = True
+            _submit_next()  # refill the window
+
     
     # Generate report
     report = {

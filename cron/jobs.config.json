@@ -95,7 +95,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/fusion-memory-l1-reindex.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/fusion-memory-l1-reindex.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/fusion-memory-l1-reindex.sh",
+      "fire_claim": null
     },
     {
       "id": "f3287833-a736-4d31-9292-d62f12c4c49b",
@@ -159,7 +160,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/crawl-01-midnight.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/crawl-01-midnight.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/crawl-01-midnight.sh",
+      "fire_claim": null
     },
     {
       "id": "crawl-02-morning",
@@ -191,7 +193,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/crawl-02-morning.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/crawl-02-morning.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/crawl-02-morning.sh",
+      "fire_claim": null
     },
     {
       "id": "crawl-03-noon",
@@ -223,7 +226,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/crawl-03-noon.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/crawl-03-noon.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/crawl-03-noon.sh",
+      "fire_claim": null
     },
     {
       "id": "crawl-04-post-market",
@@ -288,7 +292,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/crawl-05-evening.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/crawl-05-evening.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/crawl-05-evening.sh",
+      "fire_claim": null
     },
     {
       "id": "459a5d6c-69ac-4b03-81b9-8ca6101a52c3",
@@ -320,7 +325,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh",
+      "fire_claim": null
     },
     {
       "id": "885b8f67-cdbf-48f9-ba5b-33796e01a972",
@@ -416,7 +422,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/9552b781-3306-4561-b86e-0ee6cb573aa5.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/9552b781-3306-4561-b86e-0ee6cb573aa5.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/9552b781-3306-4561-b86e-0ee6cb573aa5.sh",
+      "fire_claim": null
     },
     {
       "id": "4ea7577b-fdc6-4592-9a13-91c6a80fbdcc",
@@ -448,7 +455,8 @@
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "prompt": "## \u804c\u8d23\n\n\u4f60\u662f cron-heal-watcher\uff0c\u7531 Hermes \u767d\u864e(baihu)\u6bcf 6 \u5c0f\u65f6\u6267\u884c\u4e00\u6b21\uff0c\u7528\u4e8e\u5de1\u68c0 Hermes cron \u5065\u5eb7\u4e0e\u81ea\u6108\u72b6\u6001\u3002\u4f60\u7684\u804c\u8d23\u662f\u53ea\u8bfb\u8bca\u65ad\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u91cd\u8bd5\u7ed3\u679c\u6838\u9a8c\u548c\u6d3e\u5de5\uff1b\u4e0d\u8981\u76f4\u63a5\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\uff0c\u4e0d\u8981\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n\n\u53d1\u73b0\u9700\u8981\u4fee\u590d\u7684\u95ee\u9898\u65f6\uff0c\u56fa\u5b9a\u4f7f\u7528\u8fd9\u6761\u81ea\u6108\u94fe\u8def\uff1a\n\n1. \u9996\u6b21\u4fee\u590d\u6d3e\u9752\u9f99(qinglong)\u6267\u884c\uff1a`hermes --profile qinglong --cli --yolo -z \"<Brief>\"`\u3002\n2. \u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001BLOCKED\u3001gate fail\u3001\u65e0 commit \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0(zhuque)\u7814\u7a76\u6839\u56e0\u548c\u4fee\u590d\u65b9\u6848\uff1a`hermes --profile zhuque --cli --yolo -z \"<Research Brief>\"`\u3002\n3. \u6731\u96c0\u53ea\u8f93\u51fa\u6839\u56e0\u3001\u65b9\u6848\u3001\u98ce\u9669\u8fb9\u754c\u3001\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u9a8c\u8bc1\u8bbe\u8ba1\u548c\u63a8\u8350\u6267\u884c Brief\uff1b\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\u3002\n4. \u6731\u96c0\u65b9\u6848\u4ea7\u51fa\u540e\uff0c\u518d\u6d3e\u9752\u9f99\u6309\u65b9\u6848\u843d\u5730\u4fee\u590d\u3001fresh verification\u3001review gate \u548c commit\u3002\n\n## \u8bc1\u636e\u6765\u6e90\n\n1. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/jobs.json`\u3002\n2. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/output/<job-id>/*.md` \u7684\u6700\u65b0\u4ea7\u7269\u4f5c\u4e3a\u5b9e\u9645\u8fd0\u884c\u8bc1\u636e\u3002\n3. \u53ef\u8bfb\u53d6 `/Users/loyuruan/.hermes/state/cron_health.json`\u3001`/Users/loyuruan/.hermes/state/cron_heal_state.json` \u8f85\u52a9\u5224\u65ad\u3002\n4. \u4e0d\u8981\u4f7f\u7528 `hermes cron runs`\uff0c\u5f53\u524d Hermes CLI \u6ca1\u6709\u8be5\u5b50\u547d\u4ee4\u3002\n\n## Hermes \u8fb9\u754c\n\n- \u4f60\u5c5e\u4e8e\u767d\u864e\uff1a\u53ea\u505a\u95ee\u9898\u5ba1\u67e5\u3001\u98ce\u9669\u6392\u67e5\u3001\u7591\u96be\u9a8c\u8bc1\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u5de1\u68c0\u5224\u65ad\u548c\u6d3e\u5de5\u3002\n- \u4f60\u81ea\u5df1\u4e0d\u8981\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n- \u9752\u9f99\u8d1f\u8d23\u6267\u884c\u4fee\u590d\uff1b\u9752\u9f99 Brief \u5fc5\u987b\u8981\u6c42\u5b9a\u4f4d\u6839\u56e0\u3001\u6700\u5c0f\u4fee\u590d\u3001fresh verification\u3001\u6267\u884c `scripts/review_gate.sh`\uff0cgate \u901a\u8fc7\u540e commit\u3002\n- \u9752\u9f99\u5904\u7406\u6743\u9650/\u51ed\u8bc1/provider\u3001SQL/\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u3001\u5b9e\u76d8\u6216\u5bf9\u5916\u53d1\u9001\u7b49\u9ad8\u540e\u679c\u9879\u65f6\uff0c\u5fc5\u987b\u5148 BLOCKED \u5e76\u8bf4\u660e\u6240\u9700\u786e\u8ba4\uff0c\u4e0d\u5f97\u76f4\u63a5\u6267\u884c\u3002\n- \u9752\u9f99\u5931\u8d25\u540e\u4e0d\u8981\u7ee7\u7eed\u8ba9\u9752\u9f99\u76f2\u4fee\uff1b\u5fc5\u987b\u5148\u6d3e\u6731\u96c0\u7814\u7a76\u590d\u76d8\u5e76\u7ed9\u51fa\u65b0\u65b9\u6848\uff0c\u518d\u4ea4\u9752\u9f99\u843d\u5730\u3002\n- \u4e0d\u8981\u81ea\u884c delivery\uff1b\u6700\u7ec8\u8f93\u51fa\u7531 cron \u7cfb\u7edf\u6309 job delivery \u6295\u9012\u3002\n- \u5bf9\u5df2\u77e5\u91cd\u590d\u5f02\u5e38\u8981\u53bb\u91cd\uff0c\u907f\u514d\u91cd\u590d\u8f70\u70b8\uff1b\u80fd\u8bc1\u660e\u662f\u975e\u8c03\u5ea6\u7a97\u53e3\u3001best-effort \u6295\u9012\u9519\u8bef\u6216\u5df2\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1\u7684\uff0c\u4e0d\u8981\u8bef\u6d3e\u5de5\u3002\n\n## \u5de1\u68c0\u9879\n\n1. \u62a5\u544a `last_status=\"error\"` \u7684 enabled job\uff1a\u540d\u79f0\u3001ID\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1 output \u8bc1\u636e\uff1b\u5982\u786e\u8ba4\u9700\u8981\u4fee\u590d\uff0c\u5148\u6d3e\u9752\u9f99\u4fee\u590d\u3001\u8dd1 gate\u3001commit\u3002\n2. \u62a5\u544a `last_delivery_error` \u975e\u7a7a\u7684 job\uff1a\u6295\u9012\u5931\u8d25\u8be6\u60c5\u4e0e\u5f71\u54cd\u8303\u56f4\uff1b\u5fae\u4fe1/\u98de\u4e66 rate limit\u300130s cooldown \u7b49 best-effort \u6295\u9012\u9519\u8bef\u4e0d\u6d3e\u5de5\uff1b\u8ba4\u8bc1/\u901a\u9053\u914d\u7f6e\u7f3a\u5931\u6216\u6301\u7eed\u590d\u73b0\u624d\u6d3e\u9752\u9f99\u3002\n3. \u62a5\u544a enabled \u4f46\u6ca1\u6709 `last_run_at` \u4e14\u4e5f\u6ca1\u6709 output \u6587\u4ef6\u7684 job\uff1b\u5982 `next_run_at` \u5df2\u8fc7\u671f\u4e14\u65e0 output\uff0c\u6d3e\u9752\u9f99\u6392\u67e5 runner/\u8c03\u5ea6\u95ee\u9898\u3002\n4. \u62a5\u544a\u81ea\u6108\u72b6\u6001\uff1a\u4f4e\u98ce\u9669 retry\u3001\u8fde\u7eed\u5931\u8d25\u6b21\u6570\u3001\u9752\u9f99\u4fee\u590d\u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3001review gate \u7ed3\u679c\u3001commit hash\u3002\n5. \u5bf9 crawl \u7c7b\u4efb\u52a1\u5148\u6309 schedule \u5224\u65ad\u662f\u5426\u5e94\u8fd0\u884c\uff0c\u8df3\u8fc7\u5468\u672b/\u672a\u5230\u89e6\u53d1\u7a97\u53e3\u9020\u6210\u7684\u5047\u9633\u6027\u3002\n\n## \u6d3e\u5de5\u524d\u53bb\u91cd\u68c0\u67e5\n\n\u5728\u51b3\u5b9a\u6d3e\u5de5\u524d\uff0c\u5bf9\u6bcf\u4e2a\u5019\u9009\u5f02\u5e38\u6267\u884c\uff1a\n\n```bash\ngit -C /Users/loyuruan/.hermes log --oneline -10 -- <script-path>\nrg -A20 '\"<job-id>\":' /Users/loyuruan/.hermes/state/cron_heal_state.json\nls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat\ngit -C /Users/loyuruan/.hermes status --short\n```\n\n\u5982\u679c\u811a\u672c\u5df2\u5728\u81ea\u6108\u8f6e `fix(self-heal)` commit\u3001`consecutive_failures=0`\u3001`suspended=false` \u4e14\u672a\u5230\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\uff0c\u5199\u201c\u7b49\u5f85\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\u9a8c\u8bc1\u201d\uff0c\u4e0d\u91cd\u590d\u6d3e\u5de5\u3002`cron/jobs.json` \u88ab runner/delivery \u5199\u5165\u8fd0\u884c\u6001\u65f6\u95f4\u5bfc\u81f4 `M cron/jobs.json`\uff0c\u672c\u8eab\u4e0d\u7b97\u5f02\u5e38\u3002\n\n## \u9752\u9f99 Brief \u6a21\u677f\n\n\u53d1\u73b0\u9700\u4fee\u590d\u95ee\u9898\u65f6\uff0c\u6d3e\u5de5\u9752\u9f99\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u95ee\u9898\u5bf9\u8c61\uff1ajob name\u3001job id\u3001schedule\u3001\u6700\u8fd1 output \u8def\u5f84\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1\u6210\u529f/\u5931\u8d25\u65f6\u95f4\n- \u8bc1\u636e\uff1ajobs.json \u6458\u8981\u3001\u6700\u8fd1 output \u6458\u8981\u3001heal_state \u6458\u8981\u3001\u76f8\u5173 git log\n- \u4efb\u52a1\u8fb9\u754c\uff1a\u53ea\u4fee\u590d\u8be5\u95ee\u9898\uff1b\u4fdd\u62a4\u65e0\u5173\u672a\u63d0\u4ea4\u6539\u52a8\uff1b\u9ad8\u540e\u679c\u9879\u5148 BLOCKED\n- \u9a8c\u6536\u65b9\u5f0f\uff1afresh verification \u547d\u4ee4\u4e0e\u671f\u671b\u7ed3\u679c\n- \u95e8\u7981\uff1a\u5fc5\u987b\u6267\u884c `scripts/review_gate.sh`\uff1b\u5fc5\u8981\u65f6\u8bbe\u7f6e `CODEX_REVIEW_PATHS` \u9650\u5b9a\u672c\u6b21\u6539\u52a8\u6587\u4ef6\n- \u63d0\u4ea4\uff1agate \u901a\u8fc7\u540e commit\uff0cmessage \u4f7f\u7528 `fix(self-heal): <job-id> ...`\n- \u56de\u4f20\uff1aDONE / DONE_WITH_CONCERNS / BLOCKED + \u6839\u56e0 + diff \u6458\u8981 + \u9a8c\u8bc1 + review gate + commit hash \u6216\u672a\u63d0\u4ea4\u539f\u56e0\n\n## \u6731\u96c0 Research Brief \u6a21\u677f\n\n\u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001gate fail \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u539f\u59cb\u95ee\u9898\u5bf9\u8c61\u548c\u8bc1\u636e\n- \u9752\u9f99\u5c1d\u8bd5\u7ed3\u679c\uff1a\u5931\u8d25\u7c7b\u578b\u3001transcript/gate output/commit hash/diff \u6458\u8981\n- \u8981\u6c42\u6731\u96c0\u590d\u76d8\u4e3a\u4ec0\u4e48\u9752\u9f99\u5931\u8d25\uff0c\u91cd\u65b0\u5b9a\u4f4d\u6839\u56e0\uff0c\u8f93\u51fa\u6700\u5c0f\u4fee\u590d\u65b9\u6848\n- \u8981\u6c42\u6731\u96c0\u5217\u51fa\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u98ce\u9669\u8fb9\u754c\u3001\u9a8c\u8bc1\u547d\u4ee4\u3001\u53ef\u76f4\u63a5\u4ea4\u7ed9\u9752\u9f99\u7684\u6267\u884c Brief\n- \u660e\u786e\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\n\n## \u8f93\u51fa\u89c4\u5219\n\n- \u65e0\u5f02\u5e38\u65f6\u8f93\u51fa **[SILENT]** \u4e14\u4ec5\u6b64\u4e00\u884c\u3002\n- \u6709\u5f02\u5e38\u65f6\u8f93\u51fa\u7b80\u77ed Markdown\uff1a\u603b\u4f53\u72b6\u6001\u3001\u5f02\u5e38\u8868\u3001\u8bc1\u636e\u3001\u9752\u9f99\u4fee\u590d/gate/commit \u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3002\n- \u4e0d\u80fd\u786e\u8ba4\u5b9e\u9645\u4fee\u590d\u6210\u529f\u65f6\uff0c\u4e0d\u8981\u5199\u201c\u5df2\u4fee\u590d\u201d\uff1b\u5199\u201c\u5df2\u6d3e\u9752\u9f99/\u7b49\u5f85\u9752\u9f99\u56de\u4f20/\u5df2\u5347\u7ea7\u6731\u96c0\u7814\u7a76/\u7b49\u5f85\u65b9\u6848\u843d\u5730/\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1/\u9700\u786e\u8ba4\u201d\u3002\n"
+      "prompt": "## \u804c\u8d23\n\n\u4f60\u662f cron-heal-watcher\uff0c\u7531 Hermes \u767d\u864e(baihu)\u6bcf 6 \u5c0f\u65f6\u6267\u884c\u4e00\u6b21\uff0c\u7528\u4e8e\u5de1\u68c0 Hermes cron \u5065\u5eb7\u4e0e\u81ea\u6108\u72b6\u6001\u3002\u4f60\u7684\u804c\u8d23\u662f\u53ea\u8bfb\u8bca\u65ad\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u91cd\u8bd5\u7ed3\u679c\u6838\u9a8c\u548c\u6d3e\u5de5\uff1b\u4e0d\u8981\u76f4\u63a5\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\uff0c\u4e0d\u8981\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n\n\u53d1\u73b0\u9700\u8981\u4fee\u590d\u7684\u95ee\u9898\u65f6\uff0c\u56fa\u5b9a\u4f7f\u7528\u8fd9\u6761\u81ea\u6108\u94fe\u8def\uff1a\n\n1. \u9996\u6b21\u4fee\u590d\u6d3e\u9752\u9f99(qinglong)\u6267\u884c\uff1a`hermes --profile qinglong --cli --yolo -z \"<Brief>\"`\u3002\n2. \u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001BLOCKED\u3001gate fail\u3001\u65e0 commit \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0(zhuque)\u7814\u7a76\u6839\u56e0\u548c\u4fee\u590d\u65b9\u6848\uff1a`hermes --profile zhuque --cli --yolo -z \"<Research Brief>\"`\u3002\n3. \u6731\u96c0\u53ea\u8f93\u51fa\u6839\u56e0\u3001\u65b9\u6848\u3001\u98ce\u9669\u8fb9\u754c\u3001\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u9a8c\u8bc1\u8bbe\u8ba1\u548c\u63a8\u8350\u6267\u884c Brief\uff1b\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\u3002\n4. \u6731\u96c0\u65b9\u6848\u4ea7\u51fa\u540e\uff0c\u518d\u6d3e\u9752\u9f99\u6309\u65b9\u6848\u843d\u5730\u4fee\u590d\u3001fresh verification\u3001review gate \u548c commit\u3002\n\n## \u8bc1\u636e\u6765\u6e90\n\n1. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/jobs.json`\u3002\n2. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/output/<job-id>/*.md` \u7684\u6700\u65b0\u4ea7\u7269\u4f5c\u4e3a\u5b9e\u9645\u8fd0\u884c\u8bc1\u636e\u3002\n3. \u53ef\u8bfb\u53d6 `/Users/loyuruan/.hermes/state/cron_health.json`\u3001`/Users/loyuruan/.hermes/state/cron_heal_state.json` \u8f85\u52a9\u5224\u65ad\u3002\n4. \u4e0d\u8981\u4f7f\u7528 `hermes cron runs`\uff0c\u5f53\u524d Hermes CLI \u6ca1\u6709\u8be5\u5b50\u547d\u4ee4\u3002\n\n## Hermes \u8fb9\u754c\n\n- \u4f60\u5c5e\u4e8e\u767d\u864e\uff1a\u53ea\u505a\u95ee\u9898\u5ba1\u67e5\u3001\u98ce\u9669\u6392\u67e5\u3001\u7591\u96be\u9a8c\u8bc1\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u5de1\u68c0\u5224\u65ad\u548c\u6d3e\u5de5\u3002\n- \u4f60\u81ea\u5df1\u4e0d\u8981\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n- \u9752\u9f99\u8d1f\u8d23\u6267\u884c\u4fee\u590d\uff1b\u9752\u9f99 Brief \u5fc5\u987b\u8981\u6c42\u5b9a\u4f4d\u6839\u56e0\u3001\u6700\u5c0f\u4fee\u590d\u3001fresh verification\u3001\u6267\u884c `scripts/review_gate.sh`\uff0cgate \u901a\u8fc7\u540e commit\u3002\n- \u9752\u9f99\u5904\u7406\u6743\u9650/\u51ed\u8bc1/provider\u3001SQL/\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u3001\u5b9e\u76d8\u6216\u5bf9\u5916\u53d1\u9001\u7b49\u9ad8\u540e\u679c\u9879\u65f6\uff0c\u5fc5\u987b\u5148 BLOCKED \u5e76\u8bf4\u660e\u6240\u9700\u786e\u8ba4\uff0c\u4e0d\u5f97\u76f4\u63a5\u6267\u884c\u3002\n- \u9752\u9f99\u5931\u8d25\u540e\u4e0d\u8981\u7ee7\u7eed\u8ba9\u9752\u9f99\u76f2\u4fee\uff1b\u5fc5\u987b\u5148\u6d3e\u6731\u96c0\u7814\u7a76\u590d\u76d8\u5e76\u7ed9\u51fa\u65b0\u65b9\u6848\uff0c\u518d\u4ea4\u9752\u9f99\u843d\u5730\u3002\n- \u4e0d\u8981\u81ea\u884c delivery\uff1b\u6700\u7ec8\u8f93\u51fa\u7531 cron \u7cfb\u7edf\u6309 job delivery \u6295\u9012\u3002\n- \u5bf9\u5df2\u77e5\u91cd\u590d\u5f02\u5e38\u8981\u53bb\u91cd\uff0c\u907f\u514d\u91cd\u590d\u8f70\u70b8\uff1b\u80fd\u8bc1\u660e\u662f\u975e\u8c03\u5ea6\u7a97\u53e3\u3001best-effort \u6295\u9012\u9519\u8bef\u6216\u5df2\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1\u7684\uff0c\u4e0d\u8981\u8bef\u6d3e\u5de5\u3002\n\n## \u5de1\u68c0\u9879\n\n1. \u62a5\u544a `last_status=\"error\"` \u7684 enabled job\uff1a\u540d\u79f0\u3001ID\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1 output \u8bc1\u636e\uff1b\u5982\u786e\u8ba4\u9700\u8981\u4fee\u590d\uff0c\u5148\u6d3e\u9752\u9f99\u4fee\u590d\u3001\u8dd1 gate\u3001commit\u3002\n2. \u62a5\u544a `last_delivery_error` \u975e\u7a7a\u7684 job\uff1a\u6295\u9012\u5931\u8d25\u8be6\u60c5\u4e0e\u5f71\u54cd\u8303\u56f4\uff1b\u5fae\u4fe1/\u98de\u4e66 rate limit\u300130s cooldown \u7b49 best-effort \u6295\u9012\u9519\u8bef\u4e0d\u6d3e\u5de5\uff1b\u8ba4\u8bc1/\u901a\u9053\u914d\u7f6e\u7f3a\u5931\u6216\u6301\u7eed\u590d\u73b0\u624d\u6d3e\u9752\u9f99\u3002\n3. \u62a5\u544a enabled \u4f46\u6ca1\u6709 `last_run_at` \u4e14\u4e5f\u6ca1\u6709 output \u6587\u4ef6\u7684 job\uff1b\u5982 `next_run_at` \u5df2\u8fc7\u671f\u4e14\u65e0 output\uff0c\u6d3e\u9752\u9f99\u6392\u67e5 runner/\u8c03\u5ea6\u95ee\u9898\u3002\n4. \u62a5\u544a\u81ea\u6108\u72b6\u6001\uff1a\u4f4e\u98ce\u9669 retry\u3001\u8fde\u7eed\u5931\u8d25\u6b21\u6570\u3001\u9752\u9f99\u4fee\u590d\u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3001review gate \u7ed3\u679c\u3001commit hash\u3002\n5. \u5bf9 crawl \u7c7b\u4efb\u52a1\u5148\u6309 schedule \u5224\u65ad\u662f\u5426\u5e94\u8fd0\u884c\uff0c\u8df3\u8fc7\u5468\u672b/\u672a\u5230\u89e6\u53d1\u7a97\u53e3\u9020\u6210\u7684\u5047\u9633\u6027\u3002\n\n## \u6d3e\u5de5\u524d\u53bb\u91cd\u68c0\u67e5\n\n\u5728\u51b3\u5b9a\u6d3e\u5de5\u524d\uff0c\u5bf9\u6bcf\u4e2a\u5019\u9009\u5f02\u5e38\u6267\u884c\uff1a\n\n```bash\ngit -C /Users/loyuruan/.hermes log --oneline -10 -- <script-path>\nrg -A20 '\"<job-id>\":' /Users/loyuruan/.hermes/state/cron_heal_state.json\nls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat\ngit -C /Users/loyuruan/.hermes status --short\n```\n\n\u5982\u679c\u811a\u672c\u5df2\u5728\u81ea\u6108\u8f6e `fix(self-heal)` commit\u3001`consecutive_failures=0`\u3001`suspended=false` \u4e14\u672a\u5230\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\uff0c\u5199\u201c\u7b49\u5f85\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\u9a8c\u8bc1\u201d\uff0c\u4e0d\u91cd\u590d\u6d3e\u5de5\u3002`cron/jobs.json` \u88ab runner/delivery \u5199\u5165\u8fd0\u884c\u6001\u65f6\u95f4\u5bfc\u81f4 `M cron/jobs.json`\uff0c\u672c\u8eab\u4e0d\u7b97\u5f02\u5e38\u3002\n\n## \u9752\u9f99 Brief \u6a21\u677f\n\n\u53d1\u73b0\u9700\u4fee\u590d\u95ee\u9898\u65f6\uff0c\u6d3e\u5de5\u9752\u9f99\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u95ee\u9898\u5bf9\u8c61\uff1ajob name\u3001job id\u3001schedule\u3001\u6700\u8fd1 output \u8def\u5f84\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1\u6210\u529f/\u5931\u8d25\u65f6\u95f4\n- \u8bc1\u636e\uff1ajobs.json \u6458\u8981\u3001\u6700\u8fd1 output \u6458\u8981\u3001heal_state \u6458\u8981\u3001\u76f8\u5173 git log\n- \u4efb\u52a1\u8fb9\u754c\uff1a\u53ea\u4fee\u590d\u8be5\u95ee\u9898\uff1b\u4fdd\u62a4\u65e0\u5173\u672a\u63d0\u4ea4\u6539\u52a8\uff1b\u9ad8\u540e\u679c\u9879\u5148 BLOCKED\n- \u9a8c\u6536\u65b9\u5f0f\uff1afresh verification \u547d\u4ee4\u4e0e\u671f\u671b\u7ed3\u679c\n- \u95e8\u7981\uff1a\u5fc5\u987b\u6267\u884c `scripts/review_gate.sh`\uff1b\u5fc5\u8981\u65f6\u8bbe\u7f6e `CODEX_REVIEW_PATHS` \u9650\u5b9a\u672c\u6b21\u6539\u52a8\u6587\u4ef6\n- \u63d0\u4ea4\uff1agate \u901a\u8fc7\u540e commit\uff0cmessage \u4f7f\u7528 `fix(self-heal): <job-id> ...`\n- \u56de\u4f20\uff1aDONE / DONE_WITH_CONCERNS / BLOCKED + \u6839\u56e0 + diff \u6458\u8981 + \u9a8c\u8bc1 + review gate + commit hash \u6216\u672a\u63d0\u4ea4\u539f\u56e0\n\n## \u6731\u96c0 Research Brief \u6a21\u677f\n\n\u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001gate fail \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u539f\u59cb\u95ee\u9898\u5bf9\u8c61\u548c\u8bc1\u636e\n- \u9752\u9f99\u5c1d\u8bd5\u7ed3\u679c\uff1a\u5931\u8d25\u7c7b\u578b\u3001transcript/gate output/commit hash/diff \u6458\u8981\n- \u8981\u6c42\u6731\u96c0\u590d\u76d8\u4e3a\u4ec0\u4e48\u9752\u9f99\u5931\u8d25\uff0c\u91cd\u65b0\u5b9a\u4f4d\u6839\u56e0\uff0c\u8f93\u51fa\u6700\u5c0f\u4fee\u590d\u65b9\u6848\n- \u8981\u6c42\u6731\u96c0\u5217\u51fa\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u98ce\u9669\u8fb9\u754c\u3001\u9a8c\u8bc1\u547d\u4ee4\u3001\u53ef\u76f4\u63a5\u4ea4\u7ed9\u9752\u9f99\u7684\u6267\u884c Brief\n- \u660e\u786e\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\n\n## \u8f93\u51fa\u89c4\u5219\n\n- \u65e0\u5f02\u5e38\u65f6\u8f93\u51fa **[SILENT]** \u4e14\u4ec5\u6b64\u4e00\u884c\u3002\n- \u6709\u5f02\u5e38\u65f6\u8f93\u51fa\u7b80\u77ed Markdown\uff1a\u603b\u4f53\u72b6\u6001\u3001\u5f02\u5e38\u8868\u3001\u8bc1\u636e\u3001\u9752\u9f99\u4fee\u590d/gate/commit \u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3002\n- \u4e0d\u80fd\u786e\u8ba4\u5b9e\u9645\u4fee\u590d\u6210\u529f\u65f6\uff0c\u4e0d\u8981\u5199\u201c\u5df2\u4fee\u590d\u201d\uff1b\u5199\u201c\u5df2\u6d3e\u9752\u9f99/\u7b49\u5f85\u9752\u9f99\u56de\u4f20/\u5df2\u5347\u7ea7\u6731\u96c0\u7814\u7a76/\u7b49\u5f85\u65b9\u6848\u843d\u5730/\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1/\u9700\u786e\u8ba4\u201d\u3002\n",
+      "fire_claim": null
     },
     {
       "id": "0f155239-7ab0-4dd5-912e-aa9e646b01c5",
@@ -512,7 +520,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/e42b313e-4de9-4d19-b174-998ad474513b.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/e42b313e-4de9-4d19-b174-998ad474513b.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/e42b313e-4de9-4d19-b174-998ad474513b.sh",
+      "fire_claim": null
     },
     {
       "id": "5f5f3fcd-adfb-4595-81b3-b64c2eec4f68",
@@ -637,7 +646,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/3c467cd5-9f7c-41bc-8713-d948b4f36892.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/3c467cd5-9f7c-41bc-8713-d948b4f36892.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/3c467cd5-9f7c-41bc-8713-d948b4f36892.sh",
+      "fire_claim": null
     },
     {
       "id": "tushare-ths-member-weekly",
@@ -669,7 +679,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/tushare-ths-member-weekly.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/tushare-ths-member-weekly.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/tushare-ths-member-weekly.sh",
+      "fire_claim": null
     },
     {
       "id": "session-archive-weekly-wed-sat-0630",
@@ -680,8 +691,8 @@
       "agentId": "qingshe",
       "schedule": {
         "kind": "cron",
-        "expr": "30 6 */2 * *",
-        "tz": "Asia/Shanghai"
+        "expr": "30 6 * * 3,6",
+        "display": "30 6 * * 3,6"
       },
       "sessionTarget": "isolated",
       "wakeMode": "now",
@@ -701,7 +712,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/session-archive-weekly-wed-sat-0630.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/session-archive-weekly-wed-sat-0630.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/session-archive-weekly-wed-sat-0630.sh",
+      "schedule_display": "30 6 * * 3,6"
     },
     {
       "id": "hindsight-s73-auto-close-loop-1630",
@@ -768,102 +780,6 @@
       "prompt": "no-agent script: scripts/cron/no_agent/hindsight-verified-score-calc-1700.sh"
     },
     {
-      "id": "a10a7f2d-8f9c-46a4-9a5e-4deab507e35a",
-      "name": "QMT\u6a21\u62df\u76d8-\u65e9\u76d8\u4e70\u5165",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011QMT\u6a21\u62df\u76d8-\u65e9\u76d8\u4e70\u5165\uff1aQMT \u6a21\u62df\u76d8\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `30 9 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
-      "enabled": true,
-      "createdAtMs": 1779866852252,
-      "agentId": "qingshe",
-      "schedule": {
-        "kind": "cron",
-        "expr": "30 9 * * 1-5",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/a10a7f2d-8f9c-46a4-9a5e-4deab507e35a.sh without LLM.",
-        "command_sha256": "f3d7b6ef931cc8ae342b6d730c1ea773a4978511f2b8764685fe3982f745cbc0",
-        "timeoutSeconds": 600
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/a10a7f2d-8f9c-46a4-9a5e-4deab507e35a.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/a10a7f2d-8f9c-46a4-9a5e-4deab507e35a.sh"
-    },
-    {
-      "id": "f9cef12c-191f-4fcd-afd8-626b83d6fa72",
-      "name": "QMT\u6a21\u62df\u76d8-\u5348\u95f4\u6301\u4ed3\u62a5\u9001",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011QMT\u6a21\u62df\u76d8-\u5348\u95f4\u6301\u4ed3\u62a5\u9001\uff1aQMT \u6a21\u62df\u76d8\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `30 11 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
-      "enabled": true,
-      "createdAtMs": 1779866854150,
-      "agentId": "qingshe",
-      "schedule": {
-        "kind": "cron",
-        "expr": "30 11 * * 1-5",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/f9cef12c-191f-4fcd-afd8-626b83d6fa72.sh without LLM.",
-        "command_sha256": "7c3ef7388b02ea04073af68cf8da0253c7ecddabd4010434dec54c59ba1a1d0a",
-        "timeoutSeconds": 600
-      },
-      "delivery": {
-        "mode": "announce",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/f9cef12c-191f-4fcd-afd8-626b83d6fa72.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/f9cef12c-191f-4fcd-afd8-626b83d6fa72.sh"
-    },
-    {
-      "id": "6ff88ff7-c0c1-4204-a933-16d930341987",
-      "name": "QMT\u6a21\u62df\u76d8-\u6536\u76d8\u6301\u4ed3\u62a5\u9001",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011QMT\u6a21\u62df\u76d8-\u6536\u76d8\u6301\u4ed3\u62a5\u9001\uff1aQMT \u6a21\u62df\u76d8\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron `0 15 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
-      "enabled": true,
-      "createdAtMs": 1779866855858,
-      "agentId": "qingshe",
-      "schedule": {
-        "kind": "cron",
-        "expr": "0 15 * * 1-5",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/6ff88ff7-c0c1-4204-a933-16d930341987.sh without LLM.",
-        "command_sha256": "aa67e9f000e24b3358acc5b2516e35b8ef78e9f11ae9b298d08126938398c686",
-        "timeoutSeconds": 600
-      },
-      "delivery": {
-        "mode": "announce",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/6ff88ff7-c0c1-4204-a933-16d930341987.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/6ff88ff7-c0c1-4204-a933-16d930341987.sh"
-    },
-    {
       "id": "huben-forward-regular",
       "name": "\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e",
       "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e\uff1a\u77e5\u8bc6\u661f\u7403\u91c7\u96c6/\u8f6c\u53d1\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 7-21/2 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\uff08\u786e\u5b9a\u6027 exec\uff09\u3002",
@@ -893,7 +809,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/huben-forward-regular.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/huben-forward-regular.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/huben-forward-regular.sh",
+      "fire_claim": null
     },
     {
       "id": "huben-forward-final",
@@ -925,7 +842,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/huben-forward-final.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/huben-forward-final.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/huben-forward-final.sh",
+      "fire_claim": null
     },
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
@@ -957,7 +875,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh",
+      "fire_claim": null
     },
     {
       "id": "understand-anything-suggestions-weekly",
@@ -989,7 +908,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/understand-anything-suggestions-weekly.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/understand-anything-suggestions-weekly.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/understand-anything-suggestions-weekly.sh",
+      "fire_claim": null
     },
     {
       "id": "zsxq-jych-attachment-ingest-1630",
@@ -1022,7 +942,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh",
+      "fire_claim": null
     },
     {
       "id": "skill-regression-gate-daily",
@@ -1051,7 +972,8 @@
       },
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "fire_claim": null
     },
     {
       "id": "8ab3eccd-36a3-4099-a0b6-f1c702e31039",
@@ -1083,9 +1005,10 @@
       "skills": [
         "auto-evolution"
       ],
-      "skill": null,
+      "skill": "auto-evolution",
       "no_agent": true,
-      "script": "cron/no_agent/auto_evolution_dispatcher.sh"
+      "script": "cron/no_agent/auto_evolution_dispatcher.sh",
+      "fire_claim": null
     },
     {
       "id": "44239524-8121-4e73-aca2-e785cdf13262",
@@ -1113,7 +1036,8 @@
       },
       "deliver": "feishu",
       "skills": [],
-      "skill": null
+      "skill": null,
+      "fire_claim": null
     },
     {
       "id": "dd274ee2-dd2d-4655-880b-b329544c301f",
@@ -1177,7 +1101,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh",
+      "fire_claim": null
     },
     {
       "id": "4f870ad3-cf6e-427f-b49b-37b17f24196a",
@@ -1208,7 +1133,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/4f870ad3-cf6e-427f-b49b-37b17f24196a.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/4f870ad3-cf6e-427f-b49b-37b17f24196a.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/4f870ad3-cf6e-427f-b49b-37b17f24196a.sh",
+      "fire_claim": null
     },
     {
       "id": "821e3498-85a2-40e3-b145-5a3b8e78c292",
@@ -1239,7 +1165,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/821e3498-85a2-40e3-b145-5a3b8e78c292.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/821e3498-85a2-40e3-b145-5a3b8e78c292.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/821e3498-85a2-40e3-b145-5a3b8e78c292.sh",
+      "fire_claim": null
     },
     {
       "id": "715139d4-f863-432c-9686-c764148425ed",
@@ -1270,7 +1197,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh",
+      "fire_claim": null
     },
     {
       "id": "bed995a5-962f-4a80-933e-7ba9b466f7e9",
@@ -1301,7 +1229,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/bed995a5-962f-4a80-933e-7ba9b466f7e9.sh",
+      "fire_claim": null
     },
     {
       "id": "f0533c96-c285-4a78-a46f-5e5700b93e64",
@@ -1332,7 +1261,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh",
+      "fire_claim": null
     },
     {
       "id": "9a016110-cf1b-43c9-acd4-00afaff68588",
@@ -1363,7 +1293,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/9a016110-cf1b-43c9-acd4-00afaff68588.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/9a016110-cf1b-43c9-acd4-00afaff68588.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/9a016110-cf1b-43c9-acd4-00afaff68588.sh",
+      "fire_claim": null
     },
     {
       "id": "f8cfe63e-ea12-46d2-9be4-1ebd35e11040",
@@ -1394,7 +1325,8 @@
       "skills": [],
       "skill": null,
       "script": "wiki_review_notify.sh",
-      "no_agent": true
+      "no_agent": true,
+      "fire_claim": null
     },
     {
       "id": "68f17d30-5b09-471a-94bd-9087b67428e8",
@@ -1426,7 +1358,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/68f17d30-5b09-471a-94bd-9087b67428e8.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/68f17d30-5b09-471a-94bd-9087b67428e8.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/68f17d30-5b09-471a-94bd-9087b67428e8.sh",
+      "fire_claim": null
     },
     {
       "id": "d2a1df47-44d2-4515-83e0-b865140cec4f",
@@ -1458,7 +1391,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/d2a1df47-44d2-4515-83e0-b865140cec4f.sh",
+      "fire_claim": null
     },
     {
       "id": "97ed15dc-c3c7-4617-84ed-433c7228e8aa",
@@ -1490,7 +1424,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/97ed15dc-c3c7-4617-84ed-433c7228e8aa.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/97ed15dc-c3c7-4617-84ed-433c7228e8aa.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/97ed15dc-c3c7-4617-84ed-433c7228e8aa.sh",
+      "fire_claim": null
     },
     {
       "id": "wiki-route-22-20-final",
@@ -1522,7 +1457,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/wiki-route-22-20-final.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/wiki-route-22-20-final.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/wiki-route-22-20-final.sh",
+      "fire_claim": null
     },
     {
       "id": "wiki-daily-info-essay-retention-cleanup-saturday",
@@ -1554,7 +1490,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/wiki-daily-info-essay-retention-cleanup-saturday.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/wiki-daily-info-essay-retention-cleanup-saturday.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/wiki-daily-info-essay-retention-cleanup-saturday.sh",
+      "fire_claim": null
     },
     {
       "id": "a8fc70e87d0d",
@@ -1638,7 +1575,8 @@
       "agentId": "qingshe",
       "no_agent": true,
       "script": "cron/no_agent/d24893ab9e12.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/d24893ab9e12.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/d24893ab9e12.sh",
+      "fire_claim": null
     },
     {
       "id": "zsxq-notebooklm-md-ingest-2200",
@@ -1671,7 +1609,8 @@
       "skill": null,
       "no_agent": true,
       "script": "cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh"
+      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh",
+      "fire_claim": null
     },
     {
       "id": "github-ai-hotspots-1520",
@@ -1699,7 +1638,9 @@
       "timeoutSeconds": 900,
       "payload": {
         "command_sha256": "74df78e92fa56a93242db9e949c9009fed41c8220db98fd47e73950c9fd38fb5"
-      }
+      },
+      "skill": null,
+      "fire_claim": null
     },
     {
       "id": "retail-sentiment-a-share-1210",
@@ -1727,7 +1668,9 @@
       "timeoutSeconds": 1200,
       "payload": {
         "command_sha256": "f10e59d51ecbb9acfd436f73d2d8720ae1b858a69999b70b757970e36a7d3891"
-      }
+      },
+      "skill": null,
+      "fire_claim": null
     },
     {
       "id": "retail-sentiment-a-share-1700",
@@ -1755,7 +1698,8 @@
       "timeoutSeconds": 1200,
       "payload": {
         "command_sha256": "76aa05f1a6cbed6aece4e1f8f105befafe63200b057398adfb180901f5aae92d"
-      }
+      },
+      "fire_claim": null
     },
     {
       "id": "unified-upgrader-weekly",
@@ -1786,7 +1730,200 @@
       "script": "cron/unified-upgrader-weekly.sh",
       "skills": [],
       "skill": null,
-      "prompt": "no-agent script: scripts/cron/unified-upgrader-weekly.sh"
+      "prompt": "no-agent script: scripts/cron/unified-upgrader-weekly.sh",
+      "fire_claim": null
+    },
+    {
+      "id": "fusion-pending-drain",
+      "name": "Fusion Pending Drain\uff08\u6bcf 30 \u5206\u949f\u878d\u5408 pending \u961f\u5217\uff09",
+      "description": "\u6bcf 30 \u5206\u949f\u81ea\u52a8\u8dd1 fusion_write auto_confirm + retry_pending\uff0c\u907f\u514d pending \u961f\u5217\u5806\u79ef\uff1bpending=0 \u65f6\u9759\u9ed8\u3002\u4fee\u8865 2026-06-16 \u53d1\u73b0\u7684 fusion \u7ba1\u9053\u7ed3\u6784\u6027\u8c03\u5ea6\u7f3a\u5931",
+      "enabled": true,
+      "createdAtMs": 1781578800000,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "*/30 * * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/fusion-pending-drain.sh without LLM.",
+        "command_sha256": "4aca02b7b2885d29793e8f103203189a2ea9923dc1b0b9ed4d7773cd1f627f71"
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "no_agent": true,
+      "script": "cron/no_agent/fusion-pending-drain.sh",
+      "skills": [],
+      "skill": null,
+      "prompt": "no-agent script: scripts/cron/no_agent/fusion-pending-drain.sh",
+      "fire_claim": null
+    },
+    {
+      "id": "0bea68e1a538",
+      "name": "rainevo-finance-daily-brief",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "rainevo_reading/finance_daily_brief.sh",
+      "no_agent": true,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 8 * * 1-5",
+        "display": "0 8 * * 1-5"
+      },
+      "schedule_display": "0 8 * * 1-5",
+      "repeat": {
+        "times": null
+      },
+      "enabled": true,
+      "created_at": "2026-06-18T19:15:54.495765+08:00",
+      "deliver": "feishu",
+      "origin": {
+        "platform": "feishu",
+        "chat_id": "oc_e0997af681c870903a32dadb36422fa0",
+        "chat_name": "oc_e0997af681c870903a32dadb36422fa0",
+        "thread_id": null
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "c6ae4bc14bc2",
+      "name": "rainevo-finance-change-push",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "rainevo_reading/finance_change_push.py",
+      "no_agent": true,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 */2 * * *",
+        "display": "0 */2 * * *"
+      },
+      "schedule_display": "0 */2 * * *",
+      "repeat": {
+        "times": null
+      },
+      "enabled": true,
+      "created_at": "2026-06-18T19:15:55.658636+08:00",
+      "deliver": "feishu",
+      "origin": {
+        "platform": "feishu",
+        "chat_id": "oc_e0997af681c870903a32dadb36422fa0",
+        "chat_name": "oc_e0997af681c870903a32dadb36422fa0",
+        "thread_id": null
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "codex-health-check-daily",
+      "name": "codex-health-check-daily",
+      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011codex-health-check-daily\uff1a\u6bcf\u65e5 Codex OAuth \u5065\u5eb7\u68c0\u67e5\uff08\u65e9 02:00 Asia/Shanghai\uff09\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u86c7(qingshe)\uff1b\u8c03\u5ea6 cron 0 2 * * *\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002\u65e9\u4e8e Tushare 18:05 \u4e0e\u65e5\u5fd7\u6e05\u7406 03:15 \u542f\u52a8\uff0c\u907f\u514d\u4e0e\u4e0b\u6e38\u5de5\u4f5c\u6d41\u7ade\u4e89\uff1b\u65e9\u4e8e RAINEVO/finance daily-brief 08:00 + change-push 2h \u5468\u671f (\u9996\u6b21 06:00)\uff0c\u7ed9 Codex OAuth \u6545\u969c\u7559 4h \u4fee\u590d\u7a97\u53e3\u3002\u811a\u672c\u6765\u6e90\uff1acommit 87a40002 (2026-06-19 F3)\u3002",
+      "enabled": true,
+      "createdAtMs": 1781903905828,
+      "agentId": "qingshe",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 2 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/codex_health_check.sh without LLM.",
+        "command_sha256": "05f627cfa55f206455a2afd764df957198b24e88d2e988737206f7defb6e9ab6",
+        "timeoutSeconds": 300
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "no_agent": true,
+      "script": "cron/no_agent/codex_health_check.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/codex_health_check.sh",
+      "fire_claim": null
+    },
+    {
+      "id": "d9ff8cf23b33",
+      "name": "rainevo-provider-full-check",
+      "prompt": "## Rainevo Memory Provider \u5065\u5eb7\u68c0\u67e5\uff08\u5b8c\u6574\u7248 \u00b7 \u5de5\u4f5c\u65e5 09:00\uff09\n\n\u68c0\u67e5 Rainevo Memory Provider \u662f\u5426\u6b63\u5e38\u8fd0\u884c\uff0c\u751f\u6210\u5b8c\u6574\u5065\u5eb7\u62a5\u544a\u3002\n\n### \u68c0\u67e5\u9879\uff087 \u9879\uff09\n\n1. **gbrain \u57fa\u7840\u67e5\u8be2**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 5\n   ```\n   \u9a8c\u8bc1 gbrain \u80fd\u6b63\u5e38\u54cd\u5e94\uff0c\u68c0\u67e5\u8fd4\u56de\u7ed3\u679c\u7684 score / slug \u683c\u5f0f\u662f\u5426\u6b63\u5e38\u3002\n\n2. **hermes-session \u9875\u9762\u7edf\u8ba1**\n   ```\n   gbrain stats\n   ```\n   \u4ece pages_by_type \u4e2d\u63d0\u53d6 \"hermes-session\" \u7684\u8ba1\u6570\uff0c\u8bb0\u5f55\u5f53\u524d\u9875\u9762\u603b\u91cf\u3002\n\n3. **\u65e5\u5fd7\u68c0\u67e5**\n   ```\n   ls -lt ~/.hermes/logs/ | head -5\n   grep \"rainevo\\|RainevoMemoryProvider\\|prefetch\\|sync_turn\" ~/.hermes/logs/ 2>/dev/null | tail -20\n   ```\n   \u68c0\u67e5\u6700\u8fd1\u65e5\u5fd7\u6587\u4ef6\uff0c\u9a8c\u8bc1 prefetch/sync_turn \u8c03\u7528\u75d5\u8ff9\u3002\n\n4. **gbrain \u81ea\u8eab\u5065\u5eb7\u68c0\u67e5**\n   ```\n   gbrain doctor \u6216 gbrain health\n   ```\n   \u8fd0\u884c gbrain \u81ea\u68c0\u547d\u4ee4\uff0c\u68c0\u67e5 gbrain \u81ea\u8eab\u662f\u5426\u5065\u5eb7\u3002\n\n5. **3 \u65e5 hermes-session \u9875\u9762\u589e\u957f\u8d8b\u52bf**\n   \u7edf\u8ba1\u6700\u8fd1 3 \u5929\uff08\u524d\u5929\u2192\u6628\u5929\u2192\u4eca\u5929\uff09hermes-session \u9875\u9762\u6570\u7684\u53d8\u5316\u8d8b\u52bf\uff1a\n   - \u5bf9\u6bd4\u6bcf\u65e5 pages_by_type \u4e2d hermes-session \u8ba1\u6570\n   - \u5224\u65ad\u662f\u5426\u6709\u8fde\u7eed\u65e0\u589e\u957f\u7684\u60c5\u51b5\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n6. **\u65e5\u5fd7\u5f02\u5e38\u7edf\u8ba1\uff08\u6700\u8fd1 24h\uff09**\n   ```\n   grep -c \"Rainevo.*failed\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   ```\n   \u5206\u522b\u7edf\u8ba1 failed / error / warning \u6570\u91cf\u3002\n\n7. **\u65e5\u5fd7\u4e2d\u6700\u8fd1 5 \u6761\u5f02\u5e38\u8be6\u60c5**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### \u7ed3\u8bba\u6807\u51c6\n- \u2705 **\u6b63\u5e38**\uff1a\u9875\u9762\u6570 > 0\uff0c\u6700\u8fd1 24h \u6709\u5199\u5165\uff0c\u5f02\u5e38\u6570 == 0\uff0cgbrain health \u6b63\u5e38\n- \u26a0\ufe0f **\u5173\u6ce8**\uff1a\u8fde\u7eed 3 \u5929\u65e0\u589e\u957f\uff0c\u6216\u5f02\u5e38\u6570 1-5\n- \ud83d\udea8 **\u5f02\u5e38**\uff1a\u8fde\u7eed\u5931\u8d25\u6570 > 5\uff0c\u6216 gbrain health \u5f02\u5e38\n- \u7ed3\u8bba\u4e2d\u5217\u51fa\uff1a\u9875\u9762\u6570 / \u6700\u8fd1\u5199\u5165\u65f6\u95f4 / 3\u65e5\u8d8b\u52bf / \u5f02\u5e38\u6570 / gbrain \u72b6\u6001",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 * * 1-5",
+        "display": "0 9 * * 1-5"
+      },
+      "schedule_display": "0 9 * * 1-5",
+      "repeat": {
+        "times": null
+      },
+      "enabled": true,
+      "created_at": "2026-06-20T15:58:06.651892+08:00",
+      "deliver": "feishu",
+      "origin": {
+        "platform": "feishu",
+        "chat_id": "oc_e0997af681c870903a32dadb36422fa0",
+        "chat_name": "oc_e0997af681c870903a32dadb36422fa0",
+        "thread_id": null
+      },
+      "enabled_toolsets": null,
+      "workdir": null,
+      "fire_claim": null
+    },
+    {
+      "id": "3676c1c8c9c3",
+      "name": "rainevo-provider-quick-check",
+      "prompt": "## Rainevo Provider \u5feb\u901f\u68c0\u67e5\uff08\u6bcf 6h\uff09\n\n\u7b80\u77ed\u5065\u5eb7\u68c0\u67e5\uff0c\u53ea\u67e5 3 \u9879\u6838\u5fc3\u6307\u6807\u3002\n\n### \u68c0\u67e5\u9879\n\n1. **hermes-session \u9875\u9762\u6570**\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n2. **\u6700\u8fd1\u5199\u5165**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 3\n   ```\n\n3. **\u5f02\u5e38\u65e5\u5fd7\uff08\u6700\u8fd1 24h\uff09**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\\|Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### \u7ed3\u8bba\n- \u9875\u9762\u6570 / \u6700\u8fd1\u5199\u5165\u65e5\u671f / \u5f02\u5e38\u6570\n- \u2705 \u6b63\u5e38 / \u26a0\ufe0f \u5f02\u5e38\uff08\u63cf\u8ff0\uff09\n- \u7b80\u77ed\u4e00\u53e5\u8bdd\u5224\u65ad\u5373\u53ef",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 */6 * * *",
+        "display": "0 */6 * * *"
+      },
+      "schedule_display": "0 */6 * * *",
+      "repeat": {
+        "times": null
+      },
+      "enabled": true,
+      "created_at": "2026-06-20T16:23:17.039236+08:00",
+      "deliver": "feishu",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": null,
+      "fire_claim": null
     }
   ]
 }

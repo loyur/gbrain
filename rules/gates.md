@@ -127,7 +127,7 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 
 ## 自检门禁（Self-Check）
 
-所有 profile 任务回传 `DONE` 前必须跑 `qingshe_self_critique.py` 并附 verdict。
+所有 profile 任务回传 `DONE` 前必须跑 `profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py` 并附 verdict。
 所有 profile 共享同一脚本及模板，避免技能冗余。
 
 ### 通用流程

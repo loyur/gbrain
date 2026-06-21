@@ -84,8 +84,9 @@ is the canonical source and curation layer.
 
 ## WeChat and Article Intake
 
-- WeChat article intake is handled by `scripts/wechat_article_to_wiki_raw.py`.
-- Use `--fetch-only --json-output` to inspect fetched article metadata/body without writing raw, compiling, or indexing.
+- WeChat article intake does not yet have a dedicated script (`scripts/wechat_article_to_wiki_raw.py` is referenced in older docs but was never implemented). Until such a script lands, ingest articles manually: fetch the article body, write it to `skills/rainevo/memory/MacClaw/<domain>/raw/` with YAML frontmatter (`sourceType: "wechat"`), then run `python3 -m skills.rainevo.cli wiki compile --domain <domain>` followed by `index --domain <domain> --incremental`.
+- Crawled article HTML lives under `data/wechat_articles/`; use those as the raw source for manual ingestion.
+- Use `--fetch-only --json-output` (once an intake script exists) to inspect fetched article metadata/body without writing raw, compiling, or indexing.
 - Use `--compile --index` only when the article should enter the Wiki raw→compiled→memory path.
 - Prefer the canonical Rainevo index route after compilation: `python3 -m skills.rainevo.cli index --domain <domain> --incremental`.
 - For a single target article compile, create a bounded compile plan with `wiki compile --plan-only --run-id <id> --since <ISO8601>`, verify the plan contains only the intended raw file, then resume with `--max-jobs 1`.

@@ -226,6 +226,18 @@ while IFS= read -r entry; do
     continue
   fi
 
+  # Only run bash -n on shell scripts. Python scripts (.py) are not bash and
+  # would produce false-positive syntax errors; skip them here (they are
+  # covered by the Python-level checks elsewhere).
+  if [[ "$abs_script" == *.py ]]; then
+    c_pass=$((c_pass + 1))
+    if [[ $JSON_MODE -eq 0 ]]; then
+      emit_text "[skip] $job_id: .py script, not subject to bash -n"
+    fi
+    c_results_json+=("{\"job_id\":\"$(escape_json "$job_id")\",\"status\":\"skip\",\"reason\":\"python script\"}")
+    continue
+  fi
+
   bash_err="$(bash -n "$abs_script" 2>&1)"
   rc=$?
   if [[ $rc -ne 0 ]]; then

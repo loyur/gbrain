@@ -127,6 +127,13 @@ profiles/*/skills/rainevo/memory/
 skills/rainevo/wiki_manager/prompts/
 skills/rainevo/gbrain/bin/
 skills/rainevo/gbrain/*.log
+# profile-scoped gbrain 二进制（根级规则被下面的 /profiles/*/skills/**/* 例外重新纳入，
+# 故显式忽略，避免 5 个 profile 各拷贝 ~230M 二进制入库）
+profiles/*/skills/rainevo/gbrain/bin/
+# curator 整体备份产物（含 skills.tar.gz，曾误入库占用 ~1.5G）
+skills/.curator_backups/
+# profile 影子 home 目录：npm/Homebrew 缓存等系统垃圾，非源码
+profiles/*/home/
 
 # SupremeFormless evening report 产出（不入库，历史已清理）
 skills/SupremeFormless/public/evening_report/
