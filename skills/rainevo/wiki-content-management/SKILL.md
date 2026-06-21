@@ -62,16 +62,39 @@ _load_prompt(domain, category)
 
 ## MacClaw 知识库目录治理
 
-### 法定目录（仅此 4 个）
+### 法定目录（仅此 4 个，根目录不允许其他顶级目录）
 
 | 目录 | 域 | 内容边界 |
 |------|---|---------|
 | `ai/` | AI 技术 | 模型架构、Agent 系统、工程工具链、Hermes 基础设施 |
 | `finance/` | 金融投资 | 市场知识、个股分析、行业研究、交易经验 |
 | `reading/` | 阅读笔记 | 读书笔记、文章评论、产品评测 |
-| `note/` | 杂项 | 运维经验、决策记录、临时笔记 |
+| `note/` | 杂项 | 运维经验、决策记录、临时笔记（finance 的补充 raw 源） |
 
-根目录不允许存在其他顶级目录。meta 文件（`hot.md`、`index.md`）和测试文件也应清除。
+> 根目录允许保留：4 个法定目录 + `.git/` + `.obsidian/`（Obsidian 配置，需 gitignore 动态文件）。
+> meta 文件（`hot.md`、`index.md`、`log.md`）由 `update_hot_index.py` 系统维护，**保留**，不手动清除。
+
+### 法定板块枚举（compiled/ 子目录，单一权威源 = `config/wiki_classification.yaml` 的 `domain_categories`）
+
+新增/删除板块必须先改 yaml，再改 compiled/ 目录。`index.md` 的板块列表由 `update_hot_index.py` 动态扫描 compiled/ 生成，不要手改。
+
+| 域 | compiled 板块（与 yaml `domain_categories` 一致） |
+|----|---------------------------------------------------|
+| `ai` | AI技术与模型、Agent与自动化系统、AI工程与工具链、记忆系统、AI产品与应用、AI基础设施、治理安全与评测、Agent运行经验、AI热点与信息、自动进化、sources、工作流程、朱雀研究（13） |
+| `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、消费医药、金融地产、高端制造（13） |
+| `reading` | 个人成长、人文历史、商业管理、投资理财、科技前沿、跨分类随机、archive（7） |
+| `note` | 不参与编译，无 compiled 板块。法定子目录见下 |
+
+### note 法定子目录（4 个，由 `wiki_compile_router.py` 的 `NOTE_SOURCES_BY_DOMAIN` 硬编码映射）
+
+| 子目录 | 内容 | 编译去向 |
+|--------|------|---------|
+| `个股/` | 个股调研纪要 | → finance/compiled/个股分析 |
+| `行业/` | 行业板块逻辑 | → finance/compiled/行业基本面研究 |
+| `投资笔记/` | 交易复盘 | → finance/compiled/投资复盘 |
+| `运维/` | 运维经验/决策记录 | 不编译（纯归档） |
+
+> note 的 `index.md` 是**手工维护**（note 不被 `update_hot_index.py` 覆盖）。
 
 ### 非法目录清理工作流
 
@@ -81,9 +104,9 @@ _load_prompt(domain, category)
    - 有架构决策/重要经验 → 编译后移入法定目录（修正 frontmatter tags/type/domain）
    - 纯 changelog/测试/重复修复记录 → 直接删除
 4. **移动**：`cp` + `git rm`（不用 `git mv`）
-5. **删除原目录** + 清理缓存（`.obsidian/`、`.state/`）
+5. **删除原目录** + 清理缓存（`.state/`、`.quarantine/`、`.DS_Store`、嵌套 `.git/`）
 6. **git add + commit**（拆 commit 如果变动大）
-7. **验证**：根目录只剩 4 个法定目录 + `.git/` + `.DS_Store`
+7. **验证**：根目录只剩 4 个法定目录 + `.git/` + `.obsidian/` + `.DS_Store`
 
 ### rainevo/ 自动结论文件特征
 
@@ -96,9 +119,13 @@ _load_prompt(domain, category)
 
 **判断标准**：只保留包含明确架构决策或可复用运维经验的（极少数），其余全部删除。不要逐个读取全文——看 frontmatter 的 topic 和 metadata_json 即可过滤 95%。
 
-### hermes-session/ 文件特征
+### hermes-session 会话捕获文件特征
 
-session 结晶日志，按日期目录组织。几乎全部为运行时日志/测试产物，删除。偶尔有决策记录值得保留的，移入 `note/`。
+Hermes 主会话的逐 turn 捕获（`type: hermes-session`），由 Rainevo Memory Provider 通过 `gbrain capture` 持续写入。
+
+**落盘位置**：`ai/raw/hermes-session/<date>/<turn>.md`（slug 前缀由 `plugins/rainevo/__init__.py` 的 `_session_slug` 定义）。会话流水作为 ai 域的原始素材，会被 `wiki_compile` 扫描编译进 `ai/compiled/` 对应板块。
+
+**判断标准**：默认全部保留（会自动编译提炼）。若需手动清理，先确认对应 DB slug（`gbrain list --type hermes-session`）同步处理，避免 DB 与文件系统不一致。
 
 ## Content Reclassification
 
