@@ -38,54 +38,6 @@ providers:
       gpt-5.3-codex-spark:
         context_length: 272000
         max_output_tokens: 128000
-  openai-codex:
-    name: openai-codex
-    api: http://127.0.0.1:8787/v1
-    key_env: OPENAI_API_KEY
-    transport: codex_responses
-    default_model: gpt-5.5
-    models:
-      gpt-5.5:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex:
-        context_length: 272000
-        max_output_tokens: 32768
-      gpt-5.3-codex-spark:
-        context_length: 272000
-        max_output_tokens: 128000
-  openai:
-    name: openai
-    api: http://127.0.0.1:8787/v1
-    key_env: OPENAI_API_KEY
-    transport: codex_responses
-    default_model: gpt-5.5
-    models:
-      gpt-5.5:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex-spark:
-        context_length: 400000
-        max_output_tokens: 128000
-  openai-headroom:
-    name: openai-headroom
-    api: http://127.0.0.1:8787/v1
-    key_env: OPENAI_API_KEY
-    transport: codex_responses
-    default_model: gpt-5.5
-    models:
-      gpt-5.5:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex-spark:
-        context_length: 400000
-        max_output_tokens: 128000
   deepseek:
     name: deepseek
     api: https://api.deepseek.com/v1
@@ -149,16 +101,6 @@ providers:
       qwen27b:
         context_length: 65536
         max_output_tokens: 32768
-  smallcode-local:
-    name: smallcode-local
-    api: http://127.0.0.1:18085/v1
-    key_env: SMALLCODE_LOCAL_API_KEY
-    transport: chat_completions
-    default_model: qwen27b
-    models:
-      qwen27b:
-        context_length: 65536
-        max_output_tokens: 16384
   llama:
     name: llama
     api: http://127.0.0.1:11434/v1
@@ -710,7 +652,7 @@ streaming:
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: " \u2589"
+  cursor: ' ▉'
   fresh_final_after_seconds: 60.0
 sessions:
   auto_prune: false
@@ -786,21 +728,6 @@ mcp_servers_disabled_for_performance:
 messaging:
   allow_priority_override: true
 custom_providers:
-- name: zai
-  base_url: https://open.bigmodel.cn/api/coding/paas/v4
-  key_env: GLM_API_KEY
-  api_mode: chat_completions
-  model: glm-5.2
-  models:
-    glm-5.2:
-      context_length: 1000000
-      max_output_tokens: 32768
-    glm-5-turbo:
-      context_length: 200000
-      max_output_tokens: 32768
-    glm-4.7:
-      context_length: 200000
-      max_output_tokens: 131072
 - name: codex
   base_url: https://chatgpt.com/backend-api/v1
   key_env: CODEX_API_KEY
@@ -816,72 +743,6 @@ custom_providers:
     gpt-5.3-codex-spark:
       context_length: 272000
       max_output_tokens: 128000
-- name: deepseek
-  base_url: https://api.deepseek.com/v1
-  key_env: DEEPSEEK_API_KEY
-  api_mode: chat_completions
-  model: deepseek-v4-flash
-  models:
-    deepseek-v4-flash:
-      context_length: 1048576
-      max_output_tokens: 32768
-    deepseek-v4-pro:
-      context_length: 1048576
-      max_output_tokens: 32768
-- name: deepseek-pro
-  base_url: https://api.deepseek.com/v1
-  key_env: DEEPSEEK_PRO_API_KEY
-  api_mode: chat_completions
-  model: deepseek-v4-pro
-  models:
-    deepseek-v4-pro:
-      context_length: 1048576
-      max_output_tokens: 32768
-- name: evomap
-  base_url: https://api.evomap.ai/v1
-  key_env: EVOMAP_API_KEY
-  api_mode: chat_completions
-  model: evomap-deepseek-v4-flash
-  models:
-    evomap-deepseek-v4-flash:
-      context_length: 1048576
-      max_output_tokens: 32768
-- name: minimax
-  base_url: https://api.minimaxi.com/v1
-  key_env: MINIMAX_CN_API_KEY
-  api_mode: chat_completions
-  model: MiniMax-M3
-  models:
-    MiniMax-M3:
-      context_length: 1000000
-      max_output_tokens: 2048
-- name: localmodel-local
-  base_url: http://127.0.0.1:18085/v1
-  key_env: LOCALMODEL_LOCAL_API_KEY
-  api_mode: chat_completions
-  model: qwen27b
-  models:
-    qwen27b:
-      context_length: 65536
-      max_output_tokens: 32768
-- name: smallcode-local
-  base_url: http://127.0.0.1:18085/v1
-  key_env: SMALLCODE_LOCAL_API_KEY
-  api_mode: chat_completions
-  model: qwen27b
-  models:
-    qwen27b:
-      context_length: 65536
-      max_output_tokens: 16384
-- name: llama
-  base_url: http://127.0.0.1:11434/v1
-  key_env: HERMES_OLLAMA_KEY
-  api_mode: chat_completions
-  model: bge-m3
-  models:
-    bge-m3:
-      context_length: 8192
-      max_output_tokens: 8192
 agents:
   defaults:
     subagents:
