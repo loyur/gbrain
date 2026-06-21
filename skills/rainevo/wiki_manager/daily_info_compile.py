@@ -592,7 +592,8 @@ def format_items_for_llm(items: list[dict]) -> str:
 
 # ── batched compile ──────────────────────────────────────────────────────────
 
-# Top N% hardest shards → 玄武 DeepSeek; rest → Xunfei Astron Code (thinking OFF, ~2.6s/job)
+# Top N% hardest shards → glm-4.7; rest → Xunfei Astron Code (thinking OFF, ~2.6s/job)
+# DeepSeek is only used as fallback via the built-in fallback chain, never as a direct model.
 _HIGH_TIER_PERCENT = 10
 _OWNER_AGENT = "xuanwu"
 
@@ -601,11 +602,11 @@ def classify_shards_difficulty(
     shards: list[SourceShard],
     target_date: str,
     simple_model: str | None = None,
-    hard_model: str = "deepseek/deepseek-v4-flash",
+    hard_model: str = "zai/glm-4.7",
 ) -> list[dict]:
     """Score shards by difficulty and return model assignments.
 
-    Top 10% hardest → hard_model (玄武 DeepSeek for the most complex shards).
+    Top 10% hardest → hard_model (glm-4.7; fallback chain applies via call_llm_str).
     Remaining 90% → None (uses call_parallel: Xunfei + OpenRouter race).
 
     Returns a list of dicts matching shards order:
@@ -658,7 +659,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
         f"{text}"
     )
 
-    model_label = model or "deepseek/deepseek-v4-flash"
+    model_label = model or "default_chain(xunfei→glm-4.7→deepseek)"
     print(f"[daily_info_compile] Compiling shard {shard.batch_name}/{shard.source_key}/{shard.shard_no} "
           f"({len(shard.items)} items, {len(text)} chars) model={model_label}", file=sys.stderr)
 
@@ -1241,8 +1242,8 @@ def _parse_deepseek_audit_json(raw: str) -> dict[str, Any] | None:
         return None
 
 
-def _run_deepseek_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
-    """Run DeepSeek structure audit on the final compiled page.
+def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
+    """Run structure audit on the final compiled page (glm-4.7 primary, deepseek fallback).
 
     Returns dict with fields:
         ok, pass, severity, issues, checks, section_headings,
@@ -1255,7 +1256,7 @@ def _run_deepseek_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
 
     last_error: str | None = None
     last_raw = ""
-    model_used = "deepseek/deepseek-v4-flash"
+    model_used = "zai/glm-4.7"
     total_retries = 0
 
     for attempt in range(_AUDIT_MAX_RETRIES):
@@ -1264,7 +1265,7 @@ def _run_deepseek_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
             system_prompt=system_prompt,
             max_tokens=2048,
             temperature=0.0,
-            model="deepseek/deepseek-v4-flash",
+            model="zai/glm-4.7",
             route="finality",
             timeout=120,
         )

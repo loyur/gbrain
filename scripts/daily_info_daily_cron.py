@@ -393,8 +393,8 @@ def main() -> int:
             page_text = compiled_page.read_text(encoding="utf-8")
             if page_text.strip():
                 try:
-                    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
-                    audit_result_dict = _run_deepseek_audit(day, page_text)
+                    from skills.rainevo.wiki_manager.daily_info_compile import _run_structure_audit
+                    audit_result_dict = _run_structure_audit(day, page_text)
                 except Exception as exc:
                     audit_result_dict = {
                         "ok": False,
@@ -416,7 +416,7 @@ def main() -> int:
                     "returncode": 0 if audit_pass else 1,
                     "stdout_tail": json.dumps(audit_result_dict, ensure_ascii=False)[-4000:],
                     "stderr_tail": "",
-                    "command": ["<inline>", "_run_deepseek_audit", day],
+                    "command": ["<inline>", "_run_structure_audit", day],
                 })
                 # ── Audit informational only ──
                 # Audit results are logged but never block delivery.

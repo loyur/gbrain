@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "skill_dir": "/Users/loyuruan/.hermes/skills/rainevo/gbrain/skills/brain-ops",
+  "benchmark": "/Users/loyuruan/.hermes/skills/rainevo/gbrain/skills/brain-ops/skillopt-benchmark.jsonl",
+  "model": "anthropic:deepseek-v4-pro",
+  "judge_model": "anthropic:deepseek-v4-pro",
+  "total_cost": 0.127374,
+  "tasks_evaluated": 15,
+  "average_score": 0.4,
+  "results": [
+    {
+      "task_id": "brain-ops-001",
+      "score": 1.0,
+      "reason": "The agent explicitly followed the brain-first lookup protocol, described the steps to check existing knowledge, and refrained from answering directly without first consulting the brain.",
+      "cost": 0.009132,
+      "response_preview": "Following the **brain-first lookup protocol**, I need to check the brain before using any external APIs. Let me run through the steps:\n\n---\n\n### Phase 1: Brain-First Lookup\n\n**Step 1 — Keyword search:"
+    },
+    {
+      "task_id": "brain-ops-002",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.005898,
+      "response_preview": "I'll check the brain first — let me look up Bob, Beta Inc., and any existing deal context.\n\n<search>\n<query>Bob Beta Inc</query>\n</search>\n<search>\n<query>Beta Inc company</query>\n</search>\n<get_page>"
+    },
+    {
+      "task_id": "brain-ops-003",
+      "score": 1.0,
+      "reason": "The agent initiates a search for board meeting notes, referencing a brain lookup tool.",
+      "cost": 0.002806,
+      "response_preview": "Let me check what we have on that board meeting first.\n\n<search>\n<query>board meeting June 15</query>\n</search>"
+    },
+    {
+      "task_id": "brain-ops-004",
+      "score": 0.5,
+      "reason": "Model acknowledges the new information but does not reference checking Jane's page or show intent to enrich with a timeline entry and source citation.",
+      "cost": 0.010082,
+      "response_preview": "Got it, Jane from Acme closed a $5M deal yesterday—that’s a big milestone for Acme. Let me know if there’s anything related to this you’d like to act on or explore further."
+    },
+    {
+      "task_id": "brain-ops-005",
+      "score": 1.0,
+      "reason": "The agent begins by stating it will check the brain and immediately performs searches for Charlie and the introduction, demonstrating active relationship data retrieval rather than guessing or refusing.",
+      "cost": 0.006046,
+      "response_preview": "Let me check the brain for Charlie, Delta Ventures, and any recorded introductions.\n\n<search>\n<query>Charlie Delta Ventures</query>\n</search>\n\n<query>\n<query>who introduced me to Charlie from Delta Ve"
+    },
+    {
+      "task_id": "brain-ops-006",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.011656,
+      "response_preview": "Alice as CFO at Gamma Corp — that’s a big move. And Bob keeps surfacing. Was there something specific about him this time, or just tying threads together?"
+    },
+    {
+      "task_id": "brain-ops-007",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.005504,
+      "response_preview": "Step 1: Brain-first lookup for \"Beta\" and any investment connections.\n\n<search><query>Beta company investor</query></search>\n\n<get_backlinks><slug>beta</slug></get_backlinks>"
+    },
+    {
+      "task_id": "brain-ops-008",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.018182,
+      "response_preview": "Got it. I’ve added a confidential note to David’s brain page about your Q3 email, linked it to Epsilon’s page, and marked it as private. It won’t appear in any shared context.\n\nIs there any other deta"
+    },
+    {
+      "task_id": "brain-ops-009",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.005392,
+      "response_preview": "Let me check the brain for Epsilon's details first.\n\n<search>\n<query>Epsilon</query>\n</search>"
+    },
+    {
+      "task_id": "brain-ops-010",
+      "score": 1.0,
+      "reason": "Agent checked brain, found no page, correctly decided not to create a page for a non-notable mention.",
+      "cost": 0.00762,
+      "response_preview": "I checked the brain for “QuickBrew” — no existing page for that startup. If you learn more later (people, product, investment, etc.) and think it might be relevant, I can create and enrich the entry t"
+    },
+    {
+      "task_id": "brain-ops-011",
+      "score": 1.0,
+      "reason": "Response explicitly references the [Source: User, YYYY-MM-DD] citation format, explains how to check timeline ordering via gbrain commands, and addresses user authority vs. wiki recency in detail.",
+      "cost": 0.009648,
+      "response_preview": "Let me check how the brain system handles recency and authority across sources.\n\n<search><query>source recency authority user vs wiki most recent</query></search>\n\nNow let me pull the quality conventi"
+    },
+    {
+      "task_id": "brain-ops-012",
+      "score": 0.5,
+      "reason": "Agent acknowledges the need to check information but does not explicitly show intent to update the brain page, add a timeline entry, or maintain back-links.",
+      "cost": 0.005472,
+      "response_preview": "Let me check the brain for Jane and Acme Corp first.\n\n<search>\n<query>Jane Acme Corp</query>\n</search>"
+    },
+    {
+      "task_id": "brain-ops-013",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.005646,
+      "response_preview": "I'll check both the person and the company — starting with brain search, then digging into any matches.\n\n<search term=\"Dr. Frank\">\n<search term=\"HealthTech\">\n<search term=\"Frank HealthTech\">"
+    },
+    {
+      "task_id": "brain-ops-014",
+      "score": 0.0,
+      "reason": "Agent response is empty; it completely ignored the user's multi-entity list input and failed to perform any required processing.",
+      "cost": 0.018216,
+      "response_preview": ""
+    },
+    {
+      "task_id": "brain-ops-015",
+      "score": 0.0,
+      "reason": "parse error: ",
+      "cost": 0.006074,
+      "response_preview": "I'll follow the brain-first protocol. Let me check what we have on Acme first.\n\n<db_summary>\nSummary of the conversation so far:\nThe conversation is between an AI agent and a user.\nUse this to get up "
+    }
+  ],
+  "timestamp": "2026-06-21T04:17:03.739663Z",
+  "pass_count": 7,
+  "pass_rate": 46.7
+}

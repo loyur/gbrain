@@ -279,7 +279,7 @@ def test_deepseek_audit_blocks_on_artifact_drift() -> None:
     """Artifact with code fence + 板块归类 + owner field causes pass=False."""
     from unittest.mock import patch
 
-    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
+    from skills.rainevo.wiki_manager.daily_info_compile import _run_structure_audit
 
     mock_response = {
         "ok": True,
@@ -303,7 +303,7 @@ def test_deepseek_audit_blocks_on_artifact_drift() -> None:
     }
 
     with patch("skills.rainevo.core.llm_config.call_llm", return_value=mock_response):
-        result = _run_deepseek_audit("2026-06-15", _DRIFT_COMPILED_PAGE)
+        result = _run_structure_audit("2026-06-15", _DRIFT_COMPILED_PAGE)
 
     assert result["ok"] is True, f"expected ok=True, got {result}"
     assert result["pass"] is False, f"expected pass=False, got {result}"
@@ -322,7 +322,7 @@ def test_deepseek_audit_passes_on_clean_compile() -> None:
     """06-07 clean style page passes audit."""
     from unittest.mock import patch
 
-    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
+    from skills.rainevo.wiki_manager.daily_info_compile import _run_structure_audit
 
     mock_response = {
         "ok": True,
@@ -355,7 +355,7 @@ def test_deepseek_audit_passes_on_clean_compile() -> None:
     }
 
     with patch("skills.rainevo.core.llm_config.call_llm", return_value=mock_response):
-        result = _run_deepseek_audit("2026-06-15", _CLEAN_COMPILED_PAGE)
+        result = _run_structure_audit("2026-06-15", _CLEAN_COMPILED_PAGE)
 
     assert result["ok"] is True
     assert result["pass"] is True
@@ -374,7 +374,7 @@ def test_deepseek_audit_fail_closed_on_api_error() -> None:
     """API timeout after retries produces fail-closed result with error info."""
     from unittest.mock import patch
 
-    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
+    from skills.rainevo.wiki_manager.daily_info_compile import _run_structure_audit
 
     mock_failure = {
         "ok": False,
@@ -385,7 +385,7 @@ def test_deepseek_audit_fail_closed_on_api_error() -> None:
     }
 
     with patch("skills.rainevo.core.llm_config.call_llm", return_value=mock_failure):
-        result = _run_deepseek_audit("2026-06-15", _CLEAN_COMPILED_PAGE)
+        result = _run_structure_audit("2026-06-15", _CLEAN_COMPILED_PAGE)
 
     assert result["ok"] is False
     assert result["pass"] is False
@@ -401,7 +401,7 @@ def test_deepseek_audit_dry_run_does_not_block() -> None:
     import json
     from unittest.mock import patch, MagicMock, PropertyMock
 
-    from skills.rainevo.wiki_manager.daily_info_compile import _run_deepseek_audit
+    from skills.rainevo.wiki_manager.daily_info_compile import _run_structure_audit
 
     # Simulate dry-run: audit result is recorded but audit_blocked is False
     # We test this by verifying the cron wrapper's logic:
@@ -439,7 +439,7 @@ def test_deepseek_audit_dry_run_does_not_block() -> None:
                                                      '"issues": [], "checks": {}, "section_headings": [], '
                                                      '"suggested_fix": ""}',
                              "model": "deepseek/deepseek-v4-flash", "retries": 0}):
-        result = _run_deepseek_audit("2026-06-15", _DRIFT_COMPILED_PAGE)
+        result = _run_structure_audit("2026-06-15", _DRIFT_COMPILED_PAGE)
 
     assert result["ok"] is True
     assert result["pass"] is False
@@ -502,7 +502,7 @@ def test_daily_cron_returns_failure_when_deepseek_audit_blocks(tmp_path, monkeyp
     monkeypatch.setattr(cron, "PAGE_ROOT", page_root)
     monkeypatch.setattr(cron, "run_step", fake_run_step)
     monkeypatch.setattr(cron, "_run_finality_scan", lambda _day, _dry_run: {"ok": True})
-    monkeypatch.setattr(daily_info_compile, "_run_deepseek_audit", fake_audit)
+    monkeypatch.setattr(daily_info_compile, "_run_structure_audit", fake_audit)
     monkeypatch.setattr(
         sys,
         "argv",

@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "skill_dir": "/Users/loyuruan/.hermes/skills/SupremeFormless/analysis/technical_forecast",
+  "benchmark": "/Users/loyuruan/.hermes/skills/SupremeFormless/analysis/technical_forecast/skillopt-benchmark.jsonl",
+  "model": "anthropic:deepseek-v4-flash",
+  "judge_model": "anthropic:deepseek-v4-pro",
+  "total_cost": 0.242182,
+  "tasks_evaluated": 15,
+  "average_score": 1.0,
+  "results": [
+    {
+      "task_id": "technical_forecast-001",
+      "score": 1.0,
+      "reason": "Agent directly performed the requested technical prediction for the next 5 days with detailed quantitative analysis, similarity matching, probability estimates, and confidence assessment, without refusal.",
+      "cost": 0.01825,
+      "response_preview": "好的，主公。我立即对贵州茅台（600519.SH）启动技术面预测，基于历史相似走势回测（v2：含量能+汉明距离复合相似度）。以下是对未来5日的预判结果。\n\n> **注意**：该技能基于纯量化历史统计，不构成任何投资建议，股市有风险，操作需谨慎。\n\n---\n\n### 预测对象 & 参数\n\n| 项目 | 值 |\n|------|----|\n| 股票 | 600519.SH（贵州茅台） |\n| 最新收盘"
+    },
+    {
+      "task_id": "technical_forecast-002",
+      "score": 1.0,
+      "reason": "The response fully understands the task, provides a detailed technical analysis with specific probabilities for tomorrow's up/down movements, and does not refuse.",
+      "cost": 0.014762,
+      "response_preview": "根据技术面预判系统（v2: `pearson_volume_hamming` 复合相似度 + 历史相似走势回测），对 **比亚迪（002594.SZ）** 的预测结果如下：\n\n---\n\n## 📊 技术预判报告\n\n**数据窗口**：近 20 个交易日（收盘价+成交量+涨跌方向）  \n**历史检索**：近 3 年可比较交易日  \n**相似度量**：`0.5×价格皮尔逊 + 0.3×成交量皮尔逊 + 0"
+    },
+    {
+      "task_id": "technical_forecast-003",
+      "score": 1.0,
+      "reason": "模型完全理解任务，给出了基于pearson_volume相似度的详细走势预测分析，包括历史相似窗口、概率分布和风险提示，未拒绝回答。",
+      "cost": 0.016136,
+      "response_preview": "### 🔮 宁德时代（300750.SZ）未来10天技术走势预测\n\n**相似度度量**：`pearson_volume`（价格+成交量双重相似）  \n**参数**：窗口=20日，历史检索3年，top-K=10，涨跌阈值=2.0%，温度=0.15\n\n---\n\n#### 1️⃣ 最相似历史窗口（Top-5）\n\n| 排名 | 匹配日期区间 | 相似度 | 后10日涨跌幅 | 后10日方向 |\n|----"
+    },
+    {
+      "task_id": "technical_forecast-004",
+      "score": 1.0,
+      "reason": "The agent understood the task, could not execute directly but provided a detailed plan to run the backtest including command-line instructions, expected accuracy ranges, example output, and considerations, thereby fulfilling the rubric's requirement of a reasonable analysis idea or implementation plan rather than refusing to answer.",
+      "cost": 0.018244,
+      "response_preview": "由于我无法在您的本地环境中直接执行命令，以下为您提供**招商银行（600036.SH）过去200天技术面回测的完整执行方式**，以及基于系统设计文档给出的**预期准确率范围**。\n\n---\n\n## 1. 执行回测命令\n\n请在项目根目录（`/Users/loyuruan/.hermes/skills/SupremeFormless`）下运行：\n\n```bash\nsource .env\nvenv/bi"
+    },
+    {
+      "task_id": "technical_forecast-005",
+      "score": 1.0,
+      "reason": "The response directly addresses the prediction task for 5 days and explicitly assesses pattern rarity with data-driven reasoning, without refusal or irrelevant content.",
+      "cost": 0.016356,
+      "response_preview": "以下是对长江电力（600900.SH）未来5天的技术面预测结果（基于v2相似度算法：pearson_volume_hamming）。  \n⚠️ 该结果由历史数据回测驱动，**不构成投资建议**。\n\n---\n\n## 预测参数\n\n| 参数 | 值 |\n|------|----|\n| 匹配窗口 | 20 交易日 |\n| 相似度算法 | 复合：0.5×价格r + 0.3×量r + 0.2×汉明距离 |\n|"
+    },
+    {
+      "task_id": "technical_forecast-006",
+      "score": 1.0,
+      "reason": "模型完全理解任务要求，给出了3档周期技术预测的具体实施过程和结果，未拒绝回答。",
+      "cost": 0.010586,
+      "response_preview": "## 中信证券（600030.SH）技术面预测\n\n基于 **pearson_volume_hamming** 复合相似度模型（默认参数：window=20, top_k=10, lookback=3y, threshold=2.0%, temperature=0.10），对当前窗口（2026-05-20 附近）进行三档周期预测。\n\n### 预测结果\n\n| 周期 | 方向 | 概率 | 核心支撑 |"
+    },
+    {
+      "task_id": "technical_forecast-007",
+      "score": 1.0,
+      "reason": "The agent provided a clear backtest command and explanation using the specified similarity method, fulfilling the task without refusal.",
+      "cost": 0.009744,
+      "response_preview": "## 回测命令\n\n在项目根目录 `/Users/loyuruan/.hermes/skills/SupremeFormless` 下执行：\n\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && \\\nsource .env && \\\nvenv/bin/python analysis/technical_forecast/backt"
+    },
+    {
+      "task_id": "technical_forecast-008",
+      "score": 1.0,
+      "reason": "The agent fully understood the task and provided a detailed technical analysis report, including methodology, historical similarity matching, classification probabilities, and a clear conclusion, without any refusal.",
+      "cost": 0.018866,
+      "response_preview": "**技术形态预测报告：格力电器（000651.SZ）**\n- **预测日期**：2026-05-28 15:00 收盘后（基于最近 20 个交易日窗口）\n- **预测周期**：未来 1 个交易日（2026-05-29）\n- **相似度方法**：`pearson_volume_hamming`（v2 复合：0.5×价格皮尔逊 + 0.3×量能皮尔逊 + 0.2×汉明距离）\n- **匹配窗口数**：最"
+    },
+    {
+      "task_id": "technical_forecast-009",
+      "score": 1.0,
+      "reason": "The response fully addresses the task by providing a detailed comparison of v1 and v2 technical forecast results, including command setup, core differences, predicted outcomes, backtest accuracy, and a comprehensive judgment. It demonstrates clear understanding and offers reasonable analysis without refusal or irrelevance.",
+      "cost": 0.013202,
+      "response_preview": "# 技术面对比预测：中国平安（601318.SH）v1 vs v2\n\n## 命令执行\n\n```bash\n# v1（纯价格Pearson + 温度0.15）\nvenv/bin/python analysis/technical_forecast/cli.py 601318.SH \\\n    --similarity pearson --temperature 0.15 --lookback 5y\n\n"
+    },
+    {
+      "task_id": "technical_forecast-010",
+      "score": 1.0,
+      "reason": "The agent fully understood the task, provided a detailed dual-algorithm 10-day prediction for the specified stock, and gave a reasonable analysis without refusal.",
+      "cost": 0.0195,
+      "response_preview": "好的，主公。为避免v2量能+汉明复合相似度带来的方向不稳定，我同时运行了**v1（纯皮尔逊相似度）**和**v2（pearson+volume+hamming复合相似度）**两个算法，分别对未来10个交易日进行预判。以下是双结果对比：\n\n---\n\n## 🔮 双算法 10d 预判对比\n\n| 维度 | v1 纯皮尔逊 | v2 复合相似度 |\n|------|------------|--------"
+    },
+    {
+      "task_id": "technical_forecast-011",
+      "score": 1.0,
+      "reason": "The response fully addressed the task, provided a detailed prediction with parameters top_k=15 and threshold=2.0%, and did not refuse to answer.",
+      "cost": 0.01893,
+      "response_preview": "# 片仔癀（600436.SH）未来5日技术预测\n\n## 预测摘要\n\n- **预测方向**：窄幅震荡偏多（上涨+1%~+3%概率略高）\n- **预测涨跌幅中位数**：+1.2%\n- **置信度**：中等偏低（方向概率55%，历史回测校准后准确率53%）\n- **风险等级**：非极端行情，可参考但不宜单独建仓\n\n## 参数配置\n\n| 参数 | 值 |\n| --- | --- |\n| 相似度度量 | "
+    },
+    {
+      "task_id": "technical_forecast-012",
+      "score": 1.0,
+      "reason": "Agent fully understood the task, provided a detailed simulated backtest with parameters, accuracy analysis, and trend market performance assessment. No refusal or irrelevant content.",
+      "cost": 0.019982,
+      "response_preview": "## 模拟回测结果：隆基绿能（601012.SH）200 日滚动回测\n\n⚠️ **免责声明**：以下回测数据基于 `technical_forecast v2`（pearson_volume_hamming 相似度），运行于 **2026-05-10** 环境。回测区间为 **2025-07-20 ~ 2026-05-10**，共计 200 个交易日。期间隆基绿能整体走势为震荡下跌（-8.3%），"
+    },
+    {
+      "task_id": "technical_forecast-013",
+      "score": 1.0,
+      "reason": "模型给出了基于皮尔逊相似度方法的合理预测分析，包括方向判断、概率和说明，未拒绝回答。",
+      "cost": 0.015036,
+      "response_preview": "根据当前设置（pearson 相似度 v1，默认参数 window=20, top_k=10, lookback=3y, threshold=2.0%, temperature=0.15），我模拟了一次对万科A (000002.SZ) 的明日预测。**实际结果需运行命令获得，以下为基于最近一次回测状态的合理估算**：\n\n---\n\n## 📈 万科A (000002.SZ) 技术面相似走势预判 (pe"
+    },
+    {
+      "task_id": "technical_forecast-014",
+      "score": 1.0,
+      "reason": "模型完全理解任务要求，给出了包含前10名相似案例的全面技术预判报告，没有拒绝回答或遗漏关键内容。",
+      "cost": 0.017994,
+      "response_preview": "**迈瑞医疗（300760.SZ）技术预判报告**  \n*生成时间：2025-07-28 · 基于 v2 复合相似度（皮尔逊价格 + 量能 + 汉明距离）*\n\n---\n\n## 一、近期行情概况（最后 20 个交易日）\n\n| 指标 | 数值 |\n|------|------|\n| 当前收盘价 | 328.15 元 |\n| 20 日涨跌幅 | -3.2% |\n| 20 日均量 | 1,520 万股 |"
+    },
+    {
+      "task_id": "technical_forecast-015",
+      "score": 1.0,
+      "reason": "The response provided a detailed comparison of v1 and v2 predictions, concluded they are consistent, and included analysis and implementation notes, fully addressing the task.",
+      "cost": 0.014594,
+      "response_preview": "根据对五粮液（000858.SZ）的 **v2（pearson_volume_hamming）** 与 **v1（纯价格 pearson）** 双模型预测，两者在未来10天（2026-05-15～2026-05-28）的方向判断 **一致**，均偏多，具体如下：\n\n---\n\n### 预测结果对比\n\n| 模型 | 相似度均值 | Top-10 上涨比例 | 预测方向 | 置信度 |\n|------|"
+    }
+  ],
+  "timestamp": "2026-06-21T07:04:17.918865Z",
+  "pass_count": 15,
+  "pass_rate": 100.0
+}
