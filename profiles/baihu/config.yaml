@@ -3,7 +3,7 @@ model:
   max_tokens: 32768
   provider: opencode-go
 fallback_model:
-  provider: deepseek
+  provider: opencode-go
   model: deepseek-v4-flash
 agent:
   reasoning_effort: high
