@@ -139,15 +139,54 @@ category: "<分类>"
 | 涉及高后果/外发/自动化 | 青龙 (qinglong) | 复杂 + 高后果执行 |
 | 研究/方案/根因 | 朱雀 (zhuque) | 只出方案不执行 |
 
+## MacClaw 目录铁律（2026-06-21 主公明确）
+
+1. **MacClaw 目录内禁止新建目录/文件夹**，除非主公明确允许
+2. 所有文件必须归入已有目录（如 `ai/raw/工作流程/`、`finance/raw/AI算力/`、`reading/raw/` 等）
+3. 知识库共三个：`ai/`（AI/Agent/工具链）、`finance/`（股票/产业链/个股）、`reading/`（书籍/阅读笔记）——按内容主题选对知识库
+4. **子目录归位委派玄武**：`gbrain capture` 后，立即 `delegate_task` 派玄武判断并移动到正确的已有子目录。玄武是 wiki 全权负责人，子目录分类由他决定
+
+### 端到端入库流程（2026-06-21 更新）
+
+```
+1. web_extract / Chrome-headless 抓取内容
+2. 写入 /tmp/<slug>.md（含 YAML frontmatter + 正文）
+3. gbrain capture --slug "<kb>/raw/<slug>" --file /tmp/<slug>.md
+4. delegate_task 派玄武：读文件 → 判断已有子目录 → mv 移动 → 确认最终路径
+5. 回报主公最终路径
+```
+
 ## Pitfall
 
 - ❌ **不要直接 `WechatArticleCrawler.run()`** —— 类非脚本，需外部数据流
 - ❌ **不要假设 `wechat_article_to_wiki_raw.py` 存在**（2026-06-15 调研：仓库/Trash/profiles 均无）
 - ❌ **微信文章不要无脑入 `市场热点/`** —— 按主题分类
+- ❌ **不要自建目录（如 `articles/`）** —— MacClaw 内禁止新建目录，只能用已有子目录
+- ❌ **不要跳过玄武子目录归位** —— capture 后必须委派玄武判断子目录
+- ⚠️ **SPA 页面 web_extract 拿不到正文** —— 腾讯 IMA、飞书分享链接等 SPA 用 Chrome headless `--virtual-time-budget=15000 --dump-dom` 抓取（见下方 SPA 抓取技巧）
 - ⚠️ **macOS provenance** 可能阻断 vault 写入，先 `xattr -d` 清理
 - ⚠️ **wiki 范畴 vs git 范畴** —— wiki 产物（compiled/raw/prompts）不走 git；wiki_manager 工具代码（.py）走 git
 - ⚠️ **web_extract 内容含 UI 噪音** —— 微信公众号文章会带赞赏按钮、评论区等，入库前清洗
 - ⚠️ **web_extract 页面超 5000 chars 会被 LLM summarize** —— 大文章可能丢失细节；如需全文，先确认是否需要
+
+## SPA 页面抓取技巧（2026-06-21）
+
+SPA 页面（如腾讯 IMA 分享链接、飞书分享）`web_extract` 和 MCP web reader 只拿到空壳。
+
+**有效方法**：Chrome headless + virtual-time-budget + dump-dom
+
+```bash
+/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+  --headless --disable-gpu --no-sandbox \
+  --virtual-time-budget=15000 \
+  --dump-dom 'https://ima.qq.com/share/#/ai-chat/XXXXX' 2>/dev/null | \
+  sed 's/<[^>]*>//g' | sed '/^$/d' | head -300
+```
+
+- `--virtual-time-budget=15000` 让 JS 有 15s 渲染时间
+- `--dump-dom` 输出渲染后的 DOM
+- `sed` 去标签后提取纯文本
+- 对腾讯 IMA 分享链接已验证有效（2026-06-21 实测）
 
 ## 相关历史会话
 

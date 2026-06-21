@@ -22,22 +22,9 @@ providers:
       glm-4.7:
         context_length: 200000
         max_output_tokens: 131072
-  codex:
-    name: codex
-    api: http://127.0.0.1:8787/v1
-    key_env: OPENAI_API_KEY
-    transport: codex_responses
-    default_model: gpt-5.5
-    models:
-      gpt-5.5:
-        context_length: 400000
-        max_output_tokens: 32768
-      gpt-5.3-codex:
-        context_length: 272000
-        max_output_tokens: 32768
-      gpt-5.3-codex-spark:
-        context_length: 272000
-        max_output_tokens: 128000
+  # codex 走 oauth（openai-codex provider，凭据存 auth.json），不走 key。
+  # 旧的 providers.codex（本地 8787 + OPENAI_API_KEY）和 custom_providers.codex
+  # （CODEX_API_KEY）已删除：前者端口失效，后者 key 不存在且与 oauth 重复。
   deepseek:
     name: deepseek
     api: https://api.deepseek.com/v1
@@ -617,12 +604,13 @@ gateway:
   media_delivery_allow_dirs: []
   trust_recent_files: true
   trust_recent_files_seconds: 600
+  multiplex_profiles: true
 streaming:
   enabled: true
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: ' ▉'
+  cursor: " \u2589"
   fresh_final_after_seconds: 60.0
 sessions:
   auto_prune: false
@@ -697,22 +685,8 @@ mcp_servers_disabled_for_performance:
       Z_AI_MODE: ZHIPU
 messaging:
   allow_priority_override: true
-custom_providers:
-- name: codex
-  base_url: https://chatgpt.com/backend-api/v1
-  key_env: CODEX_API_KEY
-  api_mode: codex_responses
-  model: gpt-5.5
-  models:
-    gpt-5.5:
-      context_length: 400000
-      max_output_tokens: 32768
-    gpt-5.3-codex:
-      context_length: 272000
-      max_output_tokens: 32768
-    gpt-5.3-codex-spark:
-      context_length: 272000
-      max_output_tokens: 128000
+# custom_providers 里的 codex（key_env: CODEX_API_KEY）已删除：codex 统一走 oauth
+# （openai-codex provider，凭据存 auth.json），不走 key。
 agents:
   defaults:
     subagents:
