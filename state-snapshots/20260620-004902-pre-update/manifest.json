@@ -1,0 +1,20 @@
+{
+  "id": "20260620-004902-pre-update",
+  "timestamp": "20260620-004902",
+  "label": "pre-update",
+  "file_count": 11,
+  "total_size": 517652035,
+  "files": {
+    "state.db": 517472256,
+    "config.yaml": 20998,
+    ".env": 2876,
+    "auth.json": 20066,
+    "cron/jobs.json": 107054,
+    "gateway_state.json": 692,
+    "channel_directory.json": 26309,
+    "processes.json": 1535,
+    "pairing/_rate_limits.json": 97,
+    "pairing/weixin-pending.json": 2,
+    "pairing/weixin-approved.json": 150
+  }
+}

@@ -1,0 +1,40 @@
+[
+  {
+    "session_id": "proc_4816ddb3a5c7",
+    "command": "unset LLAMA_API_KEY; unset LLAMA_SERVER_API_KEY; llama-server --host 127.0.0.1 --port 18088 --embeddings --pooling mean --model /Users/loyuruan/.hermes/models/gguf/gte-qwen2-1.5b-instruct/gte-Qwen2-1.5B-instruct-Q4_K_M.gguf --alias gte-Qwen2-1.5B-instruct-Q4_K_M-1536 --ctx-size 8192 -b 8192 -ub 8192 --n-gpu-layers 99",
+    "pid": 69880,
+    "pid_scope": "host",
+    "cwd": "/Users/loyuruan/.hermes",
+    "started_at": 1781786318.104379,
+    "task_id": "default",
+    "session_key": "agent:main:feishu:dm:oc_e0997af681c870903a32dadb36422fa0:om_x100b6c09f064d4a4c1e78224b6ff475",
+    "watcher_platform": "",
+    "watcher_chat_id": "",
+    "watcher_user_id": "",
+    "watcher_user_name": "",
+    "watcher_thread_id": "",
+    "watcher_message_id": "",
+    "watcher_interval": 0,
+    "notify_on_complete": false,
+    "watch_patterns": []
+  },
+  {
+    "session_id": "proc_8b35a7bc09ab",
+    "command": "hermes --profile zhuque chat -q \"$(cat /tmp/zhuque_E3_brief.md)\" --yolo 2>&1 | tail -50",
+    "pid": 35051,
+    "pid_scope": "host",
+    "cwd": "/Users/loyuruan/.hermes",
+    "started_at": 1781916118.695487,
+    "task_id": "default",
+    "session_key": "agent:main:feishu:dm:oc_e0997af681c870903a32dadb36422fa0",
+    "watcher_platform": "",
+    "watcher_chat_id": "",
+    "watcher_user_id": "",
+    "watcher_user_name": "",
+    "watcher_thread_id": "",
+    "watcher_message_id": "",
+    "watcher_interval": 0,
+    "notify_on_complete": false,
+    "watch_patterns": []
+  }
+]

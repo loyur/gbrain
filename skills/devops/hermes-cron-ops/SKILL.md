@@ -153,6 +153,46 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
 - 入库条数（纯数字 + 单位"条"）
 - 备注（如"补跑写入/待晚间运行"）
 
+## 工作流: Cron 通知推送后的派工跟进
+
+一些 cron job 本身只做通知推送（如 `wiki-review-notify`），不实际执行业务任务。主公看到通知后指示对应执行角色去做。
+
+### wiki-review-notify → 玄武审 wiki 页面
+
+- **通知内容**：列出 >14 天未审的 wiki compiled 页面（含 content 页 + README）
+- **主公信号**："让玄武去审"、"玄武 review 一下"
+- **派工角色**：玄武(xuanwu)— Wiki 提炼/编译/索引/健康度
+- **派工命令**：
+  ```bash
+  hermes --profile xuanwu --yolo chat -q "$(cat /tmp/xuanwu_wiki_review_brief.md)"
+  ```
+- **审查方式**：读页面内容 → 判断是否仍有效 → 有效则更新 frontmatter（`updated` + `reviewed_at`）
+- **汇报格式**：每页路径 + 状态（✅已审/⚠️需更新/⏭️跳过）+ 简短理由 + 总计
+
+### wiki-review-notify Brief 模板
+
+```markdown
+## Brief: 审查 wiki compiled 待审页面
+
+你是玄武(xuanwu) profile。请审查以下 wiki compiled 页面，>14 天未修改（stale）。
+
+## 待审页面
+{逐条列出路径和名称}
+
+## 审查要求
+- 内容页：读内容，判断是否准确有效
+  - 有效：更新 frontmatter `updated` 为今天，添加 `reviewed_at: YYYY-MM-DD`
+  - 过时：标记需更新并说明原因
+- README 页：快速确认，有效则标记
+
+## 边界
+- 只改 frontmatter 时间戳，不改正文
+- 中文回复
+- 汇报格式：每页 + 状态 + 理由 + 总计
+```
+
+- **扩展性**：未来其他只发通知不执行的 cron（如 `unified-upgrader` 等）也可按此模式——主公收到通知 → 指派角色 → 大象生成对应 Brief 派工。
+
 ## 工作流: Incident 完整生命周期（立项 → 派朱雀 → 派青龙 → 验收 → Crystallize 收口）
 
 当单次 cron 故障升级为需要结构化治理的事件（连续失败 / OOM / 不可恢复 / 主公明示立项），按"大象立项 → 朱雀方案 → 青龙执行 → 大象验收 → Crystallize 收口"链式治理。完整模板见 `references/incident-lifecycle-2026-06-17.md`。

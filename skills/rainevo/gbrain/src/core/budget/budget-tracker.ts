@@ -33,6 +33,7 @@ import { dirname } from 'node:path';
 import { gbrainPath } from '../config.ts';
 import { ANTHROPIC_PRICING, type ModelPricing } from '../anthropic-pricing.ts';
 import { EMBEDDING_PRICING, lookupEmbeddingPrice } from '../embedding-pricing.ts';
+import { canonicalLookup } from '../model-pricing.ts';
 import { splitProviderModelId } from '../model-id.ts';
 import { isoWeekFilename, resolveAuditDir } from '../audit-week-file.ts';
 
@@ -201,6 +202,11 @@ function lookupPricing(modelId: string, kind: BudgetKind): ModelPricing | null {
   if (kind === 'rerank' && providerId && FREE_LOCAL_RERANK_PROVIDERS.has(providerId)) {
     return { input: 0, output: 0 };
   }
+  // v0.42.x: fall back to canonicalLookup for non-Anthropic providers
+  // (deepseek, zai, etc.) that have pricing in model-pricing.ts but are
+  // not in the ANTHROPIC_PRICING derived map.
+  const canonical = canonicalLookup(modelId);
+  if (canonical) return canonical;
   return null;
 }
 

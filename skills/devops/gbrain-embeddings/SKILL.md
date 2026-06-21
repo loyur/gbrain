@@ -17,24 +17,28 @@ Configure, switch, and troubleshoot gbrain embedding providers. Covers local lla
 
 ## Architecture
 
-- **Primary local model:** llama-server (port 18088), `gte-Qwen2-1.5B-instruct-Q4_K_M-1536` (1536d)
-- **User preference:** local embedding preferred over cloud API, even if it requires source-code patches (e.g., gateway.ts preflight)
+- **Embedding runs through Ollama** (port 11434), model `gte-Qwen2-1.5B-instruct-Q4_K_M-1536` (1536d)
+- **27B chat/completion model:** standalone llama-server (port 18085) — separate from embedding
+- **12B model deprecated and removed** (`hermes-gemma4-12b-sidecar` + `smallcode-llama` provider)
+- **User preference:** local embedding preferred over cloud API
 - **Config keys:** `embedding_model`, `embedding_dimensions`, `provider_base_urls`
 
-## 1. Local llama-server Embedding Setup
+## 1. Local Embedding Setup (via Ollama)
 
 ### Architecture
 
-- llama-server on port 18088, model `gte-Qwen2-1.5B-instruct-Q4_K_M-1536` (1536d)
+- Ollama (port 11434) manages the embedding model `gte-Qwen2-1.5B-instruct-Q4_K_M-1536`
 - gbrain config: `embedding_model: "llama-server:<model-id>"`, `embedding_dimensions: 1536`
-- `provider_base_urls: {"llama-server": "http://127.0.0.1:18088/v1"}`
+- `provider_base_urls: {"llama-server": "http://127.0.0.1:11434/v1"}`
+- Hermes `llama` provider config: `key_env: HERMES_OLLAMA_KEY` (NOT `LLAMA_API_KEY`)
 
 ### Pitfalls
 
-**`LLAMA_API_KEY` env var overrides `--api-key`:**
-- **Symptom:** All API endpoints return `401 Invalid API Key`, but `/v1/models` works
-- **Root cause:** shell env `LLAMA_API_KEY` overrides `--api-key` parameter
-- **Fix:** `unset LLAMA_API_KEY` before starting the server
+**`LLAMA_API_KEY` env var poisons Ollama subprocess:**
+- **Symptom:** Embedding requests through Ollama return `401 Invalid API Key`, wrapped as `"tokenize error: {...401}"`
+- **Root cause:** `LLAMA_API_KEY` env var (from `.env`) is inherited by Ollama's child `llama-server` process. Ollama v0.30.9+ detects this env var and automatically enables API key authentication on all endpoints. Ollama's proxy does NOT forward `Authorization` headers to the child process, so every embedding request fails 401.
+- **Fix:** Rename the env var in `~/.hermes/.env` (and all profile `.env` files) from `LLAMA_API_KEY=hermes-local` to `HERMES_OLLAMA_KEY=hermes-local`. Update `~/.hermes/config.yaml` `key_env: LLAMA_API_KEY` → `key_env: HERMES_OLLAMA_KEY`. After the rename, `LLAMA_API_KEY` is no longer set in the environment, Ollama's child processes don't require auth, and embedding works through Ollama without any auth header.
+- **Detection:** `curl http://127.0.0.1:11434/v1/embeddings -H "Content-Type: application/json" -d '{"model":"gte-qwen2-1.5b","input":"hello"}'` returns 401 when poisoned, 1536-dim vector when fixed.
 
 **gbrain gateway.ts preflight blocks:**
 - **Symptom:** `gbrain embed --all` returns `user_provided_model_unset`
@@ -43,7 +47,7 @@ Configure, switch, and troubleshoot gbrain embedding providers. Covers local lla
 
 ### API Key Mismatch
 
-gbrain's recipe checks `LLAMA_SERVER_API_KEY` but llama-server reads `LLAMA_API_KEY` from env. Always `unset LLAMA_API_KEY` before starting the server to avoid auth errors.
+Legacy: `LLAMA_API_KEY` env var was inherited by Ollama's child llama-server, causing 401 on all embedding endpoints. **Current state:** renamed to `HERMES_OLLAMA_KEY` in all `.env` files, `key_env` in `config.yaml` updated accordingly. Embedding goes through Ollama without auth. See `references/embedding-ollama-auth-repair.md` for the complete root cause analysis and fix log.
 
 ## 2. Long-running Embed Runs (Wall-clock Budget Loop)
 
@@ -62,12 +66,10 @@ The partial index makes resume trivial — just rerun the same command.
 ### Recommended pattern: background loop
 
 ```bash
-unset LLAMA_API_KEY
 gbrain embed --stale --batch-size 64 --max-concurrent 2
 ```
 
-Run this via `terminal(background=true, notify_on_complete=true)` so Hermes
-auto-notifies on exit. Then check actual progress with SQL:
+Run this via `terminal(background=true, notify_on_complete=true, timeout=7200)` so Hermes auto-notifies on exit. Then check actual progress with SQL:
 
 ```sql
 SELECT count(*) AS total,
@@ -152,4 +154,5 @@ gbrain doctor --fast
 ## References
 
 - `references/embedding-provider-migration.md` — Full migration reference with provider-specific recipes and troubleshooting table
-- `references/long-running-embed-run.md` — Real session log from a 9-round (~4.5 hour) drain of a 182K-chunk brain to 0 stale; documents the wall-clock budget loop, per-round page counter, stubborn PNG-page cleanup at smaller batch settings, the `model`-field metadata quirk on re-embed, and the correct hybrid-search verification command (`gbrain query`, not `gbrain search --hybrid`).
+- `references/long-running-embed-run.md` — Real session log from a 9-round (~4.5 hour) drain of a 182K-chunk brain to 0 stale
+- `references/embedding-ollama-auth-repair.md` — Root cause analysis of `LLAMA_API_KEY` env var poisoning Ollama subprocess, the fix (rename to `HERMES_OLLAMA_KEY`), and verification steps

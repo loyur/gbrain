@@ -159,9 +159,9 @@ providers:
     api: http://127.0.0.1:11434/v1
     key_env: HERMES_OLLAMA_KEY
     transport: chat_completions
-    default_model: hermes-embedding-gte-qwen2-1.5b-1536
+    default_model: bge-m3
     models:
-      hermes-embedding-gte-qwen2-1.5b-1536:
+      bge-m3:
         context_length: 8192
         max_output_tokens: 8192
   opencode-go:
@@ -872,9 +872,9 @@ custom_providers:
   base_url: http://127.0.0.1:11434/v1
   key_env: HERMES_OLLAMA_KEY
   api_mode: chat_completions
-  model: hermes-embedding-gte-qwen2-1.5b-1536
+  model: bge-m3
   models:
-    hermes-embedding-gte-qwen2-1.5b-1536:
+    bge-m3:
       context_length: 8192
       max_output_tokens: 8192
 agents:

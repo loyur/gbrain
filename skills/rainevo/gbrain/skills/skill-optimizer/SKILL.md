@@ -146,6 +146,69 @@ When invoked, this skill produces:
 - `skills/<name>/skillopt/rejected.json` — bounded LRU of rejected edits
 - `~/.gbrain/audit/skillopt-YYYY-Www.jsonl` — ISO-week-rotated audit trail
 
+## Pre-flight: verify gbrain has working API keys
+
+Before running SkillOpt, confirm the gbrain config has a valid OpenAI API key.
+**Missing key causes silent `errored` at epoch 0 with no visible error message.**
+
+```bash
+cat ~/.gbrain/config.json | grep openai_api_key
+# Must be non-empty — empty string = silent failure at runValidationGate
+```
+
+**What to verify:**
+- `openai_api_key` in `~/.gbrain/config.json` — must be non-empty string
+- The optimizer/target/judge models used by SkillOpt (defaults:
+  `openai/gpt-4o`, `openai/gpt-4o-mini`, `openai/o3-mini`) all need OpenAI
+  key. No other provider is supported for SkillOpt's toolLoop.
+- If the only available provider is Z.AI (GLM), DeepSeek, or Ollama: **SkillOpt
+  will not work** — the toolLoop protocol is OpenAI-specific and not provider-
+  interchangeable.
+
+**MCP remote callers** (`mcp_rainevo_run_skillopt`): also verify gbrain's
+`skillopt.allowed_skills` isn't blocking the skill. If MCP returns instantly
+with `errored`, fall back to the local `gbrain skillopt <name>` CLI.
+
+## Diagnostics: silent `errored` outcome
+
+When `gbrain skillopt` prints `[skillopt] Outcome: errored` with $0 cost,
+the orchestrator caught an internal error without displaying it. Use this
+diagnostic tree:
+
+1. **Check the checkpoint file** — `skills/<name>/skillopt/checkpoint-*.json`:
+   ```json
+   // If all three are true:
+   //   last_completed_epoch: 0
+   //   cumulative_cost_usd: 0
+   //   best_sel_score: 0
+   // → baseline eval failed before any LLM call
+   ```
+2. **Check gbrain model config:**
+   ```bash
+   cat ~/.gbrain/config.json
+   # openai_api_key must be non-empty
+   # provider_base_urls with ollama/llama-server entries are fine —
+   #   they don't override the OpenAI provider URL
+   ```
+3. **Run with `--dry-run` first** to confirm pre-flight gates pass without
+   attempting baseline eval:
+   ```bash
+   gbrain skillopt <name> --benchmark ... --split 1:5:9 --dry-run
+   ```
+4. **Check `rejected.json`** — empty `{"entries":[]}` confirms no rollout
+   ever ran (baseline failed at epoch 0).
+
+## Common patterns for benchmark splits
+
+| Benchmark size | Recommended split | D_sel | Notes |
+|---|---|---|---|
+| ~15 tasks | `--split 1:1:1` | ~5 | D_sel >= 5 minimum; 5 train / 5 sel / 5 test |
+| ~20-30 tasks | `--split 1:2:7` | ~6 (2x upweight sel) | More selection data for validation |
+| 50+ tasks | `--split 4:1:5` (default) | ~5 | Default works; more train data for optimization |
+
+The `D_sel >= 5` floor is hard — if your split produces sel < 5, the run
+aborts with `d_sel_too_small` and no cost.
+
 ## Anti-Patterns
 
 - **Don't bypass the validation gate.** The median-of-3 + epsilon=0.05 is
@@ -163,6 +226,17 @@ When invoked, this skill produces:
 - **Don't skip `--split 1:1:1` on a ~15-task starter.** The default `4:1:5`
   split drops the validation set below the `D_sel >= 5` floor and the run
   aborts with `d_sel_too_small`.
+- **Don't assume `mcp_rainevo_run_skillopt` works for non-gbrain skills.**
+  The MCP tool routes through gbrain's `skillopt.allowed_skills` whitelist,
+  which may not include Hermes user skills (`~/.hermes/skills/`). When the
+  MCP call fails, use the local `gbrain skillopt <name>` CLI directly in a
+  terminal — it has full filesystem access and bypasses the MCP permission
+  layer.
+- **Don't assume `outcome: errored` means a useful error message was printed.**
+  The orchestrator's catch block (orchestrator.ts ~line 666) captures the
+  error silently. The actual diagnostics are in checkpoint fields, gbrain
+  config, and `gbrain doctor` — not in the CLI output. Always cross-reference
+  checkpoint + config + gbrain doctor when diagnosing a $0-cost errored run.
 
 ## Contract
 

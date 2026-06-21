@@ -1,0 +1,590 @@
+{
+  "domain": "reading",
+  "sources": {
+    "reading/raw/reading-douban-1-3-4-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-douban-1-3-4-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:36:17+00:00",
+      "content_hash": "ea81a3a4118441985e13b9a5c0b34abff1ac1de147b3ef42a700f01650d4ef49",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:17+00:00"
+    },
+    "reading/raw/reading-douban-思考-快与慢-2026-05-04.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-douban-思考-快与慢-2026-05-04.md",
+      "compiled_at": "2026-05-19T02:36:17+00:00",
+      "content_hash": "6e2cac97b23fe6fb297fb00c17b86f6625815aa1b4f6eaaebc4bee99c924a3c3",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:17+00:00"
+    },
+    "reading/raw/reading-douban-我从达尔文那里学到的投资知识-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-douban-我从达尔文那里学到的投资知识-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:36:17+00:00",
+      "content_hash": "7c2502243b60cd246b31c97c0b9ce4044f7f7bfd52f78700859610c3b23b5847",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:17+00:00"
+    },
+    "reading/raw/reading-douban-时间游戏-2026-05-04.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-douban-时间游戏-2026-05-04.md",
+      "compiled_at": "2026-05-19T02:36:17+00:00",
+      "content_hash": "f0fddc5507f42d5003bb7e214c3d9e197c1662df447e26a85c231254f97205d7",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:17+00:00"
+    },
+    "reading/raw/reading-douban-真需求-2026-05-04.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-douban-真需求-2026-05-04.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "8dce7ba6f434bafff9bd1ff76052a2528c510e06b65232358712285f9d9ee63b",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-douban-笑傲股市-原书第4版-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-douban-笑傲股市-原书第4版-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "efa8c24f3e33ac52c920c1802c9240eb1d975e121f855f7552a8a40a536aedf9",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-douban-聪明的投资者-第4版注疏点评版-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-douban-聪明的投资者-第4版注疏点评版-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "02a9a11f0c93caf2238248268a8316cceaf8e653b5f90c01b0f0d8e1a2ced030",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-websearch-2049-2026-05-22.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-2049-2026-05-22.md",
+      "compiled_at": "2026-05-23T14:45:03+00:00",
+      "content_hash": "81db191889b035063cac2ab181528fbabc576ec4f47fcbf89ef86825400cdedf",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:03+00:00"
+    },
+    "reading/raw/reading-websearch-3秒下单文案-2026-05-29.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-3秒下单文案-2026-05-29.md",
+      "compiled_at": "2026-05-31T14:24:46+00:00",
+      "content_hash": "b2aa79fc98f26e3bf878fd0d8ee8f0e51ceed6d94dd13a311fe4924d35c3bc62",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:24:46+00:00"
+    },
+    "reading/raw/reading-websearch-AI工程-2026-05-27.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-AI工程-2026-05-27.md",
+      "compiled_at": "2026-05-27T16:13:58+00:00",
+      "content_hash": "9cce88f18210ad018b847598c501d3ba32af6c8ae4551e1b9f8831284f29cb9c",
+      "domain": "reading",
+      "updated_at": "2026-05-27T16:13:58+00:00"
+    },
+    "reading/raw/reading-websearch-AI工程-2026-06-01.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-AI工程-2026-06-01.md",
+      "compiled_at": "2026-06-02T14:25:54+00:00",
+      "content_hash": "ab953193072183ebea63e7a39f04f210670c8b70bf382574f788f3ba0c3a5291",
+      "domain": "reading",
+      "updated_at": "2026-06-02T14:25:54+00:00"
+    },
+    "reading/raw/reading-websearch-AI文明史-前史-2026-05-07.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-AI文明史-前史-2026-05-07.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "fa6e279755b78b4f3da6614f03fb167f9f4500240841d76f2b647caa6d5419d5",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-websearch-Agent设计模式-2026-05-07.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-Agent设计模式-2026-05-07.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "89e09484ac079ba4a759eaa77a326a5bca3125259f35170dc25003760517900f",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-websearch-Agent设计模式-图解可复用智能体架构-2026-05-17.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-Agent设计模式-图解可复用智能体架构-2026-05-17.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "e375a87aa5444a510527e3638467ae509fb9ce49da7c6a7fb1a1b49ffc4751e5",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-websearch-The-Minimalist-Entrepreneur-2026-05-31.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-The-Minimalist-Entrepreneur-2026-05-31.md",
+      "compiled_at": "2026-05-31T14:24:46+00:00",
+      "content_hash": "9717b93c5c030e6894b8781941d245020cb257f701917cce8f7ff4013d1699c9",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:24:46+00:00"
+    },
+    "reading/raw/reading-websearch-三生万物-2026-05-06.md": {
+      "category": "跨分类随机",
+      "compiled": "reading/compiled/跨分类随机/reading-websearch-三生万物-2026-05-06.md",
+      "compiled_at": "2026-05-19T02:36:18+00:00",
+      "content_hash": "0c8bff78f6e915f6e077e0f1b3b934eda65e88d01e909230ea311017fba7ec53",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:18+00:00"
+    },
+    "reading/raw/reading-websearch-不原谅也没关系-2026-05-27.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-不原谅也没关系-2026-05-27.md",
+      "compiled_at": "2026-05-31T14:24:46+00:00",
+      "content_hash": "b7d12d6edbe4fce5904a4f89d9b06ddaa9f4ec5e2bf8a62d37294de9ee7725a9",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:24:46+00:00"
+    },
+    "reading/raw/reading-websearch-为什么10倍增长比2倍更容易-2026-05-06.md": {
+      "category": "跨分类随机",
+      "compiled": "reading/compiled/跨分类随机/reading-websearch-为什么10倍增长比2倍更容易-2026-05-06.md",
+      "compiled_at": "2026-05-19T02:36:38+00:00",
+      "content_hash": "dbfc0cfe2d08e3c20635015a551046046694de56117ec68e9c4f427f74d58813",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:38+00:00"
+    },
+    "reading/raw/reading-websearch-人工智能的五张面孔-2026-05-31.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-人工智能的五张面孔-2026-05-31.md",
+      "compiled_at": "2026-05-31T14:24:46+00:00",
+      "content_hash": "bf4999095d0b935f660818a1ca881ed0d4b9bc144b4ffe30068138f9df309af3",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:24:46+00:00"
+    },
+    "reading/raw/reading-websearch-创业十八年-2026-05-11.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-创业十八年-2026-05-11.md",
+      "compiled_at": "2026-05-19T02:36:44+00:00",
+      "content_hash": "6f630e56042b2e0c6be67521c6ce7dc1b14998372578e8579a33f8b298f5f253",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:44+00:00"
+    },
+    "reading/raw/reading-websearch-反脆弱-2026-06-03.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-反脆弱-2026-06-03.md",
+      "compiled_at": "2026-06-04T14:26:43+00:00",
+      "content_hash": "f14bf56665896e1b2ca278e6184a2031bc3d664dd4c987fc4b79b802b00b7c98",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:43+00:00"
+    },
+    "reading/raw/reading-websearch-和天才交换大脑-2026-05-13.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-和天才交换大脑-2026-05-13.md",
+      "compiled_at": "2026-05-19T02:36:39+00:00",
+      "content_hash": "2e72131907747783a188377bacce2ff928aaa875d4005e63b33e81e831a78cb9",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:39+00:00"
+    },
+    "reading/raw/reading-websearch-哈萨比斯-谷歌AI之脑-2026-05-07.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-哈萨比斯-谷歌AI之脑-2026-05-07.md",
+      "compiled_at": "2026-05-19T02:36:39+00:00",
+      "content_hash": "ee9e069d54eadab7f5dd450895558a6a7a599818a50bc792400fc3fda3ef916b",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:39+00:00"
+    },
+    "reading/raw/reading-websearch-哲学家的最后一课-2026-05-28.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-哲学家的最后一课-2026-05-28.md",
+      "compiled_at": "2026-05-29T14:44:20+00:00",
+      "content_hash": "ac728eeb0fdee30e8b61585faec83ae3910b03f97acd81b1ab0711cd6ea352c2",
+      "domain": "reading",
+      "updated_at": "2026-05-29T14:44:20+00:00"
+    },
+    "reading/raw/reading-websearch-因为独特-2026-05-21.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-因为独特-2026-05-21.md",
+      "compiled_at": "2026-05-23T14:45:03+00:00",
+      "content_hash": "1a16cf5b57a7d8b46e21f863f44de382fce85854b4e1608aa9721a976534a837",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:03+00:00"
+    },
+    "reading/raw/reading-websearch-在世与认知-2026-06-02.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-在世与认知-2026-06-02.md",
+      "compiled_at": "2026-06-02T14:26:03+00:00",
+      "content_hash": "5aa27adbdb7cd00cda7cc9439794eefa28e86e4cfd35427e73387d7e5d7bebe5",
+      "domain": "reading",
+      "updated_at": "2026-06-02T14:26:03+00:00"
+    },
+    "reading/raw/reading-websearch-坚守的力量-2026-05-15.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-坚守的力量-2026-05-15.md",
+      "compiled_at": "2026-05-19T02:36:39+00:00",
+      "content_hash": "c56adc12e3d91dbe01b7cce7da34a57f0a173b0cdf444a0db85e7f87df591fd3",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:36:39+00:00"
+    },
+    "reading/raw/reading-websearch-基层中国的运行逻辑-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-基层中国的运行逻辑-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:37:02+00:00",
+      "content_hash": "131be09367299409f362467d76b541c175e87d296a5dd1e0746ece103606edff",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:02+00:00"
+    },
+    "reading/raw/reading-websearch-太阳的阴影-2026-05-23.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-太阳的阴影-2026-05-23.md",
+      "compiled_at": "2026-05-23T14:45:30+00:00",
+      "content_hash": "986ac6933b95152c6bfb914ee412d0a612af6a1b358ba4b39fd1044a73d12e83",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:30+00:00"
+    },
+    "reading/raw/reading-websearch-她的存在-2026-06-07.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-她的存在-2026-06-07.md",
+      "compiled_at": "2026-06-09T07:37:28+00:00",
+      "content_hash": "7fcb7d90ff49686ddeac0b111e0fd2e3480297802a96c8766eae23f3da60b600",
+      "domain": "reading",
+      "updated_at": "2026-06-09T07:37:28+00:00"
+    },
+    "reading/raw/reading-websearch-如何快速了解一个行业-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-如何快速了解一个行业-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:37:02+00:00",
+      "content_hash": "b52d53e79aa985f5c34eab5b2f5b9c1109d915c21887eebea1c639bd24a3e15e",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:02+00:00"
+    },
+    "reading/raw/reading-websearch-安史之乱-2026-05-18.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-安史之乱-2026-05-18.md",
+      "compiled_at": "2026-05-19T02:37:02+00:00",
+      "content_hash": "9a48b423eca5246f64502fa168ff96f4ccf2cf6f297856a36cba452bb19976a3",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:02+00:00"
+    },
+    "reading/raw/reading-websearch-安定此心-2026-05-23.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-安定此心-2026-05-23.md",
+      "compiled_at": "2026-05-24T05:21:28+00:00",
+      "content_hash": "4112535497a4185d73db779db9abe74c2bf1ea52a380f2234d11a90c483a34b3",
+      "domain": "reading",
+      "updated_at": "2026-05-24T05:21:28+00:00"
+    },
+    "reading/raw/reading-websearch-安定此心-2026-06-02.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-安定此心-2026-06-02.md",
+      "compiled_at": "2026-06-04T14:26:43+00:00",
+      "content_hash": "b640559b4e4db7bc8d66362a2d5d88afb5d10e03b8e4515382cb9537d9829e47",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:43+00:00"
+    },
+    "reading/raw/reading-websearch-定位-2026-05-16.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-定位-2026-05-16.md",
+      "compiled_at": "2026-05-19T02:37:02+00:00",
+      "content_hash": "953d036f1f87db808745fb56ad2ea23b464c75ce18b2978943a95f849f48e818",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:02+00:00"
+    },
+    "reading/raw/reading-websearch-富爸爸-穷爸爸-2026-05-20.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-富爸爸-穷爸爸-2026-05-20.md",
+      "compiled_at": "2026-05-23T14:45:30+00:00",
+      "content_hash": "16940ddfbcc3716a9067816e51cf008f90a9fb960dd92253a09451df67434b4d",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:30+00:00"
+    },
+    "reading/raw/reading-websearch-富爸爸-穷爸爸-2026-06-04.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-富爸爸-穷爸爸-2026-06-04.md",
+      "compiled_at": "2026-06-04T14:26:43+00:00",
+      "content_hash": "9d996611729638b3db79f3f7c1be3bd5b33a4bbc067113ef071b467cc54b4754",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:43+00:00"
+    },
+    "reading/raw/reading-websearch-康熙的红票-2026-05-28.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-康熙的红票-2026-05-28.md",
+      "compiled_at": "2026-05-31T14:25:35+00:00",
+      "content_hash": "005fe1cc083b2c3940446c371c4041824ef54625774c6148dd0faf3f2c444221",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:25:35+00:00"
+    },
+    "reading/raw/reading-websearch-思辨力35讲-2026-06-02.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-思辨力35讲-2026-06-02.md",
+      "compiled_at": "2026-06-04T14:26:43+00:00",
+      "content_hash": "cc9bb2b511ebb6f3a9ec695ef5922e4d26cd2a656949bc1cb1e66673fbba862b",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:43+00:00"
+    },
+    "reading/raw/reading-websearch-性能之巅-第2版-英文版-2026-05-12.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-性能之巅-第2版-英文版-2026-05-12.md",
+      "compiled_at": "2026-05-19T02:37:02+00:00",
+      "content_hash": "5494885817485877f3992e8ddd5eca16ce493e4d072f4fb6d9b0d05d8c09d78d",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:02+00:00"
+    },
+    "reading/raw/reading-websearch-悉达多-2026-05-08.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-悉达多-2026-05-08.md",
+      "compiled_at": "2026-05-19T02:37:08+00:00",
+      "content_hash": "5b1fd4b105457f0d842deade84183187e3b30ddd02db4e8a74a27c1b76b90a8e",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:08+00:00"
+    },
+    "reading/raw/reading-websearch-我从达尔文那里学到的投资知识-2026-05-30.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-我从达尔文那里学到的投资知识-2026-05-30.md",
+      "compiled_at": "2026-05-31T14:25:35+00:00",
+      "content_hash": "a9c05de6b2e441fbb0ada959796cae9c7a68f0f58cb53826eb4a7162e313d4f2",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:25:35+00:00"
+    },
+    "reading/raw/reading-websearch-我们如何理解这个世界-2026-05-28.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-我们如何理解这个世界-2026-05-28.md",
+      "compiled_at": "2026-05-29T14:44:20+00:00",
+      "content_hash": "b869896d5d2b6af6277ffc97977ff584f85f54c13f2fe7d05ff45792b77c3d9a",
+      "domain": "reading",
+      "updated_at": "2026-05-29T14:44:20+00:00"
+    },
+    "reading/raw/reading-websearch-我们如何理解这个世界-2026-06-02.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-我们如何理解这个世界-2026-06-02.md",
+      "compiled_at": "2026-06-02T14:26:12+00:00",
+      "content_hash": "2281c9612c0389aab8bf64a486f22c7cb070909a318942cd2f0b53c3fc042145",
+      "domain": "reading",
+      "updated_at": "2026-06-02T14:26:12+00:00"
+    },
+    "reading/raw/reading-websearch-我的重生日记-2026-05-13.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-我的重生日记-2026-05-13.md",
+      "compiled_at": "2026-05-19T02:37:30+00:00",
+      "content_hash": "974f07d0d529dfd0a26cba42ab1caf514d3efef3380eb1a62acf8d50493e61c3",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:30+00:00"
+    },
+    "reading/raw/reading-websearch-我看见的世界-2026-05-27.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-我看见的世界-2026-05-27.md",
+      "compiled_at": "2026-05-27T16:13:58+00:00",
+      "content_hash": "3e42829c2c25e293fff27e9ab98f54395a15a1f6df2fcbbb9e4b55e797709222",
+      "domain": "reading",
+      "updated_at": "2026-05-27T16:13:58+00:00"
+    },
+    "reading/raw/reading-websearch-我看见的世界-2026-06-06.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-我看见的世界-2026-06-06.md",
+      "compiled_at": "2026-06-06T14:23:40+00:00",
+      "content_hash": "bf75492817eb5bc84b16049b8cd7e6ddf21271f6b578d65fd45b66ce368b1f6d",
+      "domain": "reading",
+      "updated_at": "2026-06-06T14:23:40+00:00"
+    },
+    "reading/raw/reading-websearch-数学觉醒-2026-05-27.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-数学觉醒-2026-05-27.md",
+      "compiled_at": "2026-05-27T16:13:58+00:00",
+      "content_hash": "54fdc0bc0119c84dc202a953b6f218ec5a3d0d93078f63fdb5bb4edbebe33d39",
+      "domain": "reading",
+      "updated_at": "2026-05-27T16:13:58+00:00"
+    },
+    "reading/raw/reading-websearch-新威科夫操盘法-珍藏版-2026-05-20.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-新威科夫操盘法-珍藏版-2026-05-20.md",
+      "compiled_at": "2026-05-23T14:45:30+00:00",
+      "content_hash": "25612dc9a2c8a55230d53cd9c90c3ecaa3a6a87893275b5b99aa10246cb96bb7",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:30+00:00"
+    },
+    "reading/raw/reading-websearch-智人之上-2026-05-27.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-智人之上-2026-05-27.md",
+      "compiled_at": "2026-05-31T14:25:35+00:00",
+      "content_hash": "958b692f0e50c9f698b9d2c952f0598d8a619fea7889331f2d81e5836d7b1e77",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:25:35+00:00"
+    },
+    "reading/raw/reading-websearch-智能简史-2026-06-01.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-智能简史-2026-06-01.md",
+      "compiled_at": "2026-06-02T14:26:21+00:00",
+      "content_hash": "410d85bc8884c7d6ea104f4a675023c77fcee8b7b70297311e7d405e960a2294",
+      "domain": "reading",
+      "updated_at": "2026-06-02T14:26:21+00:00"
+    },
+    "reading/raw/reading-websearch-深入理解计算机系统-第3版-2026-05-12.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-深入理解计算机系统-第3版-2026-05-12.md",
+      "compiled_at": "2026-05-19T02:37:35+00:00",
+      "content_hash": "7c13509ee16d181c03677f4bad6f07cf7560a2861303f1607c2d2b361bce6d92",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:35+00:00"
+    },
+    "reading/raw/reading-websearch-疯传-2026-05-16.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-疯传-2026-05-16.md",
+      "compiled_at": "2026-05-19T02:37:40+00:00",
+      "content_hash": "51b3e846a68d110b0dea3eaa2e772a1078fbcbcf1d7ca4d356ec89c50582ff42",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:40+00:00"
+    },
+    "reading/raw/reading-websearch-疯传-2026-06-05.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-疯传-2026-06-05.md",
+      "compiled_at": "2026-06-06T14:23:54+00:00",
+      "content_hash": "91ba82002e216aace25d727d25121aba4b4278013ea76a8e0876c977d4a7318d",
+      "domain": "reading",
+      "updated_at": "2026-06-06T14:23:54+00:00"
+    },
+    "reading/raw/reading-websearch-看见中国村镇-2026-05-27.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-看见中国村镇-2026-05-27.md",
+      "compiled_at": "2026-05-31T14:25:35+00:00",
+      "content_hash": "1245acff84709353e2e19316f9dce75c8330eb2dacd31fb8c99defdea66c96d1",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:25:35+00:00"
+    },
+    "reading/raw/reading-websearch-社会作为判决-2026-05-28.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-社会作为判决-2026-05-28.md",
+      "compiled_at": "2026-05-29T14:44:54+00:00",
+      "content_hash": "465a460387b3c631a23c263a432309bbe7c4f4240971730d714c7bdda354f230",
+      "domain": "reading",
+      "updated_at": "2026-05-29T14:44:54+00:00"
+    },
+    "reading/raw/reading-websearch-科技共和国-2026-05-07.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-科技共和国-2026-05-07.md",
+      "compiled_at": "2026-05-19T02:37:40+00:00",
+      "content_hash": "4083c3e914a58fe9c753103a215aabb16beb052f4e1a0f79e3c5faef083e73a2",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:40+00:00"
+    },
+    "reading/raw/reading-websearch-笑傲股市-原书第4版-2026-05-05.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-笑傲股市-原书第4版-2026-05-05.md",
+      "compiled_at": "2026-05-19T02:37:40+00:00",
+      "content_hash": "e6510972f37fe4b5b16e11a3f35f6c462f04d6b919ab7d83e9f86e2bfd849a0d",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:40+00:00"
+    },
+    "reading/raw/reading-websearch-精力管理-2026-05-29.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-精力管理-2026-05-29.md",
+      "compiled_at": "2026-05-29T14:44:54+00:00",
+      "content_hash": "d6aff405abd77432bc9a2b7eb658730c2ef7db53f3e53bb087e0ba9a90debe67",
+      "domain": "reading",
+      "updated_at": "2026-05-29T14:44:54+00:00"
+    },
+    "reading/raw/reading-websearch-编织故事的人-2026-05-23.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-编织故事的人-2026-05-23.md",
+      "compiled_at": "2026-05-23T14:45:55+00:00",
+      "content_hash": "207c6eafb58e1358ee7ab207d5c3c783a5d42d1bc9f808f4cabf8b679bd1a8d3",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:55+00:00"
+    },
+    "reading/raw/reading-websearch-置身事内-2026-05-06.md": {
+      "category": "跨分类随机",
+      "compiled": "reading/compiled/跨分类随机/reading-websearch-置身事内-2026-05-06.md",
+      "compiled_at": "2026-05-19T02:37:56+00:00",
+      "content_hash": "93dfd078d67c2e75a8d55d25059a30119b7f09052b9fd36a82168d6e2b236aff",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:56+00:00"
+    },
+    "reading/raw/reading-websearch-置身事内-2026-06-04.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-置身事内-2026-06-04.md",
+      "compiled_at": "2026-06-04T14:26:57+00:00",
+      "content_hash": "f22b44dd1ac5726e4560bb8c767ef13c0a7957a967785df580176e7d457cac97",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:57+00:00"
+    },
+    "reading/raw/reading-websearch-聪明的投资者-第4版注疏点评版-2026-05-30.md": {
+      "category": "投资理财",
+      "compiled": "reading/compiled/投资理财/reading-websearch-聪明的投资者-第4版注疏点评版-2026-05-30.md",
+      "compiled_at": "2026-05-31T14:26:07+00:00",
+      "content_hash": "5599e19e0f9aab5c4cd9886550813431f0862a5c13fdbe40f2436a48f73e289b",
+      "domain": "reading",
+      "updated_at": "2026-05-31T14:26:07+00:00"
+    },
+    "reading/raw/reading-websearch-艺术作为自我技术-2026-06-07.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-艺术作为自我技术-2026-06-07.md",
+      "compiled_at": "2026-06-09T07:38:18+00:00",
+      "content_hash": "9263216eb1c9d3ff9aec1f05918ef78f00424d2c7fdba3622ad3d8b5ae49da6c",
+      "domain": "reading",
+      "updated_at": "2026-06-09T07:38:18+00:00"
+    },
+    "reading/raw/reading-websearch-英伟达之道-2026-05-07.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-英伟达之道-2026-05-07.md",
+      "compiled_at": "2026-05-19T02:37:56+00:00",
+      "content_hash": "a87fbfd7da2a62959102b259e0087f5df7265fdfe95d7904fbb284796ba6d7b6",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:56+00:00"
+    },
+    "reading/raw/reading-websearch-营销管理-第16版-2026-05-21.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-营销管理-第16版-2026-05-21.md",
+      "compiled_at": "2026-05-23T14:45:55+00:00",
+      "content_hash": "4c4641d9b755d63d87a04d03926f1adcc766b4e614a6fd63f5d9604992054f2d",
+      "domain": "reading",
+      "updated_at": "2026-05-23T14:45:55+00:00"
+    },
+    "reading/raw/reading-websearch-营销管理-第16版-2026-06-05.md": {
+      "category": "商业管理",
+      "compiled": "reading/compiled/商业管理/reading-websearch-营销管理-第16版-2026-06-05.md",
+      "compiled_at": "2026-06-06T14:24:13+00:00",
+      "content_hash": "bebd967cb90dcc82f54ffc7cff21cd90ca7db684e5a199b35698251fc90322f8",
+      "domain": "reading",
+      "updated_at": "2026-06-06T14:24:13+00:00"
+    },
+    "reading/raw/reading-websearch-蛤蟆先生去看心理医生-2026-05-08.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-蛤蟆先生去看心理医生-2026-05-08.md",
+      "compiled_at": "2026-05-19T02:37:56+00:00",
+      "content_hash": "b49a059c3e58a15b33f2286d9b09139f6ddeb0067ac00eeb24b59d4f17f5f3ab",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:56+00:00"
+    },
+    "reading/raw/reading-websearch-被讨厌的勇气-2026-05-23.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-被讨厌的勇气-2026-05-23.md",
+      "compiled_at": "2026-05-24T05:21:41+00:00",
+      "content_hash": "a62bcf745ad5e2e2e500091331b645bf04190be4e228f3a3fd50c9f638a3e3e2",
+      "domain": "reading",
+      "updated_at": "2026-05-24T05:21:41+00:00"
+    },
+    "reading/raw/reading-websearch-解构大语言模型-2026-06-06.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-解构大语言模型-2026-06-06.md",
+      "compiled_at": "2026-06-06T14:24:25+00:00",
+      "content_hash": "e54685f9f5934d80497dca803ddceafa24e2fc7d9015b121952b05b71563fcbe",
+      "domain": "reading",
+      "updated_at": "2026-06-06T14:24:25+00:00"
+    },
+    "reading/raw/reading-websearch-论人生短暂-2026-05-08.md": {
+      "category": "人文历史",
+      "compiled": "reading/compiled/人文历史/reading-websearch-论人生短暂-2026-05-08.md",
+      "compiled_at": "2026-05-19T02:37:56+00:00",
+      "content_hash": "1ecf07f8bf9cc5cab8d785d9bc7544c871d4ea9834fa663eed15bc80bc25f91f",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:56+00:00"
+    },
+    "reading/raw/reading-websearch-鱼不存在-2026-06-03.md": {
+      "category": "个人成长",
+      "compiled": "reading/compiled/个人成长/reading-websearch-鱼不存在-2026-06-03.md",
+      "compiled_at": "2026-06-04T14:26:57+00:00",
+      "content_hash": "bf5db30e648e9b9197278481288ee4824e09939bb3a50284286665e5160588b6",
+      "domain": "reading",
+      "updated_at": "2026-06-04T14:26:57+00:00"
+    },
+    "reading/raw/reading-websearch-黄仁勋-英伟达之芯-2026-05-12.md": {
+      "category": "科技前沿",
+      "compiled": "reading/compiled/科技前沿/reading-websearch-黄仁勋-英伟达之芯-2026-05-12.md",
+      "compiled_at": "2026-05-19T02:37:57+00:00",
+      "content_hash": "24c130a34a678488bfa42e0909a5c16d7d193f8b1491d127bca6385f7bdbce00",
+      "domain": "reading",
+      "updated_at": "2026-05-19T02:37:57+00:00"
+    }
+  },
+  "version": 1
+}
