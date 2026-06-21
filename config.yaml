@@ -2,7 +2,9 @@ model:
   default: MiniMax-M3
   max_tokens: 32768
   provider: minimax
-  base_url: https://api.deepseek.com/v1
+fallback_model:
+  provider: deepseek
+  model: deepseek-v4-flash
 providers:
   zai:
     name: zai
@@ -177,9 +179,6 @@ providers:
       deepseek-v4-pro:
         context_length: 1048576
         max_output_tokens: 32768
-fallback_providers:
-- provider: deepseek
-  model: deepseek-v4-flash
 credential_pool_strategies: {}
 toolsets:
 - hermes-cli
@@ -281,7 +280,7 @@ tool_loop_guardrails:
     idempotent_no_progress: 5
 compression:
   enabled: true
-  threshold: 0.60
+  threshold: 0.6
   target_ratio: 0.2
   protect_last_n: 20
   hygiene_hard_message_limit: 400
