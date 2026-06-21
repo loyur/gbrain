@@ -130,6 +130,33 @@ def _load_recent_reports(domain: str, limit: int = 10) -> list[dict]:
     return reports
 
 
+def _write_log(domain: str, recent_reports: list[dict]) -> None:
+    """写域根 log.md —— wiki 库进化历史。
+
+    由 build_indexes 重建基础结构（板块数/日期），本函数在编译后追加编译记录。
+    这里只写编译记录段；基础结构由 build_indexes 统一生成。
+    """
+    domain_root = _domain_root(domain)
+    log_path = domain_root / "log.md"
+    # 构建进化历史正文：编译记录
+    lines = [f"# {domain.upper()} 知识库进化历史", ""]
+    if recent_reports:
+        lines.append("## 📋 最近编译记录")
+        lines.append("")
+        for report_data in recent_reports:
+            trigger_val = report_data.get("trigger", "unknown")
+            items_val = report_data.get("compiled_items", None)
+            lines.append(_format_compile_record(report_data, trigger=trigger_val, compiled_items=items_val))
+            lines.append("---")
+            lines.append("")
+    else:
+        lines.append("（暂无编译记录）")
+        lines.append("")
+    content = "\n".join(lines)
+    _write_with_fallback(log_path, content)
+    print(f"[WRITE] {log_path} ({len(content)} 字符)")
+
+
 def _format_compile_record(
     report_data: dict,
     trigger: str = "unknown",
@@ -361,38 +388,24 @@ def update_domain(
     total = sum(compiled_stats.values())
     print(f"[INFO] {domain}: compiled {total} pages in {len(compiled_stats)} dirs")
 
-    # 更新 hot.md
-    hot_content = generate_hot_md(domain, compiled_stats, raw_stats)
-    hot_path = domain_root / "hot.md"
-    if dry_run:
-        print(f"[DRY-RUN] 将写入 {hot_path} ({len(hot_content)} 字符)")
-    else:
-        _write_with_fallback(hot_path, hot_content)
-        print(f"[WRITE] {hot_path} ({len(hot_content)} 字符)")
+    # hot.md 已废弃；index.md 由 maintenance.build_indexes 统一生成（含目录冻结声明 + raw/compiled 清单）
+    from .maintenance import build_indexes
+    from ._shared import get_domain_config
+    build_indexes(get_domain_config(domain))
+    index_path = domain_root / "index.md"
+    print(f"[WRITE] {index_path} (via build_indexes)")
 
-    # 更新 index.md
-    # 构建当次编译的 recent_report 数据（如果提供了 run_report 和 compiled_items）
+    # 记录当次编译到 log.md（wiki 库进化历史）
     recent_entry: dict | None = None
     if run_report is not None:
         report_dict = run_report.to_dict()
         report_dict["trigger"] = compile_trigger
         report_dict["compiled_items"] = compiled_items or []
         recent_entry = report_dict
-    # 将当次报告放在最前面，后接历史报告
-    all_reports: list[dict] | None = []
-    if recent_entry:
-        all_reports.append(recent_entry)
-        all_reports.extend(_load_recent_reports(domain, limit=9))  # 9 条历史 + 1 条实时 = 10
-    else:
-        all_reports = None  # 让 generate_index_md 自行加载
-
-    index_content = generate_index_md(domain, compiled_stats, recent_reports=all_reports)
-    index_path = domain_root / "index.md"
-    if dry_run:
-        print(f"[DRY-RUN] 将写入 {index_path} ({len(index_content)} 字符)")
-    else:
-        _write_with_fallback(index_path, index_content)
-        print(f"[WRITE] {index_path} ({len(index_content)} 字符)")
+    if recent_entry and not dry_run:
+        all_reports = [recent_entry]
+        all_reports.extend(_load_recent_reports(domain, limit=9))
+        _write_log(domain, all_reports)
 
     return 1
 

@@ -160,17 +160,21 @@ def build_indexes(config: DomainConfig) -> dict[str, Any]:
     config.root_index.write_text(dump_markdown(root_index_fm, root_index_body), encoding="utf-8")
     created.append(config.root_index.relative_to(config.root_dir).as_posix())
 
-    # 域根 log.md —— 唯一保留的日志层
+    # 域根 log.md —— wiki 库进化历史（板块基准 + 编译记录由 _write_log 追加）
     root_log_body = "\n".join([
-        f"# {config.domain.upper()} 知识库日志",
+        f"# {config.domain.upper()} 知识库进化历史",
         "",
         f"- 最近重建日期：{today_str()}",
         f"- 板块数量：{len(config.categories)}",
         "",
+        "## 📋 最近编译记录",
+        "",
+        "（暂无，编译后自动追加）",
+        "",
     ])
     root_log_fm = normalize_frontmatter(
         frontmatter={},
-        title=f"{config.domain.upper()} 知识库日志",
+        title=f"{config.domain.upper()} 知识库进化历史",
         domain=config.domain,
         category=None,
         doc_type="log",

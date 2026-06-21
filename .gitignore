@@ -54,6 +54,7 @@ profiles/*/.skills_prompt_snapshot.json
 profiles/*/.update_check
 profiles/*/bin/
 profiles/*/cache/
+profiles/*/cron/
 profiles/*/lsp/
 profiles/*/memories/
 profiles/*/models_dev_cache.json
