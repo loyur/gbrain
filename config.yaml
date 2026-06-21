@@ -1,10 +1,10 @@
 model:
-  default: MiniMax-M3
+  default: glm-5-turbo
   max_tokens: 32768
-  provider: minimax
+  provider: zai
 fallback_model:
-  provider: deepseek
-  model: deepseek-v4-flash
+  provider: minimax
+  model: MiniMax-M3
 providers:
   zai:
     name: zai
@@ -15,6 +15,9 @@ providers:
     models:
       glm-5.2:
         context_length: 1000000
+        max_output_tokens: 32768
+      glm-5-turbo:
+        context_length: 200000
         max_output_tokens: 32768
       glm-4.7:
         context_length: 200000
@@ -791,6 +794,9 @@ custom_providers:
   models:
     glm-5.2:
       context_length: 1000000
+      max_output_tokens: 32768
+    glm-5-turbo:
+      context_length: 200000
       max_output_tokens: 32768
     glm-4.7:
       context_length: 200000
