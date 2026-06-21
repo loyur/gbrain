@@ -41,6 +41,10 @@ domain_categories:
     - Agent运行经验
     - AI热点与信息
     - 自动进化
+    # 以下为实际已存在板块（2026-06-21 补入法定枚举，对齐 index.md 与 compiled/ 目录）
+    - sources
+    - 工作流程
+    - 朱雀研究
   finance:
     - AI算力
     - 个股分析
@@ -55,6 +59,16 @@ domain_categories:
     - 消费医药
     - 金融地产
     - 高端制造
+  # reading 域：2026-06-21 补入法定枚举（对齐 reading/index.md 与 compiled/ 目录）
+  # reading 的分类由采集脚本 collect_reading_sources 产生，此处仅固定板块清单。
+  reading:
+    - 个人成长
+    - 人文历史
+    - 商业管理
+    - 投资理财
+    - 科技前沿
+    - 跨分类随机
+    - archive
 
 category_rules:
   ai:
