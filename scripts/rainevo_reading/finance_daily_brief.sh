@@ -20,6 +20,7 @@ HOT_FILE="$WORKSPACE_ROOT/skills/rainevo/memory/MacClaw/finance/hot.md"
 IMPORTANT_REPORT="$WORKSPACE_ROOT/skills/rainevo/scripts/daily_info_important_report.py"
 MANIFEST_PY="$SCRIPT_DIR/finance_manifest.py"
 MANIFEST_FILE="$WORKSPACE_ROOT/state/rainevo_reading/finance_compiled_manifest.json"
+BRIEF_DIR="$WORKSPACE_ROOT/skills/rainevo/memory/MacClaw/finance/compiled/每日简报"
 
 # ---- determine date ----
 if [[ "${1:-}" == "--today" ]]; then
@@ -152,5 +153,9 @@ if [ "$content_lines" -le 2 ]; then
     exit 0
 fi
 
+mkdir -p "$BRIEF_DIR"
 cat "$tmpfile"
+if [ "$content_lines" -gt 2 ]; then
+    cp "$tmpfile" "$BRIEF_DIR/$BRIEF_DATE.md"
+fi
 exit 0
