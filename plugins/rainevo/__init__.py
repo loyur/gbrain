@@ -160,23 +160,32 @@ def _strip_frontmatter(text: str) -> str:
 def _format_prefetch_context(results: List[Dict]) -> str:
     """Turn parsed query results into a compact context string.
 
-    Prioritizes recent (last 24h) hermes-session/ pages when budget allows.
+    Prioritizes recent (last 24h) session pages when budget allows.
+    Session pages live under ai/raw/hermes-session/<date>/<turn>.
     """
     if not results:
         return ""
     # #5: Sort — recent session pages first, then by score descending.
+    # Match the session slug prefix used by the writer (see _session_slug).
+    _SESSION_PREFIX = "ai/raw/hermes-session/"
     now = datetime.now()
     session_results = [r for r in results
-                       if r.get("slug", "").startswith("hermes-session/")]
+                       if r.get("slug", "").startswith(_SESSION_PREFIX)]
     other_results = [r for r in results
-                     if not r.get("slug", "").startswith("hermes-session/")]
+                     if not r.get("slug", "").startswith(_SESSION_PREFIX)]
 
     def _recency_sort_key(r: Dict) -> float:
         slug = r.get("slug", "")
         try:
+            # Date is the segment right after the session prefix; locate it by
+            # scanning segments for a YYYY-MM-DD token (robust to prefix depth).
             parts = slug.split("/")
-            if len(parts) >= 3:
-                d = datetime.strptime(parts[1], "%Y-%m-%d")
+            date_str = next(
+                (p for p in parts if len(p) == 10 and p[4] == "-" and p[7] == "-"),
+                None,
+            )
+            if date_str:
+                d = datetime.strptime(date_str, "%Y-%m-%d")
                 return abs((now - d).total_seconds())
         except (ValueError, IndexError):
             pass
@@ -482,9 +491,11 @@ class RainevoMemoryProvider(MemoryProvider):
         agent_context = kwargs.get("agent_context", "primary")
         self._write_enabled = agent_context == "primary"
 
-        # Build a stable per-session slug: hermes-session/<date>/<sid>
+        # Build a stable per-session slug: ai/raw/hermes-session/<date>/<sid>
+        # Lives under MacClaw/ai/raw/hermes-session/ so session captures flow
+        # through the standard wiki compile pipeline (compiled into ai/compiled/).
         self._session_slug = (
-            f"hermes-session/{_today_str()}/{_short_sid(session_id)}"
+            f"ai/raw/hermes-session/{_today_str()}/{_short_sid(session_id)}"
         )
         self._turn_count = 0
         # #1: Reset sync worker state on re-initialize.
@@ -716,7 +727,7 @@ class RainevoMemoryProvider(MemoryProvider):
         try:
             summary = _extract_session_summary(messages)
             slug = (
-                f"hermes-session/{_today_str()}/"
+                f"ai/raw/hermes-session/{_today_str()}/"
                 f"crystallization-{_short_sid(self._session_id)}"
             )
             # #7: Check if slug already exists — append rather than overwrite.
@@ -773,7 +784,7 @@ class RainevoMemoryProvider(MemoryProvider):
             if not content:
                 return tool_error("Missing required parameter: content")
             slug = args.get("slug") or (
-                f"hermes-session/{_today_str()}/manual-save"
+                f"ai/raw/hermes-session/{_today_str()}/manual-save"
             )
             try:
                 ok = _gbrain_capture(slug, content)
