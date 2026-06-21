@@ -71,18 +71,8 @@ providers:
       astron-code-latest:
         context_length: 131072
         max_output_tokens: 32768
-  localmodel-local:
-    name: localmodel-local
-    api: http://127.0.0.1:18085/v1
-    key_env: LOCALMODEL_LOCAL_API_KEY
-    transport: chat_completions
-    default_model: qwen27b
-    models:
-      qwen27b:
-        context_length: 65536
-        max_output_tokens: 32768
-  llama:
-    name: llama
+  ollama:
+    name: ollama
     api: http://127.0.0.1:11434/v1
     key_env: HERMES_OLLAMA_KEY
     transport: chat_completions
