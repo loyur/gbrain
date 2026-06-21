@@ -3,8 +3,8 @@ model:
   max_tokens: 32768
   provider: openai-codex
 fallback_model:
-  provider: zai
-  model: glm-5.2
+  provider: google-gemini-cli
+  model: gemini-3.1-pro-preview
 agent:
   reasoning_effort: high
   coding_context: focus

@@ -3,8 +3,8 @@ model:
   max_tokens: 32768
   provider: zai
 fallback_model:
-  provider: deepseek
-  model: deepseek-v4-flash
+  provider: google-gemini-cli
+  model: gemini-3-flash-preview
 agent:
   reasoning_effort: none
   coding_context: focus
