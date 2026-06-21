@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Data Fetcher for Technical Forecast — 复用 stock_report/fetcher.py 的 fetch_daily()（多市场路由）
+| Data Fetcher for Technical Forecast — 复用 stock_analysis/fetcher.py 的 fetch_daily()（多市场路由）
 
 降级路径：直调 tushare_mcp_client.call_tushare('daily', ...)
 """
@@ -21,17 +21,17 @@ for _p in (PROJECT_ROOT, PROJECT_ROOT.parent, PROJECT_ROOT.parent.parent):
         sys.path.insert(0, str(_p))
 
 
-# ── 主路径：复用 stock_report/fetcher ──────────────────
-def _try_stock_report_fetcher(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
-    """尝试通过 stock_report.fetcher.fetch_daily 获取数据（多市场路由）。"""
+# ── 主路径：复用 stock_analysis/fetcher ──────────────────
+def _try_stock_analysis_fetcher(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """尝试通过 stock_analysis.fetcher.fetch_daily 获取数据（多市场路由）。"""
     try:
         from skills.SupremeFormless.analysis.stock_analysis.fetcher import fetch_daily
         df = fetch_daily(ts_code, start_date=start_date, end_date=end_date)
         if df is not None and not df.empty:
-            logger.info(f"stock_report fetcher OK: {len(df)} rows for {ts_code}")
+            logger.info(f"stock_analysis fetcher OK: {len(df)} rows for {ts_code}")
             return df
     except Exception as e:
-        logger.warning(f"stock_report fetcher failed for {ts_code}: {e}")
+        logger.warning(f"stock_analysis fetcher failed for {ts_code}: {e}")
     return pd.DataFrame()
 
 
@@ -59,7 +59,7 @@ def fetch_history(ts_code: str, start_date: str | None = None,
     """获取日线行情（前复权），多市场路由。
 
     优先级：
-      1. stock_report.fetcher.fetch_daily()（多市场路由）
+      1. stock_analysis.fetcher.fetch_daily()（多市场路由）
       2. tushare_mcp_client.call_tushare('daily', ...)（仅 A 股）
       3. 返回空 DataFrame
 
@@ -77,7 +77,7 @@ def fetch_history(ts_code: str, start_date: str | None = None,
         start_date = (datetime.now() - timedelta(days=365 * 3)).strftime("%Y%m%d")
 
     # 主路径
-    df = _try_stock_report_fetcher(ts_code, start_date, end_date)
+    df = _try_stock_analysis_fetcher(ts_code, start_date, end_date)
     if not df.empty:
         return df
 

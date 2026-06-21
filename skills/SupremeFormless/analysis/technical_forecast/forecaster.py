@@ -204,7 +204,7 @@ def predict(ts_code: str,
             temperature: float = 0.10,
             min_similarity: float = 0.5,
             similarity_method: str = "pearson_volume_hamming") -> dict[str, Any]:
-    """统一预测入口（供 stock_report 集成用）。
+    """统一预测入口（供 stock_analysis 集成用）。
 
     如果 df 为 None，会自动调用 fetcher.fetch_history_by_lookback 获取数据。
 

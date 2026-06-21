@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from skills.SupremeFormless.analysis.stock_report import cli
+from skills.SupremeFormless.analysis.stock_analysis import cli
 
 
 def test_resolve_stock_target_keeps_explicit_ts_code():

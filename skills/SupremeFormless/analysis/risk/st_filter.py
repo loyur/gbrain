@@ -19,7 +19,7 @@ for _p in (PROJECT_ROOT, PROJECT_ROOT.parent, PROJECT_ROOT.parent.parent):
 
 logger = logging.getLogger(__name__)
 
-from skills.SupremeFormless.analysis.stock_report.fetcher import (
+from skills.SupremeFormless.analysis.stock_analysis.fetcher import (
     fetch_financials,
     fetch_valuation,
     fetch_stock_info,

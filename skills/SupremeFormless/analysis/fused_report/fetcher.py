@@ -771,7 +771,7 @@ def _fetch_stock_reports(
     signals: dict[str, Any],
 ) -> list[dict[str, Any]]:
     """Generate stock report summaries for holdings and top pool stocks."""
-    from skills.SupremeFormless.analysis.stock_report import main_analyze
+    from skills.SupremeFormless.analysis.stock_analysis import main_analyze
 
     # collect all codes we care about
     codes: set[str] = set()
@@ -790,7 +790,7 @@ def _fetch_stock_reports(
             summary = _extract_stock_report_summary(md, ts_code)
             reports.append(summary)
         except Exception as exc:
-            logger.debug("stock_report %s failed: %s", ts_code, exc)
+            logger.debug("stock_analysis %s failed: %s", ts_code, exc)
             reports.append(
                 {
                     "ts_code": ts_code,
@@ -803,7 +803,7 @@ def _fetch_stock_reports(
 
 
 def _extract_stock_report_summary(md: str, ts_code: str) -> dict[str, Any]:
-    """Extract key fields from a stock_report markdown string."""
+    """Extract key fields from a stock_analysis markdown string."""
     result: dict[str, Any] = {
         "ts_code": ts_code,
         "name": ts_code,

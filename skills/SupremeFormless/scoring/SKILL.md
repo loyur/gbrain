@@ -113,4 +113,4 @@ result = scorer.calculate_total_score('600198.SH', 50.0)
 - [ ] 输出区分评分建议和交易建议。
 - [ ] 调池写入前已说明 promote / demote / remove / watch 的原因。
 
-> **2026-05-28 变更**：单票个股分析入口统一到 `analysis/stock_report`（参考 vibe-trading `report-generate` 的个股投研报告模块）。`scoring/` 只做批量评分（调池/日终），单次个股分析请走 `cd skills/SupremeFormless && python3 analysis/stock_report/cli.py <CODE>`。
+> **2026-05-28 变更**：单票个股分析入口统一到 `analysis/stock_analysis`（参考 vibe-trading `report-generate` 的个股投研报告模块）。`scoring/` 只做批量评分（调池/日终），单次个股分析请走 `cd skills/SupremeFormless && python3 analysis/stock_analysis/cli.py <CODE>`。

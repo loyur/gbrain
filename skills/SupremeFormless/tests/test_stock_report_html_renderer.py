@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from skills.SupremeFormless.analysis.stock_report.html_renderer import markdown_to_stock_html
+from skills.SupremeFormless.analysis.stock_analysis.html_renderer import markdown_to_stock_html
 
 
 def test_stock_report_html_renderer_builds_email_header():

@@ -1,6 +1,6 @@
 ---
 name: skillopt-workflow
-version: 1.2.0
+version: 1.3.0
 description: 在 Hermes 本地环境中运行 gbrain SkillOpt 的操作实践——benchmark 创建、API key 治理解析、路径消歧、模块层级处理，以及后续优化全链路。
 triggers:
   - "创建 SkillOpt benchmark"
@@ -283,6 +283,72 @@ ln -s /Users/loyuruan/.hermes/skills/SupremeFormless/scoring \
   3. 用 `GBRAIN_DEBUG=1` 或 `--json` 模式重跑以捕获原始错误
   4. 检查 gbrain 的 provider base URL 是否指向正确的 API 入口（`gbrain config get provider_base_urls`）— 如果指向 ollama/llama-server 但配置了 OpenAI 模型名，API 调用会失败
 - **`--optimizer-model` 不是唯一的模型配置**：只控制 optimizer 角色（反射+编辑提案）。target（skill rollout 执行者）读 `models.tier.subagent`，judge 读 `models.tier.reasoning`。三个都必须在运行前设置。
+- **deepseek toolLoop 返回空轨迹**：deepseek-chat 作为 target model 时，rollout 的 `sel_score_runs: []`（无有效结果），但 optimizer reflection 正常运行。gbrain 的 toolLoop 主要针对 Anthropic Messages API（tool_use blocks）开发和测试。目前唯一的解决是用 Anthropic target model。见上方 `deepseek toolLoop 兼容性问题` 小节。
+
+## LLM Judge 模式转换实操
+
+当 rule judges 无法有效评分时（tool_called 永远 fail、baseline_sel_score=0），可转换 benchmark 为 LLM judge 模式。
+
+### 格式
+
+```javascript
+// 原始 rule judge：
+{"judge": {"kind": "rule", "checks": [{"op":"contains","arg":"评分"}]}}
+
+// 转换后 LLM judge：
+{"judge": {"kind": "llm", "rubric": "评分1.0：模型理解任务... 评分0：拒绝回答"}}
+```
+
+### LLM judge 工作流程
+
+1. `scoreLlm()` 将 rubric + target model 输出拼接为 prompt，发给 judge model
+2. judge model 返回 `{"score": <0..1>, "rationale": "..."}`
+3. `parseJudgeJson()` 解析返回值（容错：code fences、trailing commas、prose 前后缀）
+
+### 评分模型兼容性
+
+- **deepseek-reasoner**：可以正确输出 `{"score": 0.0, "rationale": "..."}` 格式（2026-06-21 实测有效）
+- **deepseek-chat**：也可作为 judge model，但 deepseek-reasoner 评分更准确
+- 必须使用 `--judge-model` 显式指定，或设置 `models.tier.reasoning`
+
+### 简化 Rubrics 策略
+
+如果 LLM judge 仍给 score=0，通常不是 rubric 问题，而是 rollout 轨迹为空。确认方式：检查 step 日志的 `sel_score_runs: []`。
+
+若 rollout 正常但 score 仍偏低，逐步降低 rubric 要求：
+1. 第一版：严格 rubric（要求具体输出格式、工具调用描述）
+2. 第二版：简化 rubric（仅要求理解任务、不拒绝回答）
+3. 终极版：只检查"理解任务 + 不拒绝"——评分1.0：给出合理思路/方案；0.5：部分但遗漏关键；0：拒绝
+
+深层次原因往往是 toolLoop 兼容性问题导致 rollout 无输出——见下方 deepseek 兼容性小节。
+
+## deepseek toolLoop 兼容性问题
+
+### 现象
+
+deepseek-chat 作为 target model 时，rollout 返回空轨迹：
+- `sel_score_runs: []`——没有任何 rollout 被评分
+- 但 cost 正常消耗（~$0.01~$0.02/epoch），说明 optimizer 的 reflection 在运行
+- `edits_attempted: 0`——optimizer 没有提议修改
+
+### 根因
+
+gbrain 的 toolLoop 深度绑定 Anthropic 消息格式（tool_use blocks 的交互协议）。deepseek 虽然是 OpenAI 兼容的 API，但其 tool calling 实现细节与 Anthropic（Anthropic Messages API 的 tool_use 格式）有差异，导致：
+- toolLoop 初始化成功但返回空内容
+- 或 tool calling 循环永远在第一轮就结束
+- 或结果被 toolLoop 的内部状态机判定为无效
+
+### 诊断
+
+```bash
+# 审记日志确认空轨迹
+grep '"sel_score_runs"' ~/.gbrain/audit/skillopt-2026-W25.jsonl | head -3
+# 期待输出包含 "sel_score_runs: []" 即确认空轨迹
+```
+
+### 已知 workaround
+
+目前唯一的解决方案是使用 **Anthropic 模型**作为 `target_model`（如 `claude-sonnet-4-6`）。deepseek/OpenAI 均无法正常驱动 toolLoop。这意味着当前环境（无 Anthropic API）下，SkillOpt 的 rollout 环节对工具型 skill 不适用。
 
 ## 诊断 "no_improvement（weak judges）" 场景
 

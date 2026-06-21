@@ -106,4 +106,4 @@ description: 当需要查找 SupremeFormless 可执行脚本入口（cron 包装
 - **日志**：`logs/supremeformless/zsxq_forward/`
 - **状态文件**：`state/supremeformless/zsxq_jych_to_huben_forward.json`
 
-> **2026-05-28 变更**：单次个股分析入口统一到 `analysis/stock_report`（参考 vibe-trading `report-generate` 的个股投研报告模块）。脚本层只保留批处理、报表和运维入口；单票分析请走 `cd skills/SupremeFormless && python3 analysis/stock_report/cli.py <CODE>`。
+> **2026-05-28 变更**：单次个股分析入口统一到 `analysis/stock_analysis`（参考 vibe-trading `report-generate` 的个股投研报告模块）。脚本层只保留批处理、报表和运维入口；单票分析请走 `cd skills/SupremeFormless && python3 analysis/stock_analysis/cli.py <CODE>`。

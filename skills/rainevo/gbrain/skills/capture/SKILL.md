@@ -95,6 +95,26 @@ captured:
 - **Don't pass secrets as inline content.** Inline args land in shell
   history. Use `--file` or `--stdin` instead.
 
+## Slug prefix conventions for raw external content
+
+When passing `--slug` for raw content captured from the web (articles, posts,
+newsletters, link dumps), use the brain's domain-specific `raw/` prefix — do
+NOT invent a new top-level directory.
+
+| Content domain | Slug prefix | Example |
+|---|---|---|
+| AI / tech / agent / prompt-engineering | `ai/raw/` | `ai/raw/prompt-engineering-loop-evolution` |
+| Finance / stock / market | `finance/raw/` | `finance/raw/新能源/insight-...` |
+| Reading / books / longreads | `reading/raw/` | `reading/raw/book-title` |
+| General / other domains | `inbox/` (default) | `inbox/YYYY-MM-DD-<hash8>` |
+
+**Anti-pattern:** Don't create ad-hoc top-level prefixes like `articles/`,
+`posts/`, or `links/`. The brain organizes by domain, not by content format.
+A prompt-engineering article belongs under `ai/raw/`, not `articles/`.
+
+For future enrichment, the `article-enrichment` skill processes raw pages
+under any `raw/` prefix after initial capture.
+
 ## When NOT to use this skill
 
 - Bulk ingestion of many files → `skills/media-ingest/SKILL.md` or `gbrain sync` instead

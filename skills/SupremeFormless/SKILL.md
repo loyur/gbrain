@@ -38,7 +38,7 @@ SupremeFormless 是 A 股数据、评分、组合、交易、分析的一体化 
 | 星选资讯分析、知识星球/韭研高价值线索筛选 | `modules/xingxuan` | `modules/xingxuan/SKILL.md` |
 | Cron 任务入口、批处理、报表/运维脚本 | `scripts` | `scripts/SKILL.md` |
 | 交割单经验提取、交易模式总结 | `trade_wisdom` | `trade_wisdom/SKILL.md` |
-| 个股分析 / 个股专业投研报告（评级/三维信号/K线形态/目标价） | `analysis/stock_report` | `cd skills/SupremeFormless && python3 analysis/stock_report/cli.py <CODE>` |
+| 个股分析 / 个股专业投研报告（评级/三维信号/K线形态/目标价） | `analysis/stock_analysis` | `cd skills/SupremeFormless && python3 analysis/stock_analysis/cli.py <CODE>` |
 | ST 风险预警（净利润/净资产/面退检查） | `analysis/risk` | `from analysis.risk.st_filter import check_st_risk` |
 | 持仓风险评估（集中度/相关性/归因/建议） | `analysis/portfolio_risk` | `python analysis/portfolio_risk/cli.py` |
 | 交易行为审计（处置效应/过度交易/集中度风险） | `analysis/trade_audit` | `python analysis/trade_audit/cli.py` |
@@ -169,7 +169,7 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 
 **主公原话**："数据源不是调用tushare或实时行情模块吗"（2026-06-17）— 任何 fetcher / 行情/财务数据获取**优先**走 `tushare_mcp_client` + `core/realtime_quote`,**避免**临时造 akshare / pandas_datareader / yfinance / 其它 ad-hoc 适配器（除非主公明确指定）。
 
-**Scope 配套**（与 `SupremeFormless/analysis/stock_report/SKILL.md` §主公偏好与 Scope 同步）：SF 主要是 A 股；港股/美股/台湾股的 fetcher 路径**保留但**不在主公日常使用范围,默认不主动扩展；验证默认用 A 股。
+**Scope 配套**（与 `SupremeFormless/analysis/stock_analysis/SKILL.md` §主公偏好与 Scope 同步）：SF 主要是 A 股；港股/美股/台湾股的 fetcher 路径**保留但**不在主公日常使用范围,默认不主动扩展；验证默认用 A 股。
 
 ## 合规边界
 
@@ -450,7 +450,7 @@ SupremeFormless/
   portfolio_pool/ # 主公账务与交易记录
   backtest/       # 回测与参数有效性验证
   analysis/       # 决策日志/差距复盘
-    stock_report/   #   个股专业投研报告（P0）
+    stock_analysis/   #   个股专业投研报告（P0）
     trade_audit/    #   交易行为审计（P1）
   trade_wisdom/   # 交割单经验归纳
   scripts/        # cron/任务入口
@@ -478,7 +478,7 @@ SupremeFormless/
 
 ### 当前能力清单
 
-- `analysis/stock_report`: 个股专业投研报告,已升级为多节 Markdown 研报,覆盖评级、公司画像、财务质量、现金流、估值、行业、风险、情景、技术面、投资建议、结论和可选 Shadow Signal。
+- `analysis/stock_analysis`: 个股专业投研报告,已升级为多节 Markdown 研报,覆盖评级、公司画像、财务质量、现金流、估值、行业、风险、情景、技术面、投资建议、结论和可选 Shadow Signal。
 - `analysis/factor_lab/alpha_zoo`: Alpha Zoo 全量因子库,共 452 个因子:GTJA191=191、Alpha101=101、Qlib158=154、Academic=6;提供 Registry、AST 元数据校验、health、manifest、基础算子、IC 评价和组合。
 - `analysis/scoring`: 因子评分融合层,将 Alpha Zoo composite factor 以默认 0.20 权重并入 tech/fund/data 综合评分；无因子分时三维评分按 tech/fund/data 归一化。
 - `analysis/trade_audit`: Shadow Account,从 FIFO roundtrip 和盈利交易中提取画像规则,支持 KMeans/fallback 规则、影子回测、delta-PnL 归因和今日信号扫描。
@@ -490,7 +490,7 @@ SupremeFormless/
 ```text
 SupremeFormless/
   analysis/
-    stock_report/
+    stock_analysis/
       cli.py
       reporter.py
       fetcher.py
@@ -531,12 +531,12 @@ SupremeFormless/
 
 ### 用法示例
 
-stock_report CLI:
+stock_analysis CLI:
 
 ```bash
 cd /Users/loyuruan/.hermes
 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python \
-  skills/SupremeFormless/analysis/stock_report/cli.py 300724.SZ
+  skills/SupremeFormless/analysis/stock_analysis/cli.py 300724.SZ
 ```
 
 Alpha Zoo:
@@ -588,8 +588,8 @@ run_card = create_run_card(result, config={}, strategy=strategy)
 
 ```text
 Tushare/yfinance/Akshare/PostgreSQL 行情与财务
-  -> stock_report.fetcher / data pipeline
-  -> stock_report.reporter
+  -> stock_analysis.fetcher / data pipeline
+  -> stock_analysis.reporter
   -> 专业投研报告草案
 
 行情 panel
@@ -604,7 +604,7 @@ public.stock_trades / roundtrip
   -> trade_audit.shadow profile
   -> shadow_backtester + delta-PnL attribution
   -> shadow_scanner 今日信号
-  -> stock_report 可选影子信号段
+  -> stock_analysis 可选影子信号段
 
 strategy + BacktestDataFetcher
   -> backtest.core.BacktestEngine
@@ -625,6 +625,6 @@ strategy + BacktestDataFetcher
 ### 当前已知门禁
 
 - 新增模块必须从 workspace root 支持 `skills.SupremeFormless.*` 导入;不得只依赖进入 `skills/SupremeFormless` 后的 `analysis.*` 当前目录导入。
-- Alpha Zoo / scoring / backtest engine / stock_report 的 `analysis.*` 残留导入需要优先清理,详见 `/Users/loyuruan/.hermes/reports/diagnose/20260526_supreme_architecture_audit.md`。
+- Alpha Zoo / scoring / backtest engine / stock_analysis 的 `analysis.*` 残留导入需要优先清理,详见 `/Users/loyuruan/.hermes/reports/diagnose/20260526_supreme_architecture_audit.md`。
 - 任何报告、评分、Shadow Signal 或回测验证输出仍是辅助决策草案,不得表述为确定性投资建议或自动交易指令。
-- **`analysis/stock_report/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（MacClaw 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_report/SKILL.md` §已知缺陷。
+- **`analysis/stock_analysis/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（MacClaw 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_analysis/SKILL.md` §已知缺陷。

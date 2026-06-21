@@ -10,7 +10,7 @@ description: 技术预判 — 历史相似走势回测 + 涨跌概率预测模�
 ## Trigger
 
 - 主公要求对某只 A 股做"技术面预测"时
-- stock_report 技术分析章节需要追加"历史相似走势预判"段落时（v2 准确率<55% 暂不集成）
+- stock_analysis 技术分析章节需要追加"历史相似走势预判"段落时（v2 准确率<55% 暂不集成）
 - 需要评估个股短期方向偏向时
 
 ## 文件结构
@@ -19,7 +19,7 @@ description: 技术预判 — 历史相似走势回测 + 涨跌概率预测模�
 analysis/technical_forecast/
 ├── __init__.py       # 导出 predict() 统一入口
 ├── cli.py            # 命令行入口
-├── fetcher.py        # 数据获取（复用 stock_report/fetcher.py）
+├── fetcher.py        # 数据获取（复用 stock_analysis/fetcher.py）
 ├── similarity.py     # 核心：历史窗口 + 复合相似度（v2：pearson_volume_hamming）
 ├── forecaster.py     # 概率估计 + 输出表组装
 └── backtest.py       # 滚动回测 + 校准 + 基线对比

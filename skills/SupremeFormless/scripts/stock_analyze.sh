@@ -3,7 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="/Users/loyuruan/.hermes/skills/SupremeFormless"
 PYTHON_BIN="/Users/loyuruan/.hermes/venvs/SupremeFormless/venv/bin/python"
-CLI_PATH="${REPO_ROOT}/analysis/stock_report/cli.py"
+CLI_PATH="${REPO_ROOT}/analysis/stock_analysis/cli.py"
 SMTP_CONFIG="${HOME}/.hermes/smtp.json"
 
 usage() {
