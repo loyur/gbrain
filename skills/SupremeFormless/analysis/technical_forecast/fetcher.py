@@ -25,7 +25,7 @@ for _p in (PROJECT_ROOT, PROJECT_ROOT.parent, PROJECT_ROOT.parent.parent):
 def _try_stock_report_fetcher(ts_code: str, start_date: str, end_date: str) -> pd.DataFrame:
     """尝试通过 stock_report.fetcher.fetch_daily 获取数据（多市场路由）。"""
     try:
-        from skills.SupremeFormless.analysis.stock_report.fetcher import fetch_daily
+        from skills.SupremeFormless.analysis.stock_analysis.fetcher import fetch_daily
         df = fetch_daily(ts_code, start_date=start_date, end_date=end_date)
         if df is not None and not df.empty:
             logger.info(f"stock_report fetcher OK: {len(df)} rows for {ts_code}")
