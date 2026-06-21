@@ -60,6 +60,46 @@ _load_prompt(domain, category)
 2. **Update `prompts/{domain}/{category}.md`** — Replace the output format section with the new template structure
 3. **Keep 个股分析 V3 template as `templates/stock_analysis.md`** — human reference only
 
+## MacClaw 知识库目录治理
+
+### 法定目录（仅此 4 个）
+
+| 目录 | 域 | 内容边界 |
+|------|---|---------|
+| `ai/` | AI 技术 | 模型架构、Agent 系统、工程工具链、Hermes 基础设施 |
+| `finance/` | 金融投资 | 市场知识、个股分析、行业研究、交易经验 |
+| `reading/` | 阅读笔记 | 读书笔记、文章评论、产品评测 |
+| `note/` | 杂项 | 运维经验、决策记录、临时笔记 |
+
+根目录不允许存在其他顶级目录。meta 文件（`hot.md`、`index.md`）和测试文件也应清除。
+
+### 非法目录清理工作流
+
+1. **扫描**：`ls -la` 确认根目录实际内容
+2. **统计**：`find <dir> -type f | wc -l` + `du -sh` 摸底规模
+3. **提取归类**：逐一判断文件价值
+   - 有架构决策/重要经验 → 编译后移入法定目录（修正 frontmatter tags/type/domain）
+   - 纯 changelog/测试/重复修复记录 → 直接删除
+4. **移动**：`cp` + `git rm`（不用 `git mv`）
+5. **删除原目录** + 清理缓存（`.obsidian/`、`.state/`）
+6. **git add + commit**（拆 commit 如果变动大）
+7. **验证**：根目录只剩 4 个法定目录 + `.git/` + `.DS_Store`
+
+### rainevo/ 自动结论文件特征
+
+`rainevo/*.md`（conclusion 文件）的 frontmatter 中：
+- `routing_tags.domain` = `infra`
+- `routing_tags.route` = `skip`
+- `routing_tags.route_reason` = `low_fitness`
+- 绝大多数 topic 为 `["rainevo", "auto_crystallize"]`
+- 内容格式：`review_gate pass / tier=low / commit=pending`
+
+**判断标准**：只保留包含明确架构决策或可复用运维经验的（极少数），其余全部删除。不要逐个读取全文——看 frontmatter 的 topic 和 metadata_json 即可过滤 95%。
+
+### hermes-session/ 文件特征
+
+session 结晶日志，按日期目录组织。几乎全部为运行时日志/测试产物，删除。偶尔有决策记录值得保留的，移入 `note/`。
+
 ## Content Reclassification
 
 When moving files between domains/categories:
