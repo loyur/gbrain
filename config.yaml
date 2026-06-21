@@ -51,26 +51,6 @@ providers:
       deepseek-v4-pro:
         context_length: 1048576
         max_output_tokens: 32768
-  deepseek-pro:
-    name: deepseek-pro
-    api: https://api.deepseek.com/v1
-    key_env: DEEPSEEK_PRO_API_KEY
-    transport: chat_completions
-    default_model: deepseek-v4-pro
-    models:
-      deepseek-v4-pro:
-        context_length: 1048576
-        max_output_tokens: 32768
-  evomap:
-    name: evomap
-    api: https://api.evomap.ai/v1
-    key_env: EVOMAP_API_KEY
-    transport: chat_completions
-    default_model: evomap-deepseek-v4-flash
-    models:
-      evomap-deepseek-v4-flash:
-        context_length: 1048576
-        max_output_tokens: 32768
   minimax:
     name: minimax
     api: https://api.minimaxi.com/v1
