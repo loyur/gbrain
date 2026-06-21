@@ -1,7 +1,5 @@
-model:
-  default: MiniMax-M3
-  max_tokens: 32768
-  provider: minimax
+model: glm-5-turbo
+provider: zai
 fallback_model:
   provider: zai
   model: glm-5-turbo
