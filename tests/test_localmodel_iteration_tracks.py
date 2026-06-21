@@ -40,7 +40,7 @@ def test_localmodel_registry_records_role_routes_and_independent_modules():
         name for name, item in models.items() if item["placement"] == "role_route"
     }
     assert role_route_modules == ROLE_ROUTE_MODULES
-    assert models["smallcode-qwen36-27b-mtp"]["owner_agent"] == "qingshe"
+    assert models["smallcode-qwen36-27b-mtp"]["owner_agent"] == "baihu"
     assert models["smallcode-qwen36-27b-mtp"]["max_tokens"] == 16384
     assert models["smallcode-qwen36-27b-mtp"]["request_timeout_seconds"] == 600
     assert models["xuanwu-qwen36-27b-mtp"]["placement"] == "localmodel_module"
@@ -59,7 +59,9 @@ def test_localmodel_registry_records_role_routes_and_independent_modules():
 def test_routing_doc_separates_role_routes_from_independent_modules():
     routing = (WORKSPACE_ROOT / "rules" / "routing.md").read_text(encoding="utf-8")
 
-    assert "青蛇 simple/simple-code `smallcode-llama/qwen27b`" in routing
-    assert "青蛇 medium `smallcode-local/qwen27b`" in routing
+    # 2026-06-21 青蛇并入白虎：本地 SmallCode 角色路由标记主语从青蛇改为白虎，
+    # 但 smallcode-llama/qwen27b、smallcode-local/qwen27b 的 profile/model 标识不变。
+    assert "白虎 simple/simple-code `smallcode-llama/qwen27b`" in routing
+    assert "白虎 medium `smallcode-local/qwen27b`" in routing
     assert "只读预处理走 `scripts/localmodel_assist.py`" in routing
     assert "localmodel 输出只作候选，正式角色必须自行验证" in routing

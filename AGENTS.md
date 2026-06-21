@@ -18,8 +18,9 @@
 | 青龙 | `qinglong` | `qinglong` | L2 中等执行直派；L3 困难执行调用 zcode 并负责闭环 |
 | 朱雀 | `zhuque` | `zhuque` | 研究、方案、根因、技术取舍；不执行 |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
-| 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证 |
-| 青蛇 | `qingshe` | `qingshe` | 简单 repo-contained 执行 |
+| 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证 + 简单 repo-contained 执行 |
+
+> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（本地兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。
 
 角色边界、失败升级和白虎介入条件以 `rules/roles.md` 为准。
 
@@ -31,7 +32,7 @@
 
 1. 问答/澄清由大象直接答；查询信息、召回记忆、复用长期经验时优先查 Rainevo Wiki/gbrain。
 2. 需要派工时按 `rules/routing.md` 预检语义，再用 `skills/devops/hermes-routing-brain/SKILL.md` 生成 Brief。
-3. 难度分四级（主公 2026-06-16 明确）：L1 简单 → 青蛇直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 执行；L4 特难 → 朱雀出方案 + 青龙执行；Wiki 编译/索引/健康度直派玄武。L4 触发条件、边界和分流细则以 `skills/devops/hermes-routing-brain/SKILL.md` 为准。
+3. 难度分四级（主公 2026-06-16 明确）：L1 简单 → 白虎直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 执行；L4 特难 → 朱雀出方案 + 青龙执行；Wiki 编译/索引/健康度直派玄武。L4 触发条件、边界和分流细则以 `skills/devops/hermes-routing-brain/SKILL.md` 为准。
 4. 研究、方案、根因、技术取舍——属 L4 特难时先派朱雀；朱雀只输出方案和验证设计，落地由大象按 `rules/roles.md` 派青龙执行（朱雀方案默认按 `rules/routing.md` 落地，2026-06-15 主公选 A）。
 5. 同一执行角色同一任务连续失败 2 次，必须升级朱雀复盘重出方案，再按方案派青龙落地。
 6. 执行闭环按 `rules/gates.md`：fresh verification、`scripts/review_gate.sh`、Rainevo crystallize、满足条件后 commit；白虎不是默认二次门禁。

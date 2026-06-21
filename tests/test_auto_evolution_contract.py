@@ -28,10 +28,11 @@ def test_auto_evolution_dispatcher_preserves_child_exit_code() -> None:
     script = ROOT / "scripts" / "cron" / "no_agent" / "auto_evolution_dispatcher.sh"
     text = script.read_text(encoding="utf-8")
 
-    # Dispatcher uses timeout helper shape: local rc=$? → QINGSHE_EXIT=$rc
-    # (not bare QINGSHE_EXIT=$?), so accept either form.
-    assert "QINGSHE_EXIT=" in text
-    assert "2>>\"$QINGSHE_LOG\" || true" not in text
+    # Dispatcher uses timeout helper shape: local rc=$? → BAIHU_EXIT=$rc
+    # (not bare BAIHU_EXIT=$?), so accept either form.
+    # (2026-06-21: qingshe→baihu rename after profile merge)
+    assert "BAIHU_EXIT=" in text
+    assert "2>>\"$BAIHU_LOG\" || true" not in text
 
 
 def test_auto_evolution_dispatchers_have_valid_shell_syntax() -> None:
@@ -141,7 +142,7 @@ def test_auto_evolution_dispatcher_captures_full_trace() -> None:
 
     # raw log must be written untruncated from the full output
     assert "RAW_LOG=" in text
-    assert 'printf \'%s\\n\' "$QINGSHE_OUTPUT" > "$RAW_LOG"' in text
+    assert 'printf \'%s\\n\' "$BAIHU_OUTPUT" > "$RAW_LOG"' in text
     # wiki record must point at the trace rather than inlining a summary
     assert "trace_dir:" in text
     assert "raw_log:" in text
@@ -287,7 +288,7 @@ def test_auto_evolution_run_specific_raw_log_still_evidence(tmp_path: Path) -> N
     # Verify raw log was written
     import datetime as _dt
     today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=8))).strftime("%Y-%m-%d")
-    raw_logs = list((tmp_path / "home" / ".hermes" / "reports" / "agent_artifacts" / today).glob("*_qingshe_raw.log"))
+    raw_logs = list((tmp_path / "home" / ".hermes" / "reports" / "agent_artifacts" / today).glob("*_baihu_raw.log"))
     assert raw_logs, "RAW_LOG should have been written"
     raw_content = raw_logs[0].read_text(encoding="utf-8")
     assert "Auto-evolution completed successfully" in raw_content

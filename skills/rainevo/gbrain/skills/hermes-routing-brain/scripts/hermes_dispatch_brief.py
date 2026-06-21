@@ -31,7 +31,7 @@ it, then launch the dispatcher in a background terminal::
 
 Or from any working directory with the script on PATH::
 
-    HERMES_PROFILE=qingshe HERMES_BRIEF_FILE=/tmp/brief.md \\
+    HERMES_PROFILE=baihu HERMES_BRIEF_FILE=/tmp/brief.md \\
         hermes_dispatch_brief
 
 Or with the base64 fallback (less recommended — only if you already have the

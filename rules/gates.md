@@ -82,7 +82,7 @@ Corex 会话内的本地代码操作，默认用 Corex 内部 diff review + fres
 - review gate 发现 bug、风险、回归、脏改动、测试缺口或结论不清。
 - 破坏性/不可逆操作、权限/凭据/provider、实盘、对外发送等高后果场景需要风险排查。
 
-白虎可以修复其审查过程中发现的局部、低风险问题，并在满足本文件门禁后 commit。独立“修某个 bug”任务仍派青龙/青蛇；SQL、删除、凭据、对外发送、实盘等高后果落地不由白虎承接，需回朱雀方案或青龙执行。
+白虎可以修复其审查过程中发现的局部、低风险问题，并在满足本文件门禁后 commit。独立“修某个 bug”任务仍派青龙/白虎（L1 执行模式，`qingshe` profile）；SQL、删除、凭据、对外发送、实盘等高后果落地不由白虎承接，需回朱雀方案或青龙执行。
 
 ## Commit
 
@@ -127,15 +127,15 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 
 ## 自检门禁（Self-Check）
 
-所有 profile 任务回传 `DONE` 前必须跑 `profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py` 并附 verdict。
-所有 profile 共享同一脚本及模板，避免技能冗余。
+所有 profile 任务回传 `DONE` 前必须跑 `profiles/baihu/skills/baihu-self-check-impl/scripts/baihu_self_critique.py` 并附 verdict。
+所有 profile 共享同一脚本及模板（原 qingshe-self-check 已物理合并至 baihu-self-check-impl），避免技能冗余。
 
 ### 通用流程
 
-1. **准备 4 件套**：在 `<task_dir>` 下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（模板参考 `profiles/qingshe/skills/qingshe-self-check/templates/`）。
+1. **准备 4 件套**：在 `<task_dir>` 下创建 `baseline.md`、`intent.md`、`candidate.md`、`harness.md`（模板参考 `profiles/baihu/skills/baihu-self-check-impl/templates/`）。
 2. **执行脚本**：
    ```bash
-   python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py \
+   python3 profiles/baihu/skills/baihu-self-check-impl/scripts/baihu_self_critique.py \
      --work-dir <task_dir> \
      --output <task_dir>/self_critique_verdict.json
    ```
@@ -147,6 +147,5 @@ python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-w
 
 | Profile | 模板来源 | 二次 FAIL 升级对象 |
 | :--- | :--- | :--- |
-| **qingshe** | 独立 skill 模板路径 | 青龙 / 朱雀 |
-| **qinglong** | 复用 qingshe 模板 | 朱雀出方案 |
-| **baihu** | 复用 qingshe 模板 | 朱雀出方案 |
+| **baihu** | baihu-self-check-impl（原 qingshe-self-check 迁入） | 朱雀出方案 |
+| **qinglong** | 复用 baihu-self-check-impl 模板 | 朱雀出方案 |

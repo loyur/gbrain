@@ -30,19 +30,19 @@
 
 本地 SmallCode 路由事实：
 
-- 青蛇 simple/simple-code `smallcode-llama/qwen27b`：低风险、低复杂度、repo-contained 小修（2026-06-16 起 12B 已下线，统一 27B）。
-- 青蛇 medium `smallcode-local/qwen27b`：中等 repo-contained 候选执行；失败、越界或结果不清时升级青龙/朱雀。
+- 白虎 simple/simple-code `smallcode-llama/qwen27b`：低风险、低复杂度、repo-contained 小修（2026-06-16 起 12B 已下线，统一 27B）。
+- 白虎 medium `smallcode-local/qwen27b`：中等 repo-contained 候选执行；失败、越界或结果不清时升级青龙/朱雀。
 - localmodel 输出只作候选，正式角色必须自行验证。
 
-- 简单 repo-contained 代码/文件/脚本小修 → 青蛇。
+- 简单 repo-contained 代码/文件/脚本小修 → 白虎。
 - Wiki 编译/索引/健康度 → 玄武。
-- 青蛇第一次失败、越界或结果不清 → 升级青龙；若问题本质变成研究/方案/根因 → 先派朱雀。
+- 白虎第一次失败、越界或结果不清 → 升级青龙；若问题本质变成研究/方案/根因 → 先派朱雀。
 
 ### 方案通道
 
 以下情况先派朱雀出方案：复杂/困难、新模块、新类型、跨模块、多文件交叉理解、完整验证设计、技术取舍、根因分析、直派失败后原因不清。
 
-朱雀方案必须给出：难度、执行角色、改动范围、风险边界、回滚路径、验证方式、可并行子任务和建议载体。朱雀不执行；大象按方案派执行角色。低风险小修可按方案派青蛇，中等/困难或高后果默认派青龙。
+朱雀方案必须给出：难度、执行角色、改动范围、风险边界、回滚路径、验证方式、可并行子任务和建议载体。朱雀不执行；大象按方案派执行角色。低风险小修可按方案派白虎，中等/困难或高后果默认派青龙。
 
 ### 高后果通道
 
@@ -55,7 +55,7 @@ Red 项：SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、�
 | 任务语义 | 角色 | 通道 |
 |---|---|---|
 | 问答、澄清、状态、结果汇总 | 大象 `main` | 直接答 |
-| 简单 repo-contained 执行 | 青蛇 `qingshe` | 直派 |
+| 简单 repo-contained 执行 | 白虎 `baihu` | 直派 |
 | 中等执行 | 青龙 `qinglong` | 执行 |
 | 困难执行 | 青龙 `qinglong` 调用 zcode | 执行 |
 | 研究、方案、根因、技术取舍 | 朱雀 `zhuque` | 方案 |
@@ -63,7 +63,7 @@ Red 项：SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、�
 | 问题审查、风险排查、疑难验证 | 白虎 `baihu` | 审查 |
 | 高后果/Red 项落地 | 朱雀方案 → 青龙执行 | 高后果 |
 
-难度分四级（口径以 `AGENTS.md` 为准，2026-06-16 主公明确）：L1 简单 → 青蛇直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 并负责最终闭环；L4 特难 → 朱雀出方案 + 青龙执行。L4 触发条件和分流细则见 `skills/devops/hermes-routing-brain/SKILL.md`。朱雀只出方案，白虎不是默认二次门禁。
+难度分四级（口径以 `AGENTS.md` 为准，2026-06-16 主公明确）：L1 简单 → 白虎直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 并负责最终闭环；L4 特难 → 朱雀出方案 + 青龙执行。L4 触发条件和分流细则见 `skills/devops/hermes-routing-brain/SKILL.md`。朱雀只出方案，白虎不是默认二次门禁。
 
 ## 并行派工
 
@@ -74,7 +74,7 @@ Red 项：SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、�
 ## localmodel / SmallCode
 
 - localmodel 只读预处理走 `scripts/localmodel_assist.py`。
-- 青蛇受限执行走 `scripts/smallcode_local_exec.py <simple|simple-code|medium>`；其 `medium` 只是工具内部档位，不改变 Hermes 难度路由。
+- 白虎受限执行走 `scripts/smallcode_local_exec.py <simple|simple-code|medium>`；其 `medium` 只是工具内部档位，不改变 Hermes 难度路由。
 - localmodel/SmallCode 输出只是候选，正式执行角色必须自行验证。
 
 ## 微信文档附件
@@ -85,7 +85,7 @@ Red 项：SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、�
 
 - 大象不执行业务、不 review、不 commit；自身元规则变更按 `rules/gates.md` 收口。
 - 派朱雀只派研究/复盘/方案；朱雀不执行。
-- 白虎只在显式要求、review 异常、结论不清或高后果排查时介入；独立修 bug 派青龙/青蛇。
+- 白虎只在显式要求、review 异常、结论不清或高后果排查时介入审查；独立修 bug 派青龙/白虎。
 - 任务涉及删除/覆盖、对外发送、权限、凭据、实盘或高后果配置时，走高后果通道。
 - 同类工具错误连续 >=3 次停止重试，升级朱雀复盘或回报无法继续原因。
 

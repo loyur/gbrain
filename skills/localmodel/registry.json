@@ -2,7 +2,7 @@
   "models": {
     "smallcode-qwen36-27b-mtp": {
       "placement": "role_route",
-      "owner_agent": "qingshe",
+      "owner_agent": "baihu",
       "max_tokens": 16384,
       "request_timeout_seconds": 600
     },

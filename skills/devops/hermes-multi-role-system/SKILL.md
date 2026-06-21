@@ -25,15 +25,15 @@ metadata:
                   └──────┬──────┘
           ┌──────────────┼──────────────┐
           ▼              ▼              ▼
-    ┌─────────┐   ┌──────────┐   ┌──────────┐
-    │  朱雀    │   │   青蛇   │   │   玄武   │
-    │ (方案)   │   │ (低难度) │   │ (Wiki)   │
-    └────┬────┘   └──────────┘   └──────────┘
-         ▼
     ┌─────────┐   ┌──────────┐
-    │  青龙    │   │   白虎   │
-    │ (高难度) │   │ (审查)   │
-    └─────────┘   └──────────┘
+    │  朱雀    │   │   玄武   │
+    │ (方案)   │   │ (Wiki)   │
+    └────┬────┘   └──────────┘
+         ▼
+    ┌─────────┐   ┌──────────────────┐
+    │  青龙    │   │       白虎        │
+    │ (高难度) │   │ (审查+L1 执行)   │
+    └─────────┘   └──────────────────┘
 ```
 
 ### 核心原则
@@ -46,10 +46,16 @@ metadata:
 
 ---
 
-## 白虎边界（主公 2026-06-14 明确）
+## 白虎边界（主公 2026-06-14 明确；2026-06-21 青蛇物理合并进白虎）
 
-- **白虎 = 仅排查/审查**；不承接执行/修复。
-- 修复发现的问题 → 转青龙/青蛇，**不**再"白虎排查 + 白虎顺手修"。
+> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进白虎，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（127.0.0.1:18085，本地兜底）。白虎同时承担：
+> - **审查**：仅排查/审查、疑难验证、SIGKILL 阻断下 commit 收口。
+> - **L1 简单执行**（原青蛇职责）：中低难度 repo-contained 执行（配置变更/单文件改/调用点迁移/shim 编写）。
+>
+> `agentId` 统一为 `baihu`。大象按任务语义派工：审查任务或 L1 简单执行都派白虎（单一 profile）。
+
+- **白虎审查 = 仅排查/审查**；审查中发现的问题可自行修复（走 review gate）。
+- 独立的"修某个 bug"任务仍按难度派青龙/白虎（L1 简单）。
 - 大象的"自修 + review gate + auto commit"特权（rules/AGENTS/SOUL 变更）**不**适用于白虎——白虎 review 仓库 dirty 改动后，修复动作由执行角色承担。
 
 ## 朱雀权限/主责（主公 2026-06-15 重新明确：收回执行权限）
@@ -70,14 +76,13 @@ metadata:
 | 角色 | 边界 | 工具链 | 典型任务 |
 |---|---|---|---|
 | **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
-| **白虎** | **仅排查/审查**；不承接执行/修复（**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景）| openai-codex OAuth / deepseek-v4-pro/opencode-go | review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 |
-| **青蛇** | 中低难度 repo-contained 执行 | **必用 smallcode + codegraph + understand-anything 三件套** | 配置变更 / 单文件改 / 调用点迁移 / shim 编写 |
+| **白虎** | 审查/风险排查/疑难验证 + L1 简单 repo-contained 执行（原青蛇职责）；**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景 | Kimi K2.7 Code / opencode-go（fallback 本地 qwen27b） | review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 / 配置变更 / 单文件改 / shim 编写 |
 | **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成；**仅次于朱雀的第二强模型**（GLM-5.2 1M ctx，主公 2026-06-18 授权全工具） | web, code_execution, delegation, cronjob, messaging, clarify, memory, session_search；timeout=1800s；禁 browser/vision/image_gen/tts/computer_use | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 / 方案设计兜底（朱雀 429 时） |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
 | **朱雀** | **顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出**（2026-06-15 主公重新明确）：无执行/提交/外部副作用权限；不接手执行型任务 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 失败复盘 |
 
 **关键澄清**（主公多次重申，2026-06-15 进一步明确）：
-1. **白虎 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/青蛇**。
+1. **白虎审查 ≠ 修复者**。白虎排查发现问题后，**修复动作转青龙/白虎（L1 简单执行）**。
 2. **错误复盘升级到朱雀**。同一任务同一执行者连续失败 2 次 → 派朱雀调查根因 + 出新方案，随后派青龙执行落地。
 3. **大象的"自修 + review gate + auto commit"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）；**不**是白虎的特权。
 4. **朱雀 = 顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出，无执行/提交/外部副作用权限**（2026-06-15 主公重新明确）。主公特别指定或 2 次失败升级时，也只派朱雀研究/出方案；执行落地统一交青龙。
@@ -213,7 +218,7 @@ hermes profile create qingshe
 ## 职责
 - 审查 bug、行为回归、安全/数据/权限风险、脏改动、测试缺口
 - 高后果场景风险排查 → blocker、证据、影响范围、处置路径
-- 排查后**自行修复**并走 `scripts/review_gate.sh` + commit，不回派青龙/青蛇
+- 排查后**自行修复**并走 `scripts/review_gate.sh` + commit，不回派青龙
 - clear 结论且满足 gates.md 条件时可直接提交
 
 ## 边界
@@ -223,23 +228,7 @@ hermes profile create qingshe
 - profile 现状：禁用了 `code_execution` 和 `web`，但 `terminal` + `write_file` 仍可用——足够"排查后自行修复"流程
 ```
 
-### 青蛇 — 中低难度执行
-
-```markdown
-# SOUL.md — 青蛇
-
-> 中低难度执行要快，但边界必须窄。
-
-## 职责
-- 明确的中低难度本地 repo-contained 代码/文件/脚本
-- smallcode_local_exec.py --tier simple|simple-code|medium
-- 输出 changed_files、diff 摘要、fresh verification 结果、commit hash
-
-## 边界
-- 不做研究、方案、问题审查、高难度跨模块闭环
-- 不做 SQL/迁移/权限/删除/对外发送/实盘/高后果 cron
-- 失败/越界升级朱雀方案/青龙
-```
+> **2026-06-21 合并补充（物理合并）**：白虎单一 `baihu` profile 同时承担审查与原青蛇的 L1 简单执行职责。主模型 Kimi K2.7 Code（opencode-go），fallback 本地 qwen27b（127.0.0.1:18085）。L1 执行时用 `smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff，输出 changed_files、diff 摘要、fresh verification 结果、commit hash；失败/越界升级朱雀方案/青龙。
 
 ---
 
@@ -260,8 +249,7 @@ hermes profile create qingshe
 | 青龙 | qinglong | qinglong | 高难度、复杂/高后果执行与外部副作用确认 |
 | 朱雀 | zhuque | zhuque | 研究、根因分析、技术方案 |
 | 玄武 | xuanwu | xuanwu | Wiki 提炼、编译、索引、健康度 |
-| 白虎 | baihu | baihu | 问题审查、风险排查、排查后自行修复 |
-| 青蛇 | qingshe | qingshe | 中低难度 repo-contained 执行 |
+| 白虎 | baihu | baihu | 问题审查、风险排查、排查后自行修复 + L1 简单 repo-contained 执行（原青蛇职责） |
 
 ## Hermes 派工载体
 
@@ -279,7 +267,7 @@ hermes profile create qingshe
 1. 问答/澄清 → 大象直接答
 2. 派工三步走：
    - (a) rules/routing.md 语义预检
-   - (b) 低难度 → 青蛇；Wiki → 玄武
+   - (b) 低难度 → 白虎（L1 执行，`qingshe` profile）；Wiki → 玄武
    - (c) 高难度/复杂 → 朱雀方案 → 派青龙/白虎
 3. 完成后执行 fresh verification → `scripts/review_gate.sh` → 无阻断自动 commit
 4. 白虎非默认二次门禁；仅发现问题时才派
@@ -304,9 +292,9 @@ hermes profile create qingshe
 
 ## 三通道路由
 
-### 直派通道 — 大象直派青蛇/玄武
+### 直派通道 — 大象直派白虎(L1 执行)/玄武
 适用：任务类型已知、低/中低难度、范围清楚、无 Red 项
-代码/文件 → 青蛇；Wiki → 玄武
+代码/文件 → 白虎（`qingshe` profile，本地兜底）；Wiki → 玄武
 
 ### 方案通道 — 朱雀方案 → 执行
 适用：高难度/复杂、新模块、跨模块、多文件交叉理解
@@ -320,11 +308,11 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 | 语义 | 默认角色 | 通道 |
 |---|---|---|
 | 问答、澄清、状态 | 大象 | — |
-| 中低难度执行 | 青蛇 | 直派 |
+| 中低难度执行 | 白虎（`qingshe` profile） | 直派 |
 | Wiki 编译/索引 | 玄武 | 直派 |
 | 研究、方案、根因 | 朱雀 | 方案 |
 | 高难度执行 | 青龙 | 方案/高后果 |
-| 问题审查、风险排查 | 白虎 | 审查 |
+| 问题审查、风险排查 | 白虎（`baihu` profile） | 审查 |
 ```
 
 ### rules/gates.md — 门禁与闭环
@@ -360,8 +348,7 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 - 青龙：高难度执行入口；fresh verification → review → commit；不做研究方案
 - 朱雀：研究、方案、根因分析；不做代码、审核、执行、cron、commit
 - 玄武：Wiki 提炼、编译、索引；不做复杂代码、实盘、研究
-- 白虎：问题审查、风险排查、自行修复（排查后走 review gate，不回派）；clear 结论可直接提交；不做默认二次门禁
-- 青蛇：中低难度本地执行；失败/越界升级朱雀
+- 白虎：问题审查、风险排查、自行修复（排查后走 review gate，不回派）+ L1 简单 repo-contained 执行（原青蛇职责）；clear 结论可直接提交；不做默认二次门禁；失败/越界升级朱雀
 ```
 
 ---
@@ -404,16 +391,14 @@ model:
   default: deepseek-v4-flash
   provider: deepseek
 
-# 白虎 — 审查
+# 白虎 — 单一 profile（2026-06-21 物理合并：原青蛇并入，主 Kimi K2.7 Code + 本地 27b fallback）
 model:
-  default: gpt-5.3-codex-spark
-  provider: openai-codex
-
-# 青蛇 — 中低难度本地（llama-server / 小型本地模型）
-model:
-  default: qwen27b
+  default: kimi-k2.7-code
   max_tokens: 32768
+  provider: opencode-go
+fallback_model:
   provider: custom
+  model: qwen27b
   base_url: http://127.0.0.1:18085/v1
   api_key: placeholder
 ```
@@ -722,6 +707,21 @@ hermes --profile <name> chat -q "$(cat /tmp/<brief>.md)" --yolo 2>&1 | tail -N
 - [ ] Brief > 1KB → 走文件，不要嵌在 `$(cat <<...)` 里
 - [ ] Brief 含反引号/反斜杠/双引号 → 走文件
 - [ ] 短 Brief（<500 字节）且无特殊字符 → 可直接 `-q "..."` 嵌
+
+12b. **`hermes chat` 子命令 flag 易混淆**。`-z` 是全局 flag（`hermes -z "prompt"` 直接走默认 profile），**不是** `chat` 子命令的 flag。`hermes --profile <name> chat -z "..."` 会报 `unrecognized arguments: -z`。正确做法：用 `-q`：
+
+```bash
+# ✅ 正确
+hermes --profile zhuque chat -q "$(cat /tmp/brief.md)"
+hermes --profile zhuque chat -q "单行简短 prompt"
+
+# ❌ 错误（-z 是全局 flag，chat 子命令不认）
+hermes --profile zhuque chat -z "prompt"
+```
+
+同理，`--timeout` 不是 `hermes chat` 的有效 flag。超时控制用 `terminal(background=true)` 的 `timeout` 参数或环境变量 `HERMES_TIMEOUT`，不要加 `--timeout` 到 chat 命令。
+
+**速记**：`hermes chat` 只认 `-q`（单行 query）、`-m`（模型）、`-t`（toolsets）、`-s`（skills）、`-Q`（quiet）、`--resume`/`-r`、`--continue`/`-c`、`--yolo`、`--worktree`/`-w`、`--max-turns`。其余 flag 先查 `hermes chat --help`，不要凭记忆猜。
 
 13. **`mcp_servers` 配置在模型/provider 迁移时被意外删除。** 这是最隐蔽的故障模式——gateway 日志报 401 token 过期或 `Error parsing JSON response`，实际根因是 `~/.hermes/config.yaml` 的 `mcp_servers` 段在 profile 切换或 `hermes config set` 批量操作时被覆盖了。诊断方法：
 

@@ -4,8 +4,8 @@
 #
 # Responsibilities:
 #   1. Generate today's auto-evolution brief prompt
-#   2. Launch qingshe profile via `hermes --cli --yolo` to execute
-#   3. Capture qingshe output and write runtime wiki record
+#   2. Launch baihu profile via `hermes --cli --yolo` to execute
+#   3. Capture baihu output and write runtime wiki record
 #   4. Print result to stdout for cron delivery
 #
 # Does NOT:
@@ -35,8 +35,8 @@ WIKI_FILE="${WIKI_DIR}/${TODAY}.md"
 INDEX_FILE="${WIKI_DIR}/index.md"
 BRIEF_DIR="$HOME/.hermes/reports/agent_artifacts/${TODAY}"
 BRIEF_FILE="${BRIEF_DIR}/${RUN_ID}_brief.md"
-QINGSHE_LOG="$HOME/.hermes/run/auto_evolution_${TODAY}.log"
-RAW_LOG="${BRIEF_DIR}/${RUN_ID}_qingshe_raw.log"
+BAIHU_LOG="$HOME/.hermes/run/auto_evolution_${TODAY}.log"
+RAW_LOG="${BRIEF_DIR}/${RUN_ID}_baihu_raw.log"
 STATUS_FILE="${BRIEF_DIR}/${RUN_ID}.status.json"
 
 # --- Helper ---
@@ -44,7 +44,7 @@ log() { echo "[$(date '+%H:%M:%S')] $*" >&2; }
 
 ensure_dir() { mkdir -p "$1"; }
 
-# Atomic trace numbering helper. Prevents qingshe from overwriting existing
+# Atomic trace numbering helper. Prevents baihu from overwriting existing
 # trace_NN.json files when multiple runs hit the same BRIEF_DIR.
 #
 # Uses mkdir lock (atomic create-if-not-exists) for concurrent safety.
@@ -105,7 +105,7 @@ print_status() {
     echo "Raw log: ${RAW_LOG}"
     echo "Wiki: ${WIKI_FILE}"
     echo "Brief: ${BRIEF_FILE}"
-    echo "Log: ${QINGSHE_LOG}"
+    echo "Log: ${BAIHU_LOG}"
 }
 
 # --- Runtime phase/status artifact ---
@@ -121,12 +121,12 @@ write_status() {
     local extra="${2:-}"
     local ts
     ts=$(TZ=Asia/Shanghai date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null) || ts="$(date '+%Y-%m-%dT%H:%M:%S')"
-    local qexit="${QINGSHE_EXIT:-}"
+    local qexit="${BAIHU_EXIT:-}"
     local outcome="${OUTCOME:-pending}"
     local tnum="${TRACE_NUM:-}"
     local mode="${MODE:-}"
     if [ -z "$qexit" ]; then qexit="null"; fi
-    printf '{"run_id":"%s","phase":"%s","ts":"%s","trace_num":"%s","mode":"%s","qingshe_exit":%s,"outcome":"%s"%s}\n' \
+    printf '{"run_id":"%s","phase":"%s","ts":"%s","trace_num":"%s","mode":"%s","baihu_exit":%s,"outcome":"%s"%s}\n' \
         "$RUN_ID" "$phase" "$ts" "$tnum" "$mode" "$qexit" "$outcome" "$extra" \
         > "$STATUS_FILE" 2>/dev/null || true
     log "status: ${phase}"
@@ -146,7 +146,7 @@ ensure_dir "$WIKI_DIR"
 ensure_dir "$BRIEF_DIR"
 
 # Preallocate a trace number BEFORE building the brief prompt, so the prompt can
-# embed the concrete TRACE_NUM and qingshe never needs to source this dispatcher
+# embed the concrete TRACE_NUM and baihu never needs to source this dispatcher
 # (no main guard -> sourcing re-runs the whole script -> deterministic recursion).
 TRACE_NUM=$(next_trace_number "$BRIEF_DIR")
 if [[ $? -ne 0 ]]; then
@@ -158,10 +158,10 @@ export TRACE_NUM
 # --- Build brief prompt ---
 # Meta-Harness (arXiv 2603.28052): a proposer that reads past candidates' full
 # traces proposes better next targets than one reading only scores/summaries.
-# Inject "read recent 3 days of trace_*.json" into the brief so qingshe picks a
+# Inject "read recent 3 days of trace_*.json" into the brief so baihu picks a
 # target informed by the most recent failure mode, not a green path.
 BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
-你是青蛇(qingshe)。今天 ${TODAY} 是${MODE}。
+你是白虎(baihu)。今天 ${TODAY} 是${MODE}。
 
 ## 任务
 按 auto-evolution 合约执行今日自动进化：
@@ -192,7 +192,7 @@ and adding 1. Never overwrite an existing trace file.
 
 ## 边界
 - 禁止 provider/key/权限/交易/删除/迁移/重启/系统 crontab
-- 青蛇只使用 27B 模型（2026-06-16 主公明确，不再使用 12B）；中低/中高风险统一走 27B(autoresearch)
+- 白虎只使用 27B 模型（2026-06-16 主公明确，不再使用 12B）；中低/中高风险统一走 27B(autoresearch)
 - 落地门禁：先设置 CODEX_REVIEW_PATHS 为本轮允许 source/core_md 文件；CODEX_REVIEW_AUTO_COMMIT_PATHS 必须与 CODEX_REVIEW_PATHS 完全一致；再跑 fresh verification + scripts/review_gate.sh；中高风险加 REVIEW_TIER=high
 - 禁止把 wiki/knowledge/memory/runtime record 文件放入 CODEX_REVIEW_PATHS 或 CODEX_REVIEW_AUTO_COMMIT_PATHS
 - 如涉及 cron/jobs.json，只允许明确配置字段；禁止带 next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state
@@ -232,21 +232,21 @@ prewarm_27b() {
     return 1
 }
 
-# --- Unified qingshe runner with timeout ---
-# All qingshe invocations MUST go through this function — no bare $() calls.
+# --- Unified baihu runner with timeout ---
+# All baihu invocations MUST go through this function — no bare $() calls.
 # Uses background + tmp_out to preserve stdout integrity and avoid hang.
-run_qingshe_with_timeout() {
+run_baihu_with_timeout() {
     local prompt="$1"
     local tmp_out
-    tmp_out="$(mktemp /tmp/qingshe_out.XXXXXX)"
+    tmp_out="$(mktemp /tmp/baihu_out.XXXXXX)"
     set +e
-    HERMES_PROFILE=qingshe hermes --cli --yolo -z "$prompt" >"$tmp_out" 2>>"$QINGSHE_LOG" &
+    HERMES_PROFILE=baihu hermes --cli --yolo -z "$prompt" >"$tmp_out" 2>>"$BAIHU_LOG" &
     local qpid=$!
     set -e
     local elapsed=0
     while kill -0 "$qpid" 2>/dev/null; do
-        if [ "$elapsed" -ge "$QINGSHE_TIMEOUT" ]; then
-            echo "[$(date '+%H:%M:%S')] [TIMEOUT] qingshe PID $qpid exceeded ${QINGSHE_TIMEOUT}s, SIGTERM" >> "$QINGSHE_LOG"
+        if [ "$elapsed" -ge "$BAIHU_TIMEOUT" ]; then
+            echo "[$(date '+%H:%M:%S')] [TIMEOUT] baihu PID $qpid exceeded ${BAIHU_TIMEOUT}s, SIGTERM" >> "$BAIHU_LOG"
             kill -TERM "$qpid" 2>/dev/null || true
             sleep 5
             kill -9 "$qpid" 2>/dev/null || true  # SIGTERM 5s 仍不退 → SIGKILL
@@ -259,12 +259,12 @@ run_qingshe_with_timeout() {
     wait "$qpid" 2>/dev/null
     local rc=$?
     set -e
-    QINGSHE_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
+    BAIHU_OUTPUT="$(cat "$tmp_out" 2>/dev/null)"
     rm -f "$tmp_out"
-    QINGSHE_EXIT=$rc
+    BAIHU_EXIT=$rc
 }
 
-# --- Evidence check: before declaring no_change, verify qingshe actually ran ---
+# --- Evidence check: before declaring no_change, verify baihu actually ran ---
 # Look for real trace files or real commits that prove the run happened.
 # IMPORTANT: all evidence checks are RUN-SCOPED — only consider artifacts created
 # AFTER RUN_START_EPOCH (i.e. newer than RUN_MARKER). Stale same-day traces from
@@ -274,7 +274,7 @@ check_dispatcher_evidence() {
     local trace_count
     trace_count=$(find "$BRIEF_DIR" -name 'trace_*.json' -newer "$RUN_MARKER" -type f 2>/dev/null | wc -l)
     if [ "$trace_count" -gt 0 ]; then
-        log "Evidence: found $trace_count fresh trace file(s) (newer than run marker) — qingshe executed"
+        log "Evidence: found $trace_count fresh trace file(s) (newer than run marker) — baihu executed"
         return 0
     fi
 
@@ -283,7 +283,7 @@ check_dispatcher_evidence() {
     recent_commits=$(cd "$HOME/.hermes" && git log --oneline --since="@${RUN_START_EPOCH}" \
         --grep="auto-evolution\|auto_evolution\|auto evolution\|自动进化" 2>/dev/null | head -5)
     if [ -n "$recent_commits" ]; then
-        log "Evidence: found recent auto-evolution commits since run start — qingshe executed successfully"
+        log "Evidence: found recent auto-evolution commits since run start — baihu executed successfully"
         return 0
     fi
 
@@ -295,33 +295,33 @@ check_dispatcher_evidence() {
         if [ "$line_count" -gt 3 ]; then
             # Check it's not just error messages
             if ! head -5 "$RAW_LOG" | grep -qiE '(API call failed|connection error|timeout|broken pipe)'; then
-                log "Evidence: raw_log has $line_count lines, not just errors — qingshe likely executed"
+                log "Evidence: raw_log has $line_count lines, not just errors — baihu likely executed"
                 return 0
             fi
         fi
     fi
 
-    log "Evidence: no fresh traces, no recent commits, raw_log absent or error-only — qingshe did NOT execute"
+    log "Evidence: no fresh traces, no recent commits, raw_log absent or error-only — baihu did NOT execute"
     return 1
 }
 
-# --- Parse qingshe output for outcome and metadata ---
-parse_qingshe_output() {
+# --- Parse baihu output for outcome and metadata ---
+parse_baihu_output() {
     OUTCOME="no_change"
     COMMIT_HASH=""
     NO_COMMIT_REASON=""
     TARGET_SUMMARY=""
 
-    if [ -z "$QINGSHE_OUTPUT" ]; then
+    if [ -z "$BAIHU_OUTPUT" ]; then
         # Empty output — check evidence
         if check_dispatcher_evidence; then
-            # qingshe ran and produced output despite empty capture
-            log "WARN: QINGSHE_OUTPUT empty but evidence of execution found — treating as success"
+            # baihu ran and produced output despite empty capture
+            log "WARN: BAIHU_OUTPUT empty but evidence of execution found — treating as success"
             OUTCOME="success"
             COMMIT_HASH=$(cd "$HOME/.hermes" && git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "")
         else
             OUTCOME="blocked"
-            NO_COMMIT_REASON="qingshe returned empty output, no execution evidence"
+            NO_COMMIT_REASON="baihu returned empty output, no execution evidence"
         fi
         return
     fi
@@ -332,19 +332,19 @@ parse_qingshe_output() {
     # prose or code fences still matches (fixes 2026-06-17 brief target #9).
     # Order matters: check DONE_WITH_CONCERNS before DONE to avoid partial match.
     # Use [^a-zA-Z0-9_] boundary to avoid DONE matching inside DONE_WITH_CONCERNS.
-    if echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
+    if echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
         OUTCOME="success"
-        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
-    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE($|[^a-zA-Z0-9_])'; then
+        COMMIT_HASH=$(echo "$BAIHU_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
+    elif echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE($|[^a-zA-Z0-9_])'; then
         OUTCOME="success"
-        COMMIT_HASH=$(echo "$QINGSHE_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
-    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])BLOCKED($|[^a-zA-Z0-9_])'; then
+        COMMIT_HASH=$(echo "$BAIHU_OUTPUT" | grep -oE 'commit [0-9a-f]{7,40}' | head -1 | sed 's/^commit //' || echo "")
+    elif echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])BLOCKED($|[^a-zA-Z0-9_])'; then
         OUTCOME="blocked"
         NO_COMMIT_REASON="execution blocked"
-    elif echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])NO_CHANGE($|[^a-zA-Z0-9_])'; then
+    elif echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])NO_CHANGE($|[^a-zA-Z0-9_])'; then
         OUTCOME="no_change"
         NO_COMMIT_REASON="no safe target found"
-    elif echo "$QINGSHE_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
+    elif echo "$BAIHU_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
         # Explicit Broken pipe classification: output is dominated by Broken pipe errors.
         # After the retry branch (A2, line ~359), if we still get Broken pipe with no
         # fresh trace/commit evidence, classify as BLOCKED with an explicit reason
@@ -355,27 +355,27 @@ parse_qingshe_output() {
             COMMIT_HASH=$(cd "$HOME/.hermes" && git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "")
         else
             OUTCOME="blocked"
-            NO_COMMIT_REASON="qingshe API Broken pipe after retry; no fresh trace/commit evidence for this run"
+            NO_COMMIT_REASON="baihu API Broken pipe after retry; no fresh trace/commit evidence for this run"
         fi
     else
         # No recognized status in output — check evidence before concluding no_change
         if check_dispatcher_evidence; then
-            log "WARN: no status pattern found in QINGSHE_OUTPUT but evidence of execution exists"
+            log "WARN: no status pattern found in BAIHU_OUTPUT but evidence of execution exists"
             OUTCOME="success"
             COMMIT_HASH=$(cd "$HOME/.hermes" && git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "")
         else
             OUTCOME="blocked"
-            NO_COMMIT_REASON="unrecognized qingshe output, no execution evidence"
+            NO_COMMIT_REASON="unrecognized baihu output, no execution evidence"
         fi
     fi
-    TARGET_SUMMARY=$(echo "$QINGSHE_OUTPUT" | head -5 | tr '\n' ' ')
+    TARGET_SUMMARY=$(echo "$BAIHU_OUTPUT" | head -5 | tr '\n' ' ')
 }
 
 # ====== MAIN EXECUTION ======
 
-QINGSHE_TIMEOUT="${QINGSHE_TIMEOUT:-1800}"  # 30min default, was 600s
-QINGSHE_OUTPUT=""
-QINGSHE_EXIT=0
+BAIHU_TIMEOUT="${BAIHU_TIMEOUT:-1800}"  # 30min default, was 600s
+BAIHU_OUTPUT=""
+BAIHU_EXIT=0
 OUTCOME="no_change"
 COMMIT_HASH=""
 NO_COMMIT_REASON=""
@@ -394,7 +394,7 @@ RUN_MARKER="${BRIEF_DIR}/${RUN_ID:-manual}.start"
 write_status "marker_created"
 
 # TRACE_NUM was preallocated before BRIEF_PROMPT (see "Ensure directories") so
-# the prompt embeds the concrete number; qingshe must NOT source this script.
+# the prompt embeds the concrete number; baihu must NOT source this script.
 
 # --- Step 1: Pre-warm 27B — BLOCKED on failure ---
 log "Pre-warming 27B..."
@@ -407,7 +407,7 @@ if ! prewarm_27b; then
     # Write minimal wiki record for the blocked run
     ensure_dir "$WIKI_DIR"
     cat > "$WIKI_FILE" << WIKI_END
-## Run ${TODAY} via dispatcher (no_agent → qingshe) — BLOCKED
+## Run ${TODAY} via dispatcher (no_agent → baihu) — BLOCKED
 
 - mode: daily_cron
 - run_id: ${RUN_ID}
@@ -420,8 +420,8 @@ if ! prewarm_27b; then
 - source_commits: none
 - no_commit_reason: 27B pre-warm failed after 3 tries
 - verification:
-  - dispatcher: 27B down, qingshe not launched
-  - qingshe output captured: no
+  - dispatcher: 27B down, baihu not launched
+  - baihu output captured: no
 - source_gate: not run
 - lessons: 27B model service not available at cron time
 
@@ -453,59 +453,59 @@ fi
 log "27B pre-warm successful"
 write_status "prewarm_ok"
 
-# --- Step 2: Launch qingshe ---
-log "Launching qingshe for auto-evolution ${TODAY}..."
+# --- Step 2: Launch baihu ---
+log "Launching baihu for auto-evolution ${TODAY}..."
 ensure_dir "$HOME/.hermes/run"
 
 # A3 hang 兜底 (I-003 H1 Layer-2): hermes --cli -q 无 force-exit，hang 后 timeout kill
 # 改用 background + tmp_out 替代 $() 捕获（保留 stdout 完整性）
-write_status "qingshe_spawned"
-run_qingshe_with_timeout "$BRIEF_PROMPT"
+write_status "baihu_spawned"
+run_baihu_with_timeout "$BRIEF_PROMPT"
 
-# A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：qingshe 子进程被 OS 偶发 SIGKILL
+# A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：baihu 子进程被 OS 偶发 SIGKILL
 # （家族 A：launchd 启动期 / 家族 B：运行期）时，sleep 30 后重试 1 次
-# RETRY BRANCH: MUST use run_qingshe_with_timeout, never bare $()
-if [ "$QINGSHE_EXIT" -eq -9 ] || [ "$QINGSHE_EXIT" -eq 137 ]; then
-    echo "[$(date '+%H:%M:%S')] [RETRY] qingshe exit -9 (SIGKILL), retrying once in 30s" >> "$QINGSHE_LOG"
+# RETRY BRANCH: MUST use run_baihu_with_timeout, never bare $()
+if [ "$BAIHU_EXIT" -eq -9 ] || [ "$BAIHU_EXIT" -eq 137 ]; then
+    echo "[$(date '+%H:%M:%S')] [RETRY] baihu exit -9 (SIGKILL), retrying once in 30s" >> "$BAIHU_LOG"
     sleep 30
-    run_qingshe_with_timeout "$BRIEF_PROMPT"
+    run_baihu_with_timeout "$BRIEF_PROMPT"
 fi
 
 # A2-Broken pipe retry (I-003 H1): 检测 Broken pipe/Errno 32 → pre-warm + 重试 1 次
 # 不变量：与 A1 SIGKILL retry 并列，各最多 1 次，不嵌套，不 while 循环
-# RETRY BRANCH: MUST use run_qingshe_with_timeout, never bare $()
-if [ "$QINGSHE_EXIT" -eq 0 ] && echo "$QINGSHE_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
-    echo "[$(date '+%H:%M:%S')] [RETRY] Broken pipe detected, pre-warming 27B + retrying once" >> "$QINGSHE_LOG"
+# RETRY BRANCH: MUST use run_baihu_with_timeout, never bare $()
+if [ "$BAIHU_EXIT" -eq 0 ] && echo "$BAIHU_OUTPUT" | grep -qiE 'Broken pipe|Errno 32'; then
+    echo "[$(date '+%H:%M:%S')] [RETRY] Broken pipe detected, pre-warming 27B + retrying once" >> "$BAIHU_LOG"
     prewarm_27b || true  # best-effort, don't block on broken pipe retry
     sleep 5
-    run_qingshe_with_timeout "$BRIEF_PROMPT"
+    run_baihu_with_timeout "$BRIEF_PROMPT"
 fi
 
-log "Qingshe exit code: ${QINGSHE_EXIT}"
-write_status "qingshe_wait_done"
+log "Qingshe exit code: ${BAIHU_EXIT}"
+write_status "baihu_wait_done"
 
 # --- Step 3: Parse result ---
-parse_qingshe_output
+parse_baihu_output
 
-# Always persist the full qingshe stdout as the raw trace log, untruncated.
+# Always persist the full baihu stdout as the raw trace log, untruncated.
 # Meta-Harness (arXiv 2603.28052): full execution trace is the proposer's memory;
 # a head-only summary loses the root cause every future run needs.
-if [ -n "$QINGSHE_OUTPUT" ]; then
-    printf '%s\n' "$QINGSHE_OUTPUT" > "$RAW_LOG"
+if [ -n "$BAIHU_OUTPUT" ]; then
+    printf '%s\n' "$BAIHU_OUTPUT" > "$RAW_LOG"
     log "Raw log written: ${RAW_LOG}"
 fi
 
 # --- Step 4: Optional baihu translation ---
 # Removed: previously conditional on QINGSHE_BAIHU_TRANSLATE=1 but the
 # call lacked a timeout guard and introduced a second profile/model dependency.
-# Translation is no longer a dispatcher responsibility — qingshe output is
+# Translation is no longer a dispatcher responsibility — baihu output is
 # written verbatim to wiki. See git history for the removed conditional path.
 TRANSLATED_SUMMARY=""
 
 # --- Step 5: Write wiki record ---
 log "Writing wiki record to ${WIKI_FILE}..."
 cat > "$WIKI_FILE" << WIKI_END
-## Run ${TODAY} via dispatcher (no_agent → qingshe)
+## Run ${TODAY} via dispatcher (no_agent → baihu)
 
 - mode: daily_cron
 - run_id: ${RUN_ID}
@@ -518,12 +518,12 @@ cat > "$WIKI_FILE" << WIKI_END
 - source_commits: ${COMMIT_HASH:-none}
 - no_commit_reason: ${NO_COMMIT_REASON:-none}
 - verification:
-  - dispatcher launched qingshe profile: exit_code=${QINGSHE_EXIT}
-  - qingshe output captured: $([ ${#QINGSHE_OUTPUT} -gt 0 ] && echo "yes" || echo "empty")
+  - dispatcher launched baihu profile: exit_code=${BAIHU_EXIT}
+  - baihu output captured: $([ ${#BAIHU_OUTPUT} -gt 0 ] && echo "yes" || echo "empty")
   - full stdout persisted to raw_log (untruncated): $([ -s "$RAW_LOG" ] && echo "yes" || echo "no")
 - source_gate: ${COMMIT_HASH:+passed (commit ${COMMIT_HASH})}${COMMIT_HASH:-not run or no source change}
 - rounds:
-  - single: dispatcher → qingshe → outcome=${OUTCOME}
+  - single: dispatcher → baihu → outcome=${OUTCOME}
 - lessons: dispatcher no_agent pattern in use since 2026-06-15
 - follow_up_risks: none
 
@@ -553,11 +553,11 @@ fi
 log "Index updated."
 
 # --- Write brief file ---
-if [ -n "$QINGSHE_OUTPUT" ]; then
+if [ -n "$BAIHU_OUTPUT" ]; then
     cat > "$BRIEF_FILE" << BRIEF_END
 # Auto-Evolution Brief — ${TODAY}
 
-Generated by dispatcher (no_agent → qingshe).
+Generated by dispatcher (no_agent → baihu).
 
 ## Metadata
 - Run ID: ${RUN_ID}
@@ -570,7 +570,7 @@ Generated by dispatcher (no_agent → qingshe).
 
 ## Qingshe Output
 
-${QINGSHE_OUTPUT}
+${BAIHU_OUTPUT}
 BRIEF_END
     log "Brief file written: ${BRIEF_FILE}"
 fi
@@ -580,7 +580,7 @@ fi
 if [ "$OUTCOME" = "success" ]; then
     write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\""
     # Determine if DONE or DONE_WITH_CONCERNS
-    if echo "$QINGSHE_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
+    if echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
         print_status "DONE_WITH_CONCERNS"
     else
         print_status "DONE"
@@ -592,7 +592,7 @@ elif [ "$OUTCOME" = "blocked" ]; then
 else
     # no_change — check evidence to avoid false negatives
     if check_dispatcher_evidence; then
-        # qingshe actually ran but output parsing fell through
+        # baihu actually ran but output parsing fell through
         log "WARN: outcome no_change but execution evidence exists — upgrading to success"
         write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\",\"note\":\"upgraded_from_no_change\""
         print_status "DONE"

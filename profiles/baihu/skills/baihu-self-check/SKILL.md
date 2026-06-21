@@ -1,7 +1,7 @@
 ---
 name: baihu-self-check
 description: >-
-  白虎自检门禁——复用 qingshe 的 self-critique 脚本和 4 件套模板。
+  白虎自检门禁——调用 baihu-self-check-impl 的 self-critique 脚本和 4 件套模板。
   每任务 LLM 增量 ≤ +1，self-check 开销 ≤ 5 秒本地（不含 LLM 网络时间）。
   极简适配，避免技能冗余。
 triggers:
@@ -15,7 +15,7 @@ triggers:
 
 # baihu-self-check
 
-> 白虎任务回传 DONE 前的自我门禁。复用青蛇的 self-critique 脚本和 4 件套模板，仅通过 gates.md 规则 + profile-agnostic 调用实现。
+> 白虎任务回传 DONE 前的自我门禁。调用本 profile 的 self-critique 脚本和 4 件套模板（原青蛇 qingshe-self-check 物理合并至 baihu-self-check-impl），仅通过 gates.md 规则 + profile-agnostic 调用实现。
 
 ## 规则
 
@@ -23,13 +23,13 @@ triggers:
 
 ## 使用方式
 
-1. 任务开始时，在任务工作目录下创建 `baseline.md`、`intent.md`（参考 `profiles/qingshe/skills/qingshe-self-check/templates/` 下的模板）。
+1. 任务开始时，在任务工作目录下创建 `baseline.md`、`intent.md`（参考 `profiles/baihu/skills/baihu-self-check-impl/templates/` 下的模板）。
 2. 改动发生后填写 `candidate.md`（含 candidate.diff）。
 3. 验证前填写 `harness.md`（fresh verification 命令序列）。
 4. 跑 self-critique：
 
 ```bash
-python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique.py \
+python3 profiles/baihu/skills/baihu-self-check-impl/scripts/baihu_self_critique.py \
     --work-dir <task_dir> \
     --output <task_dir>/self_critique_verdict.json
 ```
@@ -47,7 +47,7 @@ python3 profiles/qingshe/skills/qingshe-self-check/scripts/qingshe_self_critique
 
 ## 模板参考
 
-4 件套模板位于 `profiles/qingshe/skills/qingshe-self-check/templates/`：
+4 件套模板位于 `profiles/baihu/skills/baihu-self-check-impl/templates/`：
 
 - `baseline.md` — 任务开始时记录 git HEAD、工作区状态、关键文件 hash
 - `intent.md` — 用户意图、改动预期、验收标准、禁止路径

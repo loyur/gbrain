@@ -1,10 +1,12 @@
 model:
-  default: deepseek-v4-pro
+  default: kimi-k2.7-code
   max_tokens: 32768
   provider: opencode-go
 fallback_model:
-  provider: opencode-go
-  model: deepseek-v4-flash
+  provider: custom
+  model: qwen27b
+  base_url: http://127.0.0.1:18085/v1
+  api_key: placeholder
 agent:
   reasoning_effort: high
   coding_context: focus

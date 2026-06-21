@@ -51,18 +51,18 @@
       ]
     },
     {
-      "id": "qingshe-qinglong-split",
-      "description": "青蛇只接中低难度 repo-contained 执行，不承接 SQL/迁移/权限/重启/删除/实盘/高后果 cron；青龙是高难度与复杂执行统一入口。",
+      "id": "baihu-l1-qinglong-l2-split",
+      "description": "2026-06-21 青蛇并入白虎：白虎（L1 执行模式，qingshe profile）只接简单 repo-contained 执行，不接 Hermes 中等/困难任务、研究方案、问题审查、跨模块完整验证设计；青龙是 L2 中等/L3 困难执行统一入口。",
       "checks": [
         {
           "type": "file_contains",
           "path": "rules/roles.md",
-          "pattern": "青蛇不承接高难度、跨模块完整验证设计、SQL"
+          "pattern": "### L1 执行模式（`qingshe` profile）"
         },
         {
           "type": "file_contains",
           "path": "rules/roles.md",
-          "pattern": "高难度与复杂执行统一入口"
+          "pattern": "主责：中等难度执行、困难任务的 zcode 调用与闭环、高后果方案落地"
         }
       ]
     },
