@@ -966,8 +966,18 @@ def _summarize_model_output(text: str) -> str:
 
 @contextmanager
 def _preprocess_lock():
-    """全局文件锁 + 持有者 PID/路径日志，便于排查僵死/卡锁。"""
+    """全局文件锁 + 持有者 PID/路径日志，便于排查僵死/卡锁。
+
+    当 SF_CRAWLER_PREPROCESS_ENABLED=0 时跳过 flock，作为兜底闸门防止任
+    何调用方绕过模块级 ENABLED 检查后仍串行等锁拖垮 wrapper（cron 420s
+    超时根因）。调用点（preprocess_news_items / _preprocess_news_item）
+    本应在上游短路；这里是最后一道防线。
+    """
     pid = os.getpid()
+    if not ENABLED:
+        logger.debug("preprocess_lock skipped pid=%s reason=disabled", pid)
+        yield
+        return
     wait_started = time.monotonic()
     try:
         lock_file = open(LOCK_PATH, "w", encoding="utf-8")
