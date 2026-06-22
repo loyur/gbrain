@@ -475,6 +475,76 @@ def upsert_section(page_path: Path, target_date: date, section: str, window: str
     return header + section + "\n"
 
 
+def has_usable_data(raw: dict[str, Any]) -> bool:
+    """两个源都拿不到任何实质内容时判定为不可用。
+
+    历史上 Browser Bridge 扩展断开（BROWSER_CONNECT / exitCode 69）会导致
+    小红书搜索与雪球热门全部抓空；此时若仍喂给 LLM，会产出纯幻觉的情绪报告。
+    这里要求“至少有一个源拿到了内容”，否则视为采集失败。
+    """
+    xhs_items = raw["xiaohongshu"].get("items", [])
+    xq_posts = raw["xueqiu"].get("hot_posts", [])
+    xq_stocks = raw["xueqiu"].get("hot_stocks", [])
+    xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
+    return bool(xhs_items or xq_posts or xq_stocks or xq_discussions)
+
+
+def extract_browser_bridge_errors(raw: dict[str, Any]) -> list[dict[str, str]]:
+    """从抓取错误里提炼最关键的失败原因（供失败段落展示）。"""
+    seen: set[str] = set()
+    out: list[dict[str, str]] = []
+    for src in ("xiaohongshu", "xueqiu"):
+        for err in raw.get(src, {}).get("errors", []):
+            text = str(err.get("error") or "")
+            if "BROWSER_CONNECT" in text or "Browser Bridge" in text:
+                key = "browser_bridge"
+            elif "exitCode" in text:
+                key = f"exit:{text.split('exitCode:', 1)[1].strip().splitlines()[0]}"
+            else:
+                key = text.strip().splitlines()[0][:120] if text.strip() else "unknown"
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append({"source": src, "stage": str(err.get("stage") or err.get("target") or ""), "kind": key})
+    return out
+
+
+def build_failure_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
+    """采集失败时写入 Wiki 的诚实段落：不编造任何情绪结论。"""
+    generated_at = raw["generated_at"]
+    marker = f"retail-sentiment:{window}"
+    causes = extract_browser_bridge_errors(raw)
+    cause_lines = [
+        f"- `{c['source']}` / `{c['stage']}` → `{c['kind']}`" for c in causes
+    ] or ["- 未知错误（见当日 raw json 的 errors 字段）。"]
+    lines = [
+        f"<!-- {marker}:start -->",
+        f"## {window} 采集（{generated_at}）—— 采集失败",
+        "",
+        "> ⚠️ **本次采集未取得任何小红书正文或雪球动态，以下段落不包含任何情绪结论。**",
+        "> 当数据源全空时，LLM 不参与编译，以免凭空编造散户情绪。",
+        "",
+        "### 数据范围",
+        "",
+        f"- 小红书正文：0；雪球热帖：0；雪球热股：0；雪球个股讨论：0。",
+        "- LLM 编译：**跳过**（无可用数据，禁止幻觉）。",
+        "",
+        "### 失败原因",
+        "",
+        *cause_lines,
+        "",
+        "### 处置建议",
+        "",
+        "- 若错误为 `browser_bridge`：确认 Chrome/Chromium 已打开，且 Browser Bridge 扩展已启用；",
+        "  执行 `opencli daemon stop && opencli doctor`，确认 `Extension: connected` 后重跑。",
+        "- 本段会在下次成功采集时被自动覆盖。",
+        "",
+        f"<!-- {marker}:end -->",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def main() -> int:
     args = parse_args()
     target = resolve_date(args.target_date)
@@ -485,6 +555,53 @@ def main() -> int:
         "xiaohongshu": crawl_xhs(args.xhs_limit, args.xhs_detail_limit, args.xhs_comment_notes, args.xhs_comments_limit),
         "xueqiu": crawl_xueqiu(args.xueqiu_limit, args.xueqiu_stock_comments, args.xueqiu_comments_limit),
     }
+
+    # 守卫：两个源都抓空时禁止 LLM 编译（防幻觉），写诚实失败段，返回非零退出码让 cron 上报。
+    if not has_usable_data(raw):
+        raw["llm_compile"] = {
+            "ok": False,
+            "content": "",
+            "error": "no_usable_data: 小红书与雪球均无任何采集内容，已跳过 LLM 编译以防幻觉。",
+        }
+        if args.dry_run:
+            print(
+                json.dumps(
+                    {
+                        "date": raw["date"],
+                        "window": args.window,
+                        "xhs_details": 0,
+                        "xueqiu_hot": 0,
+                        "xueqiu_discussions": 0,
+                        "llm_ok": False,
+                        "no_usable_data": True,
+                        "causes": extract_browser_bridge_errors(raw),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+            return 3
+        RAW_ROOT.mkdir(parents=True, exist_ok=True)
+        COMPILED_ROOT.mkdir(parents=True, exist_ok=True)
+        raw_path = RAW_ROOT / f"{target.isoformat()}_{args.window}.json"
+        page_path = COMPILED_ROOT / f"{target.isoformat()}.md"
+        raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        failure_section = build_failure_section(target, args.window, raw)
+        page_path.write_text(upsert_section(page_path, target, failure_section, args.window), encoding="utf-8")
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "no_usable_data": True,
+                    "raw_path": str(raw_path),
+                    "compiled_path": str(page_path),
+                    "llm_ok": False,
+                    "causes": extract_browser_bridge_errors(raw),
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 3
+
     raw["llm_compile"] = compile_with_llm(raw, args.disable_llm, args.llm_timeout)
 
     if args.dry_run:
