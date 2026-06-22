@@ -182,12 +182,6 @@ COMPILED_STATE_PROTECT_DAYS = 30
 AI_SESSION_LOG_RETENTION_PREFIX = "agent-session-log-retention-"
 AI_SESSION_LOG_RETENTION_GENERATED_BY = "archive_main_session_logs.py"
 AI_SESSION_LOG_RETENTION_MAX_BYTES = 2 * 1024 * 1024
-# Raw hermes session transcripts must NOT enter the compile pipeline directly.
-# Per wiki_manager SKILL.md: session logs require extraction/cleaning/summarization
-# (via archive_main_session_logs.py or 玄武) before entering the AI Wiki. Feeding raw
-# sessions to the LLM compiler triggers category hallucination (e.g. returning the
-# session date as the category), creating non-compliant date-named compiled folders.
-AI_RAW_EXCLUDED_DIRS: tuple[str, ...] = ("hermes-session",)
 
 
 def is_peak_hour() -> bool:
@@ -236,12 +230,7 @@ def _compiled_size_gate_payload(target_root: Path) -> dict[str, Any]:
 def _collect_raw_files(raw_dir: Path) -> list[Path]:
     if not raw_dir.exists():
         return []
-    excluded_parts = set(AI_RAW_EXCLUDED_DIRS)
-    return sorted(
-        path
-        for path in raw_dir.rglob("*.md")
-        if path.is_file() and not (excluded_parts & set(path.parts))
-    )
+    return sorted(path for path in raw_dir.rglob("*.md") if path.is_file())
 
 
 def _safe_markdown_frontmatter(raw_path: Path) -> tuple[dict[str, Any], str]:
