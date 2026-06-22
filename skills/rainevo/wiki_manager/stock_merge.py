@@ -1380,7 +1380,10 @@ def _process_stock_raw_group(
         ) or next(
             (item for item in loaded_files if STOCK_MERGE_CATEGORY in item["raw_path"].parts),
             None,
-        ) or loaded_files[0]
+        ) or (loaded_files[0] if loaded_files else None)
+        if preferred is None:
+            print(f"[compile] SKIP: stock {code} — no valid raw files after content filtering", flush=True)
+            return {"status": "skipped", "code": code, "reason": "all_raws_filtered"}
         title = markdown_title(
             preferred["frontmatter"],
             preferred["body"],

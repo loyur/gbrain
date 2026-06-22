@@ -360,7 +360,7 @@ def get_quality_gate_mode(config: object | None = None) -> str:
         cfg_val = str(getattr(config, "quality_gate_mode", "") or "").strip().lower()
         if cfg_val in ("shadow", "soft", "hard"):
             return cfg_val
-    return "shadow"
+    return "hard"
 
 
 def get_llm_route_enabled(config: object | None = None) -> bool:
