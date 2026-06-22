@@ -37,6 +37,7 @@ LOG_DIR = WORKSPACE / "logs" / "unified-upgrader"
 REPORT_DIR = WORKSPACE / "reports" / "unified-upgrader"
 STATE_DIR = WORKSPACE / "state" / "unified-upgrader"
 SNAPSHOT_DIR = STATE_DIR / "snapshots"
+SKILL_INDEX_JSON = WORKSPACE / "reports" / "skill-index" / "latest.json"
 
 # ── redaction ──────────────────────────────────────────────────────────────────
 REDACT_PATTERNS = [
@@ -101,6 +102,67 @@ def needs_update(current: str, latest: str, comp: dict) -> bool:
     if latest and "outdated" not in latest:
         return current != latest
     return True
+
+
+# ── skill-index usage-aware helpers ────────────────────────────────────────────
+def load_skill_index(max_age_days: int = 8) -> dict[str, dict]:
+    """Load skill-index latest.json if it exists and is fresh.
+
+    Returns a dict mapping skill name → {classification, use_count, ...}.
+    Returns empty dict if file missing, stale, or unparseable (silent fallback).
+    """
+    if not SKILL_INDEX_JSON.exists():
+        return {}
+    try:
+        import time as _time
+        mtime = SKILL_INDEX_JSON.stat().st_mtime
+        age_days = (_time.time() - mtime) / 86400
+        if age_days > max_age_days:
+            return {}
+        data = json.loads(SKILL_INDEX_JSON.read_text(encoding="utf-8"))
+        skills = data.get("skills", [])
+        return {s["name"]: s for s in skills if isinstance(s, dict) and "name" in s}
+    except Exception:
+        return {}
+
+
+# Priority ordering for usage classes (lower number = higher priority)
+_USAGE_PRIORITY = {
+    "core": 0,
+    "occasional": 1,
+    "standby": 2,
+    "unused": 3,
+}
+
+
+def resolve_usage_class(
+    component_name: str, skill_index: dict[str, dict]
+) -> tuple[str | None, int]:
+    """Resolve a component's usage class from skill-index data.
+
+    Returns (classification, priority_number) or (None, 999) if no match.
+    Matching strategy:
+      1. Exact name match (component name == skill name)
+      2. Fuzzy: skill name contains component name or vice versa
+    """
+    # Exact match
+    if component_name in skill_index:
+        cls = skill_index[component_name].get("classification", "")
+        return (cls, _USAGE_PRIORITY.get(cls, 999))
+
+    # Fuzzy match (substring containment, prefer shorter skill name)
+    candidates = []
+    for sname, sdata in skill_index.items():
+        if component_name in sname or sname in component_name:
+            candidates.append((sname, sdata))
+    if candidates:
+        # Prefer exact-like matches (shortest name that contains the component name)
+        candidates.sort(key=lambda x: len(x[0]))
+        best = candidates[0][1]
+        cls = best.get("classification", "")
+        return (cls, _USAGE_PRIORITY.get(cls, 999))
+
+    return (None, 999)
 
 
 # ── snapshot ───────────────────────────────────────────────────────────────────
@@ -192,13 +254,16 @@ def run_rollback(snap: dict) -> tuple[bool, str]:
 
 
 # ── update component ──────────────────────────────────────────────────────────
-def update_component(comp: dict, run_id: str, dry_run: bool) -> dict:
+def update_component(
+    comp: dict, run_id: str, dry_run: bool,
+    usage_class: str | None = None, usage_priority: int = 999,
+) -> dict:
     """Update a single component. Returns result dict."""
     name = comp["name"]
     typ = comp.get("type", "unknown")
     risk = comp.get("risk", "unknown")
     auto = comp.get("auto_update", False)
-    
+
     result = {
         "name": name,
         "type": typ,
@@ -207,12 +272,27 @@ def update_component(comp: dict, run_id: str, dry_run: bool) -> dict:
         "action": "skipped",
         "status": "ok",
         "detail": "",
+        "usage_class": usage_class,
+        "usage_priority": usage_priority,
     }
-    
+
     # ── Check if component is auto-update eligible ──
     if not auto:
         result["action"] = "check-only"
         result["detail"] = "auto_update=false, check only"
+        return result
+
+    # ── Usage-aware override: standby/unused → dry-run ──
+    if usage_class in ("standby", "unused"):
+        # Detect versions even in usage-aware dry-run for reporting
+        current = detect_version(comp.get("version_cmd", ""))
+        latest = detect_latest(comp.get("latest_cmd", ""))
+        result["current_version"] = current
+        result["latest_version"] = latest
+        needs = needs_update(current, latest, comp) if current not in ("unknown", "n/a", "") and latest not in ("unknown", "n/a", "") else False
+        result["action"] = "dry-run"
+        result["status"] = "usage-aware-held"
+        result["detail"] = f"{usage_class}: usage-aware — update held (priority {usage_priority})"
         return result
     
     # ── High-risk types: detect-only, never auto-update ──
@@ -346,20 +426,40 @@ def cmd_run(registry_path: Path, component: str | None, all_components: bool, dr
     """Run check/update for specified component(s)."""
     with open(registry_path) as f:
         registry = yaml.safe_load(f)
-    
+
     components = registry.get("components", [])
     tz_cst = datetime.timezone(datetime.timedelta(hours=8))
     now = datetime.datetime.now(tz_cst)
     run_id = now.strftime("%Y%m%d_%H%M%S")
     date_str = now.strftime("%Y-%m-%d")
-    
+
+    # ── Load skill-index for usage-aware priority ──
+    skill_index = load_skill_index()
+    usage_aware_active = bool(skill_index)
+
     # Filter components
     if component:
         components = [c for c in components if c.get("name") == component]
         if not components:
             print(f"ERROR: component '{component}' not found in registry", file=sys.stderr)
             return 1
-    
+
+    # ── Resolve usage class for each component ──
+    comp_usage = {}  # component_name → (usage_class, usage_priority)
+    for comp in components:
+        name = comp.get("name", "unknown")
+        cls, prio = resolve_usage_class(name, skill_index)
+        comp_usage[name] = (cls, prio)
+
+    # ── Sort auto_update components by usage priority ──
+    # Core=0 first, Occasional=1, Standby=2, Unused=3 last, no match=999 at end
+    def _sort_key(comp):
+        name = comp.get("name", "unknown")
+        _, prio = comp_usage.get(name, (None, 999))
+        return prio
+
+    components_sorted = sorted(components, key=_sort_key)
+
     results = []
     summary = {
         "total": len(components),
@@ -369,29 +469,39 @@ def cmd_run(registry_path: Path, component: str | None, all_components: bool, dr
         "check_only": 0,
         "dry_run_first": 0,
         "health_check": 0,
+        "usage_aware_held": 0,
         "failed": 0,
         "rolled_back": 0,
         "rollback_failed": 0,
     }
-    
+
     print(f"\n=== Unified Upgrader Run ===")
     print(f"Run ID: {run_id}")
     print(f"Time: {now.isoformat()}")
     print(f"Mode: {'dry-run' if dry_run else 'auto-apply'}")
     print(f"Components: {len(components)}")
+    if usage_aware_active:
+        print(f"Usage-aware: active (skill-index loaded, {len(skill_index)} skills)")
+    else:
+        print(f"Usage-aware: inactive (no fresh skill-index data)")
     print()
-    
-    for comp in components:
+
+    for comp in components_sorted:
         name = comp.get("name", "unknown")
-        print(f"[{name}] ...")
-        
-        result = update_component(comp, run_id, dry_run)
+        usage_class, usage_priority = comp_usage.get(name, (None, 999))
+        usage_label = f" [{usage_class}:p{usage_priority}]" if usage_class else ""
+        print(f"[{name}]{usage_label} ...")
+
+        result = update_component(
+            comp, run_id, dry_run,
+            usage_class=usage_class, usage_priority=usage_priority,
+        )
         results.append(result)
-        
+
         # Update summary
         action = result.get("action", "")
         status = result.get("status", "")
-        
+
         if action in ("up-to-date",):
             summary["up_to_date"] += 1
         elif action == "update" and status == "updated":
@@ -402,13 +512,15 @@ def cmd_run(registry_path: Path, component: str | None, all_components: bool, dr
             summary["dry_run_first"] += 1
         elif action == "health-check":
             summary["health_check"] += 1
+        elif status == "usage-aware-held":
+            summary["usage_aware_held"] += 1
         elif status in ("update_failed", "smoke_failed"):
             summary["failed"] += 1
             if result.get("rollback_status") == "rolled_back":
                 summary["rolled_back"] += 1
             elif result.get("rollback_status") == "rollback_failed":
                 summary["rollback_failed"] += 1
-        
+
         print(f"  → {action} ({status}): {result.get('detail', '')[:100]}")
 
         # Immediate abort on failure in auto-apply mode
@@ -444,6 +556,7 @@ def cmd_run(registry_path: Path, component: str | None, all_components: bool, dr
     print(f"Check-only: {summary['check_only']}")
     print(f"Dry-run (first run): {summary['dry_run_first']}")
     print(f"Health-check: {summary['health_check']}")
+    print(f"Usage-aware held: {summary.get('usage_aware_held', 0)}")
     print(f"Failed: {summary['failed']}")
     print(f"Rolled back: {summary['rolled_back']}")
     print(f"Rollback failed: {summary['rollback_failed']}")
@@ -537,12 +650,13 @@ def render_report(data: dict) -> str:
     lines.append(f"| Failed | {s.get('failed', 0)} |")
     lines.append(f"| Rolled back | {s.get('rolled_back', 0)} |")
     lines.append(f"| Rollback failed | {s.get('rollback_failed', 0)} |")
+    lines.append(f"| Usage-aware held | {s.get('usage_aware_held', 0)} |")
     lines.append(f"")
     
     lines.append("## Component Details")
     lines.append(f"")
-    lines.append("| # | Name | Type | Risk | Auto | Action | Status | Detail |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| # | Name | Type | Risk | Auto | Usage Class | Priority | Action | Status | Detail |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|")
     
     for i, r in enumerate(data["results"], 1):
         auto_str = "yes" if r.get("auto_update") else "no"
@@ -551,11 +665,28 @@ def render_report(data: dict) -> str:
         action = r.get("action", "-")
         status = r.get("status", "-")
         detail = r.get("detail", "")[:80]
+        uc = r.get("usage_class", "-")
+        up = r.get("usage_priority", "-")
         lines.append(
             f"| {i} | {r['name']} | {r['type']} | {r['risk_level']} "
-            f"| {auto_str} | {action} | {status} | {detail} |"
+            f"| {auto_str} | {uc} | {up} | {action} | {status} | {detail} |"
         )
     
+    # Usage-aware held section
+    lines.append(f"")
+    lines.append("## Usage-Aware Held Components")
+    lines.append(f"")
+    usage_held = [r for r in data["results"] if r.get("status") == "usage-aware-held"]
+    if usage_held:
+        for r in usage_held:
+            lines.append(
+                f"- **{r['name']}** ({r.get('usage_class', '?')}): "
+                f"priority={r.get('usage_priority', '?')}, "
+                f"current={r.get('current_version', '-')}, latest={r.get('latest_version', '-')}"
+            )
+    else:
+        lines.append("(none — all auto_update components proceed normally)")
+
     # High-risk section
     lines.append(f"")
     lines.append("## High-Risk Components (auto_update: false)")
