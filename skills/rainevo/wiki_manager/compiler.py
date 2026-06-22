@@ -1177,7 +1177,7 @@ def _compile_plan_source_info(
         category = "pending"
     if reportish and category == "个股分析":
         category = "行业基本面研究"
-    if category not in {"pending", "QMT实盘"} and "个股分析" in raw_path.parts and not reportish:
+    if category not in {"pending"} and "个股分析" in raw_path.parts and not reportish:
         category = "个股分析"
     subcategory = None if category == "pending" else _infer_subcategory(raw_path, category, title, body)
     target_path = _compiled_target_path(target_root, config.domain, category, raw_path, subcategory)

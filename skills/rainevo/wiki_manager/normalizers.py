@@ -25,7 +25,7 @@ TIMELINE_DATE_RE = re.compile(
     r"(?P<year>20\d{2})[年/-](?P<month>0?[1-9]|1[0-2])[月/-](?P<day>0?[1-9]|[12]\d|3[01])日?"
 )
 FINANCE_PENDING_CATEGORY = "__pending__"
-FINANCE_PATH_STRICT_CATEGORIES = {"QMT实盘", "交易规则", "系统运维"}
+FINANCE_PATH_STRICT_CATEGORIES = {"交易规则", "系统运维"}
 FINANCE_STOCK_REF_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:\d{5,6})\.(?:SZ|SH|BJ|HK)|[A-Z]{1,6}\.US|(?:sz|sh|bj|hk)\d{5,6})(?![A-Za-z0-9])",
     re.IGNORECASE,
@@ -1018,8 +1018,8 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
             return "宏观研究"
         if "新能源" in path_text or "光伏" in path_text:
             return "新能源"
-        if "QMT实盘" in path_text:
-            return "QMT实盘"
+        if "QMT实盘" in path_text or "QMT实盘" in title:
+            return "交易规则"
         if "个股分析" in path_text and _finance_has_stock_signal(raw_path, title, fm, body):
             return "个股分析"
         if any(token in haystack for token in ("商业航天", "火箭", "卫星", "船舶")):
@@ -1250,8 +1250,6 @@ def _infer_subcategory(raw_path: Path, category: str, title: str = "", body: str
         return "军工"
     if category == "新能源" and "光伏" in raw_path.parts:
         return "光伏"
-    if category == "QMT实盘" and "交易策略" in raw_path.parts:
-        return "交易策略"
     """
     从 raw 文件路径推断 Finance 概念页。
     优先从路径格式 .../{大类}/{概念}/{文件名}.md 推断；若 raw
