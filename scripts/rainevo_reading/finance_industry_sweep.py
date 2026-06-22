@@ -39,6 +39,9 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -49,6 +52,27 @@ try:
 except ImportError:
     print("ERROR: PyYAML required (pip install pyyaml)", file=sys.stderr)
     sys.exit(2)
+
+
+# ============================================================================
+# Parallelization primitives (玄武 2026-06-22 落地，朱雀方案 §1)
+# ============================================================================
+# 四把全局锁协调多线程并发安全：
+# - PRINT_LOCK        ：stdout/stderr 多线程不交叉
+# - MD5_LOCK          ：保护 md5_history.add()（CPython GIL 下原子但显式 Lock 兜底）
+# - WRITE_LOCK        ：append-only 写入串行化（同 keyword 重复 / 跨 keyword reportId 冲突兜底）
+# - RATE_LIMIT_LOCK   ：rate-limit sleep 串行化（35 路并发 → 全脚本共享同一节奏，server 友好）
+PRINT_LOCK = threading.Lock()
+MD5_LOCK = threading.Lock()
+WRITE_LOCK = threading.Lock()
+RATE_LIMIT_LOCK = threading.Lock()
+
+
+def log(msg: str, lock: threading.Lock = PRINT_LOCK) -> None:
+    """线程安全的 print（带时间戳前缀）。所有原 print(flush=True) 调用改用此函数。"""
+    with lock:
+        ts = datetime.now().strftime("%H:%M:%S")
+        print(f"[{ts}] {msg}", flush=True)
 
 
 # ============================================================================
@@ -534,7 +558,10 @@ def sweep_keyword(
     dry_run: bool,
     rate_limit_ms: int,
 ) -> List[Dict[str, Any]]:
-    """对单个 (industry, keyword, time_window) 做 sweep，返回写入的 entry meta 列表."""
+    """对单个 (industry, keyword, time_window) 做 sweep，返回写入的 entry meta 列表.
+
+    并行安全：所有共享资源（stdout / 磁盘写 / MD5 set / rate-limit）都加 Lock.
+    """
     written: List[Dict[str, Any]] = []
 
     # 1. fxbaogao search
@@ -542,10 +569,10 @@ def sweep_keyword(
     try:
         reports = fxbaogao_search(keyword, time_window, orgs=orgs)
     except Exception as e:
-        print(f"  ERROR: fxbaogao search failed for keyword='{keyword}': {e}", file=sys.stderr)
+        log(f"  ERROR: fxbaogao search failed for keyword='{keyword}': {e}")
         return written
 
-    print(f"  search '{keyword}' ({time_window}) → {len(reports)} reports")
+    log(f"  search '{keyword}' ({time_window}) → {len(reports)} reports")
 
     # 2. 6 重门筛选
     min_hits = gates_config.get("min_keyword_hits", 2)
@@ -571,7 +598,7 @@ def sweep_keyword(
         try:
             para_data = fxbaogao_paragraph(str(report_id_raw), keyword)
         except Exception as e:
-            print(f"  WARN: fxbaogao paragraph failed for reportId={report_id_raw}: {e}", file=sys.stderr)
+            log(f"  WARN: fxbaogao paragraph failed for reportId={report_id_raw}: {e}")
             continue
 
         raw_summary = extract_summary_from_paragraphs(para_data)
@@ -579,12 +606,12 @@ def sweep_keyword(
 
         # 门③ summary 长度
         if not gate_summary_length(summary, min_chars=min_chars):
-            print(f"  SKIP: reportId={report_id_raw} summary too short ({len(summary)} chars)")
+            log(f"  SKIP: reportId={report_id_raw} summary too short ({len(summary)} chars)")
             continue
 
         # 门④ MD5 去重
         if not gate_md5_dedup(summary, md5_history):
-            print(f"  SKIP: reportId={report_id_raw} duplicate MD5")
+            log(f"  SKIP: reportId={report_id_raw} duplicate MD5")
             continue
 
         # 4. 构建 wiki entry
@@ -600,15 +627,17 @@ def sweep_keyword(
 
         # 门⑥ frontmatter 完整度（写入前最后校验）
         if not gate_frontmatter(entry_text, gates_config.get("frontmatter_required", [])):
-            print(f"  SKIP: reportId={report_id_raw} frontmatter incomplete")
+            log(f"  SKIP: reportId={report_id_raw} frontmatter incomplete")
             continue
 
-        # 5. **append-only 写入**
-        written_path = write_candidate(industry, filename, entry_text, dry_run=dry_run)
+        # 5. **append-only 写入**（WRITE_LOCK 保护 exists 检查 + write 串行化）
+        with WRITE_LOCK:
+            written_path = write_candidate(industry, filename, entry_text, dry_run=dry_run)
         if written_path is not None:
-            # 6. 更新 MD5 历史（仅实际写入时）
+            # 6. 更新 MD5 历史（仅实际写入时；MD5_LOCK 显式锁）
             md5 = hashlib.md5(summary.encode("utf-8")).hexdigest()
-            md5_history.add(md5)
+            with MD5_LOCK:
+                md5_history.add(md5)
             written.append({
                 "industry": industry,
                 "keyword": keyword,
@@ -617,10 +646,10 @@ def sweep_keyword(
                 "path": str(written_path.relative_to(WORKSPACE_ROOT)) if not dry_run else f"[dry-run] {filename}",
             })
 
-        # rate limit
+        # rate limit（RATE_LIMIT_LOCK 强制串行化 — 全脚本共享同一节奏）
         if rate_limit_ms > 0:
-            import time as _t
-            _t.sleep(rate_limit_ms / 1000.0)
+            with RATE_LIMIT_LOCK:
+                time.sleep(rate_limit_ms / 1000.0)
 
     return written
 
@@ -634,7 +663,12 @@ def sweep_one_industry(
     org_whitelist: List[str],
     md5_history: Set[str],
 ) -> List[Dict[str, Any]]:
-    """对单个 industry 做全 keyword sweep."""
+    """对单个 industry 做全 keyword sweep（关键词层 ThreadPoolExecutor 并行）.
+
+    中层并发：ThreadPoolExecutor(max_workers=5)。
+    单 keyword 内 report 串行（朱雀方案 §1.2 推荐；不开第三层 ThreadPoolExecutor）。
+    关键词级异常隔离：一个 keyword 失败不影响同维度其他 keyword。
+    """
     main_kw = industry_config.get("main_keywords", []) or []
     supp_kw = industry_config.get("supplement_keywords", []) or []
     all_keywords = main_kw + supp_kw
@@ -655,25 +689,36 @@ def sweep_one_industry(
     else:
         subcategory = "default"
 
-    print(f"\n[{industry}] mode={args.mode} time_window={time_window} keywords={len(all_keywords)} subcategory={subcategory}")
+    log(f"[{industry}] mode={args.mode} time_window={time_window} keywords={len(all_keywords)} subcategory={subcategory}")
 
     written: List[Dict[str, Any]] = []
-    for keyword in all_keywords:
-        kw_written = sweep_keyword(
-            industry=industry,
-            subcategory=subcategory,
-            keyword=keyword,
-            time_window=time_window,
-            gates_config=gates_config,
-            org_whitelist=org_whitelist,
-            allow_all_orgs=args.allow_all_orgs,
-            md5_history=md5_history,
-            dry_run=args.dry_run,
-            rate_limit_ms=args.rate_limit_ms,
-        )
-        written.extend(kw_written)
+    # 中层并发：单维度内 keyword 并行（max_workers=5；77 路 → 35 路实际并发 + Lock 串行化 sleep）
+    with ThreadPoolExecutor(max_workers=5, thread_name_prefix=f"kw-{industry}-") as kw_ex:
+        futures = {
+            kw_ex.submit(
+                sweep_keyword,
+                industry,
+                subcategory,
+                kw,
+                time_window,
+                gates_config,
+                org_whitelist,
+                args.allow_all_orgs,
+                md5_history,
+                args.dry_run,
+                args.rate_limit_ms,
+            ): kw
+            for kw in all_keywords
+        }
+        for fut in as_completed(futures):
+            kw = futures[fut]
+            try:
+                kw_written = fut.result(timeout=120)  # 单关键词硬超时 120s
+                written.extend(kw_written)
+            except Exception as e:
+                log(f"  KEYWORD FAILED [{industry}/{kw}]: {type(e).__name__}: {e}")
 
-    print(f"  [{industry}] wrote {len(written)} candidates")
+    log(f"[{industry}] wrote {len(written)} candidates")
     return written
 
 
@@ -717,10 +762,16 @@ def parse_args() -> argparse.Namespace:
         default=200,
         help="每次 fxbaogao 调用间隔（ms），防 rate limit（默认 200）",
     )
+    parser.add_argument(
+        "--report-path",
+        default=os.environ.get("INDUSTRY_SWEEP_REPORT_PATH"),
+        help="把 Sweep Summary 同时写入此文件（兜底防 stdout 丢失；默认从 INDUSTRY_SWEEP_REPORT_PATH env 读）",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
+    t0 = time.time()
     args = parse_args()
 
     # 加载矩阵
@@ -729,16 +780,16 @@ def main() -> int:
 
     # 加载 MD5 历史（去重）
     md5_history = load_md5_history(MD5_HISTORY_PATH)
-    print(f"Loaded MD5 history: {len(md5_history)} hashes (path: {MD5_HISTORY_PATH.relative_to(WORKSPACE_ROOT)})")
+    log(f"Loaded MD5 history: {len(md5_history)} hashes (path: {MD5_HISTORY_PATH.relative_to(WORKSPACE_ROOT)})")
 
     # 机构白名单
     org_wl_config = matrix.get("org_whitelist", {}) or {}
     if org_wl_config.get("default_enabled", True) and not args.allow_all_orgs:
         org_whitelist = org_wl_config.get("brokers", []) or []
-        print(f"Org whitelist: {len(org_whitelist)} brokers (default ON; --allow-all-orgs to disable)")
+        log(f"Org whitelist: {len(org_whitelist)} brokers (default ON; --allow-all-orgs to disable)")
     else:
         org_whitelist = []
-        print(f"Org whitelist: DISABLED (--allow-all-orgs or default_enabled=false)")
+        log(f"Org whitelist: DISABLED (--allow-all-orgs or default_enabled=false)")
 
     # 6 重门配置
     gates_config = matrix.get("quality_gates", {}) or {}
@@ -749,39 +800,88 @@ def main() -> int:
     elif args.industry in industries:
         target_industries = [args.industry]
     else:
-        print(f"ERROR: unknown industry '{args.industry}'. Available: {list(industries.keys())}", file=sys.stderr)
+        log(f"ERROR: unknown industry '{args.industry}'. Available: {list(industries.keys())}")
         return 2
 
-    print(f"Target industries: {target_industries}")
-    print(f"Mode: {args.mode} | Dry-run: {args.dry_run}")
-    print(f"Compiled dir: {COMPILED_DIR.relative_to(WORKSPACE_ROOT)}")
-    print(f"State dir:    {SWEEP_STATE_DIR.relative_to(WORKSPACE_ROOT)}")
-    print()
+    log(f"Target industries: {target_industries}")
+    log(f"Mode: {args.mode} | Dry-run: {args.dry_run} | Rate-limit: {args.rate_limit_ms}ms")
+    log(f"Compiled dir: {COMPILED_DIR.relative_to(WORKSPACE_ROOT)}")
+    log(f"State dir:    {SWEEP_STATE_DIR.relative_to(WORKSPACE_ROOT)}")
 
-    # 跑 sweep
+    # 跑 sweep — 顶层并发：维度并行
     all_written: List[Dict[str, Any]] = []
-    for industry in target_industries:
-        industry_config = industries[industry]
-        written = sweep_one_industry(
-            industry=industry,
-            industry_config=industry_config,
-            matrix_meta=matrix.get("metadata", {}),
-            args=args,
-            gates_config=gates_config,
-            org_whitelist=org_whitelist,
-            md5_history=md5_history,
-        )
-        all_written.extend(written)
+    max_workers = 7 if args.industry == "all" else 1   # 单维度时不浪费线程
+    with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="industry-") as ex:
+        futures = {
+            ex.submit(
+                sweep_one_industry,
+                ind,
+                industries[ind],
+                matrix.get("metadata", {}),
+                args,
+                gates_config,
+                org_whitelist,
+                md5_history,
+            ): ind
+            for ind in target_industries
+        }
+        for fut in as_completed(futures):
+            ind = futures[fut]
+            try:
+                written = fut.result(timeout=540)  # 单维度硬超时 540s，留 60s 给汇总
+                all_written.extend(written)
+            except Exception as e:
+                log(f"INDUSTRY FAILED [{ind}]: {type(e).__name__}: {e}")
 
     # 持久化 MD5 历史（dry-run 也写，避免重复候选被反复输出）
     save_md5_history(MD5_HISTORY_PATH, md5_history)
 
-    # 输出汇总
-    print(f"\n=== Sweep Summary ===")
-    print(f"Mode: {args.mode}")
-    print(f"Industries swept: {len(target_industries)}")
-    print(f"Candidates written: {len(all_written)}")
-    print(f"MD5 history size: {len(md5_history)}")
+    elapsed = time.time() - t0
+
+    # ====== 汇总（必须执行）======
+    by_industry: Dict[str, int] = {}
+    by_keyword: Dict[str, int] = {}
+    for w in all_written:
+        by_industry[w["industry"]] = by_industry.get(w["industry"], 0) + 1
+        by_keyword[f"{w['industry']}/{w['keyword']}"] = by_keyword.get(
+            f"{w['industry']}/{w['keyword']}", 0
+        ) + 1
+
+    summary_lines = [
+        "=== Sweep Summary ===",
+        f"Mode: {args.mode}",
+        f"Dry-run: {args.dry_run}",
+        f"Rate-limit: {args.rate_limit_ms}ms",
+        f"Industries swept: {len(target_industries)}",
+        f"Candidates written: {len(all_written)}",
+        f"MD5 history size: {len(md5_history)}",
+        f"Elapsed: {elapsed:.1f}s",
+        "By industry:",
+    ]
+    for ind, n in sorted(by_industry.items()):
+        summary_lines.append(f"  - {ind}: {n}")
+    if not by_industry:
+        summary_lines.append("  - (none)")
+    summary_lines.append("By keyword (top 20):")
+    for k, n in sorted(by_keyword.items(), key=lambda x: -x[1])[:20]:
+        summary_lines.append(f"  - {k}: {n}")
+    if not by_keyword:
+        summary_lines.append("  - (none)")
+
+    summary_text = "\n".join(summary_lines)
+
+    # 1) stdout（务必输出，便于直接抓取）
+    print(summary_text, flush=True)
+
+    # 2) tmp 文件（防止 stdout 丢失兜底）—— 玄武 2026-06-22 落地（朱雀方案 §7.2 改进）
+    if args.report_path:
+        try:
+            report_path = Path(args.report_path)
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(summary_text + "\n", encoding="utf-8")
+            log(f"Report also written to: {report_path}")
+        except Exception as e:
+            log(f"WARN: failed to write report to {args.report_path}: {e}")
 
     return 0
 
