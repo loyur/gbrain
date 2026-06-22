@@ -347,20 +347,6 @@ class ModelDistillationTests(unittest.TestCase):
 
         self.assertEqual(strip_opencode_output(raw), "final answer")
 
-    def test_teacher_transport_routes_kimi_through_claude_code(self):
-        self.assertEqual(
-            resolve_teacher_transport("kimi/kimi-for-coding"),
-            ("claude-code", "kimi/kimi-for-coding"),
-        )
-        self.assertEqual(
-            resolve_teacher_transport("kimi-coding/kimi-for-coding"),
-            ("claude-code", "kimi-coding/kimi-for-coding"),
-        )
-        self.assertEqual(
-            resolve_teacher_transport("opencode-go/deepseek-v4-pro"),
-            ("opencode-cli", "opencode-go/deepseek-v4-pro"),
-        )
-
     def test_build_accepted_rows_filters_current_raw_and_keeps_last_ok(self):
         with TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

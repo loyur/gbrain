@@ -99,18 +99,6 @@
       "snapshot": "/Users/loyuruan/.hermes/profiles/qinglong/state/unified-upgrader/snapshots/20260620_121432/opencode.json"
     },
     {
-      "name": "claude-code",
-      "type": "npm",
-      "risk_level": "low",
-      "auto_update": true,
-      "action": "update",
-      "status": "updated",
-      "detail": "2.1.183 (Claude Code)",
-      "current_version": "/opt/homebrew/lib\n\u2514\u2500\u2500 @anthropic-ai/claude-code@2.1.183",
-      "latest_version": "2.1.183",
-      "snapshot": "/Users/loyuruan/.hermes/profiles/qinglong/state/unified-upgrader/snapshots/20260620_121432/claude-code.json"
-    },
-    {
       "name": "antigravity-cli",
       "type": "npm",
       "risk_level": "low",

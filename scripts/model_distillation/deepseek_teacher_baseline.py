@@ -190,8 +190,6 @@ def strip_opencode_output(text: str) -> str:
 
 
 def resolve_teacher_transport(model: str) -> tuple[str, str]:
-    if model == "kimi/kimi-for-coding" or model == "kimi-coding/kimi-for-coding":
-        return ("claude-code", model)
     if model.startswith("opencode-go/"):
         return ("opencode-cli", model)
     return ("direct", model)
@@ -647,36 +645,6 @@ def call_hermes_teacher(task: DistillTask, model: str) -> str:
     return text
 
 
-def call_claude_code_teacher(task: DistillTask, model: str) -> str:
-    key = os.environ.get("KIMI_API_KEY", "").strip() or read_saved_auth_key("kimi")
-    if not key:
-        raise RuntimeError("KIMI_API_KEY is not set and no saved kimi auth profile was found")
-
-    env = os.environ.copy()
-    env["ANTHROPIC_BASE_URL"] = "https://api.kimi.com/coding/"
-    env["ANTHROPIC_API_KEY"] = key
-    result = run_cli_agent(
-        [
-            "claude",
-            "--bare",
-            "--no-session-persistence",
-            "--output-format",
-            "text",
-            "-p",
-            build_prompt(task),
-        ],
-        env=env,
-        timeout=OPENCODE_TEACHER_TIMEOUT,
-    )
-    output = strip_opencode_output(result.stdout)
-    if result.returncode != 0:
-        detail = strip_opencode_output(result.stderr) or output or f"exit {result.returncode}"
-        raise RuntimeError(f"claude-code teacher failed for {model}: {detail}")
-    if not output:
-        raise RuntimeError(f"claude-code teacher returned empty output for {model}")
-    return output
-
-
 def call_opencode_teacher(task: DistillTask, model: str) -> str:
     load_hermes_saved_env()
     prompt = build_prompt(task)
@@ -706,8 +674,6 @@ def call_opencode_teacher(task: DistillTask, model: str) -> str:
 
 def call_teacher(task: DistillTask, model: str) -> str:
     transport, resolved_model = resolve_teacher_transport(model)
-    if transport == "claude-code":
-        return call_claude_code_teacher(task, resolved_model)
     if transport == "opencode-cli":
         return call_opencode_teacher(task, resolved_model)
 

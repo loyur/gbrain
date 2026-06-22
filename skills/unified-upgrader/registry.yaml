@@ -109,17 +109,6 @@ components:
     smoke_cmd: "opencode --version"
     rollback_cmd: "npm install -g opencode-ai@<old>"
 
-  - name: claude-code
-    type: npm
-    source: npm-registry
-    risk: low
-    auto_update: true
-    version_cmd: "npm ls -g --depth=0 @anthropic-ai/claude-code"
-    latest_cmd: "npm view @anthropic-ai/claude-code version"
-    update_cmd: "npm install -g @anthropic-ai/claude-code@latest"
-    smoke_cmd: "claude --version"
-    rollback_cmd: "npm install -g @anthropic-ai/claude-code@<old>"
-    notes: "如已安装则更新；未安装跳过"
 
   - name: antigravity-cli
     type: npm
