@@ -685,7 +685,253 @@ def _extract_valuation_info(pages: List[Path]) -> str:
 
 
 # ════════════════════════════════════════════════════════════════════════
-# 网络搜索补充
+# fxbaogao 行业研报补充（优先于百度搜索）
+# ════════════════════════════════════════════════════════════════════════
+
+# fxbaogao 行业搜索关键词扩展：某些行业名在研报里常用别名
+_INDUSTRY_SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
+    "光伏": ("光伏", "光伏设备"),
+    "光伏设备": ("光伏设备", "光伏"),
+    "储能": ("储能", "锂电池"),
+    "锂电": ("锂电池", "储能"),
+    "白酒": ("白酒", "食品饮料"),
+    "食品饮料": ("食品饮料", "白酒"),
+    "半导体": ("半导体", "芯片"),
+    "芯片": ("半导体", "芯片"),
+    "银行": ("银行", "金融"),
+    "证券": ("证券", "金融"),
+    "地产": ("房地产", "地产"),
+    "房地产": ("房地产", "地产"),
+    "医药": ("医药生物", "医药"),
+    "医药生物": ("医药生物", "医药"),
+    "化工": ("基础化工", "化工"),
+    "基础化工": ("基础化工", "化工"),
+    "机械": ("机械设备", "机械"),
+    "汽车": ("汽车", "新能源汽车"),
+    "电气设备": ("电气设备", "电力设备"),
+    "电力设备": ("电力设备", "电气设备"),
+}
+
+
+def _strip_em_tags(text: str) -> str:
+    """去除 fxbaogao summary 中的 <em>...</em> HTML 标签，保留内容。"""
+    if not text:
+        return text
+    return re.sub(r"</?em>", "", text)
+
+
+def _run_fxbaogao_cli(*args: str, timeout: int = 30) -> dict | None:
+    """调用 fxbaogao CLI，返回解析后的 JSON dict，失败返回 None。
+
+    要求环境变量 FXBAOGAO_API_KEY 已配置（从 ~/.hermes/.env 加载）。
+    """
+    import json as _json
+    import os
+    import shutil
+    import subprocess
+
+    # key 缺失时尝试从 ~/.hermes/.env 加载
+    if not os.environ.get("FXBAOGAO_API_KEY"):
+        env_file = Path("/Users/loyuruan/.hermes/.env")
+        if env_file.exists():
+            try:
+                for line in env_file.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line.startswith("FXBAOGAO_API_KEY="):
+                        os.environ["FXBAOGAO_API_KEY"] = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        break
+            except Exception:
+                pass
+    if not os.environ.get("FXBAOGAO_API_KEY"):
+        logger.debug("fxbaogao: FXBAOGAO_API_KEY 未配置，跳过")
+        return None
+
+    cli = shutil.which("fxbaogao") or str(Path.home() / ".local/bin/fxbaogao")
+    if not Path(cli).exists():
+        logger.debug(f"fxbaogao: CLI 不存在于 {cli}")
+        return None
+
+    try:
+        proc = subprocess.run(
+            [cli, *args],
+            capture_output=True, text=True, timeout=timeout,
+            env=os.environ.copy(),
+        )
+        if proc.returncode != 0:
+            logger.debug(f"fxbaogao {' '.join(args)} 失败 rc={proc.returncode}: {proc.stderr[:200]}")
+            return None
+        return _json.loads(proc.stdout)
+    except subprocess.TimeoutExpired:
+        logger.warning(f"fxbaogao {' '.join(args[:2])} 超时 {timeout}s")
+        return None
+    except Exception as e:
+        logger.debug(f"fxbaogao 调用异常: {e}")
+        return None
+
+
+def _is_summary_relevant(summary: str, industry_term: str) -> bool:
+    """检查 fxbaogao summary 是否与目标行业强相关（防偏题研报）。
+
+    fxbaogao 的 industryName 分类有时较粗（如把"光纤光缆原材料"
+    归为"基础化工"），导致 title 含行业词但内容偏离。
+
+    判定逻辑：
+      - 行业本体词命中次数（含别名）>= 2 → 相关
+      - 若命中 < 2 且 summary 含明显偏题高频词 → 不相关
+      - 其它情况默认相关（不过度过滤）
+    """
+    if not summary or not industry_term:
+        return True  # 无信息时不阻断
+
+    aliases = _INDUSTRY_SEARCH_ALIASES.get(industry_term, (industry_term,))
+    # 行业本体词命中次数
+    industry_hits = sum(1 for a in aliases if a in summary)
+
+    # 明显偏题信号：summary 主要讲另一个行业
+    # （这些词在化工研报中出现频率高即说明内容偏移）
+    off_topic_markers = {
+        "化工": ("光纤", "光缆", "数据中心", "AI算力", "硅光"),
+        "基础化工": ("光纤", "光缆", "数据中心", "AI算力", "硅光"),
+    }
+    markers = off_topic_markers.get(industry_term, ())
+    off_topic_hits = sum(1 for m in markers if m in summary) if markers else 0
+
+    if industry_hits >= 2:
+        return True
+    if industry_hits < 1 and off_topic_hits >= 3:
+        return False
+    if industry_hits == 1 and off_topic_hits >= 4:
+        return False
+    return True
+
+
+def _fxbaogao_industry_research(industry_name: str, max_reports: int = 2) -> dict[str, str]:
+    """通过 fxbaogao CLI 搜索行业研报并提取结构化摘要。
+
+    数据源降级链中位于「wiki 行业页」之后、「百度搜索」之前。
+    单次调用约 3-6s（search + 1-2 次 paragraph）。
+
+    Args:
+        industry_name: 行业名（如 "化工"、"光伏设备"）
+        max_reports: 最多取几篇研报的 summary
+
+    Returns:
+        dict，可能含字段：
+          - viewpoint: 结构化 markdown 摘要（核心观点/关键数据/风险）
+          - source: 来源标注（如 "发现报告（国信证券）"）
+        无数据时返回空 dict。
+    """
+    if not industry_name or industry_name == "综合":
+        return {}
+
+    # 构建搜索关键词组合：精确匹配优先，模糊包含次之
+    search_terms = _INDUSTRY_SEARCH_ALIASES.get(industry_name)
+    if not search_terms:
+        # 模糊匹配：industry_name 包含别名表某个 key（如 "化工原料" 含 "化工"）
+        for key, aliases in _INDUSTRY_SEARCH_ALIASES.items():
+            if key in industry_name or industry_name in key:
+                search_terms = aliases
+                break
+    if not search_terms:
+        search_terms = (industry_name,)
+    primary_term = search_terms[0]
+
+    # Step 1: search 取最新 reportId 列表
+    search_result = _run_fxbaogao_cli(
+        "search", f"{primary_term} 行业景气度",
+        "--time", "last3mon", "--json",
+    )
+    if not search_result or search_result.get("code") != 0:
+        return {}
+    reports = search_result.get("data", []) or []
+    if not reports:
+        return {}
+
+    # 清理 <em> 标签后用于筛选（fxbaogao 返回的字段含高亮标签）
+    def _clean(s: str) -> str:
+        return _strip_em_tags(s or "")
+
+    # 优先级筛选：title 明确含行业本体的研报优先（避免偏题研报）
+    # 例：搜"基础化工"返回了 AI 光纤研报（industryName 标为基础化工但内容偏题）
+    primary_clean = _clean(primary_term)
+    title_strong = [r for r in reports if primary_clean in _clean(r.get("title", ""))]
+    # 第二优先：industryName 精确等于 primary_term
+    industry_exact = [
+        r for r in reports
+        if _clean(r.get("industryName", "")) == primary_clean
+        and r not in title_strong
+    ]
+    ranked = title_strong + industry_exact
+    if not ranked:
+        ranked = reports
+
+    # 按发布时间降序；候选池扩大（前 2*max_reports + max_reports 篇），
+    # 因为部分研报可能偏题被后置过滤掉，需要更多候选才能凑够 max_reports 篇
+    ranked = sorted(ranked, key=lambda r: r.get("pubTime", 0), reverse=True)
+    candidates = ranked[: max(6, max_reports * 3)]
+
+    # Step 2: 对每篇候选研报调 paragraph 取 summary，凑够 max_reports 篇合格的
+    summaries: list[tuple[str, str]] = []  # (org_name, summary_text)
+    for rpt in candidates:
+        if len(summaries) >= max_reports:
+            break
+        rid = rpt.get("reportId")
+        org = rpt.get("orgName", "")
+        if rid is None:
+            continue
+        para_result = _run_fxbaogao_cli(
+            "paragraph", str(rid),
+            "--keyword", primary_term, "--json",
+        )
+        if not para_result or para_result.get("code") != 0:
+            continue
+        data = para_result.get("data", {}) or {}
+        summary = data.get("summary", "")
+        if not summary or len(summary) < 50:
+            continue
+        # 后置相关性检查：避免拿到"挂羊头卖狗肉"的研报
+        # （如 title 含"基础化工"但内容是光纤光缆）
+        if not _is_summary_relevant(summary, primary_term):
+            logger.debug(f"fxbaogao: 研报 {rid} summary 偏题，跳过")
+            continue
+        summary = _strip_em_tags(summary).strip()
+        # 去除 markdown 代码块包裹（部分 summary 用 ```markdown ... ``` 包裹）
+        summary = re.sub(r"^```(?:markdown)?\s*\n", "", summary)
+        summary = re.sub(r"\n```\s*$", "", summary)
+        # 降级 summary 内的 heading：避免污染主报告的 H2 结构
+        # fxbaogao summary 常含 ##/### 子标题，统一降为 ####（Part 内层级）
+        summary = re.sub(r"^#{2,3}\s+", "#### ", summary, flags=re.MULTILINE)
+        summaries.append((org, summary))
+
+    if not summaries:
+        return {}
+
+    # 合并多篇：取第一篇为主体，第二篇摘要的"风险提示"段补充
+    primary_org, primary_summary = summaries[0]
+    merged = primary_summary
+    if len(summaries) > 1:
+        for org, s in summaries[1:]:
+            # 提取"风险提示"或"**风险**"段落
+            risk_match = re.search(
+                r"(\*\*(?:风险提示|风险)\*\*[^\n]*(?:\n(?!\*\*)[^\n]+)*)",
+                s,
+            )
+            if risk_match:
+                merged = merged.rstrip() + "\n\n" + risk_match.group(1)
+                break
+
+    # 截断控制（避免单段过长）
+    if len(merged) > 1500:
+        merged = merged[:1500].rstrip() + "…"
+
+    orgs = "、".join(dict.fromkeys(o for o, _ in summaries if o))
+    source = f"发现报告（{orgs}）" if orgs else "发现报告"
+
+    return {"viewpoint": merged, "source": source}
+
+
+# ════════════════════════════════════════════════════════════════════════
+# 网络搜索补充（百度，最后的兜底数据源）
 # ════════════════════════════════════════════════════════════════════════
 
 
@@ -833,14 +1079,22 @@ def analyze(code: str) -> PartResult:
         except Exception as e:
             logger.warning(f"_extract_valuation_info failed: {e}")
 
-    # ── 5) 网络补充 ──────────────────────────────────────────────────
+    # ── 5) 数据源补充：fxbaogao 研报优先，百度搜索兜底 ──────────────
+    fxbaogao_data: dict[str, str] = {}
     web_data: dict[str, str] = {}
-    need_web = not wiki_trend and not wiki_sentiment
-    if need_web and industry_name:
+    need_supplement = not wiki_trend or not wiki_sentiment
+    if need_supplement and industry_name:
+        # 5a) fxbaogao 行业研报（高信噪比，优先）
         try:
-            web_data = _web_search_industry(industry_name)
+            fxbaogao_data = _fxbaogao_industry_research(industry_name)
         except Exception as e:
-            logger.warning(f"_web_search_industry failed: {e}")
+            logger.warning(f"_fxbaogao_industry_research failed: {e}")
+        # 5b) fxbaogao 也无数据时，百度兜底
+        if not fxbaogao_data:
+            try:
+                web_data = _web_search_industry(industry_name)
+            except Exception as e:
+                logger.warning(f"_web_search_industry failed: {e}")
 
     # ── 6) 组装 Markdown ──────────────────────────────────────────────
     markdown = _build_markdown(
@@ -852,6 +1106,7 @@ def analyze(code: str) -> PartResult:
         wiki_sentiment=wiki_sentiment,
         wiki_valuation=wiki_valuation,
         industry_page_count=len(industry_pages),
+        fxbaogao_data=fxbaogao_data,
         web_data=web_data,
         has_wiki=has_wiki,
     )
@@ -866,6 +1121,7 @@ def analyze(code: str) -> PartResult:
             "industry_name": industry_name,
             "has_wiki": has_wiki,
             "industry_page_count": len(industry_pages),
+            "has_fxbaogao": bool(fxbaogao_data.get("viewpoint")),
             "has_web": bool(web_data.get("trend")),
         },
     )
@@ -885,6 +1141,7 @@ def _build_markdown(
     wiki_sentiment: str,
     wiki_valuation: str,
     industry_page_count: int,
+    fxbaogao_data: dict[str, str],
     web_data: dict[str, str],
     has_wiki: bool,
 ) -> str:
@@ -895,7 +1152,7 @@ def _build_markdown(
     lines.append(f"**所属行业：** {industry_name}{name_part}")
     lines.append("")
 
-    # ── 行业景气度 ──
+    # ── 行业景气度（wiki 优先，fxbaogao 次之，百度最后） ──
     if wiki_sentiment:
         lines.append(f"**行业景气度：** {_trim(wiki_sentiment, 400)}")
         lines.append("")
@@ -903,10 +1160,10 @@ def _build_markdown(
         lines.append(f"**行业景气度：** {web_data['sentiment']}")
         lines.append("")
     else:
-        lines.append("**行业景气度：** 暂无明确判断（可参考下方行业基本面信息）")
+        lines.append("**行业景气度：** 暂无明确判断（可参考下方行业研报/基本面信息）")
         lines.append("")
 
-    # ── 行业走势 ──
+    # ── 行业走势（wiki 优先，百度兜底） ──
     if wiki_trend:
         lines.append("**行业走势：**")
         lines.append("")
@@ -922,6 +1179,13 @@ def _build_markdown(
     # ── 估值分位 ──
     if wiki_valuation:
         lines.append(f"**估值分位：** {_trim(wiki_valuation, 300)}")
+        lines.append("")
+
+    # ── 行业研报观点（fxbaogao，高信噪比结构化摘要） ──
+    if fxbaogao_data.get("viewpoint"):
+        lines.append(f"**行业研报观点（{fxbaogao_data.get('source', '发现报告')}）：**")
+        lines.append("")
+        lines.append(fxbaogao_data["viewpoint"])
         lines.append("")
 
     # ── 相关概念（来自 wiki 概念摘要） ──
@@ -966,6 +1230,8 @@ def _build_markdown(
     data_sources: List[str] = []
     if has_wiki:
         data_sources.append("Finance Wiki")
+    if fxbaogao_data.get("viewpoint"):
+        data_sources.append(fxbaogao_data.get("source", "发现报告"))
     if web_data.get("trend"):
         data_sources.append("网络搜索补")
     if data_sources:
