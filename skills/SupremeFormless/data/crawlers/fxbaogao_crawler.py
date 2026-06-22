@@ -27,7 +27,10 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.SupremeFormless.core.framework.models import NewsItem
 from skills.SupremeFormless.core.settings import get_db_url
-from skills.SupremeFormless.data.crawlers.llm_preprocess import preprocess_news_item
+from skills.SupremeFormless.data.crawlers.llm_preprocess import (
+    ENABLED as _PREPROCESS_ENABLED,
+    preprocess_news_item,
+)
 from skills.SupremeFormless.data.crawlers.postgres_text import (
     remove_nul_bytes,
     sanitize_postgres_text,
@@ -264,7 +267,8 @@ def _save_report(conn, report: dict[str, Any], detail: dict[str, Any] | None) ->
         title_hash=title_hash,
         extra={"stock_names": names, "org_name": org_name, "industry": industry},
     )
-    preprocess_news_item(item, source_name="fxbaogao")
+    if _PREPROCESS_ENABLED:
+        preprocess_news_item(item, source_name="fxbaogao")
     title = remove_nul_bytes(item.title)
     content = remove_nul_bytes(item.content)
     source_label = remove_nul_bytes(item.source)
