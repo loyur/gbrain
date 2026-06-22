@@ -183,9 +183,13 @@ _BULLET_RE = re.compile(r"^\s*[-*+]\s+(.+?)\s*$")
 
 _SECTION_HEADINGS = {
     "summary": ("摘要", "一句话定位", "定位"),
-    "key_info": ("关键信息", "关键信息摘录", "关键点"),
+    "key_info": (
+        "关键信息", "关键信息摘录", "关键点",
+        "基本面与核心业务", "核心业务", "核心信息", "关键跟踪指标",
+    ),
     "sources": ("来源锚点", "来源", "参考资料"),
 }
+_KEY_INFO_HEADING_KEYWORDS = ("基本面", "核心", "关键")
 
 
 def _simple_yaml_load(text: str) -> dict:
@@ -363,6 +367,87 @@ def _extract_bullets(body: str, headings: Tuple[str, ...], limit: int = 8) -> Li
     return out
 
 
+_NUMBERED_SECTION_RE = re.compile(
+    r"^#{1,4}\s*\d+[\.\、]\s*(.+?)\s*$", re.MULTILINE
+)
+
+
+def _extract_numbered_sections(
+    body: str,
+    headings_map: dict[str, Tuple[str, ...]],
+    limit: int = 500,
+) -> dict[str, str]:
+    """匹配 ``### 1. xxx`` / ``### 2. xxx`` 格式的编号段落，根据关键词归类。
+
+    Args:
+        body: 页面正文
+        headings_map: {"key_info": ("基本面", "核心"), "summary": ("定位", "赚钱")}
+        limit: 每类最大字符数
+
+    Returns:
+        {category_key: text}
+    """
+    results: dict[str, str] = {}
+    for m in _NUMBERED_SECTION_RE.finditer(body):
+        heading_text = m.group(1).strip()
+        # 判断归属
+        assigned = None
+        for cat, keywords in headings_map.items():
+            if any(kw in heading_text for kw in keywords):
+                assigned = cat
+                break
+        if assigned is None:
+            continue
+        # 提取内容到下一个同级/更高级 heading
+        level_match = re.match(r"^(#{1,4})", m.group(0))
+        level = len(level_match.group(1)) if level_match else 3
+        rest = body[m.end():]
+        end = _next_heading_at_or_above(rest, level)
+        text = re.sub(r"\s+", " ", rest[:end]).strip()
+        if not text:
+            continue
+        if assigned in results:
+            results[assigned] += " " + text
+        else:
+            results[assigned] = text
+    # 截断
+    for k in results:
+        if len(results[k]) > limit:
+            results[k] = results[k][:limit].rstrip() + "…"
+    return results
+
+
+_A_SHARE_CODE_RE = re.compile(r"\b\d{6}\.(SH|SZ|BJ)\b")
+
+
+def _denoise_key_info(text: str, code: str) -> str:
+    """剔除 key_info 中非目标股票的 A 股代码句子。"""
+    if not text or not code:
+        return text
+    sentences = re.split(r"(?<=[。！？\n])", text)
+    cleaned = []
+    for s in sentences:
+        s = s.strip()
+        if not s:
+            continue
+        for m in _A_SHARE_CODE_RE.finditer(s):
+            if m.group(0) != code:
+                break  # 句子含非目标代码，跳过
+        else:
+            cleaned.append(s)
+    return " ".join(cleaned) if cleaned else text
+
+def _extract_code_from_path(path: Path) -> str:
+    """从文件名提取股票代码，如 '688556.SH-高测股份.md' → '688556.SH'。"""
+    stem = path.stem
+    m = re.match(r"^(\d{6}\.(?:SH|SZ|BJ))", stem)
+    if m:
+        return m.group(1)
+    # 也尝试 A股代码.SH-名称 格式
+    m = re.match(r"^(\d{6}\.(?:SH|SZ|BJ))", stem)
+    return m.group(0) if m else ""
+
+
 def _parse_page(path: Path) -> WikiPage:
     """读 + 解析单个 .md → WikiPage。任何异常都降级为最小可用 WikiPage。"""
     try:
@@ -392,8 +477,32 @@ def _parse_page(path: Path) -> WikiPage:
 
     key_info = _extract_section(body, _SECTION_HEADINGS["key_info"], limit=500)
     if not key_info:
-        # fallback: "## 三、未来增长点..." 段(实际数据常见,plan 未明确列出)
-        # 实际数据含 "在哪？确定性如何？" 等后缀,做包含匹配
+        # 更宽泛匹配：任何 H2/H3 标题含 基本面/核心/关键
+        kw_pattern = "|".join(re.escape(kw) for kw in _KEY_INFO_HEADING_KEYWORDS)
+        m = re.search(
+            rf"^#{{1,3}}\s*(?:.*?{kw_pattern}.*?)\s*$", body, re.MULTILINE
+        )
+        if m:
+            level_match = re.match(r"^(#{1,3})", m.group(0))
+            level = len(level_match.group(1)) if level_match else 2
+            rest = body[m.end():]
+            end = _next_heading_at_or_above(rest, level)
+            text = re.sub(r"\s+", " ", rest[:end]).strip()
+            if len(text) > 500:
+                text = text[:500].rstrip() + "…"
+            key_info = text
+    if not key_info:
+        # fallback 2: 数字编号段落匹配 (### 1. 基本面与核心业务)
+        numbered = _extract_numbered_sections(body, {
+            "key_info": _KEY_INFO_HEADING_KEYWORDS,
+            "summary": ("定位", "赚钱", "业务", "公司"),
+        }, limit=500)
+        if numbered.get("key_info"):
+            key_info = numbered["key_info"]
+        if not summary and numbered.get("summary"):
+            summary = numbered["summary"]
+    if not key_info:
+        # fallback 3: "## 三、未来增长点..." 段(实际数据常见)
         m = re.search(r"^#{1,3}\s*三、.*$", body, re.MULTILINE)
         if m:
             level_match = re.match(r"^(#{1,3})", m.group(0))
@@ -404,6 +513,9 @@ def _parse_page(path: Path) -> WikiPage:
             if len(text) > 500:
                 text = text[:500].rstrip() + "…"
             key_info = text
+    # 去噪：剔除非目标股票的 A 股代码句子
+    key_info = _denoise_key_info(key_info, _extract_code_from_path(path))
+
     source_anchors = _extract_bullets(body, _SECTION_HEADINGS["sources"], limit=8)
     if not source_anchors:
         # fallback 到 frontmatter.sources
@@ -427,6 +539,17 @@ def _to_relative(path: Path, base: Path) -> str:
         return str(path.relative_to(base))
     except ValueError:
         return str(path)
+
+
+def _is_placeholder_fn(text: str) -> bool:
+    """判断文本是否为 placeholder/占位内容。"""
+    if not text:
+        return False
+    placeholder_words = [
+        "此页承接原细分目录", "素材不足", "无法形成有效摘要",
+        "未提供可提炼的具体事实", "已从原细分目录迁移",
+    ]
+    return any(w in text for w in placeholder_words)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -469,26 +592,143 @@ def _iter_concept_files(base: Path) -> List[Path]:
     return out
 
 
+def _score_related_page(
+    path: Path,
+    code: str,
+    stock_name: Optional[str],
+    base: Path,
+) -> int:
+    """为 related page 评分，分数越高越相关。
+
+    评分规则：
+      加分：正文含 stock_name +30；正文含 code（非仅 related_stocks） +20；
+            文件名含 stock_name +60；所在目录是 CONCEPT_DIRS +10
+      扣分：placeholder/素材不足 -120；只在 related_stocks 行出现 code -100；
+            index/readme/hot/log -50；内容过短（<200 字符）-40
+    """
+    score = 0
+    stem_lower = path.stem.lower()
+    name_lower = (stock_name or "").lower()
+
+    # 扣分：排除性文件名
+    if stem_lower in ("readme", "hot", "log", "index", "市场沉淀"):
+        score -= 50
+
+    try:
+        head = path.read_text(encoding="utf-8", errors="replace")[:8192]
+    except Exception:
+        return score
+
+    # 判断 placeholder
+    placeholder_words = [
+        "此页承接原细分目录", "素材不足", "无法形成有效摘要",
+        "未提供可提炼的具体事实", "已从原细分目录迁移",
+    ]
+    if any(w in head for w in placeholder_words):
+        score -= 120
+
+    # 内容过短
+    try:
+        full = path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        full = head
+    if len(full) < 200:
+        score -= 40
+
+    # 判断 code 在哪里出现
+    bare_code = code.split(".")[0] if "." in code else code
+    code_in_related_stocks_only = False
+    code_in_body = False
+    if code and code in full:
+        code_in_body = True
+    if bare_code and bare_code in full:
+        code_in_body = True
+
+    # 检查是否只在 related_stocks 行出现
+    if code_in_body:
+        lines_with_code = [
+            l for l in full.splitlines()
+            if (code in l or bare_code in l)
+        ]
+        if lines_with_code:
+            non_related = [
+                l for l in lines_with_code
+                if "related_stocks" not in l.lower()
+                and "关联个股" not in l
+                and "same_sector" not in l
+                and "cross_references" not in l
+                and not l.strip().startswith("- [")
+            ]
+            if not non_related:
+                code_in_related_stocks_only = True
+
+    if code_in_related_stocks_only:
+        score -= 100
+    if code_in_body and not code_in_related_stocks_only:
+        score += 20
+
+    # 正文含 stock_name
+    if stock_name and stock_name in full:
+        score += 30
+
+    # 文件名含 stock_name
+    if name_lower and name_lower in stem_lower:
+        score += 60
+
+    # 目录加分
+    for part in path.parts:
+        if part in CONCEPT_DIRS:
+            score += 10
+            break
+
+    return score
+
+
 def _find_related_pages(
     stock_page: Optional[WikiPage],
     code: str,
     stock_name: Optional[str],
     limit: int = 6,
 ) -> List[WikiPage]:
-    """扫 ``CONCEPT_DIRS`` 下提到该股票代码/名称的页面;排除自身。"""
+    """扫 ``CONCEPT_DIRS`` 下提到该股票代码/名称的页面;排除自身。
+
+    使用评分制排序，跳过低分和 placeholder 页面。
+    """
     base = _compiled_dir()
     if not base.exists() or not code:
         return []
     own_path = Path(stock_page.path).resolve() if stock_page else None
-    found: List[WikiPage] = []
+
+    # 收集所有候选并评分
+    candidates: List[Tuple[Path, int]] = []
     for p in _iter_concept_files(base):
         if own_path is not None and p.resolve() == own_path:
             continue
         if not _file_mentions(p, code, stock_name):
             continue
+        score = _score_related_page(p, code, stock_name, base)
+        # 入选条件：score >= 40 且正文明确含 stock_name/code
+        # 或 score >= 60
+        bare_code = code.split(".")[0] if "." in code else code
+        try:
+            head = p.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            head = ""
+        body_has_target = (stock_name and stock_name in head) or (bare_code and bare_code in head)
+        if score >= 60 or (score >= 40 and body_has_target):
+            candidates.append((p, score))
+
+    # 按分数降序排列
+    candidates.sort(key=lambda x: x[1], reverse=True)
+
+    found: List[WikiPage] = []
+    for p, score in candidates[:limit * 2]:  # 多取一些，parse 后可能丢
         try:
             page = _parse_page(p)
             page.path = _to_relative(p, base)
+            # 跳过 placeholder
+            if page.summary and _is_placeholder_fn(page.summary):
+                continue
             found.append(page)
         except Exception as e:
             logger.debug("parse related page %s failed: %s", p, e)

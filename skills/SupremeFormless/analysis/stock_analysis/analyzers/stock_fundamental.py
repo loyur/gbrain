@@ -341,6 +341,12 @@ def _build_markdown(
 
     # ── 关键信息 ──
     if wiki_key_info:
+        # 去噪：替换非目标股票的 A 股代码
+        wiki_key_info = re.sub(
+            r"\b\d{6}\.(?:SH|SZ|BJ)\b",
+            lambda m: m.group(0) if m.group(0) == code else "...",
+            wiki_key_info,
+        )
         lines.append(f"**关键信息：** {wiki_key_info}")
         lines.append("")
     elif web_data.get("additional_info"):

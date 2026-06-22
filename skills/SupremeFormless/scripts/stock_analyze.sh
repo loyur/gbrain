@@ -88,12 +88,11 @@ trap 'rm -f "$log_file"' EXIT
 
 cmd=(
   "$PYTHON_BIN"
-  "$CLI_PATH"
+  -m analysis.stock_analysis.cli
   "$stock_code"
   --format html
   --output "$output_path"
   --email
-  --subject "${stock_code}个股研报"
 )
 if [[ ${#to_args[@]} -gt 0 ]]; then
   cmd+=("${to_args[@]}")
@@ -104,7 +103,7 @@ echo "Report path: $output_path"
 echo "SMTP config: $SMTP_CONFIG"
 
 set +e
-"${cmd[@]}" >"$log_file" 2>&1
+(cd "$REPO_ROOT" && "${cmd[@]}") >"$log_file" 2>&1
 exit_code=$?
 set -e
 

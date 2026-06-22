@@ -56,6 +56,119 @@ def _is_placeholder(summary: str) -> bool:
     return any(w in summary for w in placeholder_words)
 
 
+# 概念别名表：key → 该概念的所有别名，用于文件名模糊匹配
+_CONCEPT_ALIASES: dict[str, Tuple[str, ...]] = {
+    "光伏": ("光伏", "光伏设备", "光伏行业", "光伏-行业分析", "行业-光伏"),
+    "光伏设备": ("光伏", "光伏设备", "光伏-行业分析", "太空光伏"),
+    "太空光伏": ("太空光伏", "太空", "太空算力", "行业-太空光伏"),
+    "人形机器人": ("机器人", "人形机器人", "机器人零部件", "灵巧手"),
+    "半导体": ("半导体", "芯片", "半导体设备"),
+    "碳化硅": ("碳化硅", "SiC", "第三代半导体"),
+    "储能": ("储能", "储能-行业分析"),
+    "锂电": ("锂电", "锂电池", "锂电-行业分析"),
+    "白酒": ("白酒", "白酒消费", "消费-白酒"),
+}
+
+
+# ════════════════════════════════════════════════════════════════════════
+# Stock taxonomy extraction
+# ════════════════════════════════════════════════════════════════════════
+
+
+def _resolve_stock_page_path(code: str, compiled_dir: Path) -> Optional[Path]:
+    """解析个股 compiled 页路径，用于提取 taxonomy。"""
+    for sub in ["个股分析"]:
+        parent = compiled_dir / sub
+        if not parent.exists():
+            continue
+        for p in sorted(parent.glob(f"{code}-*.md")):
+            return p
+    return None
+
+
+def _extract_stock_taxonomy(
+    code: str, stock_name: str, compiled_dir: Path
+) -> List[str]:
+    """从个股 compiled 页的 frontmatter/body 中提取行业标签列表。
+
+    查找 frontmatter 中的 tags/category 字段，以及 body 中
+    "板块归类" 段落的标签（格式如"光伏设备、太空光伏、人形机器人"）。
+    """
+    page_path = _resolve_stock_page_path(code, compiled_dir)
+    if page_path is None:
+        return []
+    try:
+        fm, body = _load_markdown(page_path)
+    except Exception:
+        return []
+
+    tags: List[str] = []
+
+    # 1) 从 frontmatter.tags 取
+    raw_tags = fm.get("tags")
+    if isinstance(raw_tags, list):
+        tags.extend(str(t).strip() for t in raw_tags if str(t).strip())
+    elif isinstance(raw_tags, str) and raw_tags.strip():
+        tags.extend(t.strip() for t in raw_tags.replace(",", "、").split("、") if t.strip())
+
+    # 2) 从 frontmatter.category 取
+    cat = fm.get("category", "")
+    if isinstance(cat, str) and cat.strip():
+        tags.append(cat.strip())
+
+    # 3) 从 body 中 "板块归类" 段落提取
+    if body:
+        # 匹配 ### 板块归类 或 ## 板块归类 后的 bullet 内容
+        m = re.search(r"^#{1,4}\s*板块归类\s*$", body, re.MULTILINE)
+        if m:
+            rest = body[m.end():]
+            end_match = re.search(r"^#{1,3}\s+\S", rest, re.MULTILINE)
+            section = rest[:end_match.start()] if end_match else rest[:500]
+            # 提取 "当前板块：xxx" 格式
+            bm = re.search(r"当前板块[：:]\s*(.+)", section)
+            if bm:
+                val = bm.group(1).strip()
+                if val and val != "个股分析":
+                    tags.extend(t.strip() for t in val.replace(",", "、").split("、") if t.strip())
+
+            # 提取 bullet 列表中的概念
+            for line in section.splitlines():
+                line = line.strip()
+                if line.startswith("- "):
+                    item = line[2:].strip()
+                    if item and item != "当前板块：个股分析":
+                        tags.extend(t.strip() for t in item.replace(",", "、").split("、") if t.strip())
+
+    # 4) 从 body 中通过 _CONCEPT_ALIASES 推断行业标签
+    #    排除 cross_references/same_sector 等交叉引用段
+    if body:
+        # 只取 cross_references 之前的内容
+        body_for_scan = body
+        cut_markers = [
+            "## cross_references", "## cross_references",
+            "## Cross References", "## Cross references",
+            "cross_references:", "same_sector",
+            "## 关联个股", "## 来源锚点",
+        ]
+        for marker in cut_markers:
+            idx = body_for_scan.find(marker)
+            if idx > 0:
+                body_for_scan = body_for_scan[:idx]
+                break
+
+        for concept_key, aliases in _CONCEPT_ALIASES.items():
+            # 检查 concept_key 或其别名在正文中出现频率
+            total_hits = sum(1 for alias in aliases if alias in body_for_scan)
+            # 至少出现 2 个别名或 concept_key 本身出现 ≥3 次
+            if concept_key in body_for_scan and body_for_scan.count(concept_key) >= 3:
+                if concept_key not in tags:
+                    tags.append(concept_key)
+            elif total_hits >= 2 and concept_key not in tags:
+                tags.append(concept_key)
+
+    return list(dict.fromkeys(t for t in tags if t not in ("个股分析", "")))  # 去重保序，排除无意义标签
+
+
 # ════════════════════════════════════════════════════════════════════════
 # Wiki 行业/概念扫描
 # ════════════════════════════════════════════════════════════════════════
@@ -138,27 +251,229 @@ def _find_compiled_dir() -> Optional[Path]:
     return None
 
 
+def _score_industry_page(
+    path: Path,
+    queries: List[str],
+    compiled_dir: Path,
+    stock_name: str = "",
+    code: str = "",
+) -> int:
+    """为行业/概念页面评分。
+
+    Args:
+        path: 候选页面路径
+        queries: 搜索关键词列表（行业名 + taxonomy 标签 + alias）
+        compiled_dir: compiled 根目录
+        stock_name: 个股名称
+        code: 个股代码
+
+    Returns:
+        评分（>=60 高质量，>=40 且含 stock_name/code 也可入选）
+    """
+    score = 0
+    stem = path.stem
+    stem_lower = stem.lower()
+    bare_code = code.split(".")[0] if "." in code else code
+
+    # ── 加分项 ──
+
+    # 1. 文件名/标题精确匹配 query
+    best_query_match = ""
+    for q in queries:
+        if q.lower() == stem_lower or q.lower() in stem_lower or stem_lower in q.lower():
+            best_query_match = q
+            break
+    # 更精确检查：文件名就是 query
+    for q in queries:
+        if q.lower() == stem_lower:
+            score += 100
+            break
+        elif q.lower() in stem_lower:
+            score += 70
+            break
+        elif stem_lower in q.lower():
+            score += 60
+            break
+
+    # 2. frontmatter concept/subcategory/industry/tags 精确匹配
+    try:
+        fm, body = _load_markdown(path)
+    except Exception:
+        fm, body = {}, ""
+
+    for q in queries:
+        for field in ("concept", "subcategory", "industry", "tags"):
+            val = fm.get(field, "")
+            if isinstance(val, list):
+                val = " ".join(str(v) for v in val)
+            if isinstance(val, str) and q.lower() in val.lower():
+                score += 80
+                break
+
+    # 3. title 含 query
+    title = str(fm.get("title", "")).strip() or _first_h1_from_body(body) or ""
+    if title:
+        for q in queries:
+            if q.lower() in title.lower():
+                score += 70
+                break
+
+    # 4. path/stem 含 query（已在上面处理 +60）
+
+    # 5. 正文 H1-H3 含 query
+    if body:
+        h_re = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
+        for hm in h_re.finditer(body):
+            heading_text = hm.group(1).lower()
+            for q in queries:
+                if q.lower() in heading_text:
+                    score += 50
+                    break
+
+    # 6. 所在目录是 candidate_dirs
+    parent_name = path.parent.name
+    # 查找 industry_name 或 alias 在 _INDUSTRY_DIR_MAP 中映射的目录
+    mapped_dirs: set = set()
+    for keyword, dirs in _INDUSTRY_DIR_MAP.items():
+        for q in queries:
+            if q.lower() in keyword.lower() or keyword.lower() in q.lower():
+                mapped_dirs.update(dirs)
+                break
+    if parent_name in mapped_dirs:
+        score += 40
+
+    # 7. 正文核心段落提 stock_name/code
+    if body:
+        if stock_name and stock_name in body:
+            score += 30
+        if bare_code and bare_code in body:
+            score += 20
+
+    # 8. related_stocks 含 code
+    if body:
+        if code and code in body:
+            score += 20
+
+    # ── 扣分项 ──
+
+    # placeholder/素材不足
+    placeholder_words = [
+        "此页承接原细分目录", "素材不足", "无法形成有效摘要",
+        "未提供可提炼的具体事实", "已从原细分目录迁移",
+    ]
+    if body and any(w in body for w in placeholder_words):
+        score -= 120
+
+    # 只在 related_stocks 出现 code（不扣分太重，只是轻微）
+    if body and code:
+        lines_with_code = [l for l in body.splitlines() if code in l or bare_code in l]
+        non_related = [
+            l for l in lines_with_code
+            if "related_stocks" not in l.lower()
+            and "关联个股" not in l
+            and "same_sector" not in l
+            and "cross_references" not in l
+            and not l.strip().startswith("- [")
+        ]
+        if lines_with_code and not non_related:
+            score -= 80
+
+    # index/readme/hot/log
+    if stem_lower in ("readme", "hot", "log", "index", "市场沉淀"):
+        score -= 50
+
+    # 内容过短
+    try:
+        full_text = path.read_text(encoding="utf-8", errors="replace")
+    except Exception:
+        full_text = body
+    if len(full_text) < 200:
+        score -= 40
+
+    # "行业分析"泛匹配但不含具体 query → 轻微扣分
+    if "行业分析" in stem_lower and not best_query_match:
+        score -= 30
+
+    return score
+
+
+def _first_h1_from_body(body: str) -> str:
+    """返回 body 中第一个 H1 标题。"""
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("# "):
+            return s[2:].strip()
+    return ""
+
+
+def _build_queries(industry_name: str, taxonomy_tags: List[str]) -> List[str]:
+    """构建搜索关键词列表：行业名 + taxonomy 标签 + 别名。"""
+    queries: List[str] = []
+    seen: set = set()
+
+    def _add(q: str):
+        q = q.strip()
+        if q and q not in seen:
+            seen.add(q)
+            queries.append(q)
+
+    # 行业名本身
+    _add(industry_name)
+
+    # taxonomy 标签
+    for tag in taxonomy_tags:
+        _add(tag)
+
+    # 别名扩展
+    for q in list(queries):
+        for key, aliases in _CONCEPT_ALIASES.items():
+            if q == key or q in aliases:
+                for alias in aliases:
+                    _add(alias)
+
+    return queries
+
+
 def _scan_industry_pages(
     industry_name: str,
     compiled_dir: Path,
+    stock_name: str = "",
+    code: str = "",
     max_files: int = 20,
-) -> List[Path]:
-    """扫描行业/概念目录，收集与 industry_name 相关的 .md 页面。
+) -> List[Tuple[Path, int]]:
+    """扫描行业/概念目录，收集与 industry_name 相关的 .md 页面（带评分）。
 
-    匹配策略（双向包含匹配）：
-      行业名（如"白酒"）⊆ 文件名，或 文件名 ⊆ 行业名。
-    同时收集候选目录下所有"行业分析"类文件。
+    返回 List[Tuple[Path, int]]，按 score 降序排列。
+    使用评分制替代原有的双向包含匹配 + "行业分析"泛匹配。
     """
+    # 先尝试从 taxonomy 提取标签
+    taxonomy_tags: List[str] = []
+    if code and stock_name:
+        try:
+            taxonomy_tags = _extract_stock_taxonomy(code, stock_name, compiled_dir)
+        except Exception:
+            pass
+
+    queries = _build_queries(industry_name, taxonomy_tags)
+
+    # 确定 candidate_dirs
     candidate_dirs: List[str] = []
     for keyword, dirs in _INDUSTRY_DIR_MAP.items():
-        if keyword in industry_name or industry_name in keyword:
-            candidate_dirs.extend(dirs)
-    if not candidate_dirs:
-        for keyword, dirs in _INDUSTRY_DIR_MAP.items():
-            if keyword in industry_name:
+        for q in queries:
+            if q.lower() in keyword.lower() or keyword.lower() in q.lower():
                 candidate_dirs.extend(dirs)
+                break
+    if not candidate_dirs:
+        for q in queries:
+            for keyword, dirs in _INDUSTRY_DIR_MAP.items():
+                if q.lower() in keyword.lower():
+                    candidate_dirs.extend(dirs)
+                    break
+            if candidate_dirs:
+                break
     if not candidate_dirs:
         candidate_dirs = list(CONCEPT_DIRS)
+
     # 去重保序
     seen_dirs: set = set()
     deduped_dirs: List[str] = []
@@ -167,44 +482,53 @@ def _scan_industry_pages(
             seen_dirs.add(d)
             deduped_dirs.append(d)
 
-    industry_lower = industry_name.lower()
-    found: List[Path] = []
+    scored: List[Tuple[Path, int]] = []
     seen_paths: set = set()
 
     for dir_name in deduped_dirs:
         parent = compiled_dir / dir_name
         if not parent.exists():
             continue
-        for p in sorted(parent.glob("*.md")):
+        for p in sorted(parent.rglob("*.md")):
+            if p in seen_paths:
+                continue
             if p.name.startswith(".") or p.stem.lower() in (
                 "readme", "hot", "log", "index", "市场沉淀",
             ):
                 continue
-            name_lower = p.stem.lower()
-            # 双向包含匹配：行业名在文件名中，或文件名在行业名中
-            matched = (
-                industry_lower in name_lower
-                or name_lower in industry_lower
+            score = _score_industry_page(p, queries, compiled_dir, stock_name, code)
+
+            # 入选条件
+            bare_code = code.split(".")[0] if "." in code else code
+            try:
+                head = p.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                head = ""
+            body_has_target = (
+                (stock_name and stock_name in head)
+                or (bare_code and bare_code in head)
             )
-            # 也收录"行业分析"类通用文件（如消费食品饮料-行业分析.md）
-            if not matched and "行业分析" in name_lower:
-                # 检查 frontmatter category 是否匹配
-                try:
-                    head = p.read_text(encoding="utf-8", errors="replace")[:1024]
-                    for kw in [industry_lower, "消费", "行业"]:
-                        m = re.search(rf"^category:\s*(.*{kw}.*)$", head, re.MULTILINE | re.IGNORECASE)
-                        if m:
-                            matched = True
-                            break
-                except Exception:
-                    pass
-            if matched and p not in seen_paths:
+            if score >= 60 or (score >= 40 and body_has_target):
                 seen_paths.add(p)
-                found.append(p)
-        if len(found) >= max_files:
+                scored.append((p, score))
+
+        if len(scored) >= max_files:
             break
 
-    return found[:max_files]
+    # 按分数降序排列
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return scored[:max_files]
+
+
+# Keep backward-compatible overload (returns List[Path])
+def _scan_industry_pages_simple(
+    industry_name: str,
+    compiled_dir: Path,
+    max_files: int = 20,
+) -> List[Path]:
+    """简化版：只返回路径列表，保持向后兼容。"""
+    results = _scan_industry_pages(industry_name, compiled_dir, max_files=max_files)
+    return [p for p, _ in results]
 
 
 def _load_markdown(path: Path) -> Tuple[dict, str]:
@@ -268,6 +592,7 @@ def _extract_industry_trend(pages: List[Path]) -> str:
     """从行业页面中提取走势/板块表现。
 
     优先从文件名含"行业分析"或页面有"## 每日信息汇总"段落的页面提取。
+    跳过 placeholder 页面。
     """
     # 先找"每日信息汇总"式段落 —— 这类页面有最直接的行业走势更新
     for p in pages:
@@ -275,6 +600,12 @@ def _extract_industry_trend(pages: List[Path]) -> str:
             try:
                 text = p.read_text(encoding="utf-8", errors="replace")
             except Exception:
+                continue
+            # 跳过 placeholder
+            if any(w in text for w in [
+                "此页承接原细分目录", "素材不足", "无法形成有效摘要",
+                "未提供可提炼的具体事实", "已从原细分目录迁移",
+            ]):
                 continue
             # 提取所有加粗头部的段落
             bold_lines = _extract_bold_paragraphs(text, limit_lines=5)
@@ -298,7 +629,7 @@ def _extract_industry_trend(pages: List[Path]) -> str:
 
 
 def _extract_industry_sentiment(pages: List[Path]) -> str:
-    """从行业页面提取景气度/基本面判断。"""
+    """从行业页面提取景气度/基本面判断。跳过 placeholder 页面。"""
     for p in pages:
         if "行业分析" in p.stem:
             _, body = _load_markdown(p)
@@ -455,14 +786,31 @@ def analyze(code: str) -> PartResult:
     except Exception as e:
         logger.warning(f"load_finance_wiki_context failed: {e}")
 
+    # ── 2.5) 尝试从 taxonomy 覆盖 industry_name ────────────────────
+    compiled_dir = _find_compiled_dir()
+    if compiled_dir and code:
+        try:
+            taxonomy = _extract_stock_taxonomy(code, stock_name, compiled_dir)
+            if taxonomy:
+                # 用第一个 taxonomy 标签作为 industry_name（如"光伏设备"）
+                # 替代 fetcher 的不准确分类（如"化学制品"）
+                industry_name = taxonomy[0]
+        except Exception:
+            pass
+
     if not industry_name:
         industry_name = "综合"
 
     # ── 3) 扫描 wiki 行业页面 ────────────────────────────────────────
     compiled_dir = _find_compiled_dir()
+    industry_pages_scored: List[Tuple[Path, int]] = []
+    industry_pages: List[Path] = []
     if compiled_dir and industry_name:
         try:
-            industry_pages = _scan_industry_pages(industry_name, compiled_dir)
+            industry_pages_scored = _scan_industry_pages(
+                industry_name, compiled_dir, stock_name=stock_name, code=code,
+            )
+            industry_pages = [p for p, _ in industry_pages_scored]
         except Exception as e:
             logger.warning(f"scan_industry_pages failed: {e}")
 
@@ -591,7 +939,10 @@ def _build_markdown(
         compiled_dir = _find_compiled_dir()
         if compiled_dir:
             pages_shown = _scan_industry_pages(industry_name, compiled_dir, max_files=4)
-            for p in pages_shown:
+            for p, score in pages_shown:
+                # 跳过低分和 placeholder 页面
+                if score < 60:
+                    continue
                 try:
                     rel_path = str(p.relative_to(compiled_dir))
                 except ValueError:
