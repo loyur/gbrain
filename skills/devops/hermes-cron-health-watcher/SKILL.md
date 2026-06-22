@@ -134,6 +134,18 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - 命中 `unified-upgrader-weekly` rc=2 → 已派青龙修复（PID 56516，session proc_48f1338b2bad）
 - 完整诊断 + 字节级取证 + 修复模板 + batch rollback 副作用分析详见 `references/cron-unified-upgrader-malformed-smoke-cmd.md`
 
+## 已知预期 error（不派工）：auto-evolution dispatcher BLOCKED + exit 1
+
+`8ab3eccd-36a3-4099-a0b6-f1c702e31039`（自动进化任务 dispatcher）在以下情况报 `last_status=error` + `Script exited with code 1`：
+
+- stderr 末尾含 `status: final_blocked` + stdout 含 `BLOCKED`
+- 错误含 `Outcome: BLOCKED` / `No commit reason: unrecognized baihu output, no execution evidence`
+- heal_state `consecutive_failures=0`（不是真正的连续失败）
+
+**这是预期行为**：dispatcher 检测白虎(baihu)执行结果后发现无 fresh traces / 无 commit / 无执行证据，判定"无变化日，无需执行"，以 `BLOCKED` 退出。wiki record 和 brief 文件已正常写入，非运行时错误。
+
+**dedup 规则**：`last_error` 含 `final_blocked` + `Outcome: BLOCKED` + `no execution evidence` → 直接跳过，不派青龙，不派朱雀，不在异常表中列出。仅在自愈状态汇总中一笔带过"预期 BLOCKED"。
+
 ## 必读证据
 
 ```bash

@@ -329,3 +329,18 @@ cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-rev
 - `git log` 看 `scripts/review_gate.sh` 是否含 `cd "$WORKSPACE" && python3 -m skills.rainevo.cli` 模式 → 缺失 = 需要修
 
 **实战背景**（2026-06-17 technical_forecast v2 + stock_report fetcher 港美股升级 4 次派工 commit `f141034d` / `035cce5d` / `65cf9153` / `bf9f3f80` 全部 crystallize 失败 + manual commit 标注）：原 `review_gate.sh` 直接调 `python3 -m skills.rainevo.cli` 不 cd → ModuleNotFoundError → blocker。大象 patch 加 `cd "$WORKSPACE" &&` 前缀 → crystallize 跑通 → 后续 5 个 commit 都能正常 crystallize。
+
+### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
+
+**症状**：`git status --short` 出现 delegate_task brief scope 之外的文件。
+
+**根因**：subagent 有 terminal + file 工具能读写整个 `~/.hermes/` 树，执行中扫描到"过时"内容会主动修改。review_gate 检查代码质量但**不检查 scope 边界**。
+
+**修法**（大象端，commit 前必须执行）：
+1. `git status --short` 逐条对比 brief scope
+2. 越权文件 → `git checkout -- <file>` 或 `rm -rf <dir>`
+3. 只 stage + commit scope 内文件
+
+**预防**：brief 验收段加 `禁止修改本 brief 未列出的文件`。
+
+**案例**：2026-06-22 claude-code 清理 subagent 同时改了 `supremeformless-crawler-arch/SKILL.md` 并新建 `references/`。详见 `hermes-routing-brain` → `references/subagent-scope-violation-2026-06-22.md`。

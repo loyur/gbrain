@@ -241,4 +241,3 @@ hermes --profile <p> --provider <X> --model <Y> --cli --yolo -z "smoke 验证: �
      └─ 无 → 走 fallback override:
             ├─ fallback API 已知 alive → `hermes --profile xuanwu --provider <fallback_provider> --model <fallback_model> --cli --yolo -z "..."`
             └─ fallback 也不可达 → 降级派青蛇/青龙/朱雀（按任务语义）
-```

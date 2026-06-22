@@ -218,6 +218,12 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 - **Domain base prompt must defer to overlay** when hardcoded sections conflict with category-specific structure
 - **Cron `no_agent` log empty for wiki compile** — actual output goes to `logs/wiki_compile_router_cron.log`, not the per-job `no_agent` log file
 - **review_gate flags intentional behavior changes as regression** — document rationale and override when verified correct
+- **`compile_config.py` dataclass default ≠ actual fallback** — `_shared.py:get_quality_gate_mode()` has its own `return "shadow"` (line 363). Changing the dataclass default from `"shadow"` to `"hard"` is NOT sufficient; must also fix `_shared.py`'s fallback. Check BOTH files when toggling gate mode.
+- **`compile` command cannot target specific stocks** — it scans ALL raw files in the domain (~7 min for 5000+ finance raws), then compiles only those needing recompilation. `--limit` truncates after scan, not before. To force recompile specific stocks: delete their compiled files + clear compiled state entries, then run full `compile`.
+- **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
+- **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
+- **compiled state coverage < 20%** — `finance/state/compiled_state_finance.json` only tracks ~946 sources out of 5000+ raws. Most files recompile via mtime check. Deleting compiled file without clearing state may still skip recompile if state entry exists with matching content hash.
+- **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 

@@ -107,6 +107,22 @@ python3 -m skills.unified_upgrader.cli dry-run
 - 更新后必须 smoke test
 - smoke 失败自动回滚
 
+## Usage-Aware 动态优先级（方向 A：skill-index 联动）
+
+unified-upgrader 在 `run --all` 时自动读取 `reports/skill-index/latest.json`（max_age=8天），为 auto_update=true 组件叠加使用频率感知：
+
+| skill-index 分类 | 对 auto_update=true 组件的影响 | Priority |
+|---|---|---|
+| Core（高频） | 正常更新，最先处理 | 0 |
+| Occasional（偶尔） | 正常更新，次优先级 | 1 |
+| Standby（待命） | 降级为 dry-run，status=`usage-aware-held` | 2 |
+| Unused（长期未用） | 降级为 dry-run，status=`usage-aware-held` | 3 |
+| 无 SKILL.md 匹配 | 保持 registry.yaml 原行为（priority=999） | 999 |
+
+**映射策略**：组件名精确匹配 skill-index skill name → 子串包含模糊匹配（取最短名称优先）。skill-index 数据缺失/过期时静默 fallback 到原行为。
+
+**前提**：auto_update 组件需有对应 SKILL.md（被 skill-index 追踪），否则永远走 fallback。报告新增 Usage Class / Priority 列和独立 Usage-Aware Held section。
+
 ## 与旧脚本的关系
 
 - `scripts/cron/weekly_skill_upgrade_sunday.sh`：保留共存，不删。Phase 5 评估后决定是否 deprecate。

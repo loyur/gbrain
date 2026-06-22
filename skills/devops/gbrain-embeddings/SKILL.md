@@ -17,7 +17,7 @@ Configure, switch, and troubleshoot gbrain embedding providers. Covers local lla
 
 ## Architecture
 
-- **Embedding runs through Ollama** (port 11434), model `gte-Qwen2-1.5B-instruct-Q4_K_M-1536` (1536d)
+- **Embedding runs through Ollama** (port 11434), model `bge-m3` (1024d)
 - **27B chat/completion model:** standalone llama-server (port 18085) — separate from embedding
 - **12B model deprecated and removed** (`hermes-gemma4-12b-sidecar` + `smallcode-llama` provider)
 - **User preference:** local embedding preferred over cloud API
@@ -27,10 +27,36 @@ Configure, switch, and troubleshoot gbrain embedding providers. Covers local lla
 
 ### Architecture
 
-- Ollama (port 11434) manages the embedding model `gte-Qwen2-1.5B-instruct-Q4_K_M-1536`
-- gbrain config: `embedding_model: "llama-server:<model-id>"`, `embedding_dimensions: 1536`
-- `provider_base_urls: {"llama-server": "http://127.0.0.1:11434/v1"}`
-- Hermes `llama` provider config: `key_env: HERMES_OLLAMA_KEY` (NOT `LLAMA_API_KEY`)
+- Ollama (port 11434) manages the embedding model `bge-m3` (1024d)
+- gbrain config: `embedding_model: "ollama:bge-m3"`, `embedding_dimensions: 1024`
+- `provider_base_urls: {"ollama": "http://127.0.0.1:11434/v1", "llama-server": "http://127.0.0.1:11434/v1"}`（两个 key 指向同一 Ollama）
+- Hermes `llama` provider config: `key_env: HERMES_OLLAMA_KEY`（NOT `LLAMA_API_KEY`）
+
+### 配置修改后必须重启 rainevo server（stale config 坑）
+
+`~/.gbrain/config.json` 改了 `embedding_model` / `embedding_dimensions` / `provider_base_urls` 后，**正在运行的** rainevo/gbrain server（`bun src/cli.ts serve`，端口 3133）**不会自动重载**——它启动时把这些字段缓存在内存里。后续 `put_page` 会继续报旧模型名（如 `model "gte-Qwen2-1.5B-instruct-Q4_K_M-1536" not found`），即使 config 文件和 Ollama 都已切到新模型。
+
+**诊断**：
+```bash
+# Config 看起来对
+cat ~/.gbrain/config.json | python3 -m json.tool | grep embedding_model
+# 但 put_page 还是报旧模型 → 服务进程是旧配置（2026-06-22 实测）
+```
+
+**修复流程**（每次切 embedding 后必走）：
+```bash
+# 1. 找 rainevo server PID
+lsof -i :3133
+# 2. 杀掉（Hermes gateway 不自动重启 MCP server，需要手动 spawn）
+kill <PID>
+# 3. 重启（用 terminal background=true 跟踪生命周期）
+cd ~/.hermes/skills/rainevo/gbrain && bun src/cli.ts serve
+# 4. 验证端口监听
+sleep 3 && lsof -i :3133
+# 5. 写一个 probe 页面验证 embedding 走通（test slug，写完即删）
+```
+
+**预防**：切 embedding 配置后第一件事就是 kill + restart server；改 config 但忘重启是最常见的"明明配置对为什么还报旧错"原因。
 
 ### Pitfalls
 

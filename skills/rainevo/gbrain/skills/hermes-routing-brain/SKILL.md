@@ -1642,7 +1642,6 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
   - 复杂教训额外 patch `hermes-cron-ops` 坑（如 I-001 patch 坑 8a/8b/13/14）
   - 主公若明示不 crystallize（如"先观察一周再说"）→ 听主公，跳过 crystallize 步骤
 
-
 ## 按需引用
 
 只在需要时读取：
@@ -1821,4 +1820,3 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
   - 大象 brief 写"无条件 `env -u CODEX_API_KEY`" → 27B 主动改条件式 → 避免 CI 误伤
   - 浪费 ~3 min（重写 brief 解释 sentinel 探测）
   - 教训：以后改鉴权/凭证/配置类工具，brief 必加"sentinel detection"段
-

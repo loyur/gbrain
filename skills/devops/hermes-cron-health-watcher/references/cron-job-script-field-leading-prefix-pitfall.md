@@ -205,3 +205,16 @@ for j in data['jobs']:
   # 3. 若 BACKUP 带前导 + CURR 无前导 → 「post-fix dedup」闭环证据成立
   ```
   把这段加进 watcher 启动时的取证 prompt，可让后续 6h 巡检直接拿到 curator 备份的「创建时原值」做对比，减少「经验推断」的不确定性。
+
+### 2026-06-22 12:00 巡检 — `43695f51dda8` skill-index-weekly（飞书 origin 创建，直接修复非 dedup）
+
+- **last_error**: `Script not found: /Users/loyuruan/.hermes/scripts/scripts/skill_index_cron.sh`
+- **jobs.json `script`**: `scripts/skill_index_cron.sh`（**带前导**）→ 修正为 `skill_index_cron.sh`
+- **创建方式**: 飞书 origin（`origin.platform=feishu`），非朱雀 plan 模板 → **触发场景 3**（人工/脚本通过 cron 创建时传错）
+- **与 0bea68e1a538 系列的区别**：
+  - 0bea68e1a538 是朱雀 plan 模板创建 → 修 plan 模板可预防
+  - 本例是飞书 origin 直接创建 → 无中间 plan 模板，修复只需改 jobs.json，无根治链路（下次通过飞书创建同类 job 时仍可能复发）
+  - 本例 **不命中 dedup**（当前 jobs.json 仍带前导 + 有 fix commit `794c4918` post-failure）→ 正常派青龙修复
+- **fix commit**: `794c4918` — `fix(self-heal): 43695f51dda8 skill-index-weekly script path duplicate`
+- **next_run_at**: 2026-06-29T09:00（周一，7d 后验证）
+- **预防启示**: 飞书 origin 创建的 cron job 的 `script` 字段由创建时的 prompt/指令决定；需确保飞书端创建 cron 的指令模板（如有）中 `script:` 不带前导 `scripts/`

@@ -539,7 +539,6 @@ diff <(grep -A3 "Based on gbrain" ~/<your-fork>/skills/brain-ops/SKILL.md) \
      <(grep "v[0-9]" ~/gbrain/skills/migrations/ | tail -3)
 ```
 
-
 ## v0.36.5.0 — Free-form secret inheritance for shell jobs calling `gbrain` CLI
 
 **The change.** Shell-job params get a new `inherit:` field. Pass any
