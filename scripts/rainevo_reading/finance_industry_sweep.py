@@ -233,8 +233,14 @@ def gate_frontmatter(entry_text: str, required: List[str]) -> bool:
 def run_fxbaogao(
     cmd_args: List[str],
     timeout: int = 30,
+    max_retries: int = 3,
 ) -> Dict[str, Any]:
-    """Run fxbaogao CLI and parse JSON output.
+    """Run fxbaogao CLI and parse JSON output, with 300013 限速 retry.
+
+    朱雀方案（2026-06-22）：限速触发后指数退避 2s/4s/8s，最多 3 次。
+    - 仅针对 fxbaogao code 300013（"请求超速"）做 retry；
+    - 其他 code 错误仍 fast-fail（保留原有行为）。
+    - retry 节奏：2^(attempt+1) 秒，第 1/2/3 次 retry 分别为 2/4/8 秒。
 
     主公 2026-06-22 决策：走 paragraph summary，不抓 PDF 全文（避免付费/限流）。
     """
@@ -245,22 +251,52 @@ def run_fxbaogao(
     if not os.environ.get("FXBAOGAO_API_KEY"):
         raise EnvironmentError("FXBAOGAO_API_KEY not set (required for fxbaogao CLI)")
 
-    proc = subprocess.run(
-        [FXBAOGAO_BIN, *cmd_args, "--json"],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        env=os.environ.copy(),
-    )
-    if proc.returncode != 0:
-        # CLI may exit 0 even on auth errors; check stderr
-        err_msg = proc.stderr.strip() or proc.stdout.strip()
-        raise RuntimeError(f"fxbaogao {' '.join(cmd_args)} failed: {err_msg[:200]}")
+    last_error: Optional[Exception] = None
+    for attempt in range(max_retries + 1):
+        proc = subprocess.run(
+            [FXBAOGAO_BIN, *cmd_args, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=os.environ.copy(),
+        )
 
-    try:
-        return json.loads(proc.stdout)
-    except json.JSONDecodeError as e:
-        raise RuntimeError(f"fxbaogao returned non-JSON output: {proc.stdout[:200]}") from e
+        # 解析 stdout（即使 returncode != 0 也尝试解析，以便识别 300013）
+        result: Optional[Dict[str, Any]] = None
+        if proc.stdout:
+            try:
+                result = json.loads(proc.stdout)
+            except json.JSONDecodeError:
+                result = None
+
+        # 300013 限速触发 → 指数退避重试
+        if isinstance(result, dict) and result.get("code") == 300013:
+            if attempt >= max_retries:
+                # retry 次数耗尽，抛错
+                raise RuntimeError(
+                    f"fxbaogao {' '.join(cmd_args)} code=300013 retries exhausted ({max_retries} retries)"
+                )
+            wait_seconds = 2 ** (attempt + 1)  # 2s / 4s / 8s
+            log(
+                f"  fxbaogao retry {attempt + 1}/{max_retries}: code=300013 (rate-limit) → sleep {wait_seconds}s"
+            )
+            time.sleep(wait_seconds)
+            last_error = RuntimeError(f"fxbaogao code=300013 after {attempt + 1} retries")
+            continue
+
+        # 非 300013 错误：CLI returncode != 0 → fast-fail（保留原行为）
+        if proc.returncode != 0:
+            err_msg = proc.stderr.strip() or proc.stdout.strip()
+            raise RuntimeError(f"fxbaogao {' '.join(cmd_args)} failed: {err_msg[:200]}")
+
+        # returncode==0 但 stdout 非 JSON（兜底）
+        if not isinstance(result, dict):
+            raise RuntimeError(f"fxbaogao returned no JSON: {proc.stdout[:200]}")
+
+        return result
+
+    # 理论不会到这里；兜底
+    raise last_error or RuntimeError(f"fxbaogao {' '.join(cmd_args)} retries exhausted")
 
 
 def fxbaogao_search(keyword: str, time_window: str, orgs: Optional[List[str]] = None) -> List[Dict[str, Any]]:
@@ -595,8 +631,14 @@ def sweep_keyword(
             continue
 
         # 3. fxbaogao paragraph 获取 summary
+        # 朱雀方案关键修复：RATE_LIMIT_LOCK 包裹整个 paragraph 调用（含 subprocess.run + 1.0s sleep 节奏），
+        # 而不是只锁 sleep。原实现只锁 sleep → 35 路并发 subprocess.run 同时打 server 触发 300013。
         try:
-            para_data = fxbaogao_paragraph(str(report_id_raw), keyword)
+            with RATE_LIMIT_LOCK:
+                para_data = fxbaogao_paragraph(str(report_id_raw), keyword)
+                # 锁内补 sleep 节奏（rate_limit_ms 默认 1000ms = 1 QPS，server 容忍线内）
+                if rate_limit_ms > 0:
+                    time.sleep(rate_limit_ms / 1000.0)
         except Exception as e:
             log(f"  WARN: fxbaogao paragraph failed for reportId={report_id_raw}: {e}")
             continue
@@ -646,10 +688,9 @@ def sweep_keyword(
                 "path": str(written_path.relative_to(WORKSPACE_ROOT)) if not dry_run else f"[dry-run] {filename}",
             })
 
-        # rate limit（RATE_LIMIT_LOCK 强制串行化 — 全脚本共享同一节奏）
-        if rate_limit_ms > 0:
-            with RATE_LIMIT_LOCK:
-                time.sleep(rate_limit_ms / 1000.0)
+        # rate limit 已移到 fxbaogao_paragraph 调用处（在 RATE_LIMIT_LOCK 内），
+        # 这样 sleep 节奏与 subprocess.run 共享同一锁，server 端只见 1 QPS。
+        # （朱雀方案 §1 修复点 3）
 
     return written
 
@@ -692,8 +733,9 @@ def sweep_one_industry(
     log(f"[{industry}] mode={args.mode} time_window={time_window} keywords={len(all_keywords)} subcategory={subcategory}")
 
     written: List[Dict[str, Any]] = []
-    # 中层并发：单维度内 keyword 并行（max_workers=5；77 路 → 35 路实际并发 + Lock 串行化 sleep）
-    with ThreadPoolExecutor(max_workers=5, thread_name_prefix=f"kw-{industry}-") as kw_ex:
+    # 中层并发：单维度内 keyword 并行
+    # 朱雀方案：max_workers 5 → 3（35 路 → 6 路，配合顶层 2 路 = 6 路总并发，RATE_LIMIT_LOCK 包裹整个 paragraph 后 server 端只见 1 QPS）
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix=f"kw-{industry}-") as kw_ex:
         futures = {
             kw_ex.submit(
                 sweep_keyword,
@@ -759,8 +801,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--rate-limit-ms",
         type=int,
-        default=200,
-        help="每次 fxbaogao 调用间隔（ms），防 rate limit（默认 200）",
+        default=1000,
+        help="每次 fxbaogao paragraph 调用间隔（ms），防 rate limit（默认 1000，朱雀方案 QPS=1.0）",
     )
     parser.add_argument(
         "--report-path",
@@ -809,8 +851,9 @@ def main() -> int:
     log(f"State dir:    {SWEEP_STATE_DIR.relative_to(WORKSPACE_ROOT)}")
 
     # 跑 sweep — 顶层并发：维度并行
+    # 朱雀方案：max_workers 7 → 2（35 路 → 6 路，瞬时并发下降，避免 300013 限速）
     all_written: List[Dict[str, Any]] = []
-    max_workers = 7 if args.industry == "all" else 1   # 单维度时不浪费线程
+    max_workers = 2 if args.industry == "all" else 1   # 单维度时不浪费线程
     with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="industry-") as ex:
         futures = {
             ex.submit(
