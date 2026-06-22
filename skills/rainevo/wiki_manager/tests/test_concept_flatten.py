@@ -51,7 +51,7 @@ class TestCompiledTargetPathFlatten:
             ("消费医药", "白酒", "贵州茅台.md"),
             ("新能源", "光伏", "东方盛虹.md"),
             ("金融地产", "银行", "跨境资金.md"),
-            ("市场热点", "每日复盘", "0510围观记录.md"),
+            ("散户情绪", "赚钱效应", "0510围观记录.md"),
             ("方法论", None, "投资框架.md"),
         ],
     )
@@ -81,6 +81,52 @@ class TestCompiledTargetPathFlatten:
         assert rel.parts[0] == "高端制造"
         # subcategory should appear in filename via _finance_concept_wiki_stem
         assert "军工" in rel.parts[1], f"Expected '军工' in filename, got {rel.parts[1]}"
+
+
+# ---------------------------------------------------------------------------
+# 1b. _compiled_target_path allow-list 总闸 (2026-06-22 主公铁律:
+#     compiled 目录必须严格对应 index.md 现有分类, 不准新建目录)
+# ---------------------------------------------------------------------------
+
+class TestCompiledTargetPathAllowListGuard:
+    """compiled 目录必须 ∈ domain allow-list, 否则拒绝写入 (ValueError)。
+
+    覆盖日期目录 bug 根因: LLM 曾把会话日期当 category (如 "2026-06-20"),
+    导致创建 ai/compiled/2026-06-20/ 不合规目录。
+    """
+
+    @pytest.mark.parametrize(
+        "domain,illegal_category",
+        [
+            ("ai", "2026-06-20"),
+            ("ai", "2026-06-21"),
+            ("ai", "随便编的"),
+            ("finance", "市场热点"),
+            ("finance", "2026-06-20"),
+            ("reading", "不存在"),
+        ],
+    )
+    def test_rejects_category_not_in_allowlist(self, domain, illegal_category):
+        """非法 category (日期/不存在/已撤销) 必须抛 ValueError。"""
+        raw = _mock_path(f"/tmp/raw/{illegal_category}/file.md")
+        target_root = Path(f"/tmp/test_wiki/{domain}/compiled")
+        with pytest.raises(ValueError, match="不在.*allow-list"):
+            _compiled_target_path(target_root, domain, illegal_category, raw)
+
+    def test_accepts_legal_ai_category(self):
+        """合法 ai 分类正常返回路径, 不抛异常。"""
+        raw = _mock_path("/tmp/raw/hermes-session/20260620_160.md")
+        target_root = Path("/tmp/test_wiki/ai/compiled")
+        result = _compiled_target_path(target_root, "ai", "记忆系统", raw)
+        assert "记忆系统" in result.parts
+
+    def test_xiaozuowen_redirected_to_daily_info(self):
+        """小作文 alias 归入「每日信息汇总」, 不创建 小作文/ 目录。"""
+        raw = _mock_path("/tmp/raw/段子/2026-06-22.md")
+        target_root = Path("/tmp/test_wiki/finance/compiled")
+        result = _compiled_target_path(target_root, "finance", "小作文", raw)
+        assert "每日信息汇总" in result.parts
+        assert "小作文" not in result.parts
 
 
 # ---------------------------------------------------------------------------

@@ -1344,8 +1344,10 @@ def _compiled_target_path(
     raw_path: Path,
     subcategory: str | None = None,
 ) -> Path:
+    # 小作文/段子 归入「每日信息汇总」(2026-06-22 主公明确: 以 index.md 为准,
+    # finance 只允许 index.md 列出的分类; 小作文是「每日信息汇总」的 alias)
     if domain == "finance" and category == "小作文":
-        return target_root / "小作文" / f"{date.today().isoformat()}-小作文.md"
+        category = "每日信息汇总"
     target_dir = _compiled_target_dir(target_root, domain, category)
     if domain == "finance" and category == "每日信息汇总":
         target = target_dir / f"{datetime.now().date().isoformat()}.md"
@@ -1361,4 +1363,20 @@ def _compiled_target_path(
         raise ValueError(
             f"compiled 禁止二级以上子目录：{target}"
         )
+    # ALLOW-LIST 总闸 (2026-06-22 主公铁律): compiled 目录必须严格对应 index.md
+    # 现有分类, 不准新建目录。category 不在 domain allow-list → 拒绝写入。
+    # 校验落在最终路径上, 覆盖 LLM/script/stock_merge/直传所有来源。
+    # 放行 "pending": 内部暂存标记, compiler.py 在 target_candidates 阶段会清空,
+    # 实际不落盘 (不会创建 compiled/pending/ 目录)。
+    if domain in ("ai", "finance", "reading"):
+        actual_category = parts[0] if parts else category
+        if actual_category == "pending":
+            return target
+        allowed = get_classification_rules().domain_categories(domain)
+        if allowed and actual_category not in allowed:
+            raise ValueError(
+                f"compiled 目录 [{actual_category}] 不在 {domain} 域 allow-list "
+                f"(共 {len(allowed)} 个合法分类); 不准新建目录。"
+                f"如需新增分类, 请先更新 index.md + wiki_classification.yaml 并获授权。"
+            )
     return target
