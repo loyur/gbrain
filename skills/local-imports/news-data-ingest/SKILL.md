@@ -26,6 +26,15 @@ description: 当需要把外部抓取到的少量/单条 A 股财经/股票相�
 
 5. **msg_id 生成**：必须是稳定可复算的哈希（建议 `prefix + sha256(source|url|title[:120])[:32]`），保证 ON CONFLICT upsert 幂等。雪球/微信等不同来源用不同前缀（如 `xq:` / `ps:`）方便溯源。
 
+6. **stock_names 错配是常见故障，不只 OCR 来源**。两种成因：
+   - **OCR sidebar 污染**：调研纪要/雪球 OCR 文本带"相关推荐/热门文章"侧栏，被 `parse_stock_codes` + 27B 一起抽走。识别信号：`stock_names` 出现原 content 没出现过的名字（如"上海家化"），或 `stock_codes` 数量 > 1 且跨板块。
+   - **`build_stock_json_from_codes` 名字 lookup 错配**：即使 content 干净（如微信公众号正文），`normalize_ts_code` 拿到正确 ts_code 后，`build_stock_json_from_codes` 在 stock_basic 表里 fuzzy match 时会把同前缀/相邻代码的股票名拿来（典型例子：601336.SH 应该是新华保险，配成了"新华医疗"；300059.SZ 应该是东方财富，配成了"东方创业"）。识别信号：`stock_codes` 长度看似合理，但 `stock_names` 出现 content 里搜不到的板块名/股票名。
+   - **修复入口**都是 `manual_stock_codes` 显式覆盖（见模板）或入库后 SQL UPDATE。**不要重跑 27B**——错配不在 27B，而在 stock_basic 模糊匹配环节。详见 `references/ocr-sidebar-pollution.md` 和 `references/stock-name-mismatch.md`。
+
+7. **验证 SQL 的"最近一条"陷阱**。`ORDER BY pub_date DESC LIMIT 1` 在按 `ps:`/`xq:` 这类前缀筛时，如果同一天有多条入库（不同时间戳），返回的会是当天最晚写入的那条，**未必是你刚插入的那条**。永远用 `WHERE msg_id = '<your_msg_id>'` 精查；只在确认库内当天只有你这一条时才用 `LIMIT 1`。
+
+8. **`build_stock_json_from_codes` 返回的 key 是 `ts_code` 不是 `code`**。模板里写 `s["code"]` 会抛 `KeyError`——inspect 阶段打印每条记录时必须用 `s.get("ts_code")`。`stock_names = [s["name"] for s in stocks]` 这行没问题（只用 name），但任何遍历打印/再加工 stocks 列表的代码都用 `ts_code` 取。
+
 ## 最小可工作模板
 
 ```python
@@ -57,14 +66,22 @@ def build_msg_id(source_prefix: str, url: str, title: str) -> str:
     return f"{source_prefix}:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
-def ingest_one(*, url, title, content, pub_date, author, source_label, category, source_prefix="ps"):
+def ingest_one(*, url, title, content, pub_date, author, source_label, category,
+               source_prefix="ps", manual_stock_codes=None):
+    """
+    manual_stock_codes: list[str] | None
+        显式指定 stock_codes（覆盖 27B + 解析结果），用于 OCR sidebar 污染场景。
+        例：manual_stock_codes=["688310.SH"]
+        - 仍会跑 27B 预处理（拿 summary/sentiment），但 stock_codes/stock_names 用本参数覆盖
+        - 内部仍走 normalize_ts_code + dedup
+    """
     msg_id = build_msg_id(source_prefix, url, title)
     pub_date_dt = pub_date if isinstance(pub_date, datetime) else datetime.fromisoformat(pub_date)
 
-    # 1) 解析股票代码
+    # 1) parse stock codes from title + first 500 chars
     stock_codes_initial = parse_stock_codes(title + " " + content[:500])
 
-    # 2) 构造 NewsItem
+    # 2) build NewsItem
     item = NewsItem(
         msg_id=msg_id, title=title, content=content, pub_date=pub_date_dt,
         source=source_label, category=category, url=url,
@@ -72,17 +89,26 @@ def ingest_one(*, url, title, content, pub_date, author, source_label, category,
         extra={"author": author},
     )
 
-    # 3) 27B 预处理（原地修改 item.extra）
+    # 3) 27B preprocess (in-place mutates item.extra)
     preprocess_news_item(item, source_name=category)
 
-    # 4) 合并股票代码（27B 输出 + 初始解析，归一去重）
+    # 4) merge stock codes:
+    #    - manual_stock_codes (highest priority, OCR noise override)
+    #    - initial parse + 27B output (normalize, dedup)
     llm_codes = (item.extra.get("llm_preprocess", {}) or {}).get("stock_codes", []) or []
-    merged = []
-    seen = set()
-    for c in (stock_codes_initial + llm_codes):
-        n = normalize_ts_code(c)
-        if n and n not in seen:
-            seen.add(n); merged.append(n)
+    if manual_stock_codes:
+        merged = []
+        seen = set()
+        for c in manual_stock_codes:
+            n = normalize_ts_code(c)
+            if n and n not in seen:
+                seen.add(n); merged.append(n)
+    else:
+        merged, seen = [], set()
+        for c in (list(stock_codes_initial) + list(llm_codes)):
+            n = normalize_ts_code(c)
+            if n and n not in seen:
+                seen.add(n); merged.append(n)
     stocks = build_stock_json_from_codes(merged)
     stock_names = [s["name"] for s in stocks]
     item.stock_codes = sanitize_postgres_text(merged)
@@ -138,6 +164,9 @@ def ingest_one(*, url, title, content, pub_date, author, source_label, category,
 ## 触发场景
 
 - 用户直接发一个雪球 / 微信公众号 / 调研纪要 URL 并说"爬取并入库"
+- 用户要求从发现报告(fxbaogao)搜索/获取研报摘要 → 读 `references/fxbaogao-cli.md` 获取 CLI 用法和入库方案
+- 入库后 `stock_names` 出现 content 里没有的股票名（OCR 抓取了"相关推荐"侧栏） → 读 `references/ocr-sidebar-pollution.md` 看修复 SQL + 预防脚本
+- 入库群聊汇总类公众号（如"25个炒股群围观记录"），27B 抽不全 + 错配名 → 读 `references/group-chat-aggregate-ingest.md` 看 manual_stock_codes 模板 + 错配修复 SQL
 - cron 漏抓但用户手动补一条
 - 测试环境灌 demo 数据
 
@@ -153,14 +182,61 @@ def ingest_one(*, url, title, content, pub_date, author, source_label, category,
 -- 看 27B 预处理是否落库
 SELECT msg_id, title, sentiment, score,
        extended_fields->'llm_preprocess'->>'summary' AS summary,
-       stock_names
+       stock_names, stock_codes
 FROM news_data
 WHERE msg_id = 'YOUR_MSG_ID';
 ```
 
 如果 `summary` 为 NULL 而入库没报错 → 八成是踩了 Pitfall #1（用了错误的 extra 字典）。
 
+如果 `stock_names` 出现原 content 里没有的板块/股票名 → 踩了 Pitfall #6（OCR sidebar 污染），用 `manual_stock_codes` 重跑或见 `references/ocr-sidebar-pollution.md` 的 SQL 修复脚本。
+
+**禁止用 `ORDER BY pub_date DESC LIMIT 1` 当作"刚插入的记录"验证**——同一天可能有多条入库，时间戳更晚的会盖掉你这条。永远精查 msg_id。
+
 ## 何时跳过 27B 预处理
 
 - 测试 / 调试不想等 → `SF_CRAWLER_PREPROCESS_ENABLED=0`
 - 一次性 demo 数据手动塞 `extended_fields` 也行，但**禁止**在生产链路这么干
+
+## OCR / 扫描件入库的 sidebar 噪声坑
+
+**症状**：当 `content` 来源是 OCR 输出的 PDF 扫描件（如 tesseract 处理图像型 PDF），文本里常含 UI 元素（侧边栏推荐文章、广告、热门内容、评论列表、分享栏）。27B 预处理 `parse_stock_codes` / `extract_summary` 会把这些 sidebar 内容当成正文，识别出"额外"的股票代码或主题，污染主记录。
+
+**实例**（2026-06-22 高测股份 NDR 调研纪要入库）：
+- 真实主体：高测股份 (688310.SH)
+- 27B 错误识别：`{600315.SH 上海家化, 688556.SH 高测股份}`（688556 来自 sidebar 另一篇推荐文章标题）
+- 错误原因：OCR 输出保留了页面右侧栏"热门内容"列表（含 `高测股份 (688556 CH) 202632...` 文本片段）
+
+**预防步骤**（OCR 文本入库前必走）：
+1. **OCR 前先裁剪页面**：用 pymupdf 指定 `clip` 矩形只保留正文区域：
+   ```python
+   pix = page.get_pixmap(dpi=200, clip=pymupdf.Rect(0, 0, page.rect.width, page.rect.height * 0.85))
+   ```
+2. **OCR 后做 sidebar 清洗**：用关键词（"热门内容"、"下载APP"、"用户登录"、"评论区"、"分享"、"展开"）split content 取前半；或用 27B 自身做一次"主文本提取"prompt
+3. **加 manual_stock_codes 覆盖**（推荐）：扩展 `ingest_one` 接受 `manual_stock_codes` 参数，绕过 27B 的 stock_codes 解析，强制写入已知正确代码：
+   ```python
+   def ingest_one(*, manual_stock_codes=None, **kwargs):
+       ...
+       if manual_stock_codes:
+           merged = [normalize_ts_code(c) for c in manual_stock_codes if normalize_ts_code(c)]
+           merged = list(dict.fromkeys(merged))  # dedup, keep order
+       ...
+   ```
+
+**补救（已入库记录）**：用 SQL 直接覆盖 `stock_codes` / `stock_names`（ad-hoc 修正，不重跑 27B）：
+```sql
+UPDATE news_data
+SET stock_codes = ARRAY['688310.SH'],
+    stock_names = ARRAY['高测股份'],
+    stocks = '[{"code":"688310.SH","name":"高测股份"}]'::jsonb,
+    updated_at = NOW()
+WHERE msg_id = 'ps:YOUR_MSG_ID';
+```
+
+判断是否需要修正的 SQL：
+```sql
+SELECT msg_id, title, stock_names, content
+FROM news_data
+WHERE msg_id = 'ps:YOUR_MSG_ID'
+  AND array_length(stock_codes, 1) > 1;
+```

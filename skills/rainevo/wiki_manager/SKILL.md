@@ -72,6 +72,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 编译系统有两套模板文件，**更新错了地方等于没更新。**
 
+- **Wiki compiled 批量清理**：见 `references/wiki-batch-cleanup.md`（`~/.hermes/scripts/wiki_cleanup_batch.py`，清理冲突与待核实/Manual Notes/cross_references 灌水，含 5 个 pitfall）
 - **`templates/stock_analysis.md`** → 人工参考文档，**零 Python 代码引用**
 - **`prompts/finance/个股分析.md`** → 编译流水线实际加载的 LLM 指令（通过 `_load_prompt()`）
 
@@ -771,6 +772,118 @@ Wiki 编译产物的 git 归属容易混淆：
 2. `git reset HEAD -- <deleted prompts files>` 取消 D 暂存（避免进 commit）
 3. `git add .gitignore && git commit -m "chore(gitignore): exclude wiki_manager prompts" .gitignore`（只 commit gitignore，不 commit prompts 删除）
 4. D 状态保留为 `D `（unstaged），等价满足"wiki 不走 git"
+
+## 个股 Wiki 编译质量保障（2026-06-22 根因分析 + 6 项修复）
+
+### 背景
+2921 个 AUTO-GENERATED 个股 wiki 含大量无关灌水（跨股票招股书、产业链长文、冲突章节、错误板块链接）。朱雀研究定位 3 个核心根因，已全部修复（commit `8eb42f63`）+ pending category bug fix（commit `371159d0`）。
+
+### 修复提交历史
+
+| Commit | 内容 |
+|--------|------|
+| `8eb42f63` | P0-P2 六项修复（quality gate hard + raw 校验 + 链接验证 + 占位合并 + prompt 注入） |
+| `371159d0` | `__pending__` category check 用常量替代硬编码字符串 |
+| `eb57f71` | `_shared.py` gate fallback `"shadow"` → `"hard"` + `stock_merge.py` empty `loaded_files` IndexError 防护 |
+
+### 三大核心根因
+
+| # | 根因 | 定位 | 修复 |
+|---|------|------|------|
+| 🔴A | Quality Gate 默认 **shadow** 模式（只记日志不阻断） | `compile_config.py:123` | `quality_gate_mode: str = "hard"` |
+| 🔴B | Raw 归组只看文件名代码，不验正文一致性 | `stock_merge.py:1212-1241` | body token + frontmatter `related_stocks` 双保险校验 |
+| 🔴C | `_related_sector_pages()` 反向链接无 provenance 验证 | `stock_merge.py:443-462` | 只信任 wiki_manager 编译写入的 sector_page |
+
+### 6 项修复清单（commit 8eb42f63, +48/-6）
+
+| 修复 | 优先级 | 文件 | 效果 |
+|------|--------|------|------|
+| ① Quality Gate hard | P0 | `compile_config.py` | 10 个 blocking codes 真正阻断写入 |
+| ②+④ Raw 内容校验 | P0+P1 | `stock_merge.py` | body 含 stock_code/name 或 frontmatter `related_stocks` 含目标代码才归入；`source-summary` 豁免 |
+| ③ 反向板块链接验证 | P0 | `stock_merge.py` | 只信任 `provenance.workflow` 含 `compile_stock_merge` 或 `generated_by` 含 `wiki_manager` 或 `final_compile == "llm"` |
+| ⑤ 占位合并 | P1 | `normalizers.py` | 逐条"素材不足以得出结论"→ 单个"## 待补充章节" |
+| ⑥ Prompt 注入目标股票信息 | P2 | `normalizers.py` | 编译约束段注入目标 stock code/name，约束 LLM 忽略跨股票资讯 |
+
+### 3-Tier 模型路由（主公 2026-06-22 明确）
+
+重编译个股 wiki 时按难度分 3 批，使用不同模型：
+
+| Tier | 难度判断 | 模型 | 环境变量 |
+|------|----------|------|----------|
+| 1 | 小文件（raw 少、编译简单） | `xunfei/astron-code-latest`（讯飞） | `WIKI_COMPILE_MODEL_CHAIN="xunfei/astron-code-latest"` |
+| 2 | 中等文件 | `zai/glm-4.7` | `WIKI_COMPILE_MODEL_CHAIN="zai/glm-4.7"` |
+| 3 | 大文件（raw 多、编译复杂） | `deepseek/deepseek-v4-flash` | `WIKI_COMPILE_MODEL_CHAIN="deepseek/deepseek-v4-flash"` |
+
+**默认 fallback chain**（不设环境变量时）：`xunfei → glm-4.7 → deepseek`（顺序尝试，按 `llm_config.py:542-546` 的 `_FALLBACK_CHAIN`）。
+
+**路由实现**：`llm_adapter.py` 的 `call_with_fallback()` 通过 `get_llm_route_chain(route)` 获取模型链，`WIKI_COMPILE_MODEL_CHAIN` 环境变量覆盖默认 chain。
+
+### ⚠️ Pitfall — 不要用机械清理脚本代替重新编译
+
+**现象**：大象/青龙面对灌水 wiki 时，第一反应是写 `wiki_cleanup_batch.py` 用正则/规则机械删除"冲突与待核实""Manual Notes"等段落。
+
+**主公纠正（2026-06-22）**："怎么变成直接清理清除了？不是让重新编译吗？"
+
+**根因**：机械清理只治标不治本——编译逻辑没修，下次 cron 编译又会灌水回来。正确的路径是：
+1. **先修编译逻辑**（排查根因 → 修复代码 → review_gate + commit）
+2. **再全量重新编译**（删除 compiled → 重新跑 compile pipeline）
+
+**判断标准**：如果问题出在**编译产物格式/内容**（灌水、幻觉、错误板块），修编译逻辑再重编。如果只是**元数据问题**（tags 清理、provenance 字段），`batch_recompile_stock_pages.py` 足够。
+
+### ⚠️ Pitfall — compile 命令无法定向重编译特定个股
+
+**现象**：`python3 -m skills.rainevo.wiki_manager compile --domain finance --category 个股分析 --limit 50` 不会只编译指定的 50 个 stock。
+
+**根因**（2026-06-22 排查）：
+1. `compile` 子命令先**全量扫描所有 raw 文件**（finance 域 16503 个 raw，仅个股分析 5411 个），通过 `_source_needs_compile()` 逐个判断是否需要重编译。扫描本身需 ~7 分钟。
+2. `--limit N` 是扫描完成后的**截断**，不是跳过扫描。且截断按 raw 扫描顺序，不是按目标 stock 列表。
+3. Raw→Compiled 映射不是 1:1：`raw/个股分析/sz000001-平安银行.md` → `compiled/个股分析/000001.SZ-平安银行.md`，但 `raw/stock/000001/112495_000001.md` 也指向同一 compiled，文件名模式多样。
+4. `_process_stock_raw_group()` 需要 14 个 required params（含 `config`, `compile_state`, `state_lock`, 4 个 callable），直接 Python API 调用极其复杂。
+5. `compiled_state` 覆盖率 < 20%（946 条 source 记录 / 2921 个 compiled），大部分 stock 靠 mtime fallback 判断。
+
+**重编译策略**：
+- **全量重编译**：删除 compiled 目录下全部 AUTO-GENERATED 文件（保留手写 379 个）→ 跑 `compile --domain finance`。接受 ~7 分钟扫描。
+- **分 tier 路由**：先 tier-1（删小文件 + 设讯飞模型 + compile）→ 再 tier-2（中文件 + glm-4.7）→ 再 tier-3（大文件 + deepseek）。但每次 compile 都要全量扫描。
+- **绕过全量扫描**（理想但未实现）：需要写 wrapper 脚本直接调用 `_process_stock_raw_group()`，或给 compile 子命令加 `--target-stock` 选项。
+
+### ⚠️ Pitfall — Quality Gate mode 有双层默认值，只改一处不生效（commit eb57f71）
+
+**现象**：`compile_config.py:123` 已改为 `"hard"`，但实际编译日志仍显示 `SHADOW FAIL`，gate 没有真正阻断。
+
+**根因（2026-06-22 pilot 发现）**：quality gate mode 有**两个**默认值源：
+
+| 位置 | 字段 | 优先级 |
+|------|------|--------|
+| `compile_config.py:123` | `quality_gate_mode: str = "hard"` | 2（config 对象属性） |
+| `_shared.py:363` | `get_quality_gate_mode()` 终极 fallback | 3（config 未传递或值非法时） |
+
+`get_quality_gate_mode()` 的优先级链：`WIKI_COMPILE_QUALITY_GATE` env → `config.quality_gate_mode` → **`"shadow"`（硬编码）**。当 config 对象未正确传递到 `batch.py` 时，回退到 shadow。
+
+**修复**：`_shared.py:363` 的 fallback 从 `"shadow"` → `"hard"`。
+
+**教训**：任何有 env override + config + fallback 三层的配置参数，改 dataclass 默认值不够——必须同时改 fallback 函数的最终兜底值。搜索 pattern：`grep -n 'return.*"shadow"\|return.*"soft"\|return.*"hard"' _shared.py`。
+
+### ⚠️ Pitfall — `loaded_files[0]` IndexError 当所有 raw 被 content mismatch 过滤后（commit eb57f71）
+
+**现象**：编译日志显示 `[compile] SKIP raw_content_mismatch` 跳过了某个 stock 的**所有** raw 文件，紧接着 `IndexError: list index out of range at stock_merge.py:1383`。
+
+**根因**：Fix ②+④ 的 raw 内容校验生效后，某些 stock 的所有 raw 文件都不匹配（全部被跳过），`loaded_files` 变为空列表。但后续代码无防护地访问 `loaded_files[0]`：
+
+```python
+) or loaded_files[0]  # ← IndexError when loaded_files == []
+```
+
+**修复**：`stock_merge.py:1383` 改为 `(loaded_files[0] if loaded_files else None)`，并在 `preferred is None` 时提前 return `{"status": "skipped", "reason": "all_raws_filtered"}`。
+
+**教训**：任何新增的过滤/跳过逻辑都可能把列表清空——下游消费端必须有 empty list 防护。修编译管线时 grep 所有 `[0]` 索引访问，确认上游有 skip 可能的都要加 guard。
+
+### ⚠️ Pitfall — `__pending__` category check 写死字符串（commit 371159d0）
+
+**现象**：`normalizers.py:1379` 用 `actual_category == "pending"` 判断，但实际分类系统用常量 `FINANCE_PENDING_CATEGORY("__pending__")`。当 raw 文件被分类为 `__pending__` 时，检查不通过，编译器崩溃。
+
+**修复**：`if actual_category == "pending"` → `if actual_category in ("pending", FINANCE_PENDING_CATEGORY)`。
+
+---
 
 ## ⚠️ Pitfall — 玄武重编译任务 600s 子代理 timeout 风险（旧慢端点）
 

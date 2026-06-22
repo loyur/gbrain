@@ -87,6 +87,75 @@ metadata:
 3. **大象的"自修 + review gate + auto commit"是"大象自己 SOUL 的变更"**（rules/AGENTS/SOUL）；**不**是白虎的特权。
 4. **朱雀 = 顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出，无执行/提交/外部副作用权限**（2026-06-15 主公重新明确）。主公特别指定或 2 次失败升级时，也只派朱雀研究/出方案；执行落地统一交青龙。
 
+### ⚠️ Pitfall A: Wiki 类任务直派玄武，不要默认派青龙（主公 2026-06-22 实战纠正）
+
+**写代码 + Wiki 入库 混合任务易误派青龙**：当任务包含「写 Python 脚本 + 跑 sweep + 入 `finance/compiled/<industry>/`」时，直觉派青龙（写脚本 + 跑 sweep 听起来是执行活），但**主责 = 玄武**（入 wiki 是 Wiki 维护职责）。
+
+主公原话："不要什么任务都派青龙，要经过派工路由。"
+
+**正确路由**（看任务目标而不是任务形式）：
+| 任务目标 | 主责角色 | 理由 |
+|---|---|---|
+| 往 `compiled/<industry>/` 入 wiki（含 finance/ai/reading/note 任一） | **玄武** | Wiki 维护是玄武本职；不论是否包含代码改动 |
+| 跑 sweep dry-run 不入 wiki | 青龙 | 验证类执行 |
+| 改 `rainevo_reading/` 模块代码 + 测试 | 青龙 | reading 模块主责青龙 |
+| 改 reading 模块代码且涉及入库路径 | 玄武（先） | 入库是 Wiki 维护边界 |
+| 研究 Wiki 维护方案 / 6 重门参数 / 关键词矩阵 | 朱雀 | L4 研究方案 |
+
+**玄武 skill 范围**（已在路由表）：AI wiki 重组 / 8 类固定 / **finance compile** / 索引 / 健康度。
+**玄武 SOUL**：`profiles/xuanwu/SOUL.md` "把材料变成可召回、可维护、可追溯的知识"。
+
+**派工前自检清单**：
+- [ ] 任务目标是"往 `~/.hermes/skills/rainevo/memory/MacClaw/<dir>/` 写文件"吗？ → 玄武
+- [ ] 任务目标是"调用 gbrain / Rainevo / Rainevo crystallize"吗？ → 玄武
+- [ ] 任务目标是"跑脚本 / 改 cron / 改 config / 凭证轮换"吗？ → 青龙
+- [ ] 任务目标是"出方案 / 根因 / 技术取舍"吗？ → 朱雀
+
+参考案例（2026-06-22 finance industry wiki sweep）：
+- 大象先派青龙跑 5 步全套 → 青龙 timeout 600s
+- 拆 Step 1 派青龙 → OK（commit `c61bbcc8`）
+- 拆 Step 2A dry-run 派青龙 → 连续 2 次 timeout
+- **主公纠正**："不要什么任务都派青龙，要经过派工路由"
+- 改派玄武 → 完成脚本并行化（commit `dc50c597`，dry-run 72.7s / 7 维度 244 候选）+ 收尾 review_gate + commit + 飞书
+- 玄武抽检 12-15 条候选质量 → 推荐主公拍板实跑
+
+### ⚠️ Pitfall B: `delegate_task` background 600s timeout 硬上限 + 拆任务原则
+
+**`delegate_task` background 模式 timeout = 600s 硬上限（不可配）**。任何 subagent 任务必须确保 ≤ 600s（10min）完成。
+
+实测算时参考：
+- 简单 IO + 单脚本调用：< 5min
+- 改代码 + smoke test + commit：~5-15min（临界）
+- 跑 sweep / 长批处理 / 多 API 调用：极易超 600s
+
+**拆任务原则**（MEMORY "派工偏好 wiki N 项 follow-up 全部逐项落地串行"，"小项~10-15min 大项~30-60min"）：
+- 单次派工估算 ≥ 10min → **必拆**
+- 拆成 5min / 5min / 5min / ...（每段 ≤ 10min 安全）
+- 拆任务边界 = 验证节点之间拆（review_gate / commit / 飞书）
+
+**自适应降级策略**（subagent 内部 Brief 必含）：
+- 5min 内 1 个子任务未完成 → 降为更小粒度（少维度 / 少关键词 / 单 keyword）
+- 10min 内仍未完成 → 停下报大象（不要硬撑 timeout）
+
+**root cause 诊断**（subagent timeout 时大象自检）：
+1. `git status --short scripts/` 看是否有部分产物（脚本 / 报告）
+2. `ls -la /tmp/<task>_*.md /tmp/<task>_*.json` 看是否有输出文件
+3. `ps aux | grep -E "(python|fxbaogao)"` 看是否有残留进程
+4. 看脚本本身的执行时间估算（API 慢 + 顺序执行 = timeout）
+
+**常见根因 + 修法**：
+- 顺序执行 N×M 子任务 > 600s → ThreadPoolExecutor 并行化（朱雀方案 → 青龙/玄武实施）
+- 单 API 调用慢（fxbaogao 5xx 错误 → hang）→ 加 try/except + retry + timeout 参数
+- 输出文件未生成 → main() 末尾强制 write_text() 到 stdout + tmp 文件（避免 stdout 丢失）
+
+参考案例（2026-06-22 finance_industry_sweep.py 改造）：
+- 现状：顺序 for industry × for keyword ≈ 30-40min > 600s → 3 次 timeout
+- 朱雀出 ThreadPoolExecutor 7×5 并行化方案（`~/.hermes/plans/finance-industry-sweep-parallelize-20260622.md`）
+- 玄武实施：commit `dc50c597`，dry-run 72.7s / 7 维度 244 候选（~25 倍提速）
+- 玄武抽检 12-15 条候选质量 → 推荐实跑
+
+参考 skill：`kanban-orchestrator`（拆任务 + 派工）+ `kanban-worker`（pitfall + edge cases）。
+
 ## 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
 两段式 + 跑/完/阻计数 + 关键行：

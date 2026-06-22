@@ -32,6 +32,47 @@ description: SupremeFormless 爬虫架构速查——各数据源的爬取方式
 - 锁等待 10-42s → 多爬虫并行时锁排队，正常行为，不阻断入库
 - `skip_preprocess=True` → 跳过预处理，不影响入库
 
+### 2026-06-22 新发现：5 次串行 preprocess_lock + env var gate 失效
+
+**症状**：zsxq 抓取 cron 经常 420s 超时（00:00 / 08:00 / 12:00 等多时点）。看日志 `~/.hermes/logs/supremeformless/crawler_runs/zsxq_<timestamp>.log`：
+
+```
+[INFO] preprocess_lock acquired after wait pid=28771 wait_ms=18727.4
+[INFO] preprocess_lock acquired after wait pid=28771 wait_ms=31562.8
+[INFO] preprocess_lock acquired after wait pid=28771 wait_ms=88413.1
+[INFO] preprocess_lock acquired after wait pid=28771 wait_ms=55903.6
+[INFO] preprocess_lock acquired after wait pid=28771 wait_ms=36134.9
+=== [zsxq] TIMEOUT after 420s ===
+```
+
+**根因（双层）**：
+1. **每条 topic 抢一次锁**：`_preprocess_lock()`（`data/crawlers/llm_preprocess.py:968`）调用点（L515、L682）在每条 topic 的 preprocess 循环里，**不是 per-batch 共享**。5 条 topic = 5 次串行等锁，单次 18-88s，加和 ~230s 远超单 page 60s timeout。
+2. **wrapper 升级不到位**：`scripts/cron/no_agent/crawl-XX.sh` 已设 `SF_CRAWLER_PREPROCESS_ENABLED=0`，但 `_preprocess_lock()` 内部**未读这个 env**（只读 `SF_CRAWLER_PREPROCESS_LOCK_PATH`），导致 env 配置与代码行为不一致——降级开关形同虚设。
+
+**诊断模式（从 log 算总等待）**：
+```bash
+# 单个 cron 内总等锁时间（精确诊断）
+grep "preprocess_lock acquired after wait" ~/.hermes/logs/supremeformless/crawler_runs/zsxq_<ts>.log \
+  | awk -F'wait_ms=' '{print $2}' | awk '{s+=$1} END {printf "total_wait=%.1fs across %d locks\n", s/1000, NR}'
+
+# 检查 wrapper env 是否与代码 gate 一致
+grep -rn "SF_CRAWLER_PREPROCESS_ENABLED" ~/.hermes/skills/SupremeFormless/data/crawlers/llm_preprocess.py
+# 若只 grep 到 LOCK_PATH 的 env var，没出现 ENABLED → env 配置与代码不一致
+```
+
+**修复结果（2026-06-22 大象派青龙，已 commit）**：
+- **commit `c59b6629`** — `fix(zsxq-cron): honor SF_CRAWLER_PREPROCESS_ENABLED gate in _preprocess_lock`，单文件 +11 -1
+- **方案 A 已落地**：在 `_preprocess_lock()` 入口加 `if not ENABLED: yield; return` 兜底闸门（belt-and-suspenders，调用点本应在上游短路）
+- **方案 B（per-batch 共享）未做**：留给后续，方案 A 已消除串行等锁
+- **验证**：`SF_CRAWLER_PREPROCESS_ENABLED=0` 时 lockfile 不创建、no fcntl call、~0.06ms；默认行为不变（contention test 仍序列化）
+
+**架构澄清（A 工单 ac2a25ee 自报）**：
+- zsxq CLI 直写 PostgreSQL `news_data` 表（msg_id `zsxq:<group_id>:<topic_id>`），**不写 MacClaw raw markdown**
+- MacClaw raw markdown 同步由独立 ingestion pipeline（玄武）处理，下个 cycle 自动吸收 news_data → raw
+- 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `MacClaw/finance/raw/jych/` 路径
+
+**详细证据与 fix brief**：`references/preprocess-lock-deadlock-2026-06-22.md`
+
 ## 爬虫来源速查
 
 ### 金斧头 / 短评&信息
@@ -59,6 +100,19 @@ description: SupremeFormless 爬虫架构速查——各数据源的爬取方式
 - **方式**：`curl_cffi`（模拟 Chrome TLS 指纹），Nuxt.js SSR 提取数据
 - **不是 browser**，完整浏览器只用于登录
 - **常见问题**：详情页抓取时等 27B preprocess_lock 排队，360s 超时（非网络问题）
+
+### 发现报告（fxbaogao）
+
+- **爬虫**：`data/crawlers/fxbaogao_crawler.py`（**已迁移至 CLI**，2026-06-22 commit `750cb9fc`）
+- **CLI 工具**：`~/.local/bin/fxbaogao`（只需 `FXBAOGAO_API_KEY`，已配在 `.env`）
+  - `fxbaogao search <kw> [--time last1day] [--json]` — 搜索研报，返回 `{reportId, title, orgName, pubTime, paragraphs[]}`
+  - `fxbaogao paragraph <id> --keyword <kw> [--json]` — 获取段落 + summary（keyword 必填）
+  - `fxbaogao pdf-url <id>` / `download <id>` — PDF（不稳定，按需使用）
+  - paragraph 返回的 summary 是结构化 markdown（核心观点/行业背景/财务/风险）
+- **实现方式**：subprocess 调用 CLI（同步，单次 30s timeout），不再需要 asyncio/CloakBrowser/Playwright/login
+- **热门覆盖策略**：10 关键词组合（AI/半导体/新能源/消费/医药/金融/周期/军工/机器人/每日精选），search 去重 + paragraph 补全，`<em>` 标签 strip
+- **入库目标**：`news_data` 表（PostgreSQL），msg_id ON CONFLICT DO NOTHING 去重
+- **参考**：`references/fxbaogao-cli-migration.md`
 
 ### 雪球情绪
 

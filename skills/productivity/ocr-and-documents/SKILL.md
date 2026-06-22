@@ -166,7 +166,69 @@ No extra dependencies needed — pymupdf covers split, merge, search, and text e
 - `web_extract` is always first choice for URLs
 - pymupdf is the safe default — instant, no models, works everywhere
 - marker-pdf is for OCR, scanned docs, equations, complex layouts — install only when needed
-- Both helper scripts accept `--help` for full usage
+- Both helper scripts accept `--help` for full flags
 - marker-pdf downloads ~2.5GB of models to `~/.cache/huggingface/` on first use
 - For Word docs: `pip install python-docx` (better than OCR — parses actual structure)
 - For PowerPoint: see the `powerpoint` skill (uses python-pptx)
+
+## Tesseract on macOS — CLI locale bug, use Python wrapper
+
+**症状**（homebrew tesseract 5.x + tesseract-lang 已装的情况下）：
+```bash
+$ tesseract /tmp/page.png /tmp/page_out -l chi_sim+eng
+Error in fopenReadStream: failed to open locally with tail page.png for filename /tmp/page.png
+Leptonica Error in findFileFormat: image file not found: /tmp/page.png
+Image file �PNG cannot be read!
+Error during processing.
+```
+- `pdftotext` 对 jsPDF 类图像型 PDF 返回空（无文本层）
+- pymupdf `get_text()` 也返回空
+- `tesseract` CLI 报 "file not found" 但文件确实存在
+- 设置 `LC_ALL=C LANG=C` 无效
+- 文件名含中文或路径含特殊字符时也复现
+
+**根因**：tesseract 5.x 二进制（homebrew bottle）调用的 leptonica 在某些 macOS 配置下 path handling 异常，把路径当成二进制流截断。
+
+**绕开方法**：用 `pytesseract` Python 包装器（不走 CLI）：
+```bash
+pip install pytesseract
+```
+
+```python
+import pytesseract
+from PIL import Image
+
+img = Image.open("/tmp/page.png")
+text = pytesseract.image_to_string(img, lang='chi_sim+eng', config='--psm 6')
+# psm 6 = assume uniform block of text; psm 3 = auto (default for mixed)
+```
+
+**验证 tesseract 数据装好**（不装 chi_sim 包装层调用也会报 language not found）：
+```bash
+tesseract --list-langs 2>&1 | grep -E 'chi_sim|chi_tra|eng'
+# 装 brew install tesseract-lang（含 chi_sim/chi_tra/eng 等 163 个）
+```
+
+## jsPDF 类图像型 PDF 处理流程
+
+当 `pdftotext` 和 `pymupdf get_text()` 都返回空、`Producer: jsPDF` 标识时，PDF 是页面→图像→PDF 的生成路径，**无文本层**。完整 OCR 流程：
+
+```python
+import pymupdf, pytesseract
+from PIL import Image
+
+doc = pymupdf.open("scan.pdf")
+pages_text = []
+for i, page in enumerate(doc):
+    # 1) 渲染为高 DPI 图像
+    pix = page.get_pixmap(dpi=200)
+    pix.save(f"/tmp/p{i+1}.png")
+    # 2) OCR（pytesseract 绕开 tesseract CLI locale bug）
+    img = Image.open(f"/tmp/p{i+1}.png")
+    text = pytesseract.image_to_string(img, lang='chi_sim+eng', config='--psm 6')
+    pages_text.append(text)
+
+content = "\n\n".join(pages_text)
+```
+
+**入库前必做**：sidebar/UI 元素（"下载APP"、"热门内容"、"登录"、"分享"、"评论区"、"展开"）仍会保留在 OCR 文本中。若入库到 `news_data`，参考 `news-data-ingest` skill 的"OCR / 扫描件入库的 sidebar 噪声坑"章节做清洗。
