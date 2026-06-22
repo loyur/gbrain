@@ -931,6 +931,168 @@ def _fxbaogao_industry_research(industry_name: str, max_reports: int = 2) -> dic
 
 
 # ════════════════════════════════════════════════════════════════════════
+# 个股细分题材（fxbaogao 个股研报）
+# ════════════════════════════════════════════════════════════════════════
+
+
+def _fxbaogao_stock_themes(code: str, stock_name: str, max_reports: int = 2) -> dict[str, str]:
+    """通过 fxbaogao 个股研报提取细分题材动态。
+
+    与 _fxbaogao_industry_research 的区别：
+      - 行业级：搜行业关键词（"基础化工 行业景气度"），拿行业整体研报
+      - 个股级（本函数）：搜个股名（"万华化学"），拿个股研报，
+        从 paragraph summary 提取细分业务条线（聚氨酯/石化/新材料等）、
+        产品价格变动、产能投产等题材级信号。
+
+    Args:
+        code: 股票代码（如 "600309.SH"）
+        stock_name: 股票名称（如 "万华化学"）
+        max_reports: 最多取几篇研报
+
+    Returns:
+        dict，可能含字段：
+          - themes: 细分题材动态 markdown 段落
+          - source: 来源标注
+        无数据时返回空 dict。
+    """
+    if not stock_name or stock_name == code:
+        return {}
+
+    # Step 1: 搜个股名取最新研报
+    search_result = _run_fxbaogao_cli(
+        "search", stock_name, "--time", "last3mon", "--json",
+    )
+    if not search_result or search_result.get("code") != 0:
+        return {}
+    reports = search_result.get("data", []) or []
+    if not reports:
+        return {}
+
+    # 按时间降序，候选池扩大（部分 summary 可能不含细分题材，需跳过）
+    reports = sorted(reports, key=lambda r: r.get("pubTime", 0), reverse=True)
+    candidates = reports[: max(6, max_reports * 3)]
+
+    # Step 2: 对每篇调 paragraph，提取细分题材段
+    themes_parts: list[str] = []
+    used_orgs: list[str] = []
+    for rpt in candidates:
+        if len(used_orgs) >= max_reports:
+            break
+        rid = rpt.get("reportId")
+        org = rpt.get("orgName", "")
+        if rid is None:
+            continue
+        para_result = _run_fxbaogao_cli(
+            "paragraph", str(rid),
+            "--keyword", stock_name, "--json",
+        )
+        if not para_result or para_result.get("code") != 0:
+            continue
+        data = para_result.get("data", {}) or {}
+        summary = data.get("summary", "")
+        if not summary or len(summary) < 80:
+            continue
+        summary = _strip_em_tags(summary).strip()
+        # 去除代码块包裹
+        summary = re.sub(r"^```(?:markdown)?\s*\n", "", summary)
+        summary = re.sub(r"\n```\s*$", "", summary)
+
+        # 提取细分题材段落：优先匹配含"业务/产品/收入/条线/系列/景气/涨价/
+        # 产能/投产/新材料/新能源"等题材信号的段落
+        theme_segments = _extract_theme_segments(summary)
+        if not theme_segments:
+            continue
+
+        # 标题降级（与行业研报一致）
+        theme_segments = re.sub(r"^#{2,3}\s+", "#### ", theme_segments, flags=re.MULTILINE)
+        # 标注来源机构
+        if org:
+            theme_segments = f"*（{org}）*\n{theme_segments}"
+        themes_parts.append(theme_segments)
+        if org:
+            used_orgs.append(org)
+
+    if not themes_parts:
+        return {}
+
+    # 合并：多篇用 --- 分隔，控制总长度
+    merged = "\n\n---\n\n".join(themes_parts)
+    if len(merged) > 1800:
+        merged = merged[:1800].rstrip() + "…"
+
+    orgs = "、".join(dict.fromkeys(used_orgs))
+    source = f"发现报告个股研报（{orgs}）" if orgs else "发现报告个股研报"
+
+    return {"themes": merged, "source": source}
+
+
+def _extract_theme_segments(summary: str) -> str:
+    """从 paragraph summary 中提取含细分题材信号的段落。
+
+    信号词（任一命中即保留该段）：
+      - 业务条线：业务、条线、系列、板块、收入结构、收入占比
+      - 产品/价格：产品价格、涨价、降价、均价、毛利率、价差
+      - 产能/投产：产能、投产、放量、扩产、项目
+      - 题材概念：新材料、新能源、电池、POE、半导体、AI、高端、国产替代
+    """
+    if not summary:
+        return ""
+
+    theme_signals = [
+        # 业务条线
+        "业务", "条线", "系列", "收入结构", "收入占比", "营收结构",
+        "主营业务", "产品结构", "业务结构",
+        # 产品/价格
+        "产品价格", "涨价", "降价", "均价", "毛利率", "价差", "提价",
+        # 产能/投产
+        "产能", "投产", "放量", "扩产", "项目", "在建",
+        # 题材概念
+        "新材料", "新能源", "电池", "POE", "半导体", "芯片",
+        "AI", "高端", "国产替代", "技术创新", "技术突破", "研发",
+    ]
+
+    # 按 markdown 段落/小节切分（#### / - bullet / 空行分隔的段落）
+    lines = summary.splitlines()
+    kept: list[str] = []
+    current_block: list[str] = []
+
+    def _flush_block():
+        if not current_block:
+            return
+        block_text = "\n".join(current_block).strip()
+        if not block_text:
+            current_block.clear()
+            return
+        # 检查信号词
+        if any(sig in block_text for sig in theme_signals):
+            kept.append(block_text)
+        current_block.clear()
+
+    for line in lines:
+        # heading 开始新 block
+        if re.match(r"^#{1,4}\s+", line):
+            _flush_block()
+            current_block.append(line)
+        elif line.strip() == "":
+            _flush_block()
+        else:
+            current_block.append(line)
+    _flush_block()
+
+    if not kept:
+        # fallback：summary 较短时整体保留
+        if len(summary) < 600 and any(sig in summary for sig in theme_signals):
+            return summary.strip()
+        return ""
+
+    # 合并去重相邻重复段，控制长度
+    result = "\n\n".join(kept)
+    if len(result) > 1200:
+        result = result[:1200].rstrip() + "…"
+    return result
+
+
+# ════════════════════════════════════════════════════════════════════════
 # 网络搜索补充（百度，最后的兜底数据源）
 # ════════════════════════════════════════════════════════════════════════
 
@@ -1096,6 +1258,16 @@ def analyze(code: str) -> PartResult:
             except Exception as e:
                 logger.warning(f"_web_search_industry failed: {e}")
 
+    # ── 5c) 个股细分题材（fxbaogao 个股研报，独立于行业研报） ───────
+    # 无论行业级数据是否齐全，个股细分题材都值得展示（业务条线/产品价格/
+    # 产能投产等是选股核心信号）
+    stock_themes: dict[str, str] = {}
+    if stock_name and stock_name != code:
+        try:
+            stock_themes = _fxbaogao_stock_themes(code, stock_name)
+        except Exception as e:
+            logger.warning(f"_fxbaogao_stock_themes failed: {e}")
+
     # ── 6) 组装 Markdown ──────────────────────────────────────────────
     markdown = _build_markdown(
         code=code,
@@ -1107,6 +1279,7 @@ def analyze(code: str) -> PartResult:
         wiki_valuation=wiki_valuation,
         industry_page_count=len(industry_pages),
         fxbaogao_data=fxbaogao_data,
+        stock_themes=stock_themes,
         web_data=web_data,
         has_wiki=has_wiki,
     )
@@ -1122,6 +1295,7 @@ def analyze(code: str) -> PartResult:
             "has_wiki": has_wiki,
             "industry_page_count": len(industry_pages),
             "has_fxbaogao": bool(fxbaogao_data.get("viewpoint")),
+            "has_stock_themes": bool(stock_themes.get("themes")),
             "has_web": bool(web_data.get("trend")),
         },
     )
@@ -1142,6 +1316,7 @@ def _build_markdown(
     wiki_valuation: str,
     industry_page_count: int,
     fxbaogao_data: dict[str, str],
+    stock_themes: dict[str, str],
     web_data: dict[str, str],
     has_wiki: bool,
 ) -> str:
@@ -1188,6 +1363,13 @@ def _build_markdown(
         lines.append(fxbaogao_data["viewpoint"])
         lines.append("")
 
+    # ── 细分题材动态（个股级，fxbaogao 个股研报） ──
+    if stock_themes.get("themes"):
+        lines.append(f"**细分题材动态（{stock_themes.get('source', '发现报告个股研报')}）：**")
+        lines.append("")
+        lines.append(stock_themes["themes"])
+        lines.append("")
+
     # ── 相关概念（来自 wiki 概念摘要） ──
     if wiki_concepts:
         lines.append("**相关概念/板块：**")
@@ -1232,6 +1414,8 @@ def _build_markdown(
         data_sources.append("Finance Wiki")
     if fxbaogao_data.get("viewpoint"):
         data_sources.append(fxbaogao_data.get("source", "发现报告"))
+    if stock_themes.get("themes"):
+        data_sources.append(stock_themes.get("source", "发现报告个股研报"))
     if web_data.get("trend"):
         data_sources.append("网络搜索补")
     if data_sources:

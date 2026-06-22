@@ -96,10 +96,15 @@ venv/bin/python -m analysis.stock_analysis.cli 600519.SH --email --to user@examp
   - 触发条件：wiki 无 trend/sentiment 数据时（`need_supplement`）
   - 数据源：`fxbaogao search "<行业> 行业景气度" --time last3mon --json` 取最新研报，`paragraph <id> --keyword <行业> --json` 取结构化 summary
   - 别名扩展：`_INDUSTRY_SEARCH_ALIASES`（如"化工原料" → "基础化工"）+ 模糊包含匹配（industry 含别名表 key）
-  - 偏题过滤：title 强匹配优先（`title_strong`）> industryName 精确匹配 > 全部按时间倒序
+  - 偏题过滤：title 强匹配优先（`title_strong`）> industryName 精确匹配 > summary 后置相关性检查（`_is_summary_relevant`，跳过"挂羊头卖狗肉"研报）
   - heading 降级：summary 内 `##/###` 统一降为 `####`，避免污染主报告 H2 结构
   - key 加载：自动从 `~/.hermes/.env` 读取 `FXBAOGAO_API_KEY`；key 缺失/subprocess 超时降级到百度搜索
-- **输出**：Markdown 段落（所属行业/景气度/走势/研报观点/概念/估值）
+- **细分题材动态**（2026-06-22 新增，`_fxbaogao_stock_themes()`）：
+  - 触发条件：无论行业级数据是否齐全都展示（个股细分题材是选股核心信号）
+  - 数据源：`fxbaogao search "<股票名>" --time last3mon` 取个股研报，`paragraph` 取 summary
+  - 题材提取：`_extract_theme_segments()` 按信号词过滤段落（业务条线/产品价格/产能投产/新材料等），非整篇 summary 照搬
+  - 输出：每篇研报标注机构来源，展示细分业务收入结构/产品均价/产能动态
+- **输出**：Markdown 段落（所属行业/景气度/走势/研报观点/细分题材/概念/估值）
 
 ## Part 2：个股基本面
 
@@ -178,7 +183,8 @@ def run_and_render(code: str, output_format: str = "markdown") -> str:
 
 | 层级 | 数据源 | 优先级 |
 |------|--------|--------|
-| 行业/概念 | Finance Wiki compiled → fxbaogao 研报 → 百度搜索 | wiki 缺数据时按此顺序降级 |
+| 行业/概念 | Finance Wiki compiled → fxbaogao 行业研报 → 百度搜索 | wiki 缺数据时按此顺序降级 |
+| 细分题材 | fxbaogao 个股研报（业务条线/产品价格/产能投产） | 独立于行业级，总是展示 |
 | 基本面 | Finance Wiki + web_search 补充 | same |
 | 技术面 | talib 技术指标（3.1）+ technical_forecast 相似回测（3.2） | 1 年日线 (talib) / 3 年日线 (回测) |
 | 行情 | core/realtime_quote | realtime_quote → akshare |
