@@ -633,8 +633,8 @@ def sweep_keyword(
         # 5. **append-only 写入**（WRITE_LOCK 保护 exists 检查 + write 串行化）
         with WRITE_LOCK:
             written_path = write_candidate(industry, filename, entry_text, dry_run=dry_run)
-        if written_path is not None:
-            # 6. 更新 MD5 历史（仅实际写入时；MD5_LOCK 显式锁）
+        # 6. 更新 MD5 历史（仅实际写入时；dry-run 不污染 MD5 history，否则实跑会被门④全部标 duplicate）
+        if written_path is not None and not dry_run:
             md5 = hashlib.md5(summary.encode("utf-8")).hexdigest()
             with MD5_LOCK:
                 md5_history.add(md5)
@@ -833,8 +833,9 @@ def main() -> int:
             except Exception as e:
                 log(f"INDUSTRY FAILED [{ind}]: {type(e).__name__}: {e}")
 
-    # 持久化 MD5 历史（dry-run 也写，避免重复候选被反复输出）
-    save_md5_history(MD5_HISTORY_PATH, md5_history)
+    # 持久化 MD5 历史（dry-run 不持久化：避免污染；只有实跑才记录实际入库的去重指纹）
+    if not args.dry_run:
+        save_md5_history(MD5_HISTORY_PATH, md5_history)
 
     elapsed = time.time() - t0
 
