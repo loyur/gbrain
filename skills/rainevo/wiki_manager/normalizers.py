@@ -1376,7 +1376,7 @@ def _compiled_target_path(
     # 实际不落盘 (不会创建 compiled/pending/ 目录)。
     if domain in ("ai", "finance", "reading"):
         actual_category = parts[0] if parts else category
-        if actual_category == "pending":
+        if actual_category in ("pending", FINANCE_PENDING_CATEGORY):
             return target
         allowed = get_classification_rules().domain_categories(domain)
         if allowed and actual_category not in allowed:
