@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """发现报告（fxbaogao.com）爬虫 — 基于 fxbaogao CLI 获取当日热门研报。
 
-运行：python3 fxbaogao_crawler.py [--limit 30] [--dry-run]
+运行：python3 fxbaogao_crawler.py [--limit 50] [--dry-run]
 Cron：每日 20:00 由 run_all.sh 调用
 后端：fxbaogao CLI（纯 HTTP 子进程，秒级返回，只需 FXBAOGAO_API_KEY）
 """
@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -45,10 +46,12 @@ CST = timezone(timedelta(hours=8))
 CONTENT_TEXT_LIMIT = 20000
 CONTENT_HASH_UNIQUE_MARKER = "uq_news_data_source_content_hash_active"
 
-# Fixed keywords for search coverage
+# Fixed keywords for search coverage across mainstream A-share sectors.
 SEARCH_KEYWORDS = [
-    "AI", "半导体", "新能源", "消费", "医药", "金融",
-    "周期", "军工", "机器人", "每日精选",
+    "AI", "人工智能", "半导体", "芯片", "新能源", "光伏", "锂电", "储能", "消费", "白酒",
+    "食品饮料", "医药", "生物医药", "金融", "银行", "券商", "保险", "周期", "煤炭", "钢铁",
+    "军工", "国防", "机器人", "自动化", "汽车整车", "新能源车", "游戏", "传媒", "互联网",
+    "房地产", "基建", "农业", "养殖", "每日精选",
 ]
 
 FXBAOGAO_CLI = os.environ.get("FXBAOGAO_CLI", str(Path.home() / ".local" / "bin" / "fxbaogao"))
@@ -59,6 +62,27 @@ _EM_RE = re.compile(r"</?em>")
 def _strip_em_tags(text: str) -> str:
     """Remove <em> highlight tags from CLI output."""
     return _EM_RE.sub("", text)
+
+
+def _normalize_pub_ts(pub_time: Any) -> int | None:
+    """Normalize second/millisecond pubTime to a Unix timestamp in seconds."""
+    if pub_time is None:
+        return None
+    try:
+        ts = float(pub_time)
+    except (TypeError, ValueError):
+        return None
+    if ts > 1e12:
+        ts = ts / 1000
+    return int(ts)
+
+
+def _is_recent_24h(pub_ts: int | float | None, now_ts: int | float) -> bool:
+    """Return True only when pub_ts is within the past strict 24 hours."""
+    if pub_ts is None:
+        return False
+    age = now_ts - pub_ts
+    return 0 <= age <= 86400
 
 
 def _run_cli(args: list[str], timeout: int = CLI_TIMEOUT) -> dict[str, Any]:
@@ -147,9 +171,20 @@ def _extract_stock_names(text: str) -> list[str]:
 # ── CLI 数据获取层 ──────────────────────────────────────────────────────
 
 
-def _fetch_report_list_cli(keywords: list[str], limit: int) -> list[dict[str, Any]]:
-    """Use fxbaogao CLI to search reports by keywords, merge & deduplicate by reportId."""
+def _fetch_report_list_cli(
+    keywords: list[str],
+    limit: int,
+    now_ts: int | float | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Search reports, strict-filter to 24h, merge and deduplicate by reportId.
+
+    Each returned report carries matched_keywords, the exact keywords that found it.
+    The CLI still uses --time last1day as API-side coarse filtering; now_ts enables
+    precise code-side 24h filtering before de-duplication.
+    """
     seen: dict[int, dict[str, Any]] = {}  # reportId -> report
+    raw_count = 0
+    recent_count = 0
 
     for kw in keywords:
         resp = _run_cli(["search", kw, "--time", "last1day", "--json"])
@@ -157,14 +192,34 @@ def _fetch_report_list_cli(keywords: list[str], limit: int) -> list[dict[str, An
             logger.warning("search '%s' failed: %s", kw, resp.get("msg", ""))
             continue
         items = resp.get("data") or []
+        raw_count += len(items)
         for item in items:
-            rid = item.get("reportId")
-            if rid and rid not in seen:
-                seen[rid] = item
+            pub_ts = _normalize_pub_ts(item.get("pubTime"))
+            if now_ts is not None and not _is_recent_24h(pub_ts, now_ts):
+                continue
+            recent_count += 1
 
-    # Sort by pubTime desc, take top limit
-    reports = sorted(seen.values(), key=lambda r: r.get("pubTime", 0), reverse=True)
-    return reports[:limit]
+            rid_raw = item.get("reportId")
+            if not rid_raw:
+                continue
+            try:
+                rid = int(float(rid_raw))
+            except (TypeError, ValueError):
+                continue
+
+            if rid not in seen:
+                merged = dict(item)
+                merged["reportId"] = rid
+                if pub_ts is not None:
+                    merged["pubTime"] = pub_ts
+                merged["matched_keywords"] = [kw]
+                seen[rid] = merged
+            elif kw not in seen[rid].setdefault("matched_keywords", []):
+                seen[rid]["matched_keywords"].append(kw)
+
+    reports = sorted(seen.values(), key=lambda r: r.get("pubTime", 0), reverse=True)[:limit]
+    stats = {"raw": raw_count, "recent_24h": recent_count, "deduped": len(reports)}
+    return reports, stats
 
 
 def _fetch_detail_cli(
@@ -312,13 +367,20 @@ def _save_report(conn, report: dict[str, Any], detail: dict[str, Any] | None) ->
 # ── 主入口 ──────────────────────────────────────────────────────────────
 
 
-def run(limit: int = 30, dry_run: bool = False) -> dict[str, Any]:
+def run(limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
     """主入口：通过 fxbaogao CLI 搜索 + 获取详情 + 入库。"""
     logger.info("发现报告爬虫启动 limit=%s dry_run=%s", limit, dry_run)
 
-    # 1. 搜索报告列表
-    reports = _fetch_report_list_cli(SEARCH_KEYWORDS, limit)
-    logger.info("获取到 %d 篇今日报告（%d 个关键词去重后）", len(reports), len(SEARCH_KEYWORDS))
+    # 1. 搜索报告列表（API 侧 last1day 粗过滤 + 代码侧严格 24h 精确过滤）
+    now_ts = time.time()
+    reports, list_stats = _fetch_report_list_cli(SEARCH_KEYWORDS, limit, now_ts=now_ts)
+    logger.info(
+        "关键词数 keyword_count=%d；原始 %d 篇 → 24h 内 %d 篇 → 去重后 %d 篇",
+        len(SEARCH_KEYWORDS),
+        list_stats["raw"],
+        list_stats["recent_24h"],
+        list_stats["deduped"],
+    )
     if not reports:
         return {"status": "empty", "total": 0, "saved": 0}
     total_reports = len(reports)
@@ -351,13 +413,22 @@ def run(limit: int = 30, dry_run: bool = False) -> dict[str, Any]:
 
     # 3. 逐篇抓取详情（通过 paragraph API）
     details: dict[int, dict[str, Any] | None] = {}
+    paragraph_keyword_calls = 0
     for idx, report in enumerate(reports):
         doc_id = report["docId"]
         if idx % 10 == 0:
             logger.info("进度: %d/%d", idx + 1, len(reports))
         search_paras = report.get("paragraphs")  # from search results
-        detail = _fetch_detail_cli(doc_id, SEARCH_KEYWORDS, search_paragraphs=search_paras)
+        matched_keywords = report.get("matched_keywords") or SEARCH_KEYWORDS
+        detail_keywords = matched_keywords[:2]
+        paragraph_keyword_calls += len(detail_keywords)
+        detail = _fetch_detail_cli(doc_id, detail_keywords, search_paragraphs=search_paras)
         details[doc_id] = detail
+    logger.info(
+        "detail 调用 %d 篇，paragraph 关键词调用 %d 次",
+        len(reports),
+        paragraph_keyword_calls,
+    )
 
     # 4. 写入数据库 / dry-run 打印
     saved = 0
@@ -407,7 +478,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="发现报告爬虫")
-    parser.add_argument("--limit", type=int, default=30, help="最大篇数")
+    parser.add_argument("--limit", type=int, default=50, help="最大篇数")
     parser.add_argument("--dry-run", action="store_true", help="预览不写库")
     parser.add_argument("--date", help="指定日期 YYYY-MM-DD（默认今天）")
     args = parser.parse_args()
