@@ -1,0 +1,274 @@
+# industry_keyword_matrix.yaml — finance_industry_sweep.py 主配置
+#
+# 作者：青龙 (qinglong) 执行 | 依据：朱雀 v2 方案 §3.1 + Q1 双层结构裁决
+# 日期：2026-06-22 | 状态：Step 1 交付（不入 wiki，不挂 cron，不跑 sweep）
+#
+# ============================================================
+# 设计原则
+# ============================================================
+# 1. **7 维度 + 子赛道双层结构**（Q1 裁决）：
+#    - 7 大维度（顶层 category）：AI算力 / 周期行业 / 新能源 / 消费医药 /
+#      行业基本面研究 / 金融地产 / 高端制造
+#    - 每维度下的子赛道（sub_tracks）：用于检索聚焦 + 后续报告生成
+# 2. **路径硬编码已改 env var**：
+#    FINANCE_COMPILED_DIR 默认 ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/
+# 3. **机构白名单默认开启**（Q4 裁决）：11 家头部券商；可被 --allow-all-orgs 关闭
+# 4. **行业基本面研究跨组**（Q1）：main_keywords 是 AI算力 + 新能源 + 半导体 + 消费
+#    跨组关键词的合集，time_window.strengthen = last1year（其他维度为 last6mon）
+# 5. **不修改现有 finance_manifest.py / finance_topic_report.py / finance_change_push.py**
+#    / finance_daily_brief.sh — 本文件是新模块 finance_industry_sweep.py 的输入。
+# ============================================================
+
+metadata:
+  version: "1.0"
+  updated: "2026-06-22"
+  author: "青龙 (qinglong)"
+  source_plan: "~/.hermes/plans/finance-industry-wiki-supplement-20260622.md"
+  target_compiled_dir: "~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/"
+  notes: |
+    朱雀 v2 方案 Step 1 交付：矩阵 + 关键词。
+    候补 wiki 写入路径已与 v2 Q2 红线对齐 — 直接归入 compiled/<industry>/，
+    文件名格式：<industry>__<keyword>__<reportId>__<date>.md
+    无隔离区（state/rainevo_reading/candidates/ 已被 v2 取消）。
+
+# ------------------------------------------------------------
+# 机构白名单（11 家头部券商，Q4 裁决）
+# ------------------------------------------------------------
+# 默认开启；fxbaogao search --org 限定。运行脚本时 --allow-all-orgs 可关闭。
+# 白名单外的报告仍写入，但 frontmatter 加 confidence: low + status: seed-pending
+org_whitelist:
+  default_enabled: true
+  brokers:
+    - 中信证券
+    - 中金公司
+    - 国泰君安
+    - 海通证券
+    - 招商证券
+    - 华泰证券
+    - 广发证券
+    - 申万宏源
+    - 长江证券
+    - 国信证券
+    - 中信建投
+
+# ------------------------------------------------------------
+# 6 重质量门（与 finance_industry_sweep.py 中的 gate_* 对齐）
+# ------------------------------------------------------------
+quality_gates:
+  min_keyword_hits: 2              # 门① 关键词命中段数 ≥ 2
+  min_summary_chars: 600           # 门③ paragraph summary 字数 ≥ 600
+  md5_dedup_enabled: true          # 门④ MD5 去重
+  default_time_window:
+    strengthen: last6mon           # 门⑤ --mode initial 补强窗口
+    incremental: last7day          # 门⑤ --mode incremental 增量窗口
+  frontmatter_required:            # 门⑥ frontmatter 完整度
+    - category
+    - subcategory
+    - industry
+    - sources
+    - confidence
+    - updated
+
+# ------------------------------------------------------------
+# 7 大维度（与 ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md 一致）
+# ------------------------------------------------------------
+industries:
+
+  # ---------------- AI 算力 ----------------
+  AI算力:
+    main_keywords:
+      - AI算力
+      - 半导体
+      - 光模块
+      - 液冷
+      - PCB
+      - 国产算力
+    supplement_keywords:
+      - GPU
+      - ASIC
+      - HBM
+      - 服务器
+      - 数据中心
+    sub_tracks:
+      - AI芯片
+      - 光模块
+      - 液冷
+      - PCB
+      - 国产算力
+      - Agent
+      - 具身智能
+      - 大模型
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
+
+  # ---------------- 周期行业 ----------------
+  周期行业:
+    main_keywords:
+      - 化工
+      - 有色
+      - 钢铁
+      - 船舶
+      - 稀土
+      - 锂
+    supplement_keywords:
+      - 氟化工
+      - 煤化工
+      - 黄金
+      - 锂矿
+    sub_tracks:
+      - 化工原料
+      - 有色金属
+      - 钢铁
+      - 船舶制造
+      - 稀土
+      - 锂电材料
+      - 涤纶
+      - PTA
+      - 纯碱
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
+
+  # ---------------- 新能源 ----------------
+  新能源:
+    main_keywords:
+      - 新能源
+      - 光伏
+      - 储能
+      - 锂电
+      - 钙钛矿
+      - 钠电池
+    supplement_keywords:
+      - 风电
+      - 氢能
+      - 固态电池
+      - 复合集流体
+    sub_tracks:
+      - 光伏
+      - 储能
+      - 锂电
+      - 钙钛矿
+      - 钠电池
+      - 复合集流体
+      - 风电
+      - 氢能
+      - 核聚变
+      - 太空光伏
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
+
+  # ---------------- 消费医药 ----------------
+  消费医药:
+    main_keywords:
+      - 医药
+      - 消费
+      - 创新药
+      - 白酒
+      - 零售
+    supplement_keywords:
+      - 医美
+      - 中药
+      - 宠物
+      - 银发经济
+    sub_tracks:
+      - biotech
+      - 创新药
+      - 医药
+      - 白酒
+      - 零售
+      - 消费电子
+      - 医美
+      - 中医
+      - 宠物
+      - 化妆品
+      - 餐饮
+      - 出海消费
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
+
+  # ---------------- 行业基本面研究（跨组）----------------
+  # Q1 裁决：跨组关键词（AI算力 + 新能源 + 半导体 + 消费）
+  # 时间窗补强改为 last1year（其他维度 last6mon），因基本面研究跨度更大
+  行业基本面研究:
+    main_keywords:
+      # 跨组关键词合集（来自 AI算力 + 新能源 + 半导体 + 消费）
+      - AI算力
+      - 新能源
+      - 半导体
+      - 消费
+    supplement_keywords: []        # 跨组维度无补充
+    sub_tracks:
+      - 宏观研究
+      - 估值
+      - ROE
+      - 业绩驱动
+      - 行业景气
+    cross_group: true              # 标记跨组（finance_industry_sweep.py 会识别）
+    cross_group_sources:           # 跨组来源标注（仅供 audit）
+      - AI算力
+      - 新能源
+      - 半导体
+      - 消费
+    time_window:
+      strengthen: last1year        # 🔴 跨组需要更长窗口（其他维度 last6mon）
+      incremental: last7day
+
+  # ---------------- 金融地产 ----------------
+  金融地产:
+    main_keywords:
+      - 券商
+      - 银行
+      - 保险
+      - 地产
+    supplement_keywords:
+      - 信托
+      - 基金
+      - 金融科技
+      - REITs
+    sub_tracks:
+      - 券商
+      - 银行
+      - 保险
+      - 信托
+      - 债券
+      - 基金
+      - 地产
+      - 北交所
+      - 金融科技
+      - 跨境支付
+      - 期货
+      - 城商行
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
+
+  # ---------------- 高端制造 ----------------
+  高端制造:
+    main_keywords:
+      - 机器人
+      - 商业航天
+      - 船舶
+      - 汽车
+      - 军工
+    supplement_keywords:
+      - 半导体设备
+      - 低空经济
+      - 卫星互联网
+    sub_tracks:
+      - 机器人
+      - 商业航天
+      - 船舶
+      - 汽车
+      - 芯片
+      - 航空航天
+      - 低空经济
+      - 卫星互联网
+      - 量子计算
+      - 核电
+      - 农机
+    time_window:
+      strengthen: last6mon
+      incremental: last7day
