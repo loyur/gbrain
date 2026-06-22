@@ -1215,16 +1215,18 @@ def record_trade(
 
         # Write trade
         code_val = ts_code.split('.')[0] if '.' in ts_code else ts_code
+        sell_trade_type = '融资平仓' if margin_repaid > 0 else '卖出'
         with conn.cursor() as cur:
             cur.execute("""
                 INSERT INTO public.stock_trades
                     (code, ts_code, name, trade_type, quantity, price, trade_date, notes, idempotency_key)
-                VALUES (%s,%s,%s,'卖出',%s,%s,%s,%s,%s)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (idempotency_key) DO NOTHING
             """, (
                 code_val,
                 ts_code,
                 name,
+                sell_trade_type,
                 sell_shares,
                 price_d,
                 trade_time,

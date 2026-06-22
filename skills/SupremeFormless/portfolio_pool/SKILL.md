@@ -94,6 +94,9 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 - 15:00 后仍空仓，carry 才转为已了结盈亏事件。
 - `stock_trades` 只增不减；回填只能走明确允许的 backfill 脚本。
 - Agent 不得自行推断买卖、修改股数、成本或现金。
+- 4 种标准 `trade_type`：**买入**、**融资买入**、**卖出**、**融资平仓**。
+  - `record_trade.py --action margin-sell` 或 `融资平仓` → `fund_source=margin` → 卖出时优先偿还融资负债。
+  - `realized_pnl.py` 卖出侧：若 `margin_repaid > 0` 则自动标记为「融资平仓」，否则为「卖出」。
 
 ## 核验清单
 

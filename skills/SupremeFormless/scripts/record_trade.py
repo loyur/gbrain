@@ -86,16 +86,18 @@ def _print_trade_summary(result: dict, action: str, name: str, price: Decimal) -
             pnl_display = "None (pending_close, 15:00 后未买回再确认)"
         else:
             pnl_display = f"{float(realized):,.2f}" if realized is not None else "None (日内T)"
+        action_label = '融资平仓' if margin_repaid > 0 else '卖出'
         print(
-            f"卖出: {name} {shares}股 @ {price}, realized_pnl: {pnl_display}, "
+            f"{action_label}: {name} {shares}股 @ {price}, realized_pnl: {pnl_display}, "
             f"fully_cleared: True, 净现金 {cash_before:,.2f} → {cash_after:,.2f}, "
             f"自有资金 {own_cash_after:,.2f}, 融资负债 {margin_debt_after:,.2f}, "
             f"本次还款 {margin_repaid:,.2f}"
         )
     else:
         carry = float(result.get('carry_amount') or 0.0)
+        action_label = '融资平仓' if margin_repaid > 0 else '卖出'
         print(
-            f"卖出: {name} {shares}股 @ {price}, realized_pnl: None "
+            f"{action_label}: {name} {shares}股 @ {price}, realized_pnl: None "
             f"(部分卖出, carry={carry:,.2f}), 净现金 {cash_before:,.2f} → {cash_after:,.2f}, "
             f"自有资金 {own_cash_after:,.2f}, 融资负债 {margin_debt_after:,.2f}, "
             f"本次还款 {margin_repaid:,.2f}"
@@ -119,14 +121,14 @@ def main() -> int:
     parser.add_argument(
         '--action',
         required=True,
-        choices=['buy', 'sell', 'margin-buy', '融资买入'],
-        help='buy、sell 或 margin-buy/融资买入',
+        choices=['buy', 'sell', 'margin-buy', 'margin-sell', '融资买入', '融资平仓'],
+        help='buy、sell 或 margin-buy/融资买入 或 margin-sell/融资平仓',
     )
     parser.add_argument(
         '--trade-type',
-        choices=['买入', '卖出', '融资买入'],
+        choices=['买入', '卖出', '融资买入', '融资平仓'],
         default=None,
-        help='兼容旧流程的交易类型别名；融资买入等同 --action margin-buy',
+        help='兼容旧流程的交易类型别名；融资买入等同 --action margin-buy，融资平仓等同 --action margin-sell',
     )
     parser.add_argument('--shares', required=True, type=int, help='股数')
     parser.add_argument('--price', required=True, type=float, help='成交价格')
@@ -154,9 +156,11 @@ def main() -> int:
     name = args.name
     action = args.action
     if args.trade_type:
-        action = {'买入': 'buy', '卖出': 'sell', '融资买入': 'margin-buy'}[args.trade_type]
+        action = {'买入': 'buy', '卖出': 'sell', '融资买入': 'margin-buy', '融资平仓': 'margin-sell'}[args.trade_type]
     if action == '融资买入':
         action = 'margin-buy'
+    if action == '融资平仓':
+        action = 'margin-sell'
     shares = args.shares
     price = Decimal(str(args.price))
     trade_time = datetime.strptime(args.trade_time, '%Y-%m-%d %H:%M:%S') if args.trade_time else datetime.now()
@@ -164,6 +168,9 @@ def main() -> int:
     core_action = action
     if action == 'margin-buy':
         core_action = 'buy'
+        fund_source = 'margin'
+    if action == 'margin-sell':
+        core_action = 'sell'
         fund_source = 'margin'
 
     if core_action == 'sell' and args.trailing_stop:
