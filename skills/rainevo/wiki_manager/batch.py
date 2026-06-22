@@ -645,6 +645,27 @@ def _process_raw_file(
                 )
                 llm_confidence = "low"  # Force low so we skip applying LLM route
 
+            # ── Allow-list validation (pitfall 2026-06-22): LLM may hallucinate
+            # a category outside the allowed set (e.g. returning a date string
+            # like "2026-06-20" instead of a real classification). Without this
+            # guard the hallucinated value is written directly as a directory
+            # name, creating non-compliant date-named folders under compiled/.
+            # Reject any category not in allow-list and fall back to script route. ──
+            if llm_confidence != "low" and llm_cat and allowed_cats:
+                if llm_cat not in allowed_cats:
+                    print(
+                        f"[compile] LLM ROUTE INVALID CATEGORY: {_wiki_relative(raw_path)} "
+                        f"category={llm_cat!r} not in allow-list ({len(allowed_cats)} cats); "
+                        f"falling back to script route {resolved_category}",
+                        file=sys.stderr, flush=True,
+                    )
+                    route_warning = (
+                        f"LLM returned invalid category {llm_cat!r} (not in allow-list); "
+                        f"reason={llm_route_result.get('reason', '')}"
+                    )
+                    llm_confidence = "low"  # Force low so we skip applying LLM route
+                    route_pending = True
+
             if llm_confidence == "high":
                 # Directly adopt LLM route
                 resolved_category = llm_route_result.get("category") or resolved_category
