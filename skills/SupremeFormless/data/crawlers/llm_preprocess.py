@@ -180,6 +180,12 @@ LLAMA_FALLBACK_TO_MINIMAX = os.environ.get(
 ).strip().lower() not in {"0", "false", "no"}
 WARMUP_ENABLED = os.environ.get("SF_CRAWLER_PREPROCESS_WARMUP", "0").strip().lower() not in {"0", "false", "no"}
 
+# ─── 讯飞后端配置 ──────────────────────────────────────────────
+XUNFEI_BASE_URL = os.environ.get("XUNFEI_PREPROCESS_BASE_URL", "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2").rstrip("/")
+XUNFEI_API_KEY = os.environ.get("XUNFEI_API_KEY", "")
+XUNFEI_MODEL = os.environ.get("XUNFEI_PREPROCESS_MODEL", "astron-code-latest")
+XUNFEI_TIMEOUT = int(os.environ.get("XUNFEI_PREPROCESS_TIMEOUT", "60"))
+
 
 # ── 以下常量和函数曾用于 MLX 8B 模型，清理 8B 后保留为删减安全锚 ──
 
@@ -285,6 +291,9 @@ def _preprocess_news_item(item: NewsItem, *, source_name: str = "") -> tuple[New
     elif BACKEND == "llama":
         item.extra["llm_preprocess_llama_base_url"] = LLAMA_BASE_URL
         item.extra["llm_preprocess_llama_model"] = LLAMA_MODEL
+    elif BACKEND == "xunfei":
+        item.extra["llm_preprocess_xunfei_base_url"] = XUNFEI_BASE_URL
+        item.extra["llm_preprocess_xunfei_model"] = XUNFEI_MODEL
 
     if not item.category and isinstance(result.get("category"), str):
         item.category = result["category"].strip()[:80]
@@ -552,10 +561,68 @@ quality：ok、changed 或 low_confidence。
 def _call_model(title: str, content: str, source: str) -> tuple[dict[str, Any] | None, int]:
     if BACKEND == "remote":
         return _call_remote(title, content, source)
+    if BACKEND == "xunfei":
+        return _call_xunfei_preprocess(title, content, source)
     if BACKEND == "llama":
         return _call_llama(title, content, source)
     logger.warning("unknown preprocess backend=%s; using llama", BACKEND)
     return _call_llama(title, content, source)
+
+
+def _call_xunfei_preprocess(title: str, content: str, source: str) -> tuple[dict[str, Any] | None, int]:
+    """讯飞 Astron Code 后端 — OpenAI 兼容 API，失败时 raise 由上层 fallback 处理。"""
+    if not XUNFEI_API_KEY:
+        logger.warning("xunfei backend skipped: XUNFEI_API_KEY not configured")
+        return None, 0
+
+    system_prompt = "You are a JSON output engine. Output ONLY valid JSON. No thinking, no reasoning, no markdown. Reply with the JSON object only."
+    user_prompt = _build_preprocess_prompt(title, content, source)
+
+    payload = {
+        "model": XUNFEI_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": 4096,
+        "temperature": 0,
+    }
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        f"{XUNFEI_BASE_URL}/chat/completions",
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {XUNFEI_API_KEY}",
+        },
+        method="POST",
+    )
+
+    started = time.monotonic()
+    try:
+        with urllib.request.urlopen(req, timeout=XUNFEI_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        logger.warning("xunfei backend failed for %s: %s", source, exc)
+        raise  # raise 让上层 fallback 处理
+
+    choices = body.get("choices") or []
+    if not choices:
+        raise RuntimeError(f"xunfei backend returned no choices for {source}")
+    content_text = choices[0].get("message", {}).get("content", "")
+    if not content_text:
+        raise RuntimeError(f"xunfei backend returned empty content for {source}")
+
+    parsed = json.loads(content_text)
+    if not isinstance(parsed, dict):
+        raise RuntimeError(f"xunfei backend returned non-dict for {source}: {type(parsed).__name__}")
+
+    elapsed = time.monotonic() - started
+    logger.debug(
+        "xunfei preprocess succeeded elapsed=%.3fs source=%s content_len=%d",
+        elapsed, source, len(content),
+    )
+    return _normalize_result(parsed), 0
 
 
 def _call_openai_compatible_json(

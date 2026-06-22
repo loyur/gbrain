@@ -721,6 +721,24 @@ if ((enricher_rc != 0)); then
     echo "⚠️ report_fulltext_enricher (cached) exit=$enricher_rc (non-blocking, 16:30 cron will retry)" | tee -a "$enricher_logfile"
 fi
 
+# ── Post-crawl: batch preprocess (non-blocking, xunfei backend) ──
+# 仅当 SF_CRAWLER_PREPROCESS_ENABLED=0（即采集阶段跳过了 preprocess）时才触发
+# timeout 600s（10 分钟，讯飞远比 27B 快，100 条足够）
+if [[ "${SF_CRAWLER_PREPROCESS_ENABLED:-1}" == "0" ]]; then
+    preprocess_logfile="$LOG_DIR/preprocess_batch_${TS}.log"
+    echo ""
+    echo "🧠 preprocess_batch $(date)" | tee "$preprocess_logfile"
+    set +e
+    run_with_timeout 600 "$VENV_PYTHON" "$SUPREME_DIR/scripts/crawling/preprocess_batch.py" \
+        --max-items 100 --lookback-hours 2 \
+        2>&1 | tee -a "$preprocess_logfile"
+    preprocess_rc=${PIPESTATUS[0]}
+    set -e
+    if ((preprocess_rc != 0)); then
+        echo "⚠️ preprocess_batch exit=$preprocess_rc (non-blocking)" | tee -a "$preprocess_logfile"
+    fi
+fi
+
 # ── 核心爬虫已完成，立即输出完成标记 ──
 # heal-watcher 和 launcher 依赖此标记判断爬虫是否成功完成。
 # 必须在 Feishu 推送等后续投递操作之前打印，投递失败不应影响已完成标记。

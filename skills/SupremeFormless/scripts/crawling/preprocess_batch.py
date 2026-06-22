@@ -250,7 +250,7 @@ def _setup_batch_environment() -> dict[str, str]:
     """
     original = {}
 
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "xunfei").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
 
     if batch_backend:
@@ -294,11 +294,11 @@ def preprocess_item_with_fallback(
     item: NewsItem,
     source_name: str,
 ) -> tuple[bool, str]:
-    """尝试轻量模型，失败则 fallback 到 27B。
+    """尝试讯飞后端优先，失败则 fallback 到 27B。
 
     Returns (success, error_message).
     """
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "xunfei").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
     default_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "llama")
 
