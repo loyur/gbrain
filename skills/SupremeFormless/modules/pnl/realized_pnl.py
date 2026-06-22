@@ -9,6 +9,7 @@ from typing import Any
 from psycopg.rows import dict_row
 
 from skills.SupremeFormless.portfolio.cash_balance import (
+    _money,
     normalize_fund_source,
     read_cash_breakdown,
     write_cash_breakdown,
@@ -820,6 +821,21 @@ def finalize_pending_closes(conn, as_of: datetime | None = None, commit: bool = 
     return {'finalized': finalized, 'as_of': as_of}
 
 
+def _compute_total_holdings_market_value(conn) -> Decimal:
+    """Lightweight query: sum of shares * cost_price for all active holdings."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT COALESCE(SUM(COALESCE(shares, 0) * COALESCE(cost_price, 0)), 0)
+            FROM public.portfolio_holding
+            WHERE COALESCE(status, 'active') = 'active'
+              AND COALESCE(shares, 0) > 0
+            """
+        )
+        row = cur.fetchone()
+        return _money(row[0] if row else 0)
+
+
 def record_trade(
     conn,
     ts_code: str,
@@ -927,7 +943,9 @@ def record_trade(
             margin_delta = net_cost - self_paid
             own_cash_after = own_cash_before - self_paid
         margin_used_after = margin_used_before + margin_delta
-        cash_after = float((own_cash_after - margin_used_after).quantize(Decimal("0.01")))
+        total_assets_after = _compute_total_holdings_market_value(conn)
+        total_assets_val = own_cash_after + total_assets_after
+        cash_after = float((total_assets_val - margin_used_after).quantize(Decimal("0.01")))
         old_shares = int(holding.get('shares', 0)) if holding else 0
         old_cost = Decimal(str(holding.get('cost_price', 0))) if holding else Decimal("0")
         new_shares_after = old_shares + shares
@@ -1208,7 +1226,9 @@ def record_trade(
             margin_repaid = min(margin_used_before, net_proceeds)
         own_cash_after = own_cash_before + (net_proceeds - margin_repaid)
         margin_used_after = margin_used_before - margin_repaid
-        cash_after = float((own_cash_after - margin_used_after).quantize(Decimal("0.01")))
+        total_assets_after = _compute_total_holdings_market_value(conn)
+        total_assets_val = own_cash_after + total_assets_after
+        cash_after = float((total_assets_val - margin_used_after).quantize(Decimal("0.01")))
         cost_before = float(old_cost_price)
         old_total_cost = Decimal(str(old_shares)) * old_cost_price
         removed_cost = Decimal(str(sell_shares)) * old_cost_price
@@ -1384,7 +1404,11 @@ def record_trade(
                     VALUES (%s,%s,%s,%s,'pending',%s,%s)
                 """, (ts_code, name, sell_shares, carry_amount_val, source_trade_id, trade_time))
 
-    cash_after_breakdown = write_cash_breakdown(conn, own_cash_after, margin_used_after)
+    # Recompute total_assets after all holding/cash changes are applied
+    total_assets_val = own_cash_after + _compute_total_holdings_market_value(conn)
+    cash_after_breakdown = write_cash_breakdown(
+        conn, own_cash_after, margin_used_after, total_assets=total_assets_val
+    )
 
     conn.commit()
 
@@ -1407,6 +1431,8 @@ def record_trade(
         'margin_debt_after': float(cash_after_breakdown.margin_debt),
         'net_assets_before': float(cash_before_breakdown.net_assets),
         'net_assets_after': float(cash_after_breakdown.net_assets),
+        'total_assets_before': float(cash_before_breakdown.total_assets),
+        'total_assets_after': float(cash_after_breakdown.total_assets),
         'margin_delta': float(margin_delta),
         'margin_repaid': float(margin_repaid),
         'realized_pnl': realized_pnl,

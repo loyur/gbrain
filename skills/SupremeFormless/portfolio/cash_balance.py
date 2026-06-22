@@ -39,6 +39,7 @@ class CashBalanceBreakdown:
     own_cash: Decimal
     margin_debt: Decimal
     net_assets: Decimal
+    total_assets: Decimal
     raw_fund_cash: Decimal
     raw_margin_debt: Decimal
 
@@ -59,6 +60,7 @@ class CashBalanceBreakdown:
             "own_cash": float(self.own_cash),
             "margin_debt": float(self.margin_debt),
             "margin_used": float(self.margin_debt),
+            "total_assets": float(self.total_assets),
             "net_assets": float(self.net_assets),
             "net_cash": float(self.net_cash),
             "raw_fund_cash": float(self.raw_fund_cash),
@@ -88,14 +90,21 @@ def normalize_cash_rows(rows: Mapping[str, Decimal | float | int | str | None]) 
     margin_row = max(_money(rows.get("margin_debt", rows.get(MARGIN_USED))), Decimal("0.00"))
     legacy_margin = abs(fund_cash) if fund_cash < 0 else Decimal("0.00")
     margin_debt = max(margin_row, legacy_margin)
+    # own_cash here means available cash (cash_amount), not total equity
     own_cash = max(fund_cash, Decimal("0.00"))
-    net_assets = _money(rows.get("net_assets"))
-    if rows.get("net_assets") is None:
+    total_assets = _money(rows.get("total_assets"))
+    # net_assets: prefer total_assets - margin_debt; fallback own_cash - margin_debt
+    if rows.get("total_assets") is not None and _money(rows.get("total_assets")) > 0:
+        net_assets = total_assets - margin_debt
+    elif rows.get("net_assets") is not None:
+        net_assets = _money(rows.get("net_assets"))
+    else:
         net_assets = own_cash - margin_debt
     return CashBalanceBreakdown(
         own_cash=own_cash,
         margin_debt=margin_debt,
         net_assets=net_assets,
+        total_assets=total_assets,
         raw_fund_cash=fund_cash,
         raw_margin_debt=margin_row,
     )
@@ -107,7 +116,8 @@ def ensure_cash_balance_schema(conn) -> None:
             """
             ALTER TABLE public.portfolio_cash_balance
                 ADD COLUMN IF NOT EXISTS margin_debt NUMERIC(20,2) DEFAULT 0,
-                ADD COLUMN IF NOT EXISTS net_assets NUMERIC(20,2) DEFAULT 0
+                ADD COLUMN IF NOT EXISTS net_assets NUMERIC(20,2) DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS total_assets NUMERIC(20,2) DEFAULT 0
             """
         )
 
@@ -119,8 +129,8 @@ def read_cash_breakdown(conn, *, for_update: bool = False, ensure_rows: bool = F
             cur.execute(
                 """
                 INSERT INTO public.portfolio_cash_balance
-                    (ts_code, cash_amount, margin_debt, net_assets, update_time)
-                VALUES (%s, 0, 0, 0, now())
+                    (ts_code, cash_amount, margin_debt, net_assets, total_assets, update_time)
+                VALUES (%s, 0, 0, 0, 0, now())
                 ON CONFLICT (ts_code) DO NOTHING
                 """,
                 (FUND_CASH,),
@@ -130,7 +140,7 @@ def read_cash_breakdown(conn, *, for_update: bool = False, ensure_rows: bool = F
     with conn.cursor() as cur:
         cur.execute(
             f"""
-            SELECT ts_code, cash_amount, margin_debt, net_assets
+            SELECT ts_code, cash_amount, margin_debt, net_assets, total_assets
             FROM public.portfolio_cash_balance
             WHERE ts_code IN (%s, %s)
             {lock_clause}
@@ -143,6 +153,7 @@ def read_cash_breakdown(conn, *, for_update: bool = False, ensure_rows: bool = F
                 rows[FUND_CASH] = row[1]
                 rows["margin_debt"] = row[2]
                 rows["net_assets"] = row[3]
+                rows["total_assets"] = row[4]
             elif row[0] == MARGIN_USED:
                 rows[MARGIN_USED] = row[1]
     return normalize_cash_rows(rows)
@@ -153,24 +164,33 @@ def write_cash_breakdown(
     own_cash: Decimal | float,
     margin_used: Decimal | float,
     net_assets: Decimal | float | None = None,
+    total_assets: Decimal | float | None = None,
 ) -> CashBalanceBreakdown:
     next_own_cash = max(_money(own_cash), Decimal("0.00"))
     next_margin_debt = max(_money(margin_used), Decimal("0.00"))
-    next_net_assets = _money(net_assets) if net_assets is not None else next_own_cash - next_margin_debt
+    next_total_assets = _money(total_assets)
+    # net_assets: prefer total_assets - margin_debt; fallback param or own_cash - margin_debt
+    if total_assets is not None and _money(total_assets) > 0:
+        next_net_assets = next_total_assets - next_margin_debt
+    elif net_assets is not None:
+        next_net_assets = _money(net_assets)
+    else:
+        next_net_assets = next_own_cash - next_margin_debt
     ensure_cash_balance_schema(conn)
     with conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO public.portfolio_cash_balance
-                (ts_code, cash_amount, margin_debt, net_assets, update_time)
-            VALUES (%s, %s, %s, %s, now())
+                (ts_code, cash_amount, margin_debt, net_assets, total_assets, update_time)
+            VALUES (%s, %s, %s, %s, %s, now())
             ON CONFLICT (ts_code) DO UPDATE
             SET cash_amount = EXCLUDED.cash_amount,
                 margin_debt = EXCLUDED.margin_debt,
                 net_assets = EXCLUDED.net_assets,
+                total_assets = EXCLUDED.total_assets,
                 update_time = now()
             """,
-            (FUND_CASH, next_own_cash, next_margin_debt, next_net_assets),
+            (FUND_CASH, next_own_cash, next_margin_debt, next_net_assets, next_total_assets),
         )
         cur.execute(
             """
@@ -180,5 +200,5 @@ def write_cash_breakdown(
             (MARGIN_USED,),
         )
     return normalize_cash_rows(
-        {FUND_CASH: next_own_cash, "margin_debt": next_margin_debt, "net_assets": next_net_assets}
+        {FUND_CASH: next_own_cash, "margin_debt": next_margin_debt, "net_assets": next_net_assets, "total_assets": next_total_assets}
     )
