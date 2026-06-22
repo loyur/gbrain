@@ -240,6 +240,13 @@ def _build_unified_prompt(
             text = text.replace("{" + k + "}", str(v))
         return text
     prompt = _safe_substitute(template, _fmt_kwargs)
+    # Fix 6: inject target stock identity into prompt for cross-stock filtering
+    if _stock_code_hint:
+        prompt += (
+            f"\n\n【编译约束】以下 raw 中只有与 {_stock_name_hint}"
+            f"({_stock_code_hint}) 直接相关的段落可以编译，"
+            f"其他公司的招股书、行业综合分析、跨股票资讯必须忽略。"
+        )
     # Prefill technique: the model starts from `# `, immediately outputting the
     # title heading. This prevents LLM preamble/thinking text generation.
     return prompt + "\n# "
@@ -830,11 +837,12 @@ def _ensure_stock_canonical_sections(generated: str, loaded_files: list[dict[str
     # does NOT look like a V3 page. For V3-compiled pages, those skeleton
     # headings are redundant and pollute the page with empty placeholder rows.
     if not is_v3_page:
-        for section in _CANONICAL_STOCK_REQUIRED_SECTIONS:
-            if not _has_markdown_heading(text, section) and section not in (
-                "时间线", "关联知识", "冲突与待核实", "Manual Notes",
-            ):
-                additions.append(f"## {section}\n\n- 现有素材不足以得出结论，待补充。")
+        missing = [s for s in _CANONICAL_STOCK_REQUIRED_SECTIONS
+                   if not _has_markdown_heading(text, s) and s not in (
+                       "时间线", "关联知识", "冲突与待核实", "Manual Notes",
+                   )]
+        if missing:
+            additions.append(f"## 待补充章节\n\n以下章节素材不足：{', '.join(missing)}。")
 
     if additions:
         text = text.rstrip() + "\n\n" + "\n\n".join(additions)

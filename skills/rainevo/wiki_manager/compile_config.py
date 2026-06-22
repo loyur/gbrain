@@ -120,7 +120,7 @@ class CompileConfig:
     llm_cleaner_enabled: bool = False
 
     # Quality gate mode: shadow (log only), soft (warn but write), hard (block + repair)
-    quality_gate_mode: str = "shadow"
+    quality_gate_mode: str = "hard"
 
     def __post_init__(self) -> None:
         int_constraints = {

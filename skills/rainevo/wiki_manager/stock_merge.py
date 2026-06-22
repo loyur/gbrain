@@ -441,6 +441,21 @@ def _related_sector_pages(target_root: Path, stock_code: str, current_path: Path
             continue
         related = {_normalize_stock_ref(item) for item in _coerce_str_list(fm.get("related_stocks"))}
         if normalized in related:
+            # Fix 3: only trust sector links written by wiki_manager itself
+            prov = fm.get("provenance", {})
+            if isinstance(prov, dict):
+                workflow = prov.get("workflow", "")
+                final_compile = prov.get("final_compile", "")
+            else:
+                workflow = ""
+                final_compile = ""
+            generated_by = fm.get("generated_by", "")
+            if not (
+                "compile_stock_merge" in workflow
+                or "wiki_manager" in generated_by
+                or final_compile == "llm"
+            ):
+                continue
             matches.append(path)
     return matches[:12]
 
@@ -1197,6 +1212,9 @@ def _process_stock_raw_group(
 
     try:
         loaded_files: list[dict[str, Any]] = []
+        # Build validation token set for target stock (Fix 2+4)
+        code_prefix = code.split(".")[0] if "." in code else code  # e.g. "000001" from "000001.SZ"
+        check_tokens = {code, code_prefix, name}
         for raw_path in raw_paths:
             fm, body = load_markdown(raw_path)
             title = markdown_title(fm, body, raw_path.stem)
@@ -1206,6 +1224,22 @@ def _process_stock_raw_group(
                 stock_code=code,
                 stock_name=name,
             )
+            # ── Fix 2+4: content consistency & frontmatter validation ──
+            raw_type = fm.get("type", "")
+            raw_tags = _coerce_str_list(fm.get("tags", []))
+            is_source_summary = (
+                raw_type == "source-summary"
+                or "source-summary" in raw_tags
+            )
+            body_has_token = any(tok in body for tok in check_tokens)
+            fm_related = _coerce_str_list(fm.get("related_stocks", []))
+            fm_related_codes = {_normalize_stock_ref(s) for s in fm_related}
+            fm_has_target = _normalize_stock_ref(code) in fm_related_codes
+            if not is_source_summary and not body_has_token and not fm_has_target:
+                print(f"[compile] SKIP raw_content_mismatch: {raw_path.name} "
+                      f"(code={code}, name={name}, type={raw_type})", flush=True)
+                continue
+            # ── End Fix 2+4 ──
             identity = _stock_identity_from_raw_content(
                 raw_path,
                 target_root,
