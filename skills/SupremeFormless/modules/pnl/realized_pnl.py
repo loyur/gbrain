@@ -791,6 +791,30 @@ def finalize_pending_closes(conn, as_of: datetime | None = None, commit: bool = 
                 )
         finalized += 1
 
+    # ── Clean up stale historical pending_close records ──
+    # These are holdings that were marked pending_close on a prior day but
+    # never reached the main loop above (e.g. missed finalize runs).  Their
+    # realized_pnl was already recorded in capital_events, so we only need
+    # to flip status → 'closed'.
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE public.portfolio_holding
+            SET status='closed',
+                shares=0,
+                cost_price=0,
+                pnl=0,
+                pnl_pct=0,
+                update_time=now()
+            WHERE status='pending_close'
+              AND sell_date < %s
+            """,
+            (as_of.date(),),
+        )
+        stale_closed = cur.rowcount
+        if stale_closed:
+            finalized += stale_closed
+
     if commit:
         conn.commit()
     return {'finalized': finalized, 'as_of': as_of}
