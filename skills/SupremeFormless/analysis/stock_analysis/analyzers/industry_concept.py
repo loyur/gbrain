@@ -931,8 +931,90 @@ def _fxbaogao_industry_research(industry_name: str, max_reports: int = 2) -> dic
 
 
 # ════════════════════════════════════════════════════════════════════════
-# 个股细分题材（fxbaogao 个股研报）
+# 个股细分题材（tushare 概念反查 + fxbaogao 个股研报）
 # ════════════════════════════════════════════════════════════════════════
+
+
+# 宽基/风格/全市场指数过滤词：这些不是细分题材，从结果中排除
+# 注意：用精确匹配（子串包含），避免误杀真题材（如"国企改革"不该被"国企"过滤）
+_BROAD_INDEX_KEYWORDS: tuple[str, ...] = (
+    "全A", "主板", "科创板", "创业板", "沪股通", "深股通", "陆股通", "港股通",
+    "大盘", "小盘", "中盘", "等权", "加权", "除金融", "除科创", "沪深", "沪京深",
+    "茅指数", "宁组合", "金仓", "低动量", "高动量", "高盈利", "均衡", "全收益",
+    "高股息", "低估值", "高估值", "红利", "风格", "市值",
+    "上证指数", "深证成指", "沪深300", "中证500", "中证1000",
+    "QFII", "社保", "机构重仓", "证金持股", "融资融券", "漂亮100", "出海50",
+    "同花顺", "样本股", "成份股", "行业龙头",
+    # "(A股)" 后缀的国际分类（GICS 二三级行业），信息密度低
+    "(A股)",
+)
+
+
+def _tushare_stock_concepts(code: str) -> dict[str, list[str]]:
+    """通过 tushare ths_member 反查个股所属概念题材。
+
+    使用 con_code 参数反查（一次调用），再用 ths_index 翻译板块代码→名称。
+    过滤掉宽基/风格/全市场指数，只保留真正的细分题材概念。
+
+    Args:
+        code: A 股代码，如 "600309.SH"
+
+    Returns:
+        dict：
+          - themes: 题材概念名列表（已过滤宽基），如 ["聚氨酯","煤化工概念","POE胶膜"]
+          - all_concepts: 全部概念（含宽基，备用）
+        无数据时返回空 dict。
+    """
+    try:
+        from skills.SupremeFormless.core.settings import ensure_project_paths
+        ensure_project_paths()
+        from skills.SupremeFormless.data.tushare_mcp_client import call_tushare
+    except Exception as e:
+        logger.debug(f"tushare import 失败: {e}")
+        return {}
+
+    # Step 1: 反查个股所属概念板块
+    try:
+        boards = call_tushare("ths_member", con_code=code)
+    except Exception as e:
+        logger.warning(f"tushare ths_member 反查失败 {code}: {e}")
+        return {}
+    if not boards:
+        return {}
+
+    board_codes = [b["ts_code"] for b in boards if b.get("ts_code")]
+
+    # Step 2: 翻译板块代码→名称
+    try:
+        all_boards = call_tushare("ths_index")
+    except Exception as e:
+        logger.warning(f"tushare ths_index 失败: {e}")
+        return {}
+    if not all_boards:
+        return {}
+
+    name_map = {b["ts_code"]: b.get("name", "") for b in all_boards}
+
+    # Step 3: 分类 —— 题材概念 vs 宽基/风格
+    themes: list[str] = []
+    broad: list[str] = []
+    for bcode in board_codes:
+        name = name_map.get(bcode, "")
+        if not name:
+            continue
+        if any(kw in name for kw in _BROAD_INDEX_KEYWORDS):
+            broad.append(name)
+        else:
+            themes.append(name)
+
+    # 去重保序
+    themes = list(dict.fromkeys(themes))
+    broad = list(dict.fromkeys(broad))
+
+    if not themes and not broad:
+        return {}
+
+    return {"themes": themes, "all_concepts": broad}
 
 
 def _fxbaogao_stock_themes(code: str, stock_name: str, max_reports: int = 2) -> dict[str, str]:
@@ -1258,9 +1340,16 @@ def analyze(code: str) -> PartResult:
             except Exception as e:
                 logger.warning(f"_web_search_industry failed: {e}")
 
-    # ── 5c) 个股细分题材（fxbaogao 个股研报，独立于行业研报） ───────
-    # 无论行业级数据是否齐全，个股细分题材都值得展示（业务条线/产品价格/
-    # 产能投产等是选股核心信号）
+    # ── 5c) 个股细分题材（tushare 概念反查 + fxbaogao 个股研报） ────
+    # 5c-1: tushare 概念板块归属（官方分类，精确）
+    stock_concepts: dict[str, list[str]] = {}
+    try:
+        stock_concepts = _tushare_stock_concepts(code)
+    except Exception as e:
+        logger.warning(f"_tushare_stock_concepts failed: {e}")
+
+    # 5c-2: fxbaogao 个股研报（业务条线/产品价格/产能投产等动态信号）
+    # 无论行业级数据是否齐全，个股细分题材都值得展示（选股核心信号）
     stock_themes: dict[str, str] = {}
     if stock_name and stock_name != code:
         try:
@@ -1279,6 +1368,7 @@ def analyze(code: str) -> PartResult:
         wiki_valuation=wiki_valuation,
         industry_page_count=len(industry_pages),
         fxbaogao_data=fxbaogao_data,
+        stock_concepts=stock_concepts,
         stock_themes=stock_themes,
         web_data=web_data,
         has_wiki=has_wiki,
@@ -1295,6 +1385,7 @@ def analyze(code: str) -> PartResult:
             "has_wiki": has_wiki,
             "industry_page_count": len(industry_pages),
             "has_fxbaogao": bool(fxbaogao_data.get("viewpoint")),
+            "has_stock_concepts": bool(stock_concepts.get("themes")),
             "has_stock_themes": bool(stock_themes.get("themes")),
             "has_web": bool(web_data.get("trend")),
         },
@@ -1316,6 +1407,7 @@ def _build_markdown(
     wiki_valuation: str,
     industry_page_count: int,
     fxbaogao_data: dict[str, str],
+    stock_concepts: dict[str, list[str]],
     stock_themes: dict[str, str],
     web_data: dict[str, str],
     has_wiki: bool,
@@ -1361,6 +1453,18 @@ def _build_markdown(
         lines.append(f"**行业研报观点（{fxbaogao_data.get('source', '发现报告')}）：**")
         lines.append("")
         lines.append(fxbaogao_data["viewpoint"])
+        lines.append("")
+
+    # ── 所属概念题材（tushare ths_member 官方分类） ──
+    if stock_concepts.get("themes"):
+        themes_list = stock_concepts["themes"]
+        # 题材概念用顿号分隔，超过 20 个只展示前 20 个
+        if len(themes_list) > 20:
+            shown = "、".join(themes_list[:20])
+            shown += f" 等 {len(themes_list)} 个"
+        else:
+            shown = "、".join(themes_list)
+        lines.append(f"**所属概念题材（tushare，{len(themes_list)} 个）：** {shown}")
         lines.append("")
 
     # ── 细分题材动态（个股级，fxbaogao 个股研报） ──
@@ -1412,6 +1516,8 @@ def _build_markdown(
     data_sources: List[str] = []
     if has_wiki:
         data_sources.append("Finance Wiki")
+    if stock_concepts.get("themes"):
+        data_sources.append("tushare 概念分类")
     if fxbaogao_data.get("viewpoint"):
         data_sources.append(fxbaogao_data.get("source", "发现报告"))
     if stock_themes.get("themes"):
