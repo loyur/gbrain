@@ -125,6 +125,9 @@ ENABLED = os.environ.get(
     "SF_CRAWLER_PREPROCESS_ENABLED",
     os.environ.get("SF_8B_PREPROCESS_ENABLED", "1"),
 ).strip().lower() not in {"0", "false", "no"}
+# BATCH_MODE=1 makes preprocess functions no-ops; used by batch preprocess cron
+# to avoid in-crawler preprocessing while still allowing standalone batch runs.
+BATCH_MODE = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODE", "0").strip().lower() in {"1", "true", "yes"}
 TIMEOUT_SECONDS = int(os.environ.get("SF_CRAWLER_PREPROCESS_TIMEOUT", os.environ.get("SF_8B_PREPROCESS_TIMEOUT", "75")))
 MAX_CHARS = int(os.environ.get("SF_CRAWLER_PREPROCESS_MAX_CHARS", os.environ.get("SF_8B_PREPROCESS_MAX_CHARS", "1600")))
 MAX_TOKENS = int(os.environ.get("SF_CRAWLER_PREPROCESS_MAX_TOKENS", os.environ.get("SF_8B_PREPROCESS_MAX_TOKENS", "600")))
@@ -183,7 +186,7 @@ WARMUP_ENABLED = os.environ.get("SF_CRAWLER_PREPROCESS_WARMUP", "0").strip().low
 
 def preprocess_news_items(items: list[NewsItem], *, source_name: str = "") -> list[NewsItem]:
     """Run 8B preprocessing for items before they are inserted into news_data."""
-    if not ENABLED or not items:
+    if not ENABLED or BATCH_MODE or not items:
         return items
 
     succeeded = 0
@@ -243,6 +246,8 @@ def _maybe_warmup_local_model(*, force: bool = False) -> None:
 
 
 def preprocess_news_item(item: NewsItem, *, source_name: str = "") -> NewsItem:
+    if BATCH_MODE or not ENABLED:
+        return item
     processed_item, _, _ = _preprocess_news_item(item, source_name=source_name)
     return processed_item
 

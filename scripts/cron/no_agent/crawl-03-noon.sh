@@ -24,7 +24,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc "mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 CRAWLER_TIMEOUT_SEC=180 CRAWLER_TIMEOUT_ZSXQ_SEC=420 CRAWLER_BROWSER_TIMEOUT_SEC=300 CRAWLER_SHELL_TIMEOUT_SEC=600 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=360 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-03-noon"
+/bin/zsh -lc "mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 SF_CRAWLER_PREPROCESS_ENABLED=0 CRAWLER_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_ZSXQ_SEC=600 CRAWLER_BROWSER_TIMEOUT_SEC=600 CRAWLER_SHELL_TIMEOUT_SEC=900 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=600 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-03-noon"
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

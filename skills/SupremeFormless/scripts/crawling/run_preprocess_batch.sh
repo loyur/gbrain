@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Batch preprocess: 串行消费 news_data 中未预处理的条目
+#
+# 用法:
+#   ./run_preprocess_batch.sh [--max-items 200] [--source zsxq] [--dry-run]
+#
+# 环境:
+#   SF_CRAWLER_PREPROCESS_BATCH_MODEL=bge-m3   # 轻量模型优先（可选）
+#   SF_CRAWLER_PREPROCESS_BATCH_BACKEND=llama  # 覆盖后端（可选）
+#
+# 默认使用 27B llama-server (port 18085)，timeout 1800s（30分钟）
+set -euo pipefail
+
+HERMES_HOME="${HERMES_HOME:-${HOME}/.hermes}"
+SUPREME_DIR="${HERMES_HOME}/skills/SupremeFormless"
+VENV_PYTHON="${SUPREME_DIR}/venv/bin/python3"
+
+export HERMES_HOME
+
+# 默认 timeout 1800s (30 min)
+PREPROCESS_BATCH_TIMEOUT="${PREPROCESS_BATCH_TIMEOUT:-1800}"
+
+if [[ ! -x "$VENV_PYTHON" ]]; then
+    echo "ERROR: $VENV_PYTHON not found" >&2
+    exit 1
+fi
+
+# Resolve timeout command
+timeout_cmd=""
+if command -v timeout >/dev/null 2>&1; then
+    timeout_cmd="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then
+    timeout_cmd="gtimeout"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+args=("$@")
+if [[ $# -eq 0 ]]; then
+    args=("--max-items" "200")
+fi
+
+echo "=== preprocess_batch $(date) ==="
+echo "timeout=${PREPROCESS_BATCH_TIMEOUT}s, python=${VENV_PYTHON}"
+echo "args: ${args[*]}"
+
+if [[ -n "$timeout_cmd" ]]; then
+    "$timeout_cmd" "$PREPROCESS_BATCH_TIMEOUT" "$VENV_PYTHON" "$SCRIPT_DIR/preprocess_batch.py" "${args[@]}"
+else
+    "$VENV_PYTHON" "$SCRIPT_DIR/preprocess_batch.py" "${args[@]}"
+fi
+
+exit_code=$?
+echo "=== preprocess_batch exit=$exit_code $(date) ==="
+exit "$exit_code"
