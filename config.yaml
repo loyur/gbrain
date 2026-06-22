@@ -1,5 +1,5 @@
-model: glm-5-turbo
-provider: zai
+model: MiniMax-M3
+provider: minimax
 fallback_model:
   provider: zai
   model: glm-5-turbo
@@ -20,9 +20,6 @@ providers:
       glm-4.7:
         context_length: 200000
         max_output_tokens: 131072
-  # codex 走 oauth（openai-codex provider，凭据存 auth.json），不走 key。
-  # 旧的 providers.codex（本地 8787 + OPENAI_API_KEY）和 custom_providers.codex
-  # （CODEX_API_KEY）已删除：前者端口失效，后者 key 不存在且与 oauth 重复。
   deepseek:
     name: deepseek
     api: https://api.deepseek.com/v1
@@ -686,8 +683,6 @@ mcp_servers_disabled_for_performance:
       Z_AI_MODE: ZHIPU
 messaging:
   allow_priority_override: true
-# custom_providers 里的 codex（key_env: CODEX_API_KEY）已删除：codex 统一走 oauth
-# （openai-codex provider，凭据存 auth.json），不走 key。
 agents:
   defaults:
     subagents:
