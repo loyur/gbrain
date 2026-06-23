@@ -59,6 +59,8 @@ providers:
     key_env: HERMES_OLLAMA_KEY
     transport: chat_completions
     default_model: bge-m3
+    extra_body:
+      keep_alive: 5m
     models:
       bge-m3:
         context_length: 8192
