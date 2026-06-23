@@ -918,8 +918,8 @@
     },
     {
       "id": "zsxq-jych-attachment-ingest-1630",
-      "name": "\u77e5\u8bc6\u661f\u7403 NotebookLM \u6587\u4ef6/MP3 \u4e0a\u4f20\u8f6c\u6362",
-      "description": "\u6bcf\u592916:30\u7edf\u4e00\u5904\u7406\u77e5\u8bc6\u661f\u7403 PDF/DOCX/TXT/MP3 \u9644\u4ef6\uff1a\u4e0b\u8f7d\u5230\u672c\u5730\u961f\u5217\uff0c\u4e0a\u4f20\u5230 NotebookLM\uff0c\u5e76\u63d0\u4ea4 Markdown \u8f6c\u6362 prompt\uff1b\u4e0d\u5728\u672c\u4efb\u52a1\u5165\u5e93\u3002",
+      "name": "\u77e5\u8bc6\u661f\u7403\u9644\u4ef6\u672c\u5730\u63d0\u53d6+LLM\u6458\u8981",
+      "description": "\u6bcf\u592916:30\u7edf\u4e00\u5904\u7406\u77e5\u8bc6\u661f\u7403 PDF/DOCX/TXT/MP3 \u9644\u4ef6\uff1a\u672c\u5730\u63d0\u53d6\u6587\u672c\uff08pymupdf/docx/mlx-whisper\uff09\uff0c\u7528\u975eGoogle LLM\u751f\u6210\u7ed3\u6784\u5316Markdown\uff0c\u5199\u5165 Wiki raw \u5e76\u5165\u5e93\u3002\u539f NotebookLM \u6d41\u7a0b\u5df2\u4e8e2026-06-23\u672c\u5730\u5316\u3002",
       "enabled": true,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
@@ -1554,9 +1554,9 @@
     },
     {
       "id": "zsxq-notebooklm-md-ingest-2200",
-      "name": "\u77e5\u8bc6\u661f\u7403 NotebookLM Markdown \u7f16\u8bd1\u5165\u5e93",
-      "description": "\u6bcf\u592922:00\u56de\u5230 NotebookLM \u8bfb\u53d6\u5df2\u8f6c\u6362 Markdown\uff0c\u5199\u5165 Wiki raw \u5e76\u89e6\u53d1 finance Wiki \u7f16\u8bd1\u3002",
-      "enabled": true,
+      "name": "\u77e5\u8bc6\u661f\u7403\u9644\u4ef6\u672c\u5730\u63d0\u53d6\u5165\u5e93\uff08\u5df2\u7981\u7528\uff0c16:30\u5df2\u5168\u6d41\u7a0b\u5b8c\u6210\uff09",
+      "description": "\u5df2\u7981\u7528\u3002\u539f\u4e3aNotebookLM\u5f02\u6b65\u7ed3\u679c\u56de\u8bfb\uff0c\u672c\u5730\u5316\u540e16:30\u5df2\u4e00\u6b21\u6027\u5b8c\u6210\u63d0\u53d6+\u6458\u8981+\u5165\u5e93\uff0c\u65e0\u9700\u4e8c\u6b21\u56de\u8bfb\u3002",
+      "enabled": false,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
       "schedule": {

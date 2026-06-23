@@ -3,8 +3,8 @@ model:
   max_tokens: 32768
   provider: openai-codex
 fallback_model:
-  provider: google-gemini-cli
-  model: gemini-3.1-pro-preview
+  provider: deepseek
+  model: deepseek-v4-pro
 agent:
   reasoning_effort: high
   coding_context: focus

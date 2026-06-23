@@ -3,11 +3,10 @@ beautifulsoup4
 Crawl4AI
 lxml
 matplotlib
+mlx-whisper
 numpy
-notebooklm-py[browser]
 openai
 pandas
-playwright
 plotly
 psycopg2-binary
 pytdx

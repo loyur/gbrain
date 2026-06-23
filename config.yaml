@@ -374,11 +374,6 @@ tts:
   openai:
     model: gpt-4o-mini-tts
     voice: alloy
-  gemini:
-    model: gemini-2.5-flash-preview-tts
-    voice: Kore
-    audio_tags: false
-    persona_prompt_file: ''
   xai:
     voice_id: eve
     language: en

@@ -2,7 +2,7 @@
 set -uo pipefail
 
 JOB_ID='zsxq-jych-attachment-ingest-1630'
-JOB_NAME='知识星球 NotebookLM 文件/MP3 上传转换'
+JOB_NAME='知识星球附件本地提取+LLM摘要'
 COMMAND_SHA256='b9f6ba68f508603943aeb1aae35323a838cece2e7e6d400e77fa104da32048ad'
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
@@ -24,7 +24,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes NOTEBOOKLM_HOME=/Users/loyuruan/.notebooklm NOTEBOOKLM_BACKEND=${NOTEBOOKLM_BACKEND:-cli} NOTEBOOKLM_PY_PROFILE=${NOTEBOOKLM_PY_PROFILE:-hermes} NOTEBOOKLM_RESPONSE_WAIT_MS=0 /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode upload --limit 6 --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
+/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --limit 6 --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
