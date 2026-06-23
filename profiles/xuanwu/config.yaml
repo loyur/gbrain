@@ -1,4 +1,3 @@
-# ~/.hermes/profiles/xuanwu/config.yaml — 仅 override
 model:
   default: glm-4.7
   max_tokens: 32768
@@ -55,3 +54,6 @@ mcp_servers:
       Authorization: Bearer ${GLM_API_KEY}
     connect_timeout: 30
     timeout: 120
+onboarding:
+  seen:
+    tool_progress_prompt: true
