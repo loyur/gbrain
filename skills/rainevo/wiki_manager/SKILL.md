@@ -9,6 +9,18 @@ tags: [wiki, compilation, finance, rainevo]
 `skills/rainevo/wiki_manager` is the Wiki compilation and health module for Rainevo.
 Wiki maintenance and compilation are also documented in the project `README.md`.
 
+## 双 Vault 定位（2026-06-23）
+
+知识库采用双 vault 模型，物理位置均在 `skills/rainevo/memory/`：
+
+- **`macraw/` = 原始文档库**：未经编译的原始素材（采集稿、session 日志、研报原文等）。无 git，纯本地素材。
+- **`macwiki/` = LLM 编译后的知识库**：由 raw 经 LLM 编译产出，**人机共读**的 Obsidian vault。有 git 版本跟踪。
+
+铁律：
+1. **macraw 是原料，macwiki 是成品**。raw 不得写入 macwiki，compiled 不得写入 macraw。
+2. **目录冻结**：未经主公授权，不得在任一 vault 新增/删除/改名域或板块目录。板块权威清单见各域 `index.md`。
+3. **LLM 归类**：后续新增内容由 LLM 判断归入现有板块，不得自行新建目录。
+
 ## Obsidian Vault 文件体积与内容约束（2026-06-08）
 
 以下约束适用于所有写入 macwiki vault 目录（Obsidian 知识库）的操作：

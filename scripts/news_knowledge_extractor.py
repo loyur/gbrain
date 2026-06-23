@@ -768,6 +768,11 @@ def parse_args():
     parser = argparse.ArgumentParser(description="全量新闻数据库知识提取")
     parser.add_argument("--dry-run", action="store_true", help="只执行读取、过滤和LLM判断，不删除数据、不写wiki、不保存checkpoint")
     parser.add_argument("--limit", type=int, default=None, help="最多处理新闻条数，用于验证/小批量运行")
+    parser.add_argument("--since-date", dest="since_date", default=None,
+                        help="只处理 pub_date::date >= 此日期(YYYY-MM-DD)的记录，用于回填指定日期窗口；"
+                             "传入时禁用 checkpoint resume（offset 语义不兼容日期过滤）")
+    parser.add_argument("--until-date", dest="until_date", default=None,
+                        help="只处理 pub_date::date <= 此日期(YYYY-MM-DD)的记录，配合 --since-date 收窄窗口")
     return parser.parse_args()
 
 def row_to_item(row) -> Dict[str, Any]:
@@ -814,13 +819,32 @@ def main():
     # 加载checkpoint
     checkpoint = load_checkpoint()
     
+    # 日期窗口：--since-date / --until-date 收窄扫描范围（用于回填指定日期缺口）。
+    # 传了日期窗口时，分页和计数 SQL 都追加 pub_date::date 条件。
+    since_date = args.since_date
+    until_date = args.until_date
+    date_clause = ""
+    date_params: list[Any] = []
+    if since_date:
+        date_clause += " AND pub_date::date >= %s"
+        date_params.append(since_date)
+    if until_date:
+        date_clause += " AND pub_date::date <= %s"
+        date_params.append(until_date)
+    date_window_active = bool(since_date or until_date)
+
     # 获取最大ID和分页总数；分页固定在本轮 run_max_id 以内，避免新增数据干扰 resume
     cur = conn.cursor()
     cur.execute("SELECT MAX(id) FROM news_data")
     max_id = cur.fetchone()[0]
-    cur.execute("SELECT COUNT(*) FROM news_data WHERE id <= %s", (max_id,))
+    cur.execute(
+        "SELECT COUNT(*) FROM news_data WHERE id <= %s" + date_clause,
+        [max_id, *date_params],
+    )
     total_rows = cur.fetchone()[0]
     cur.close()
+    if date_window_active:
+        print(f"日期窗口生效: since={since_date or '不限'} until={until_date or '不限'} → 窗口内 {total_rows} 行")
     
     # 累计统计
     total_stats = {
@@ -831,9 +855,15 @@ def main():
     saved_stats = checkpoint.get("stats", {})
     for k in total_stats:
         total_stats[k] = saved_stats.get(k, 0)
-    
+
     last_max_id = checkpoint.get("last_max_id")
-    if last_max_id is not None and max_id is not None and max_id > last_max_id:
+    # 日期窗口生效时强制从 OFFSET 0 全量扫描窗口内数据：
+    # checkpoint 的 offset 是全表语义，与日期过滤后的行序不兼容，混用会错位/漏扫。
+    if date_window_active:
+        offset = 0
+        run_max_id = max_id
+        print("日期窗口模式：忽略 checkpoint，从 OFFSET 0 扫描窗口内全量数据")
+    elif last_max_id is not None and max_id is not None and max_id > last_max_id:
         offset = 0
         run_max_id = max_id
         print(f"检测到新高位ID: {last_max_id} -> {max_id}，从OFFSET 0重新扫描")
@@ -883,13 +913,14 @@ def main():
         if args.limit is not None:
             page_limit = min(page_limit, args.limit - processed_this_run)
         cur = conn.cursor()
-        cur.execute("""
-            SELECT id, title, source, content, category, stock_codes, stock_names, pub_date, created_at
-            FROM news_data 
-            WHERE id <= %s
-            ORDER BY id DESC
-            OFFSET %s LIMIT %s
-        """, (run_max_id, offset, page_limit))
+        cur.execute(
+            "SELECT id, title, source, content, category, stock_codes, stock_names, pub_date, created_at"
+            " FROM news_data"
+            " WHERE id <= %s" + date_clause
+            + " ORDER BY id DESC"
+              " OFFSET %s LIMIT %s",
+            (run_max_id, *date_params, offset, page_limit),
+        )
         
         rows = cur.fetchall()
         cur.close()
@@ -993,7 +1024,9 @@ def main():
         # 保存checkpoint
         # OFFSET分页时若本批删除了已处理行，下一页offset需扣除成功删除数，避免跳过删除行之后的数据。
         offset += len(rows) - successful_deletes
-        if not args.dry_run:
+        if not args.dry_run and not date_window_active:
+            # 日期窗口模式下不写 checkpoint：其 offset 是全表语义，
+            # 写入会污染后续正常全量 resume。窗口模式靠 news_id 去重保证幂等，无需 checkpoint。
             checkpoint["processed_offset"] = offset
             checkpoint["last_processed_id"] = rows[-1][0]
             checkpoint["stats"] = total_stats

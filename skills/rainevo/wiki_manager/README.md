@@ -8,6 +8,21 @@ This directory is a module, not a standalone agent skill.  `SKILL.md` is kept
 only as a compatibility pointer; do not add trigger rules or dispatch rules
 there.
 
+## Dual Vault Model
+
+The knowledge base uses two vaults, both under `skills/rainevo/memory/`:
+
+- **`macraw/` — raw document store.** Uncompiled source material (collected
+  articles, session logs, report originals). Not version-controlled.
+- **`macwiki/` — LLM-compiled knowledge base.** Human-machine co-readable
+  Obsidian vault produced by compiling `macraw/` raw via the LLM pipeline.
+  Version-controlled via git.
+
+Invariants: raw never enters `macwiki/`; compiled never enters `macraw/`.
+Section directories are frozen without explicit authorization; new content is
+classified into existing sections by the LLM (see each domain `index.md` for
+the authoritative section list).
+
 ## Entry Points
 
 Use the module entry point for new automation:

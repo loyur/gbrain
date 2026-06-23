@@ -172,12 +172,12 @@ git commit -m "chore(rainevo): bootstrap macwiki knowledge repo for gbrain sync"
 
 **诊断流程**（按顺序）：
 
-1. **磁盘文件计数**：`find MacClaw/{reading,note,...} -type f -name "*.md" | wc -l` 确认哪些目录为空
+1. **磁盘文件计数**：`find macwiki/{reading,note,...} -type f -name "*.md" | wc -l` 确认哪些目录为空
 2. **gbrain DB vs 磁盘对比**：`gbrain status` 看 pages 计数 + `orphans_found` 数字；16K pages + 9K orphans = 磁盘文件远少于 DB 记录
 3. **检查配置级联删除**：`config.yaml` 中 `delete_orphans: true` → 磁盘文件消失后 DB 孤儿会被持续清理，形成**不可逆双删**
 4. **排雷 cron 脚本**：检查所有 cron job 是否有文件删除逻辑（`wiki-daily-info-essay-retention-cleanup-saturday.sh` 只删 finance/compiled/每日信息汇总 ≥30天；`wiki_compile_router.py` 只写不删）
 5. **恢复可能性**：
-   - macwiki **不入 git**（`.gitignore` 明确排除，纯本地 wiki）→ **无版本历史**
+   - macwiki **入 git**（`memory/macwiki/.git` 在跟踪；`.gitignore` 只排除 `.obsidian/workspace.json`、`.DS_Store` 等运行态文件）→ 有版本历史可回溯
    - 无 Time Machine 快照（macOS 可能禁用或无外置盘）
    - gbrain DB embedding 仍可查（`rainevo_query` / `gbrain search`），可导出内容重建文件
    - `reading/compiled/` 若被今天重建（空目录），`stat -f "%Sm"` 可确认时间
@@ -191,7 +191,16 @@ git commit -m "chore(rainevo): bootstrap macwiki knowledge repo for gbrain sync"
 - 从 gbrain DB 导出丢失页面内容 → 写回磁盘
 - 派玄武执行（wiki 编译/索引归玄武职责）
 
-**关键教训**：macwiki 无版本控制是有意设计（主公 2026-06-23 纠正），但意味着数据丢失**不可逆**。发现丢失应立即从 gbrain DB 抢救，拖延则 DB 孤儿也被 `delete_orphans: true` 清掉后无法恢复。
+**关键教训**：macwiki 已入 git 版本跟踪（2026-06-23 确认 `memory/macwiki/.git` 存在且在跟踪文件），数据丢失可从 git 历史回溯。但若工作树改动未及时 commit，丢失仍不可逆——发现丢失应立即从 git 历史 或 gbrain DB 抢救，拖延则 DB 孤儿被 `delete_orphans: true` 清掉后无法恢复。
+
+> ⚠️ 历史记录勘误：本节早期版本曾写"macwiki 不入 git / 无版本控制（主公 2026-06-23 纠正）"，与现状（`.git` 实际在跟踪）矛盾，已于 2026-06-23 修正。如主公确有"不入 git"的原始意图，请澄清。
+>
+> **为什么 macwiki 必须入 git（gbrain 硬依赖，非可选）**：
+> 1. **Pitfall 3 实测报错**：macwiki 缺 `.git` 时 `gbrain sync` 直接失败 `Not a git repository`（见 :106-127）。
+> 2. **增量 sync 机制建立在 git diff 上**：`gbrain sync` 通过 `git diff <last_commit>..HEAD` 计算增量（gbrain CHANGELOG :159），非 git 路径降级为 wall-clock 全量扫描（CHANGELOG :2835），慢且 `delete_orphans: true` 的删除判断依赖该机制，降级可能误删 DB 记录。
+> 3. **`sync` 默认跑 `git pull`**（`--no-pull` 可跳过，但底层工作流仍是 git）。
+>
+> 结论：macwiki **必须保留 git**；macraw 不需要（gbrain 不 sync macraw，原始素材无版本回溯刚需）。"经常变动"恰恰是 git 的用武之地，且 gbrain 靠 diff 做增量，变动越多越需要 git。
 
 ## 验证清单（每次维护完成后）
 

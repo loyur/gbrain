@@ -41,18 +41,23 @@ HARD_TIMEOUT="${FORWARD_HARD_TIMEOUT:-0}"
 # ── 每轮转发上限 ──
 # 默认 200 条（45s × 200 = 9000s = 2.5h 安全预算）
 # FORWARD_ZSXQ_LIMIT 显式设置时覆盖默认值
-MAX_FORWARD="${FORWARD_ZSXQ_LIMIT:-200}"
+# FORWARD_DRAIN_ALL=1 时不设上限（末轮兜底：当天窗口内全部发完）
+if [[ "${FORWARD_DRAIN_ALL:-0}" == "1" ]]; then
+  MAX_FORWARD=""   # 空 → Python 侧 limit=None（drain all）
+else
+  MAX_FORWARD="${FORWARD_ZSXQ_LIMIT:-200}"
+fi
 
 # ── 动态限流：如果积压量 × 50s > SOFT_TIMEOUT，自动收缩上限 ──
 if [[ "$SOFT_TIMEOUT" -gt 0 ]]; then
-  SINCE_DATE="$(date -v-2d +%Y-%m-%d)"
+  SINCE_DATE="$(date +%Y-%m-%d)"   # 仅当天窗口（与下方转发窗口对齐）
   PENDING_COUNT=$("$RUNTIME_PYTHON" -c "
 import sys; sys.path.insert(0, '/Users/loyuruan/.hermes')
 try:
     from skills.SupremeFormless.core.settings import get_db_url
     import psycopg
     with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
-        cur.execute(\"SELECT COUNT(*) FROM news_data WHERE source IN ('基业长青','金斧头','短评&信息') AND COALESCE(extended_fields->>'forwarded_to_huben','false') <> 'true' AND COALESCE(pub_date, created_at) >= %s::date\", ('$SINCE_DATE',))
+        cur.execute(\"SELECT COUNT(*) FROM news_data WHERE source='知识星球' AND group_name IN ('基业长青','金斧头','短评&信息') AND COALESCE(extended_fields->>'forwarded_to_huben','false') <> 'true' AND COALESCE(extended_fields->>'forward_skip_reason','') = '' AND created_at >= %s::date\", ('$SINCE_DATE',))
         print(cur.fetchone()[0])
 except Exception:
     print(0)
@@ -71,17 +76,21 @@ except Exception:
 fi
 
 # 发帖任务：主路径 HTTP API（zsxq-cli 转发），浏览器/CDP 仅作 fallback；增量全发。
+# 窗口 = 当天（仅发当天爬取入库的内容，不追历史积压）。
 ARGS=(
   --post-delay-seconds "${FORWARD_ZSXQ_DELAY_SECONDS:-5}"
   --post-delay-jitter-seconds "0"
   --browser-timeout "${FORWARD_BROWSER_TIMEOUT:-180}"
-  --max-forward-per-run "$MAX_FORWARD"
   --no-use-pub-date-window
-  --created-since-date "$(date -v-2d +%Y-%m-%d)"
+  --created-since-date "$(date +%Y-%m-%d)"
   --enable-27b-cleanup
   --skip-jiuyan
   --pretty
 )
+# 仅在有上限时传 --max-forward-per-run（空=drain all，末轮兜底用）
+if [[ -n "$MAX_FORWARD" ]]; then
+  ARGS+=(--max-forward-per-run "$MAX_FORWARD")
+fi
 
 # 传入软/硬超时参数
 if [[ "$SOFT_TIMEOUT" -gt 0 ]]; then

@@ -793,7 +793,7 @@
       "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
-        "expr": "0 7-21/2 * * *",
+        "expr": "0 8-23 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -801,7 +801,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/huben-forward-regular.sh without LLM.",
-        "command_sha256": "66777d84b3dce78d3f182934cdfee87757eddc68ec6afb77781a0ca7fc70e63a",
+        "command_sha256": "3ba02ea3dee8bf911fc2a49dd0e4fc655da66bcb48c08cf7b963a38e4e83f4cd",
         "timeoutSeconds": 3600
       },
       "delivery": {
@@ -826,15 +826,16 @@
       "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
-        "expr": "0 23 * * *",
-        "tz": "Asia/Shanghai"
+        "expr": "30 23 * * *",
+        "tz": "Asia/Shanghai",
+        "staggerMs": 0
       },
       "sessionTarget": "isolated",
       "wakeMode": "now",
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/huben-forward-final.sh without LLM.",
-        "command_sha256": "df3e38eb0d9e1dc6ad13e4b91f0589bcba5c4466623e1c252b4583a7f1b7401c",
+        "command_sha256": "df0e1b31aa2a32f22f5ba4f7e9ff233d1e335c21d3728a8b93c4cea7a977ae1f",
         "timeoutSeconds": 14400
       },
       "delivery": {

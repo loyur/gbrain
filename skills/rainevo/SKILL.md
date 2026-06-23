@@ -40,6 +40,20 @@ is the canonical source and curation layer.
 - Legacy memory-core remains retired; do not re-enable `memorySearch`, `memoryFlush`, or memory-core plugin discovery.
 - Workspace orientation and canonical storage paths are documented in `docs/hermes_workspace_layout.md`.
 
+## Dual Vault Model（macraw / macwiki）
+
+知识库采用双 vault 模型，物理位置均在 `skills/rainevo/memory/`：
+
+| Vault | 定位 | 性质 | 版本控制 |
+|---|---|---|---|
+| `macraw/` | **原始文档库** | 未经编译的原始素材（采集稿、session 日志、研报原文等） | 无 git（纯本地素材） |
+| `macwiki/` | **LLM 编译后的知识库** | 由 raw 经 LLM 编译产出，**人机共读**的 Obsidian vault | 有 git（版本跟踪，含 frontmatter/结构化） |
+
+核心约束：
+- **macraw 是原料，macwiki 是成品**。raw 不得写入 macwiki，compiled 不得写入 macraw。
+- **目录冻结**：未经主公授权，不得在任一 vault 新增/删除/改名域或板块目录。板块权威清单见各域 `index.md`。
+- **LLM 归类**：后续新增内容由 LLM 判断归入现有板块，不得自行新建目录。
+
 ## Module Layout
 
 | Module | Scope |
@@ -84,7 +98,7 @@ is the canonical source and curation layer.
 
 ## WeChat and Article Intake
 
-- WeChat article intake does not yet have a dedicated script (`scripts/wechat_article_to_wiki_raw.py` is referenced in older docs but was never implemented). Until such a script lands, ingest articles manually: fetch the article body, write it to `skills/rainevo/memory/macwiki/<domain>/raw/` with YAML frontmatter (`sourceType: "wechat"`), then run `python3 -m skills.rainevo.cli wiki compile --domain <domain>` followed by `index --domain <domain> --incremental`.
+- WeChat article intake does not yet have a dedicated script (`scripts/wechat_article_to_wiki_raw.py` is referenced in older docs but was never implemented). Until such a script lands, ingest articles manually: fetch the article body, write it to `skills/rainevo/memory/macraw/<domain>/raw/` with YAML frontmatter (`sourceType: "wechat"`), then run `python3 -m skills.rainevo.cli wiki compile --domain <domain>` followed by `index --domain <domain> --incremental`.
 - Crawled article HTML lives under `data/wechat_articles/`; use those as the raw source for manual ingestion.
 - Use `--fetch-only --json-output` (once an intake script exists) to inspect fetched article metadata/body without writing raw, compiling, or indexing.
 - Use `--compile --index` only when the article should enter the Wiki raw→compiled→memory path.
