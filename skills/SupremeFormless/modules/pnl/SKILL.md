@@ -48,6 +48,26 @@ description: 当需要进行盈亏核算、交易成本核算、待冲提取/待
 - 不在此层做行情抓取、爬虫、文本理解。
 - 不允许直接修改外部账户（非 `SupremeFormless` 自有账务表）或注入未核对参数。
 
+## T+0 成本公式实现位置（2026-06-23 实战高测股份 bug）
+
+T+0 模式（日内卖出后买回同股，15:00 前）下 cost 计算分两路：
+
+1. **全清后 buyback（`old_shares == 0`）**：调 `_calculate_t0_buyback_cost`（realized_pnl.py line 554-572）
+   - 公式：`adjusted_total = existing_total_cost + buy_gross_amount + deferred_cost`；`cost = adjusted_total / buy_shares`
+   - `deferred_cost = matched_original_cost - matched_sell_amount`（保留早 6-22 末 cost - 卖价的浮亏）
+   - **结果**：cost 继承 6-22 末 cost（含 T+0 浮亏）—— 主公预期 ✓
+
+2. **Partial sell+buyback（`old_shares > 0`）**：在 `realized_pnl.py` line 1167-1180
+   - 公式：`(old_cost × old_shares + gross_buy_amount) / new_shares_after`（**buy 加权平均**）
+   - **结果**：cost 走 buy 加权平均，**丢失 6-22 末 cost 继承**（主公 6-23 实战发现——高测股份 4 笔 buyback 11.76-11.80 共 78500 股合并 cost 11.9791，应为 12.2526）
+
+**修复方向**（待朱雀研究方案 + 青龙改 realized_pnl.py，2026-06-23 在跑）：
+- partial sell+buyback 分支应继承 `existing_total_cost` 累加 `(买价 - 加权卖价)`，最终合并 cost = 6-22 末 cost
+- 或在每次 buyback 累加 cost 基础（"cost 基础累加"公式），而不是 buy 加权覆盖
+- 影响范围：所有 partial sell+buyback 场景（old_shares > 0 + T+0 模式）当前 cost 偏低
+
+详细 bug 描述与修法：见 `skills/SupremeFormless/portfolio_pool/SKILL.md` Pitfall 7。
+
 ## 验证清单
 
 - [ ] 核对同一笔交易使用幂等键（`source_trade_id`）避免重复写入。

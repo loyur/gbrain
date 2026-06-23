@@ -143,6 +143,32 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 4. **T+0 处理**：15:00 前卖出后买回同股，走脚本内置 T+0 逻辑——cost = 旧 cost + (买价 - 卖价)，脚本自动查 closed 旧持仓 + INSERT 新 active；**不**需要大象手工干预 portfolio_holding 状态
 5. **memory 铁律**："cost_price 是基础成本不做T覆盖；清仓股票从 holding 清理"
 
+### 6 — 4 种 trade_type + margin 类必显式 `--fund-source margin`（2026-06-23 实战）
+
+主公口头"买入/卖出"≠ canonical `--action` 全部 4 种，必须按主公原意映射：
+
+| 主公口头 | canonical `--action` | `--trade-type` 别名 | `--fund-source` |
+|---|---|---|---|
+| "买入" / "建仓" / "加仓" | `buy` | `买入` | `auto`（默认自有） |
+| "融资买入" / "融资建仓" | `margin-buy` | `融资买入` | **`margin`（必显式）** |
+| "卖出" / "减仓" / "清仓" | `sell` | `卖出` | `auto` |
+| "融资平仓" / "卖券还款" | `margin-sell` | `融资平仓` | **`margin`（必显式）** |
+
+**margin 类必显式 `--fund-source margin`**：脚本 line 169-171 对 margin-buy/margin-sell 自动设 `fund_source='margin'`，但**显式传参更稳**——`auto` 默认先消耗自有资金 → 首笔 margin-buy 时 `margin_delta=0`、融资负债不增（违反主公意图 + 6-23 实战铁律）。
+
+```bash
+# 融资买入 canonical 命令模板（6-23 奥特维 688516.SH 5500股 @55.76 实战）
+cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
+./venv/bin/python scripts/record_trade.py \
+  --ts-code 688516.SH \
+  --name 奥特维 \
+  --action margin-buy \
+  --shares 5500 \
+  --price 55.76 \
+  --trade-time "2026-06-23 09:30:00" \
+  --fund-source margin
+```
+
 ---
 
 ## Pitfalls
@@ -187,5 +213,58 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 1. 用 canonical 脚本重跑同一条交易（自动覆盖/对齐状态）
 2. 如果脚本做不到（如 ts_code 错到无法匹配任何记录），才用 Python+psycopg DELETE 错条 + INSERT 正确条，**显式标注** "错条清理"
 3. 删完立即 git log 检查无未提交改动（账务操作不该留 git 痕迹——除非改了 `record_trade.py` 脚本本身）
+
+### Pitfall 4 — 主公 trade_type 含混时大象必须 clarify，凭"买入"猜测必踩坑（2026-06-23 实战）
+
+主公高频口误：在 "买入 / 融资买入" 之间切换（如 6-23 主公先发"买入 奥特维 5500股"，随即"我又打错了。是融资买入"）。如果大象按首次指令直接派工 → 落账后改口**只能用冲销+重录**，成本翻倍（同一笔 30 万融资买入要记 4 行：原 buy / 撤销 / margin-buy / 关联 carry）。
+
+**修法**：
+1. 主公消息以"持仓操作："开头时，如果**账户已有融资负债**（`portfolio_cash_balance.margin_debt > 0`）且动作词是模糊"买入 / 加仓"（不带"融资"），大象派工前**先 clarify**：
+   > "买入 = 自有资金 / 融资买入 = 增加 margin_debt；当前融资负债 XXX,XXX 元，请确认。"
+2. 派工 brief 模板必显式写 `--action` 和 `--fund-source` 两个 flag（不要省略后者）
+3. 收到主公"我又打错了 / 改一下 / 修正"**在派工前回执前**：直接改 brief 重派（青龙 session 已建则 `--resume` 复用），不要让青龙跑完才发现 trade_type 错了
+4. 派工后（账务已落）才发现 trade_type 错 → **不要**直接 UPDATE `stock_trades.trade_type` ——走 Python+psycopg 显式冲销（DELETE 错条 + INSERT 正条）+ 在 `stock_operation_log` 标"trade_type 错条冲销"
+
+### trade_time 默认规则（2026-06-23 主公确立）
+
+同日同标的同 trade_type 多笔交易，`--trade-time` 统一用 `10:00:00`（开盘 30 分钟）：
+- 理由：09:30 集合竞价槽位拥挤（多只股同时成交） + 避免 1 分钟偏差争议（9:30 vs 9:31 对账务无影响但引起无谓核验）
+- 大象派工 brief 默认 `--trade-time="2026-06-23 10:00:00"`，主公未指定时**不再询问**
+- 例外：主公在指令中明确指定时间（如 "09:30 集合竞价"），按主公原意
+
+### Pitfall 7 — record_trade.py partial sell+buyback T+0 累加公式与 SKILL.md 描述不一致（2026-06-23 实战高测股份 4 笔 buyback 11.76-11.80 bug）
+
+**症状**：T+0 模式下 6-23 高测股份 4 笔 buyback 11.76-11.80 共 78500 股合并 cost 实际 11.9791（buy 加权平均），丢失 6-22 末 cost 12.2526 继承。差 0.2735/股 × 128200 = 35,062.70 元浮亏被 buy 加权覆盖。
+
+**根因**：
+- 本 SKILL.md "T+0 处理" 段描述的累加公式（"cost = 旧 cost + (买价 - 卖价)"）只在 `_calculate_t0_buyback_cost`（realized_pnl.py line 554-572）实现，且仅在 `old_shares == 0`（全清后 buyback）时调用
+- partial sell+buyback 分支（realized_pnl.py line 1167-1180）实际用 buy 加权公式：`(old_cost × old_shares + gross_buy_amount) / new_shares_after`
+- 主公 6-23 实战场景：笔 1 (11.88 买 49700) 走 T+0 公式得 12.2801 ✓；笔 3-6 (11.76-11.80 买 78500) 走 buy 加权得 11.9791 ✗
+
+**主公预期**（6-23 纠正）：
+- T+0 模式下 cost 应该保持 6-22 末 cost（继承 T+0 浮亏），不是 buy 加权
+- 5 笔 buyback 128200 合并 cost 应该 = 6-22 末 12.2526（继承 6-22 末 cost × 比例）
+- 浮亏应反映在 cost 上（账面 vs 加权买价），不通过 buy 加权覆盖
+
+**修法**（待朱雀研究方案 + 青龙改 record_trade.py 落地，2026-06-23 在跑）：
+- A. **改 record_trade.py / realized_pnl.py**：partial sell+buyback 分支走 T+0 累加公式，每笔 buy cost 累加 (买价 - 加权卖价)，最终合并 cost = 6-22 末 cost
+- B. **改本 SKILL.md** "T+0 处理" 段：更新为 buy 加权公式描述（与代码一致）。**不推荐**——违反主公预期
+- 临时修正：直接 `UPDATE public.portfolio_holding SET cost_price=12.2526 WHERE ts_code='688556.SH' AND status='active'`（高后果账务账目修改，违反 Pitfall 2，**仅在主公明确"要修"+ 多次确认 + 白虎/青龙 LLM 不可用下**才用；优先走方案 A）
+
+**影响范围**：
+- 所有 partial sell+buyback 场景（old_shares > 0 + T+0 模式）当前 cost 偏低
+- 6-22 / 6-23 已有交易是否需要回溯：等朱雀方案决定
+
+### Schema quick-facts — 大象 3 件核验 SQL 必踩字段（2026-06-23 实战）
+
+派工后大象跑 path 抽查时，**先用正确字段名**——避免反复试错：
+
+| 表 | 字段陷阱 | 正确用法 |
+|---|---|---|
+| `public.stock_trades` | ❌ `fund_source` / `margin_delta` 是字段名（实际不存在） | 存在 `notes` TEXT，格式：`fund_source=margin;margin_delta=306721.40` |
+| `public.stock_trades` | ❌ `trade_time`（不存在） | 用 `trade_date` TIMESTAMP |
+| `public.stock_trades` | 同时有 `code` 和 `ts_code` 两列（trigger `trg_sync_stock_trades_code_ts_code` 同步） | 查询用 `ts_code` |
+| `public.portfolio_cash_balance` | 单行（`ts_code='FUND_CASH'`），不是按股票分行 | 按 `update_time DESC LIMIT 1` 拿最新 |
+| `public.portfolio_cash_balance` | 字段：`cash_amount` / `margin_debt` / `total_assets` / `net_assets` / `available_cash` / `withdrawn_profit` | 资金关系：`net_assets = total_assets - margin_debt` |
 
 
