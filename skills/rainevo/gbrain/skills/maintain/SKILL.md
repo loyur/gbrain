@@ -398,6 +398,80 @@ This creates an audit trail for brain health over time.
 - Log all changes via timeline entries
 - Check gbrain health before and after to show improvement
 
+## Multiplex Maintenance Dispatch (parallel subagent pattern)
+
+When a brain health check reveals multiple dimensions needing work (orphans, stale embeds, broken autopilot, schema drift, etc.), prefer **parallel subagent dispatch** over serial fixes. This pattern was validated 2026-06-23 on a 36k-page MacClaw brain where the operator asked "逐项全部落地". See [references/brain-health-dispatch-recipes.md](references/brain-health-dispatch-recipes.md) for the full recipe set.
+
+### Dispatch shape
+
+1. **大象 (router)** runs the read-only health probe — `gbrain doctor --json` + `gbrain doctor` top issues, picks top 4 to dispatch (avoid N≥5 per 主公 派工偏好).
+2. **Each dispatch = single subagent + single boundary**: e.g. 玄武 runs `dream`, 白虎 fixes autopilot, 白虎 samples orphans, 玄武 injects links. **Different roles** can run in parallel; **same-role** tasks go serial (avoid model instance contention).
+3. **Brief must include**: known data points (exact numbers), expected output (file path + schema), boundary (do-not-do list), completion time budget (≤8 min for subagent, ≤600s for background), reply format.
+4. **大象 监控后台**: long-running → `terminal(background=true, notify_on_complete=true)`; **timeout subagent 必须主动 abort + 重派精简版**, not push to 600s timeout.
+5. **Immediate review+commit after subagent 回执** — 不堆 working tree（governance violation 主公 2026-06-20）。
+
+### Pitfalls (实测 2026-06-23, 36k-page MacClaw)
+
+**Pitfall A — MCP 大结果集触发 600s timeout**: `mcp__rainevo__find_orphans` returns 2.3MB (29k orphan 列表) → subagent 600s timeout (3/3 P3 系列任务). **修法**: 大数据列表走原生 `gbrain CLI` (`gbrain orphans --json | jq`) 或 `psql`，MCP 只用于单点查询 (get_page / list_pages 限定 limit)。
+
+**Pitfall B — Slug 猜测无验证 → 0/13 link 注入失败**: subagent 凭页面标题写 JSON 注入清单（如 `skills/{X}/SKILL.md`），未验证 DB 是否真存在，导致 FROM/TO slug 全部 `page_not_found`。**修法**: 注入清单生产 subagent **必须**对每个 slug 跑 `psql -t -c "SELECT slug FROM pages WHERE slug='...' AND deleted_at IS NULL"` 验证，验证失败的 drop 或换 hub candidate。
+
+**Pitfall C — `gbrain reindex --markdown` 慢 + bge-m3 context length 撞墙**: 21min 跑 1% (36161 页)，且遇到 `[embed(ollama:bge-m3)] the input length exceeds the context length`（bge-m3 上下文 512 token）。**修法**: 用 `gbrain dream` 替代覆盖 embed/extract/orphans；CR ladder 覆盖率单独方案 (朱雀研究)，不阻塞其他 fix。
+
+**Pitfall D — L1 长任务超 600s**: 单 subagent 跑 `autopilot --install` + `review_gate.sh` + commit 总耗时 > 600s。**修法**: 拆 L1 (执行) + L1.5 (commit 收口) 两步，每步独立 review_gate。
+
+**Pitfall E — reindex/dream 不重叠**: `gbrain dream` 覆盖 embed/extract/orphans/synthesize/patterns 但 **不**包含 CR ladder 评估；`gbrain reindex --markdown` 专做 CR ladder 但慢。两者覆盖不同维度，不要假设一个能替代另一个。
+
+**Pitfall F — Subagent 凭标题猜测类型**: 同 Pitfall B 但用于 type 字段。wiki compile_batch 经常把 dated 日报误标 `concept`，subagent 看到 `concept` 类型后不会怀疑原始数据是 note。
+
+### JSON 注入清单的标准模式
+
+subagent 之间传 JSON 而非自由文本。每个 JSON 必须含 `schema_version` + `validated_at` + `validator` + `boundary`：
+
+```json
+{
+  "schema_version": "2.0",
+  "validated_at": "2026-06-23T01:45:29Z",
+  "validator": "<producer-subagent-id>",
+  "validation_rule": "Both orphan_slug and target_slug must exist with deleted_at IS NULL",
+  "boundary": "ANALYSIS ONLY — <consumer-subagent-id> to execute; no files modified, no commit",
+  "totals": { "entries_total": N, "dropped": N, "by_action": {...} },
+  "link_injections": [
+    { "id": 1, "orphan_slug": "...", "target_slug": "...", "link_type": "related", "reason": "...", "verified_at": "..." }
+  ]
+}
+```
+
+消费者执行命令模板：
+
+```bash
+jq -c '.link_injections[]' input.json | while read entry; do
+  FROM=$(echo "$entry" | jq -r '.orphan_slug')
+  TO=$(echo "$entry" | jq -r '.target_slug')
+  TYPE=$(echo "$entry" | jq -r '.link_type')
+  gbrain link "$FROM" "$TO" --link-type "$TYPE" --link-source "<validator-name>" 2>&1 | tee -a /tmp/link-results.log
+done
+```
+
+### 5 维度并发模板
+
+```markdown
+# 角色分配
+- 玄武: P0 dream (长后台, notify_on_complete) | P1 back-link 注入 (用 JSON 列表)
+- 白虎: P2 autopilot 排查 (read-only) | P2 修复 (L1) + L1.5 commit | P3 orphan 抽样 (psql 验证)
+
+# 依赖
+- P1 依赖 P3 输出 JSON → 串行
+- P0 / P2 / P3 互相独立 → 并行
+
+# Brief 必备
+- 精确数字 (36330 pages / 9917 orphans / 19% graph)
+- 期望产出 (文件路径 + JSON schema)
+- 不可做清单 (不跑 dream / 不全量重 link / 不改 .md)
+- 完成时间 (≤ 8min subagent / ≤ 30min background)
+- 回复格式 (状态行 + commit hash 或 no commit)
+```
+
 ## Anti-Patterns
 
 - Fixing pages without reading them first -- you must understand context before editing
@@ -408,6 +482,9 @@ This creates an audit trail for brain health over time.
 - Marking a dimension "clean" without actually querying it
 - Rewriting compiled truth without reading the full timeline first
 - Removing tags without checking if other pages use the same tag consistently
+- **Calling `mcp__rainevo__find_orphans` without `--limit`** — returns 2.3MB+ and 600s-timeouts subagent
+- **Writing JSON 注入清单 without psql dual-end validation** — produces 0/N success rate
+- **Dispatching 玄武 + 白虎 + 青龙 in parallel without role isolation** — model contention breaks all three
 
 ## Output Format
 

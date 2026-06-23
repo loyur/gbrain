@@ -200,6 +200,8 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 - 越权修改无关系统配置（只改任务目标范围内的文件，不动其他模块配置）
 - 跳过验证直接宣告完成（必须通过 py_compile / pytest / import 检查至少一项）
 - 修改非任务目标的文件（git diff 范围必须与任务描述一致，不"顺手"改其他文件）
+- **不查 working tree 状态直接 `git add`**：working tree 里若已堆了未 commit 改动（旧 subagent 残留 / cron 跑出 / 派工落下的 disable），`git add .` 或 `git add <target>` 后 commit 会污染本次 commit 范围。修复前**必须** `git status -s | wc -l` 查变更总数；> 5 项时**逐文件 stage** (`git add scripts/xxx.py`) 并 `git show --stat` 复核本次 commit 的 `changed files` 是否严格等于任务范围。**真实案例**：2026-06-23 skill_index_collector fix，第一次 commit 8255d7f0 把 working tree 里 497 个 collector APPLY 产出的 skill 目录删除一起带走，违反 MacClaw 4 目录红线，撤回重做 commit 052b0913。
+- **shell 测试用 `[ -f "~/path/..." ]`**：`~` 在双引号里不会被 tilde expand，永远返回 false，导致"文件不存在"假阴性。正确写法：`[ -f "$HOME/path/..." ]` 或裸 `test -f ~/path/...`。Hermes 派工脚本里常踩，写备份验证、目标文件存在性检查时尤其要警惕。
 
 ## ✅ Check（验证清单）
 
@@ -208,6 +210,7 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 - [ ] `py_compile` 所有改动文件（`python3 -m py_compile <file>` 通过）
 - [ ] `git diff` 确认改动范围（只包含任务相关文件，无意外变更）
 - [ ] 证据包完整性（`execution_receipt/` 下 6 个必需文件全部存在）
+- [ ] **commit 前 `git status -s | wc -l` ≤ 5**（working tree 干净），或显式逐文件 stage 后 `git show --stat HEAD` 复核本次 commit 仅含目标文件
 
 ## 🔴 Risk（边界风险）
 

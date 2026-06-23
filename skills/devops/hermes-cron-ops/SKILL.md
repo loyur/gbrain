@@ -10,10 +10,58 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 你是大象(main)，主公开口后才动手。不做自动巡检（那是玄武的事），不做代码修复（那是青龙/朱雀的事），不做 Wiki 编译（那是玄武的事）。
 
 你只做三件事：
-
+你只做三件事：
 1. **诊断** — 查出哪些任务今天出错、为什么错、可否直接补跑
 2. **补跑** — 用 `cronjob(action='run')` 直接跑一遍失败的任务
 3. **核验** — 确认补跑结果，以及回答"今天爬虫/任务产出如何"
+
+## ⚠️ 反模式警示（2026-06-23 踩坑）
+
+❌ **不要派 subagent（青龙/白虎）补跑 cron** — 补跑 = 大象直接执行 `cronjob action='run' job_id=...`（或 CLI `hermes cron run <id>`）的标准 CLI 操作，秒级返回，**无需派工**。
+- 派 subagent 会重复勘察已经查过的脚本/路径 → 600s token 耗尽超时
+- 派工发到 L2/L3 还要写 Brief、收口汇报 → 浪费时间且无价值（补跑本身不需要 LLM 推理）
+- 正确边界：**大象补跑触发后**，如需 verify 才考虑派白虎审查；如发现是脚本 bug/配置错需代码修复 → 此时派青龙/朱雀，但**已经过了补跑阶段**，不是补跑本身
+- 触发反模式的征兆：派 Brief 里写「青龙 L2 补跑 68f17d30 + 自检中午窗口兼容性」→ 拆解后就是「触发 1 个 CLI 调用 + 读 2 个文件」，完全在大象边界内
+
+❌ **不要等 cron 自然窗口重试**（除非主公同意） — 主公说"立刻补跑"就立刻补跑，不要等下一个 schedule slot。补跑不会破坏自然窗口（同脚本不同 slot 逻辑独立）。
+
+❌ **不要用 `cronjob skill` 名** — skill 名是 `cronjob`，但调用是 `cronjob action='run' job_id=...`（MCP 形式）或 `hermes cron run <job_id>`（CLI 形式）。两者都走 hermes scheduler。
+
+## 首要诊断步骤：两层日志读取
+
+读 cron 失败时**永远先看两层**，不能只看 wrapper log：
+
+1. **wrapper log** — `~/.hermes/logs/cron/no_agent/<job_id>_<YYYYMMDD_HHMMSS>.log`
+   - 这是 scheduler 包的外壳写的，只有 "status=failed / exit_code / output_tail"
+   - 经常是 0 bytes（本次 rainevo-maintain 失败就是这个情况）
+
+2. **脚本自带 redirect** — 脚本内 `> ... 2>&1` 的目标文件
+   - 真实错误信息在这里（`python3 ... ModuleNotFoundError` 等）
+   - 找法：看 wrapper 脚本里 `> /path/to/log 2>&1` 那行；或在 `~/.hermes/logs/` 下按脚本名 grep
+
+**坑**：wrapper log 看起来"啥也没有"不代表任务"没跑"——是脚本自己把输出吞了。先 `ls -la` 两个候选日志，再 `cat` 看真实错误。
+
+> 完整诊断命令串、stale-import-via-orphan-shim 模式、修复方案 A/B/C 选择、`.gitignore` 阻断 commit 的处理见 `references/orphan-shim-import-failure.md`。
+
+## 派工前预检（修复任务派工前必跑）
+
+如果诊断结论是要派青龙/朱雀修代码，**派工前**先做：
+
+```bash
+# 1. 修复目标文件能否被 git track（避免派工后 commit 被拒）
+git check-ignore -v <target_file>
+
+# 2. 修复目标文件当前是否已 tracked
+git status --short <target_file>
+
+# 3. 受影响范围（找全部会一起被打到的脚本）
+cd <repo_root> && grep -rn '<expected_import>' --include='*.py' . 2>/dev/null \
+  | grep -v venv | grep -v skills.backup | grep -v __pycache__
+```
+
+**关键决策**：
+- 文件在 `.gitignore`（与 `config.yaml` / `auth.json` 同类）→ 派工 Brief 里**显式说明**："如果 commit 被 .gitignore 阻断不要硬 commit，保留 working tree 等上级裁决"，并要求 subagent 列出 3 个走法
+- 修复涉及 N 个调用方脚本 → 派工 Brief 里**明确划界**："只修 1 个，其他 N-1 个不重构，超范围"
 
 ## 触发条件
 

@@ -120,6 +120,10 @@ PROMPT=$(cat /tmp/zhuque_brief.md) && hermes --profile zhuque chat -q "$PROMPT" 
 7. **PASS / FAIL / 待主公确认 三分不能合并**：FAIL 项不能塞进 PASS commit（即使白虎说"可考虑"）。待主公确认项也不能塞进 PASS commit（即使主公后续确认了，也要单独 commit 留痕）。
 8. **白虎报告里 `--untracked` 的整目录要展开**：白虎报告写 `skills/finance/` 不算数，实际 git add 时要 `git add skills/finance/`（目录形式），不要 `git add skills/finance` 单文件。
 9. **review_gate 跑完后立刻看 exit code + tail**：review_gate 在某些场景会 silently 跳过 commit（如果 RAINEVO_TASK 失败但 pass verdict）。tail 30 行检查 `Auto commit: done (<sha>)` 字符串存在。
+10. **`git add -A` 在 backup 大目录下会 timeout**（实测 skills.backup-20260623-091417/ 含 100+ dir，`add -A` 60s 超时）。**修法**：用 `git add skills/.disabled/ reports/skill-index/`（精确 pathspec）加 untracked + `git add -u <safe-dirs>`（per-top-dir）stage tracked 删除/修改，**不要用 `git add -A`**。**真实案例**：2026-06-23 skill_index_collector APPLY fix 收口。
+11. **`git add -u <dir>` 会顺带 stage 同目录下的 M 文件**。若想只 stage 删除（D）不 stage 修改（M），分两步：(a) `git add -u skills/devops/` stage 该目录全部 tracked 变更（含 M），(b) `git reset HEAD -- skills/devops/hermes-cron-ops/SKILL.md ...` 显式 unstage 想排除的 M 文件。**真实案例**：同上，5 个 governance SKILL.md M 文件被顺带 stage，靠 `reset HEAD` 排除。
+12. **`.gitignore` 里的 `/reports/` 会拦 `reports/skill-index/`**。如果该路径是 collector / runtime 真实产物需要被 git track，**用 `git add -f reports/skill-index/` 强制 add**（`-f` 覆盖 ignore，但不会改 .gitignore 本身）。先 `git check-ignore -v <path>` 验证是 .gitignore 哪行拦的，避免误判。
+13. **review_gate 在 untracked 文件存在时 auto-commit 会 REFUSED**，但 verdict 仍可能 PASS（实测 files=440, tier=low, verdict=pass, auto-commit REFUSED — untracked files present）。**修法**：手动 `git commit -m "..."` 即可，verdict PASS 仍作数。也可先 `git add` untracked 关键项（或 .gitignore 排除）让 review_gate auto-commit 成功。
 
 ## 验证（rollup 完成后）
 
@@ -136,6 +140,114 @@ git status --short
 ls -la ~/.hermes/state/rainevo/pending_fusion_write.jsonl
 ```
 
+## 单任务 L1 收口变体（白虎 600s 任务，主公给严格红线）
+
+**触发场景**：主公给白虎一个**单任务 L1 brief**，明确指定要 commit 哪个上游操作的 working tree 残留（典型：上游修复 commit 已完成，本任务只收尾 working tree 堆积的产物）。brief 含**严格红线**（哪些不能夹带）和**精确 commit 范围**。
+
+**与 6 步主流程的差异**：
+- 不需要派白虎手动审查（白虎自己就是执行者）
+- 不需要 multi-batch 拆分（**单 commit 收口**）
+- 不需要朱雀评估（无 FAIL 项决策）
+- 必须严守红线（commit 范围由 brief 锁死，**不是"全树审查"**）
+
+**简化 3 步**：
+
+### Step A：工作树画像 + 残留分类（< 30 秒）
+
+```bash
+cd ~/.hermes
+git status --short | wc -l                                          # 总数
+git status --short | grep -E "^[AMD]" | awk '{print $1}' | sort | uniq -c   # M/A/D 各多少
+git status --short | grep "^??" | awk '{print $2}' | xargs -I{} dirname {} | sort -u   # ?? 的 parent dirs
+```
+
+**残留分类为 3 类**：
+- **本任务产物**（要 commit）：如 collector APPLY 操作的 422 D + 69 ?? .disabled/ + 5 reports
+- **红线目录 / 旁系产物**（**不动**）：backup / bak / 旧 skill 目录
+- **同波治理沉淀**（**不夹带进本 commit**）：如 5 个 SKILL.md M（governance doc update），应另派 governance doc sweep
+
+### Step B：精确 stage（**严守红线**）
+
+```bash
+# 1. add untracked（本任务产物）
+git add skills/.disabled/                       # 69 ?? .disabled
+git add -f reports/skill-index/                  # .gitignore 拦的 reports 路径，用 -f 强制
+
+# 2. stage tracked 删除/修改（per safe top-dir，避免 add -A 在 backup 大目录超时）
+git add -u skills/creative/ skills/research/ skills/mlops/ skills/software-development/ skills/github/ skills/openrouter-wiki/ skills/finance-stock-sweep/ skills/localmodel/ skills/yuanbao/ skills/glm-mcp/
+git add -u skills/devops/ skills/local-imports/  # 这两 dir 包含 M 文件，下一步 reset 排除
+
+# 3. exclude M 文件（同波治理沉淀，不夹带进本 commit）
+git reset HEAD -- skills/devops/hermes-cron-ops/SKILL.md \
+                  skills/devops/hermes-multi-role-system/SKILL.md \
+                  skills/devops/skill-index/SKILL.md \
+                  skills/local-imports/coding-agent/SKILL.md
+
+# 4. verify staged scope
+git status --short | head -5     # 应该全是 A/R（rename 是 collector 移动的 SKILL.md）
+echo "Staged total: $(git diff --cached --name-only | wc -l)"
+echo "Unstaged M: $(git status --short | grep -c '^ M')"   # 期望 = brief 红线要求的 M 数
+```
+
+### Step C：review_gate (tier=low) + 手动 commit + trace 文档
+
+```bash
+# 1. review_gate（限定 paths）
+CODEX_REVIEW_PATHS="skills/.disabled,reports/skill-index,skills/creative,skills/research,...,skills/local-imports" \
+REVIEW_TIER=low \
+bash scripts/review_gate.sh --tier low
+# 期望：Verdict PASS；auto-commit REFUSED — untracked files present（**正常**）
+
+# 2. 手动 commit（按 brief 提供的 commit message 模板）
+git commit -m "chore(<scope>): <brief 提供的标题>
+
+- <brief 提供的 body 列表>
+- <白虎收口标记>"
+
+# 3. 落 trace 文档（**必有**，给大象后续决策依据）
+TRACE=~/.hermes/cron/output/governance/<scope>-<task>-trace.md
+cat > "$TRACE" <<'EOF'
+# <Task> — 收口 Trace
+
+## 1. 根因（一行）
+## 2. 方案简述
+## 3. 修复时间线（上游 commit → 主公批准 → 本次 commit）
+## 4. 验证证据（5 步全过 + 本次 commit 范围 + review_gate verdict）
+## 5. 备份位置
+## 6. 回滚命令
+## 7. 边界与红线遵守情况
+## 8. Working tree 收口后残留（非本次任务范围，需后续派工决策）
+## 9. 给大象回执（commit SHA + 数量 + trace 路径 + 红线遵守）
+EOF
+```
+
+**Step C 关键细节**：
+- review_gate **手动 commit 后** verdict 仍 PASS — 不要因 auto-commit REFUSED 重跑
+- trace 文档 §8 必须列**全部残留**（5 M + N ??），让大象决定是否再派 L1 sweep
+- trace §7 红线遵守表是给大象的审计凭据（哪条红线如何遵守、用了什么 git 命令）
+
+### Step D（variation）：大象回执（必含 4 项）
+
+```
+白虎 L1 收口完成（<task>）
+
+✅ Commit SHA:        <sha> — <commit title>
+✅ 范围:              N files (X R rename + Y A)
+✅ Trace 文档:        <trace 路径>
+✅ review_gate:       PASS (tier=low, files=N)
+✅ <task-specific 验证项>（如 SF 子模块 0 in .disabled）
+
+⚠️ Working tree 残留 K 项（非本任务范围）：
+   - M 文件治理沉淀：<list>
+   - ?? 红线目录 + misc：<list>
+   - 详见 trace §8
+
+严守红线：
+- ✅ <红线 1 遵守>
+- ✅ <红线 2 遵守>
+- ✅ <红线 3 遵守>
+```
+
 ## 关联 Skills
 
 - `hermes-multi-role-system` — 派工到 baihu / zhuque profile 的基础
@@ -145,3 +257,4 @@ ls -la ~/.hermes/state/rainevo/pending_fusion_write.jsonl
 ## 关联 References
 
 - `references/whites-tiger-brief-template.md` — Step 2 Brief 模板（可直接复用）
+- `references/case-study-skill-index-collector-apply-fix-2026-06-23.md` — 单任务 L1 收口变体实战案例（白虎 600s 任务 + 主公严格红线）

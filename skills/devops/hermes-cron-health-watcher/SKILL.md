@@ -240,7 +240,40 @@ git -C /Users/loyuruan/.hermes status --short
 
 `cron/jobs.json` 被 delivery/runner 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。
 
-`state/cron_heal_state.json` 自 2026-06-13 起废弃，**不**作为派工判断依据；但其 `consecutive_failures` / `suspended` 字段对 dedup 仍可作辅助确认（如看到 `suspended=true` 直接确认 wrapper 已停用）。
+- `state/cron_heal_state.json` 自 2026-06-13 起废弃，**不**作为派工判断依据；但其 `consecutive_failures` / `suspended` 字段对 dedup 仍可作辅助确认（如看到 `suspended=true` 直接确认 wrapper 已停用）。
+
+### Fix 在 gitignored 共享模块里 = dedup 通过但有回归风险（2026-06-23 新增 sub-pattern）
+
+**新场景**：job 上次 run 失败，**但** root cause 在某个 gitignored 的共享 Python 模块（典型：`/Users/loyuruan/.hermes/paths.py`），该模块已被手动修复，无 commit、无 `git log` 痕迹。下次 run 大概率能验证通过，但**长期脆弱**——文件被 git clean / backup restore / 其它脚本 `rm -f` 后会回归，且 watcher 全程看不到任何信号。
+
+**与已有 sub-pattern 的区别**：
+- Type A 自愈 commit：fix 在 tracked 文件 + commit 落地 → git log 可见
+- Type B jobs.json 经验性修正：fix 在 jobs.json 本身 + jobs.json 在 .gitignore → **本模式同性质**（fix 在 gitignored 文件）
+- **本 sub-pattern 新增**：fix 在 gitignored 的**共享 Python/shell 模块**而非 jobs.json
+
+**诊断三步**：
+
+```bash
+# 1. 找根因文件（从 last_error 提到的 import 路径反查）
+rg '<broken_module_path>' /Users/loyuruan/.hermes/cron/output/<job-id>/<latest>.md
+
+# 2. 检查该路径是否 gitignored
+git -C /Users/loyuruan/.hermes check-ignore <path-to-fixed-file>
+# 退出 0 = 已 gitignore；退出 1 = tracked
+
+# 3. 验证 fix 在场（按 mtime / 字节级）
+stat -f "%Sm %N" <path-to-fixed-file>
+# mtime 在 last_error 时间之后 = fix 落地
+```
+
+**判定 + 报告**：
+- gitignored + mtime > last_error + 手动 dry-run exit 0 → dedup 命中，写"等待下次调度窗口验证"
+- **必须**在报告"风险/未确认项"加一条："fix 在 gitignored 模块 `<path>`，未 commit；如需防回归建议主公确认是否把该路径加入 git tracked 或迁移到 tracked 模块"
+- 不派工（fix 已在场），但要把这条作为"留给下轮 watcher 的 hook"
+
+**为什么不在派工前去重里强调**：因为 `git log -- <fixed-file>` 看不到任何东西（被 gitignore 屏蔽），watcher 第一反应是"无 fix commit → 派青龙"；需要 git check-ignore 这一步把"无 commit 但有手动 fix"从"无 fix"中区分出来。
+
+**实战（2026-06-23 12:00 巡检）**：命中 `e42b313e-4de9-4d19-b174-998ad474513b` rainevo-maintain——last_error 2026-06-23 10:07 `ModuleNotFoundError: skills.rainevo.core.paths`，根因在 `/Users/loyuruan/.hermes/paths.py` 第 3 行错 import；该文件 10:20 被手动改为 shim-only；`git check-ignore` 退出 0（gitignored）；`bash maintain.sh` 触发 stamp 跳过（exit 0，277s 前有最近成功 run）→ dedup 命中，next_run 12:07 验证。报告加风险条目。
 
 全部 error job 命中 dedup（无派工动作）时，报告模板见 `references/dedup-no-dispatch-report-template.md`（异常表 + 逐 job post-failure 论证 + 最早验证窗口 + 升级朱雀触发条件）。
 
@@ -322,6 +355,36 @@ LLM 任务编排 crontab（如 `daily_info_compile.py`）使用多模型负载�
 | 主模型空 content + 降级模型 auth 失败 | P0 | 验证降级模型 credential（`HTTP 401`），确认是否有 provider 配置变更或 token 过期 |
 | 主模型空 content + 降级模型正常 | P1 | 等下次窗口自愈，不派工 |
 | 无 provider 失败 + audit blocking | P0 | 原始数据含被禁止的内容，需治理 raw 源或调整审计规则 |
+| 单一 provider 抛 `TimeoutError` / `attempt N/4` | P2 | **不派工**——脚本内置 retry；下次窗口自愈即可 |
+
+### LLM 瞬时超时 + 脚本内置 retry = 自愈常态（不要派工）
+
+LLM 流水线脚本（如 `daily_info_daily_cron.py` 的 compile 步骤）常在调用 LLM 时使用**进程内 retry** 模式：捕获 `TimeoutError` / `ReadTimeout` → 等待 backoff → 重新调用 → 最多 4 次。日志特征：
+
+```text
+zai transient error (attempt 1/4): TimeoutError: The read operation timed out
+zai transient error (attempt 2/4): TimeoutError: The read operation timed out
+zai transient error (attempt 3/4): TimeoutError: The read operation timed out
+[compile] final compile ok
+```
+
+**关键判定**：
+- 日志含 `attempt N/M` 模式 + 单 provider 名（不是级联）→ 命中本模式
+- **check 输出物是否已生成**：`ls <output_dir>/<expected-file>.md` 若存在且 mtime 在 last_error 之后 → 脚本在后续 retry 中成功了，crontab 报 error 只是"首次 attempt 失败 + crontab 写入错误快照"的时序产物
+- `consecutive_failures=0`（heal_state 视角，**仅辅助**）也支持这是瞬时错误，不是结构性失败
+
+**与硬级联失败的区别**：
+
+| 维度 | 瞬时 timeout (attempt N/M) | 硬级联失败 |
+|---|---|---|
+| 日志模式 | 单一 provider 名 + 多次 retry 记录 | 多个 provider 名 + `HTTP 401/403` |
+| 输出物 | **通常已生成**（mtime 早于 cron 失败时间） | 缺失 |
+| 复现性 | 高度随机（依赖 provider 瞬时负载） | 稳定（credential 过期 / 配置变更） |
+| 处置 | P2，不派工，等下次窗口 | P0，派青龙/朱雀 |
+
+**实战（2026-06-23 12:00 巡检）**：命中 `68f17d30-5b09-471a-94bd-9087b67428e8` 每日信息汇总-08:45——last_error `zai transient error (attempt 1/4): TimeoutError`；但 `skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总/2026-06-23.md` mtime 12:02（晚于 8:45 cron 失败），生成时间 11:55、compiled_at 12:02:35 → 脚本内置 retry 在后续 attempt 成功了；reports/`last_delivery_error=null`；consecutive_failures=0 → **不派工**；next_run_at 2026-06-24 08:45。
+
+**报告用词**：写"compile step LLM transient TimeoutError，retry 机制工作中" / "间歇性 LLM 瞬时超时，4 次重试后整体仍偶发失败；不属代码 bug" — 明确表达"已自愈"+"非代码可修"，避免主公误判为需要派工。
 
 ### 与常规 no_agent 失败的区别
 

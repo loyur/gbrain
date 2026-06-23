@@ -128,7 +128,7 @@ metadata:
 - 改代码 + smoke test + commit：~5-15min（临界）
 - 跑 sweep / 长批处理 / 多 API 调用：极易超 600s
 
-**拆任务原则**（MEMORY "派工偏好 wiki N 项 follow-up 全部逐项落地串行"，"小项~10-15min 大项~30-60min"）：
+**拆任务原则**（MEMORY "派工偏好 wiki N 项 follow-up 全部逐项落地串行"，"小项~10-15min大项~30-60min"）：
 - 单次派工估算 ≥ 10min → **必拆**
 - 拆成 5min / 5min / 5min / ...（每段 ≤ 10min 安全）
 - 拆任务边界 = 验证节点之间拆（review_gate / commit / 飞书）
@@ -148,13 +148,105 @@ metadata:
 - 单 API 调用慢（fxbaogao 5xx 错误 → hang）→ 加 try/except + retry + timeout 参数
 - 输出文件未生成 → main() 末尾强制 write_text() 到 stdout + tmp 文件（避免 stdout 丢失）
 
-参考案例（2026-06-22 finance_industry_sweep.py 改造）：
+参考案例：2026-06-22 finance_industry_sweep.py 改造：
 - 现状：顺序 for industry × for keyword ≈ 30-40min > 600s → 3 次 timeout
 - 朱雀出 ThreadPoolExecutor 7×5 并行化方案（`~/.hermes/plans/finance-industry-sweep-parallelize-20260622.md`）
 - 玄武实施：commit `dc50c597`，dry-run 72.7s / 7 维度 244 候选（~25 倍提速）
 - 玄武抽检 12-15 条候选质量 → 推荐实跑
 
 参考 skill：`kanban-orchestrator`（拆任务 + 派工）+ `kanban-worker`（pitfall + edge cases）。
+
+#### ⚠ Pitfall B.1: 600s timeout 反复出现时的根因细分（2026-06-23 Rainevo 体检 5 项落地实战）
+
+**3/3 subagent 同 session 内 timeout**（白虎 P3 / L1 / P3.5、玄武 onboarding）—— 不是偶然，是模式。
+
+**已知 hang 触发器**：
+- `mcp__rainevo__find_orphans` 返回 2.3MB 大数据 → MCP 序列化 + subagent 解析慢
+- `gbrain autopilot --install` 涉及 launchd plist 写入 + load → subprocess 复杂
+- `gbrain onboard --check --explain` 调用多个内置 phase handlers → chain 复杂
+- `gbrain reindex --markdown` 逐 page 跑 embed → 撞 bge-m3 context length 后卡死
+- `gbrain dream` 全 cycle 多 phase → embed 阶段撞 context length
+
+**应对（按优先级）**：
+1. **载体切换**：长任务改 `terminal(background=true, notify_on_complete=true)`，不消耗 LLM token、不被 600s 限制；适合"跑命令等结果"场景（`gbrain reindex/dream/onboard`）。
+2. **MCP → CLI**：subagent 调 `gbrain` CLI 替代 MCP 工具（CLI 直接 SQL，更快 + 更可控）。例：`mcp__rainevo__find_orphans` → `gbrain orphans --type X --json | head -N`。
+3. **拆任务到 5-8min 粒度**：即使 gbrain 子命令本身快，subagent 还会跑抽样+psql+写文件，多次叠加超 600s。拆"白虎 L1 修复"为"L1 主体 + L1.5 commit 收口"两步。
+4. **Brief 强制**：
+   - "如 gbrain 命令卡住超过 30s，立刻 abort 继续下一条，不要硬撑"
+   - "抽样数量先小（30 而非 50），超时再缩"
+   - "Strict timeout 边界：每条操作前加 `timeout 60` wrapper"
+
+**root cause 诊断升级**（subagent timeout 时大象自检 add-on）：
+- `gbrain <cmd> 2>&1 | head -5` 直接验证命令本身是否卡
+- 查 `~/.gbrain/*.log` 看 daemon/launchd 状态
+- 查 `~/.hermes/cron/output/<job_id>/latest.md` 看历史执行
+
+参考案例：2026-06-23 Rainevo 体检 5 项落地：
+- 玄武 P0 reindex 后台 21min 跑 0.5% + 撞 bge-m3 → kill
+- 改 P0' dream EXIT=0，但效果有限（brain_score 仍 54）
+- 白虎 P3 mcp find_orphans 600s timeout → 改 gbrain CLI 重做
+- 白虎 L1 autopilot --install + review_gate 600s timeout → 拆 L1 + L1.5
+
+#### ⚠ Pitfall B.2: subagent "completed" 但没写出文件 — `max_iterations` 截断（2026-06-23）
+
+**症状**：subagent `status=completed`、`exit_reason=max_iterations`，但目标文件 `/tmp/<report>.md` 不存在。
+
+**根因**：subagent 在 final response 前需要 write_file 落盘，但工具迭代次数用完。
+
+**大象补救模式**：
+1. 检查 subagent summary 是否含完整数据（多数情况有，summary 会包含表格/JSON 草稿）
+2. 大象用 `write_file` 替 subagent 写报告（基于 summary 数据 + 已有产物文件）
+3. 大象用 `read_file /tmp/<subagent-tmp>/data.json` 抢救中间产物
+4. 不重派（避免二次超时）
+
+**预防**（Brief 必含）：
+- "**强制**：所有产出（报告 / JSON / md）必须 write_file 落盘，**早写增量**而不是最后才写"
+- "summary 里不要展开大段表格，只回传关键行 + 文件路径"
+- "如果写文件卡住，立刻 dump 到 stdout 让大象兜底"
+
+参考案例：白虎 P3 / P3.5 都遇到这模式：
+- summary 含完整 30 行表 + JSON 草稿
+- 大象基于 summary 写 `/tmp/orphan-sample-report-v2-20260623.md` + `/tmp/link-injection-list-20260623-v2.json`
+- 派下一轮玄武 P1.5 时直接喂 JSON v2，无需重派白虎
+
+#### ⚠ Pitfall B.3: subagent 输出 slug 必须 psql 验证后再写入 JSON（2026-06-23 Rainevo P3 vs P3.5）
+
+**症状**：subagent 凭标题猜测 slug（如 `skills/dayinxisheng/SKILL.md`）写入 JSON → 玄武执行时 0/13 失败（slug 不存在）。
+
+**强制规则**（所有"产出 machine-readable slug list"任务 Brief 必含）：
+```
+【硬规则】每个 slug 写入 JSON 前必须用 psql / gbrain get 验证存在：
+  psql -h localhost -U loyu -d gbrain -t -c \
+    "SELECT slug FROM pages WHERE deleted_at IS NULL AND slug = '<slug>';"
+  输出非空 → 写入；空 → drop 或替换。
+JSON 每条带 verified_at 时间戳便于审计。
+```
+
+**psql 双端验证**：
+- orphan_slug 真实存在（id 非空, deleted_at IS NULL）
+- target_slug 真实存在（同上）
+
+**反例**（P3 失败）：subagent 凭标题 `回望-skill` 推断 slug `skills/dayinxisheng/SKILL.md`——实际 DB 中是 `skills/skill`。13 条 0 成功。
+**正例**（P3.5）：强制 psql 双端 + 30/30 成功 + 30/30 link 注入。
+
+#### ⚠ Pitfall B.4: 白虎 L1 + L1.5 拆 commit 收口模式（2026-06-23）
+
+**症状**：白虎 L1 修复 autopilot 完成全部 5 步操作（重写 wrapper + reinstall plist + cron 兜底 + 验证），但未 commit；working tree 堆积 424 项其他任务的 D 文件。
+
+**问题**：`git add -A` 会把其他 D 文件一起提交，违反"gitignore 的不 commit"主公铁律（2026-06-14 明确）。手动 `git add <single-file>` 是规范路径。
+
+**拆任务模式**：
+- **L1**：执行主体（重写 wrapper / reinstall plist / 加 cron）— **不 commit**
+- **L1.5**：白虎自收口（review_gate scoped via `CODEX_REVIEW_PATHS` 只覆盖白虎产物 → git add 单文件 → commit → verify）
+
+**Brief 模板**（L1.5 必含）：
+```
+git add profiles/xuanwu/config.yaml scripts/cron/no_agent/<id>.sh  # 单文件
+git commit -m "fix(rainevo): <具体描述>"
+```
+**禁止**：`git add -A` / `git add .` / `git add profiles/xuanwu/`（整个目录）
+
+参考 commit：`9121b748 fix(rainevo): restore autopilot daemon wrapper + add dream fallback cron`（+61/-1）
 
 ## 汇报格式标准（主公 2026-06-14 确认 "你定标准"）
 
