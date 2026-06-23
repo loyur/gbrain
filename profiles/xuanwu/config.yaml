@@ -2,8 +2,9 @@ model:
   default: glm-4.7
   max_tokens: 32768
   provider: zai
-  fallback_provider: deepseek
-  fallback_model: deepseek-v4-flash
+fallback_model:
+  provider: deepseek
+  model: deepseek-v4-flash
 agent:
   reasoning_effort: high
   coding_context: 'off'
