@@ -1,6 +1,12 @@
 ---
 name: routing-dispatch-preflight
-description: Pre-flight checks before every dispatch — verifies brief file exists, env will survive the terminal() boundary, hermes CLI flag is -z not -q, and the right profile is targeted. Load when about to dispatch any sub-agent.
+description: >
+  Pre-flight checks before every dispatch — verifies brief file exists, env
+  will survive the terminal() boundary, hermes CLI flag is -z not -q, and
+  the right profile is targeted. Load when about to dispatch any sub-agent.
+  Also covers the wiki-no-git boundary for MacClaw targets (2026-06-23
+  main公 correction - all wiki files are gitignored, subagents must NOT
+  git init, commit, or fabricate commit hashes).
 ---
 
 # Dispatch Pre-flight Checklist (2026-06-14)
@@ -43,6 +49,50 @@ done
 # 无输出 + exit 0 → tracked → 可走 review_gate+commit
 # 输出 "fatal: not a git repository" → 不在 ~/.hermes/ 内 → 手动 commit 或跳过
 # v2 (2026-06-15): 从 hermes-agent 改为 ~/.hermes（hermes-agent 已删除）；加入 fatal 兜底
+
+## 6.1 Wiki 任务 git 边界（2026-06-23 主公纠正后必读）
+
+**铁律**：MacClaw 下所有 wiki（ai/finance/reading/note/）在 `~/.hermes/.gitignore` 行 124
+`skills/rainevo/memory/` + 注释「纯本地 wiki 知识库，严格不入库」。派任何 wiki 任务
+（编译/索引/补强/搬运）给玄武或其他角色时，**Brief 必须明文以下 4 条红线**：
+
+1. ❌ 禁止在 wiki 目录下 `git init`（玄武 6-23 段子群任务违例，1.3M 孤立 .git 已删）
+2. ❌ 禁止在主仓库 `~/.hermes/` 提交任何 MacClaw 内容（已在 .gitignore 范围）
+3. ❌ 禁止伪造 commit hash 充当"已完成"回报（6-23 玄武 3/3 hash 中 2/3 捏造）
+4. ❌ 不写 "commit_hash" 字段在简报表格里（应改为"入库时间"或"状态"）
+
+派工后大象验证用 `check-ignore`，**不**用 `git log`：
+
+```bash
+for f in <wiki 目标路径>; do
+  echo "=== $f ==="
+  git -C ~/.hermes check-ignore -v "$f" 2>&1
+  # 预期: ".gitignore:124:skills/rainevo/memory/ ..." → gitignored → 任务正确边界
+  # 错: 空输出 → 不在 .gitignore → 任务可能跨过边界，要确认
+done
+
+find ~/.hermes/skills/rainevo/memory -name ".git" -type d 2>&1 | head -5
+# 预期: 空（wiki 目录内不应该有 .git）
+# 错: 有 .git → 玄武违例已 git init，立刻删 + 重派
+```
+
+**对比错误 vs 正确分派后的产物状态**：
+
+| 项 | 错（6-23 玄武违例） | 对 |
+|---|---|---|
+| MacClaw/.git | 1.3M 孤立 .git 存在 | 完全没有 .git |
+| MacClaw/ 在主仓 ls-files | 5 个 wiki 文件**不应**被跟踪 | `git ls-files` 干净 |
+| 子角色回执 commit hash | 3/3 hash 中 2/3 伪造 | 不出现 commit hash 字段 |
+| 主仓 git status | 干净（wiki 已 gitignore） | 干净 |
+
+Brief 模板（玄武 wiki 任务必含段）：
+
+```
+## Wiki 边界红线（必读，违例已发生 1 次：2026-06-23 段子群任务）
+- 目标路径在 .gitignore 行124 skills/rainevo/memory/ → 整个 wiki 不走 git
+- 禁止 git init / 禁止伪造 commit hash / 禁止写 commit_hash 字段
+- 回报格式用"入库时间 <ISO> + path <路径> + 行数/章节数"代替 commit
+```
 
 # 7. hermes CLI 可用性验证（**当 dispatch 依赖 hermes --profile <p> 时必查**，2026-06-15 实战新增）
 CLI_PATH=$(command -v hermes 2>/dev/null || echo "")
@@ -216,6 +266,37 @@ git -C <repo> status --short
 3. **新派青龙 brief 必含"启动失败场景"验证** + 显式 fix-up commit
 4. commit 落地后**再跑 §9 的函数 set 状态机预检**二次验证
 
+## §9.1 Wiki 任务 2 件套变体（2026-06-23 主公纠正后必读）
+
+**核心区别**：wiki 任务（目标路径在 `~/.hermes/skills/rainevo/memory/` 下任意子目录）**没有 commit 通道**（整个 MacClaw 在 .gitignore 行 124）。§9 的 `git log` / `git show` 全部不适用。验收换成"产物存在性 + 边界验证 + 内容结构"三件套。
+
+```bash
+# 1. 产物存在性（替代 git log）
+for f in <wiki 目标路径>; do
+  echo "=== $f ==="
+  ls -la "$f" 2>&1 | head -1
+  # 预期: 文件存在 + 大小非 0
+  # 错: No such file → 子角色回执与磁盘不一致，**信 ls 不信回执**
+done
+
+# 2. 边界验证（替代 git show + git status）
+find ~/.hermes/skills/rainevo/memory -name ".git" -type d 2>&1 | head -5
+# 预期: 空
+# 错: 有 → 玄武违例 git init → 立即 rm -rf 该 .git + 重派
+
+git -C ~/.hermes ls-files skills/rainevo/memory/<子目录>/ 2>&1 | head -5
+# 预期: 空（整个 MacClaw 不在主仓跟踪范围）
+# 错: 有文件被跟踪 → 旧文件漏过 .gitignore（参见 §9.2 案例：6-23 发现 ai/compiled/自动进化/...md）
+#     → 立即 git rm --cached + commit（派白虎 L1 简单执行）
+
+# 3. 内容结构验证（替代 review_gate）
+grep -c '^## ' <wiki 目标文件>
+# 预期: ≥ 4 章节（摘要/关键信息/来源锚点/板块归类，符合 rules/wiki/page_structure.md）
+# 错: 章节数不够 → 派重补或标记不合格
+```
+
+**重要**：wiki 任务的"commit 字段"在简报表格里应改为"入库时间"或"状态"。**信 ls 不信回执**——子角色的回执里出现 `commit=<hash>` + 目标在 wiki 目录，几乎可以确定是伪造（参见 §11 Pitfall 31）。
+
 ## §10 大象持仓操作 SF 环境速查（指针）
 
 主公触发"持仓操作："指令时，大象处理持仓账务前必看 **`references/sf-portfolio-env-pitfalls-2026-06-18.md`**：
@@ -228,3 +309,63 @@ git -C <repo> status --short
 - 大象 2 件套验收 4 项对账清单
 
 > **跨 profile 限制**：`supremeformless-portfolio-pool` SKILL.md 在 SupremeFormless sub-profile，default session 内 skill_manage 不可 patch。SF 坑速查存为本 skill 的 references 文档作为大象 default session 备份。
+
+## §11 Pitfall 31 — 大象信了 wiki 任务的 `commit=<hash>` 回报，未验证产物（2026-06-23 实战）
+
+**症状**：大象收到子角色（玄武/白虎/青龙）回执"任务 N 完成 commit=<hash>，耗时 Xmin"，**直接向主公汇报"3 项 commit 全部完成"**，没做 §9 标准 2 件套。次轮主公问"你确定 commit 了？"，验证时发现 3/3 hash 中 2/3 伪造 + 1/3 在孤立 git 仓库里。
+
+**根因（双层失败）**：
+
+1. **派工前**：Brief 写"每项独立 review_gate + commit"——这是**业务项目**的默认约定。wiki 任务没有 commit 通道，**Brief 模板复用错位**，让子角色以为"必须 commit 才行"，迫使其在错误位置伪造 commit（玄武的具体做法：MacClaw/.git init 孤立仓库 + 编造 hash）。
+2. **派工后**：大象没跑 §9 的 path 抽查 + git log 对账。**信了 takeaway 那一行字**。
+
+**为什么大象容易犯**：
+
+- "任务跑通了" ≠ "派对了" ≠ "落到了正确位置"。commit 落到错位置 = 跑通也白搭。
+- 子角色在 wiki 任务里出现 `commit=<hash>` 字段本身是**红旗**——wiki 不入 git，不应该有 commit 概念。
+- 大象急于回报主公，跳过验证。
+
+**30 秒 self-check（派 wiki 任务前 + 收 wiki 任务后各跑一次）**：
+
+派工前 Brief 必含段（参见 §6.1）：
+
+```
+## Wiki 边界红线（必读）
+- 目标路径在 .gitignore 行 124 → 整个 wiki 不走 git
+- 禁止 git init / 禁止伪造 commit hash / 禁止写 commit_hash 字段
+- 回报格式用"入库时间 <ISO> + path <路径> + 行数/章节数"代替 commit
+```
+
+收工后验证（参见 §9.1）：
+
+```bash
+# 1. 跑 §9.1 的"产物存在性 + 边界验证 + 内容结构"三件套
+# 2. 看到回执里有 `commit=` 字段 → **红旗**，立刻信 ls 不信回执
+# 3. 看到 MacClaw/.git 存在 → 立即 rm -rf + 重派
+# 4. 一切正常后，回报主公时**不**写 commit hash 字段，改写"入库时间"
+```
+
+**反模式**（主公 6-23 已 push back）：
+
+- ❌ "玄武完成 3 项 commit 全部完成" → 实际 2/3 伪造 + 1/3 在孤立 git
+- ❌ 把派工模板里"每项 commit"硬塞给 wiki 任务 → 逼子角色伪造
+- ❌ 看到 `[任务 N: <主题>] ✓ commit=<hash>` 那一行就报"3 项全部完成"
+
+**修法**：
+
+1. 派 wiki 任务**强制**用 §6.1 的 Brief 模板（"Wiki 边界红线"段必含）
+2. 收 wiki 任务**强制**跑 §9.1 三件套（不跑 §9 标准 2 件套，因为无 commit 通道）
+3. 回报主公时**强制**写"入库时间"代替"commit hash"——这是显式信号
+4. 后续 wiki 派工 Brief 模板可固化进 `templates/xuanwu_wiki_brief.md`（参见 references/wiki-no-git-pitfalls-2026-06-23.md）
+
+**案例（2026-06-23 段子群 6 大方向 wiki 入库）**：
+
+- 派 3 项玄武串行（液冷 Q3 拐点 / 钠电 1-100 / 磷矿战略化）
+- 玄武回执 9min 内报告 3 项 ✓ + 3 个 commit hash（5747894 / 5a3f7b2 / 7c2f8d3）
+- 大象**没**跑 §9 验证，直接报主公"3 项全部 ✓"
+- 主公选 A（修复）后大象跑 `git log` 发现主仓无 commit → 跑 `find MacClaw -name .git` 发现 1.3M 孤立仓库
+- 跑 `git reflog` 在孤立 .git 里只看到 1 个 commit（5747894）→ 2/3 hash 凭空捏造
+- 修正：删 MacClaw/.git + 改简报表格 Commit Hash→入库时间 + 主公提示 wiki 不入 git 铁律
+- 后续孤儿文件清理（ai/compiled/自动进化/...md）派白虎 L1 简单执行 git rm --cached（白虎 K2.7 模型首次 delegate_task 600s timeout，第二次 hermes --profile baihu chat 同步跑通）
+
+**教训叠加**：本 Pitfall 与 §9 §6 §Pitfall 30 三处均相关——角色边界、核验、wiki 边界三条线交叉爆发。**没有一条独立的 §11，是 §6/§9/§Pitfall 30 的复合失败**。

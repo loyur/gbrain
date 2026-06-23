@@ -128,6 +128,29 @@ head -50 <关键脚本>   # 看入口逻辑
 
 ## 历史案例
 
+### 案例 4（2026-06-23）：zai provider 429 rate limit + resume TUI 退化（持仓账务任务）
+
+**现象**：
+- 派 `hermes --profile qinglong chat -q "<brief>"` → zai (GLM-5.2) HTTP 429 "service may be temporarily overloaded" → 3 次重试后失败 → 0 tool calls 中断
+- 试 `hermes --resume <session_id> -p qinglong` → **非 TTY 环境退化为空 TUI**（"qinglong ❯" 提示符 + "Input is not a terminal" 警告，22s 空闲后退出，0 tool calls）
+- DB **未改**（任何账务都未写入）
+
+**根因**：
+- zai provider 临时过载（非 token 耗尽 / 非 subagent 逻辑问题）
+- `hermes --resume` 在 background + 非 TTY 输入下不自动喂 brief，进入 interactive TUI 模式
+
+**修法**——大象收到 429 / 0 tool calls 时的恢复路径：
+1. **不要**用 `hermes --resume` 重试——非 TTY 环境退化为空 TUI，必然再次 0 工具调用
+2. **不要**同 brief 重派同一 session——必然再次 429
+3. **正确做法**：`sleep 30-60s` + 重新发起新 session（`hermes --profile qinglong chat -q "..."`）+ brief 加提示"如 zai 仍 429 等待 30-60s 后重试；连续 3 次失败立即回大象升级朱雀"
+4. 如 3 次重试均 429 → 升级朱雀出"zai 临时过载下的兜底派工路径"方案（改派白虎 Kimi K2.7 fallback / 大象直接 terminal 调脚本 / 推迟到 zai 恢复后）
+5. **大象直接调 record_trade.py** 是兜底（违反 SOUL "大象不执行业务" 边界，但避免主公错过交易窗口；事后需主公确认 + 写 skill 记录）
+
+**教训**：
+- LLM provider 临时过载 ≠ token 耗尽 ≠ 任务规模过大；**不要**按"token 耗尽"路径升级朱雀，应先 sleep + retry
+- `hermes --resume` 仅在交互 TTY 环境有效；background / non-TTY 任务必须用 `hermes --profile <p> chat -q "<brief>"` 重新发起
+- 账务类短任务（record_trade.py）重试成本极低，**优先 retry**（sleep 30s + 新 session），3 次失败再升级
+
 ### 案例 1（2026-06-23）：skill_index_collector.py APPLY bug
 
 - **派青龙** timeout 600s（45 API call 全勘察 0 写入）
