@@ -200,6 +200,27 @@ def dedup_skills(skills):
     return [v[1] for v in best.values()], dropped
 
 
+def filter_submodules(skills):
+    """排除 path 是其他已收录 skill path 前缀的 submodule（父 skill 已收录时不重复 disable）
+
+    背景: scan_skills 递归扫描会收录嵌套在父 skill 目录下的子模块（如 SupremeFormless/modules/strategies），
+    而 dedup_skills 只按 name_lower 去重, 不同名子模块会保留, 导致 disable_list 同时包含父子 skill,
+    _apply_disable 按 os.walk 顺序处理时先搬走父目录, 子目录 src 变悬挂触发 FileNotFoundError,
+    甚至把整个父 skill 体系破坏。
+    修复: 若某 skill 的 path 是另一个 skill path 的前缀子路径, 则视为 submodule 排除。
+    """
+    paths = [s["path"] for s in skills]
+    out = []
+    for s in skills:
+        is_sub = any(
+            p != s["path"] and s["path"].startswith(p.rstrip("/") + "/")
+            for p in paths
+        )
+        if not is_sub:
+            out.append(s)
+    return out
+
+
 # ============================================================
 # 3) .usage.json (curator 计数)
 # ============================================================
@@ -737,6 +758,7 @@ def main():
     # 采集三大数据源
     skills = scan_skills(SKILLS_DIR)
     skills, dropped_dups = dedup_skills(skills)  # 去重: 去掉 gbrain 等镜像副本
+    skills = filter_submodules(skills)  # 排除嵌套在父 skill 下的子模块, 避免破坏父 skill 完整性
     usage_map = load_usage()
     session_map, db_msg = load_session_usage(os.path.expanduser(args.db), now)
 
@@ -749,6 +771,9 @@ def main():
 
     # 计算并 (可选) 执行自动动作
     disable_list, enable_list = compute_actions(skills)
+    # 兜底: 按 path 深度倒序排序, 确保子目录先于父目录被搬走 (即使未来 filter_submodules 漏网也不会触发 FileNotFoundError)
+    if disable_list:
+        disable_list = sorted(disable_list, key=lambda s: -s["path"].count("/"))
     applied = {"disable": [], "enable": [], "failed": []}
     if args.apply and (disable_list or enable_list):
         applied = apply_actions(disable_list, enable_list, state)
