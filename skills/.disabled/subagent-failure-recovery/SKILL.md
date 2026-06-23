@@ -1,0 +1,182 @@
+---
+name: subagent-failure-recovery
+description: 大象在 subagent (青龙/白虎/朱雀/玄武) 派工卡 600s timeout 或失败时的标准恢复协议。覆盖 token 耗尽模式识别、跨角色 1+1 升级 L4 朱雀、大象主动勘察给精准 Brief、working tree 保护。触发场景：delegate_task 返回 timeout/failed、working tree 0 写入、连续 2 次同 brief 失败。
+version: 1.0.0
+author: 大象
+platforms: [linux, macos]
+metadata:
+  hermes:
+    tags: [hermes, dispatch, recovery, timeout, escalation, multi-agent]
+    related_skills: [hermes-routing-brain, hermes-multi-role-system, hermes-cron-health-watcher]
+---
+
+# Subagent 失败恢复协议
+
+> 派给子角色（青龙/白虎/朱雀/玄武）的任务 timeout / 失败 / 0 写入时的大象标准恢复路径。
+>
+> **核心三原则**：
+> 1. **不重复派同角色同 brief**（dedup 规则 + 避免再撞 token 耗尽）
+> 2. **跨角色 1+1 timeout 升级 L4 朱雀**（任务规模超出 L1/L2 600s 能力，必须先出方案再执行）
+> 3. **大象主动勘察 1-2 个关键路径后给精准 Brief**（节省 subagent 30% token）
+
+## 触发条件（加载此 skill 的判定）
+
+满足以下任一条件：
+
+- `delegate_task` 返回 `status: "timeout"` 且 `duration_seconds` ≈ 600
+- `status: "failed"` 且 `api_calls > 30` 但 **working tree 无 diff**（典型 token 耗尽）
+- 同一任务连续 2 次派工都失败
+- subagent 回执里出现「未找到」「无法定位」「需要更多上下文」「需要更多时间」等模糊结论
+- `git status --short` 显示 subagent 应写但没写（无新文件无 diff）
+
+## 诊断三步（5 分钟内必做）
+
+### 1. 看 working tree（区分 token 耗尽 vs 其他失败）
+
+```bash
+cd ~/.hermes
+git status --short           # 是否有 untracked / modified / deleted
+git diff --stat              # 改动量
+find ~/.hermes -newer <job_start_time> -type f 2>/dev/null | head -20
+```
+
+**关键判定**：
+- **全勘察 0 写入**（无 diff / 无新文件 + API call 全是 read_file/search_files/terminal）→ **token 耗尽**，升级朱雀
+- **写了但 diff 大**（改动存在但未 commit）→ review_gate 失败 / commit 卡住，检查子角色回执
+- **0 API call** → 网络/调度问题，重试即可
+
+### 2. 看 API call 分布（确认根因）
+
+| API call 模式 | 根因 | 升级动作 |
+|---|---|---|
+| 全是 read_file / search_files / terminal 反复探测 | **token 耗尽** | 升级 L4 朱雀 |
+| 有 write_file / patch 但失败 | 代码错 / review_gate 失败 | 看具体错误 |
+| 有 delegate_task 嵌套 | 深度问题 | 强制 leaf |
+| subagent 输出 "Stuck in loop" | 死循环 | 升级朱雀 + 加边界 |
+
+### 3. 看 last_error 是不是历史持久化（cron 任务专项）
+
+cron job 修好后 `last_error` **不自动清理**，导致 cron-heal-watcher 误判为新异常。区分当前 bug 和历史错：
+
+```bash
+# 1. 看 last_run_at / last_error / last_delivery_error
+python3 ~/.hermes/scripts/hermes_cron_lookup.py --job-id <id>
+
+# 2. 模拟当前 scheduler 路径解析
+python3 -c "
+from pathlib import Path
+scripts_dir = Path.home() / '.hermes' / 'scripts'
+raw = '<job_script_field>'    # 当前 jobs.json 字段值
+path = (scripts_dir / raw).resolve()
+print('resolved:', path, 'exists:', path.exists())
+"
+
+# 3. dry-run 真跑一次
+bash <script_path>     # 或 python3 <script_path> --dry-run
+```
+
+**判定**：path resolve 正确 + dry-run exit 0 + 脚本存在可执行 → **历史持久化字符串**，不是当前 bug；下次自然窗口跑通时会覆盖。
+
+## 升级路径表（核心）
+
+按 `rules/routing.md` 的「同一执行角色连续失败 2 次必须升级朱雀」基线，**实战扩展**为：
+
+| 模式 | 升级动作 | 理由 |
+|---|---|---|
+| 同一角色 1 次 timeout | **不重试**，直接升级 L4 朱雀 | 600s 卡死说明任务规模超出该角色 600s 能力 |
+| **跨角色 1+1 timeout（青龙 + 白虎）** | **直接升级 L4 朱雀** | 典型 token 耗尽，任务规模超出 L1/L2 600s 能力 |
+| 同一角色 1 次 failed（非 timeout） | 看错误类型 | 网络/限流 → 重试；逻辑错 → 升级朱雀 |
+| 同一角色 1 次 completed 但产出可疑 | 不升级，召白虎审查 | 派工已成功，需要审查而非升级 |
+| 连续 3+ 次同 brief 失败 | 升级朱雀 + 标"task-class-too-large" | 可能要拆分任务 |
+
+## L4 朱雀 Brief 关键要素
+
+派朱雀出方案时（**朱雀只出方案不写代码**）Brief 必须给：
+
+1. **历史派工 timeline**：「06-23 09:55 派青龙 600s timeout（45 API call 全勘察 0 写入）；06-23 10:05 派白虎 600s timeout（41 API call 全勘察 0 写入）」
+2. **已勘察事实**：哪些路径/字段/文件已确认过（避免朱雀重勘察）
+3. **怀疑方向**（如果有大象初步判断）：节省朱雀时间
+4. **明确输出格式**：
+   ```
+   根因（一行）
+   fix 方案 A/B/C（按推荐度排序，每方案含：改动点 + 改动量 + 风险 + 向后兼容）
+   验证步骤（dry-run + 真跑 + 回滚）
+   派工 Brief 草稿（profile/scope/边界/红线/验证标准/review_gate tier）
+   风险评估（误 disable 风险 / 漏 disable 风险 / 路径兼容性）
+   ```
+
+## 大象主动勘察技巧（节省 subagent token）
+
+子角色 timeout 后，**大象在派下一轮前可主动勘察 1-2 个关键路径**——不写代码但**给精准 Brief**：
+
+```bash
+# 1. 看 working tree（5 秒）
+git status --short && git diff --stat
+
+# 2. 看文件 mtime（5 秒）
+stat -f "%Sm %N" <关键文件>
+
+# 3. 看 subagent 写入的 trace 文档
+ls -la ~/.hermes/cron/output/<job_id>/
+
+# 4. 快速勘察关键路径（1-2 read_file + ls）
+ls -la <怀疑目录>     # 看结构
+head -50 <关键脚本>   # 看入口逻辑
+```
+
+把勘察结论写进下一轮 Brief：「已知事实：~/.hermes/skills/SupremeFormless/modules/strategies/ 存在；~/.hermes/skills/SupremeFormless/strategies/ 不存在」——这种 1-2 行事实能让 subagent 跳过 30-50% 勘察。
+
+## 历史案例
+
+### 案例 1（2026-06-23）：skill_index_collector.py APPLY bug
+
+- **派青龙** timeout 600s（45 API call 全勘察 0 写入）
+- **降级白虎** timeout 600s（41 API call 全勘察 0 写入）
+- **升级朱雀** 6'30" 完成（16 API call），给出方案 A：filter_submodules() + 深度倒序排序（< 30 行）
+- 朱雀回执自带派工 Brief 草稿，**大象可直接转发给青龙**
+- 任务规模 30KB 单一脚本 + 复杂业务逻辑 → 600s 内 subagent 难以完成勘察+fix
+
+**教训**：单脚本 > 20KB 或涉及 disable/enable 业务逻辑的 bug fix 任务，**必须 L4 朱雀出方案 + L3 青龙执行**（青龙可调 zcode 写代码更快）。
+
+### 案例 2（2026-06-23）：43695f51dda8 skill-index-weekly Feishu 投递错
+
+- 表面错误：Feishu `[99992402] field validation failed`
+- 实际根因：jobs.json `script` 字段曾带 `scripts/` 前导，runner 拼出双层路径 → 「Script not found」持久化
+- Feishu 错是**次生错误**：投递「Script not found」状态消息触发 schema 校验
+
+**教训**：Feishu 投递 schema 错**不一定是投递器 bug**，要查投递内容是否触发了边界字段（runtime 状态字符串、emoji、Markdown 长度越界等）。
+
+### 案例 3（2026-06-23）：jobs.json gitignore 治理
+
+- 派白虎 6'27" 完成（commit eba8d23c）—— 一次过
+- 关键：拆分架构（jobs.config.json + jobs.runtime.json）**已经存在**，白虎只需补同步，无勘察量
+
+**教训**：方案已存在 → 单次派工足够；方案不存在 + 勘察量大 → 需要 L4。
+
+## 边界
+
+- **不**代替主公决策"是否派 / 派谁"——大象只诊断和给建议
+- **不**在 token 耗尽时尝试同 brief 重派——必然再次 600s
+- **不**写代码——违反大象边界（SOUL.md）
+- **不**忽略 working tree 检查——可能 subagent 已写但未 commit，留 8 个 M/A 文件污染 working tree
+- **不**把"次生错误"当根因修（如 Feishu 投递错要查触发内容，不是改 adapter）
+
+## 派工决策表（给主公的"朱雀建议"格式）
+
+| 场景 | 派谁 | 派工载体 | 时间预算 |
+|---|---|---|---|
+| L1 简单执行（配置/小修 < 100 行） | 白虎 | delegate_task | 10-15 min |
+| L2 中等代码 fix | 青龙 | delegate_task | 30-60 min |
+| L3 困难代码 fix（含 zcode 调外部模型） | 青龙调 zcode | delegate_task | 60-120 min |
+| L4 根因/方案/技术取舍 | 朱雀出方案 → 青龙执行 | delegate_task × 2 | 朱雀 10-15 min + 青龙 30-60 min |
+| L1 token 耗尽 1 次 | 升级 L4 朱雀 | delegate_task | 10-15 min |
+| L1+L2 token 耗尽 2 次（跨角色） | 升级 L4 朱雀 | delegate_task | 10-15 min |
+| Wiki 编/索/健/补 | 玄武 | delegate_task / Kanban | 10-60 min |
+
+## 与其他 skill 的关系
+
+- `hermes-routing-brain` — 派工决策入口；本 skill 是「timeout/失败」分支
+- `hermes-multi-role-system` — 角色边界 + 失败升级条件
+- `hermes-cron-health-watcher` — cron 巡检发现异常后的恢复入口
+- `hermes-cron-ops` — 手动 cron 运维（主公直接指令派工用）
+- `pending-tree-rollup` — working tree 污染清理（subagent 0 commit 堆积时用）
