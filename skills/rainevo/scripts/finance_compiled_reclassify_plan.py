@@ -12,7 +12,7 @@ from typing import Any
 
 
 WORKSPACE = Path("/Users/loyuruan/.hermes")
-DEFAULT_ROOT = WORKSPACE / "skills/rainevo/memory/MacClaw/finance/compiled"
+DEFAULT_ROOT = WORKSPACE / "skills/rainevo/memory/macwiki/finance"
 DEFAULT_REPORT_DIR = WORKSPACE / "reports/agent_artifacts/finance-compiled-naming-audit"
 DEFAULT_CANDIDATES = DEFAULT_REPORT_DIR / "finance-compiled-cleanup-candidates.jsonl"
 

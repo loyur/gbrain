@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ._shared import (
+    RAW_ROOT,
     WIKI_ROOT,
     WORKSPACE_ROOT,
     dump_markdown,
@@ -28,16 +29,19 @@ EXCLUDED_COMPILED_NAMES = {"index.md", "log.md", "README.md", "_index.md"}
 
 
 def _wiki_relative(path: Path) -> str:
-    try:
-        return path.relative_to(WIKI_ROOT).as_posix()
-    except ValueError:
+    # raw 路径优先剥 RAW_ROOT（macraw），compiled 路径剥 WIKI_ROOT（macwiki）
+    for root in (RAW_ROOT, WIKI_ROOT):
         try:
-            return path.resolve().relative_to(WORKSPACE_ROOT).as_posix()
+            return path.relative_to(root).as_posix()
         except ValueError:
             try:
-                return path.resolve().relative_to(WIKI_ROOT.parent.parent).as_posix()
+                return path.resolve().relative_to(root).as_posix()
             except ValueError:
-                return path.resolve().as_posix()
+                continue
+    try:
+        return path.resolve().relative_to(WORKSPACE_ROOT).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()
 
 
 def _compiled_ref(path: Path) -> str:
@@ -189,6 +193,7 @@ class CrossRefIndex:
         else:
             candidates.extend([
                 WIKI_ROOT / path,
+                RAW_ROOT / path,
                 WORKSPACE_ROOT / path,
                 compiled_root / path,
                 compiled_root.parent / path,

@@ -79,8 +79,8 @@ AUTO_EVOLUTION_REQUIRED_PHRASES = [
 ]
 
 AUTO_EVOLUTION_WIKI_PATH_MARKERS = [
-    "skills/rainevo/memory/MacClaw/",
-    "memory/MacClaw",
+    "skills/rainevo/memory/macwiki/",
+    "memory/macwiki",
     "ai/compiled/",
 ]
 

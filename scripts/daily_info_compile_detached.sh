@@ -44,7 +44,7 @@ echo "=== $(date) START compile detached PID=$$ DATE=$DATE ===" | tee "$LOG_FILE
 
 python3 scripts/daily_info_compile.py \
     --date "$DATE" \
-    --page-root skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总 \
+    --page-root skills/rainevo/memory/macwiki/finance/每日信息汇总 \
     --state-root state/daily_info \
     --batch-mode source-map-reduce \
     --source-batches topic \

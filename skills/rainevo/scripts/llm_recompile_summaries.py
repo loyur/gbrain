@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from skills.rainevo.core.llm_config import call_llm_str
 
 WORKSPACE = Path("/Users/loyuruan/.hermes")
-COMPILED_DIR = WORKSPACE / "skills/rainevo/memory/MacClaw/finance/compiled"
+COMPILED_DIR = WORKSPACE / "skills/rainevo/memory/macwiki/finance"
 LOG_DIR = WORKSPACE / "logs/wiki_patrol"
 BATCH_SIZE = 20
 INTER_ITEM_DELAY = 0.5

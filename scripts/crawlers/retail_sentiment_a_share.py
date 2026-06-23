@@ -21,7 +21,7 @@ from typing import Any
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance"
+WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 RAW_ROOT = WIKI_ROOT / "raw/散户情绪"
 COMPILED_ROOT = WIKI_ROOT / "compiled/散户情绪"
 

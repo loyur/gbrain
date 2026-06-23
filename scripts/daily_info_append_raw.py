@@ -11,7 +11,7 @@ from pathlib import Path
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
 _CANDIDATE_PAGE_ROOTS = [
-    WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总",
+    WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance/每日信息汇总",
     WORKSPACE_ROOT / "skills/rainevo/memory/macclaw/finance/compiled/每日信息汇总",
 ]
 DEFAULT_PAGE_ROOT = next((p for p in _CANDIDATE_PAGE_ROOTS if p.exists()), _CANDIDATE_PAGE_ROOTS[0])

@@ -37,7 +37,7 @@ from pathlib import Path
 
 # ── 路径设置 ────────────────────────────────────────────────────────────
 HERMES_ROOT = Path("/Users/loyuruan/.hermes")
-COMPILED_DIR = HERMES_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
+COMPILED_DIR = HERMES_ROOT / "skills/rainevo/memory/macwiki/finance"
 STOCK_DIR = COMPILED_DIR / "个股分析"
 CACHE_FILE = HERMES_ROOT / "state/stock_concepts_cache.json"
 PROGRESS_FILE = HERMES_ROOT / "state/tag_stocks_progress.json"

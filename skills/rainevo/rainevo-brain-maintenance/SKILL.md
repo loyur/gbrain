@@ -1,7 +1,7 @@
 ---
 name: rainevo-brain-maintenance
 description: 当需要对 Rainevo / gbrain 知识库做健康度检查、orphan 清理、back-link 注入、autopilot 调度维护、pack 升级评估时使用；覆盖标准流 + 5 类已知 pitfall。
-version: 1.0.0
+version: 1.1.0
 author: 大象 (Elephant)
 platforms: [linux, macos]
 metadata:
@@ -107,12 +107,12 @@ metadata:
 
 ```
 ✗ sync  sync phase failed
-    [InternalError/UNKNOWN] Not a git repository: /Users/loyuran/.hermes/skills/rainevo/memory/MacClaw
+    [InternalError/UNKNOWN] Not a git repository: /Users/loyuran/.hermes/skills/rainevo/memory/macwiki
 ```
 
 **修复**：
 ```bash
-cd ~/.hermes/skills/rainevo/memory/MacClaw
+cd ~/.hermes/skills/rainevo/memory/macwiki
 git init -b main
 git config user.email "hermes@rainevo.local"
 git config user.name "rainevo-brain"
@@ -165,6 +165,33 @@ git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
 - [ ] `gbrain schema apply-mutations --pack gbrain-base-v2 --dry-run` 看影响范围
 - [ ] 备份当前 pack identity：`gbrain schema pack identity gbrain-base --output /tmp/snapshot.json`
 - [ ] 主公确认（高后果 → "manual-only" 信号必须等显式确认）
+
+### Pitfall 6: MacClaw wiki 目录大规模文件丢失（无版本控制可回溯）
+
+**症状**：主公反映 wiki 内容大量消失（如 reading/、note/ 目录为空或不存在）。
+
+**诊断流程**（按顺序）：
+
+1. **磁盘文件计数**：`find MacClaw/{reading,note,...} -type f -name "*.md" | wc -l` 确认哪些目录为空
+2. **gbrain DB vs 磁盘对比**：`gbrain status` 看 pages 计数 + `orphans_found` 数字；16K pages + 9K orphans = 磁盘文件远少于 DB 记录
+3. **检查配置级联删除**：`config.yaml` 中 `delete_orphans: true` → 磁盘文件消失后 DB 孤儿会被持续清理，形成**不可逆双删**
+4. **排雷 cron 脚本**：检查所有 cron job 是否有文件删除逻辑（`wiki-daily-info-essay-retention-cleanup-saturday.sh` 只删 finance/compiled/每日信息汇总 ≥30天；`wiki_compile_router.py` 只写不删）
+5. **恢复可能性**：
+   - MacClaw **不入 git**（`.gitignore` 明确排除，纯本地 wiki）→ **无版本历史**
+   - 无 Time Machine 快照（macOS 可能禁用或无外置盘）
+   - gbrain DB embedding 仍可查（`rainevo_query` / `gbrain search`），可导出内容重建文件
+   - `reading/compiled/` 若被今天重建（空目录），`stat -f "%Sm"` 可确认时间
+
+**根因常见场景**：
+- subagent（玄武 wiki 编译 / 青龙执行）误操作 `rm -rf` 或覆盖写入
+- 磁盘清理工具误删
+- macOS jetsam/SIGKILL 杀进程中途写入不完整（但通常不会整目录清空）
+
+**修复路径**：
+- 从 gbrain DB 导出丢失页面内容 → 写回磁盘
+- 派玄武执行（wiki 编译/索引归玄武职责）
+
+**关键教训**：MacClaw 无版本控制是有意设计（主公 2026-06-23 纠正），但意味着数据丢失**不可逆**。发现丢失应立即从 gbrain DB 抢救，拖延则 DB 孤儿也被 `delete_orphans: true` 清掉后无法恢复。
 
 ## 验证清单（每次维护完成后）
 

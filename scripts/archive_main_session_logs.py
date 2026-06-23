@@ -36,7 +36,7 @@ from skills.rainevo.wiki_manager.size_gate import assert_no_compiled_oversize, c
 
 AGENTS_ROOT = Path("/Users/loyuruan/.hermes/agents")
 DEFAULT_AGENTS = ["main"]
-RAW_DIR = WORKSPACE / "skills/rainevo/memory/MacClaw/ai/raw/记忆系统/session-log-retention"
+RAW_DIR = WORKSPACE / "skills/rainevo/memory/macraw/ai/raw/记忆系统/session-log-retention"
 ARCHIVE_ROOT = Path("/Users/loyuruan/.hermes/archives/main_session_logs")
 STATE_DIR = WORKSPACE / "state/main_session_log_retention"
 CST = timezone(timedelta(hours=8))
@@ -469,7 +469,7 @@ def run_wiki_pipeline(raw_file: Path) -> list[dict[str, Any]]:
         if proc.returncode != 0:
             raise RuntimeError(f"wiki pipeline failed: {' '.join(command)}")
         if is_wiki_compile_command(command):
-            assert_no_compiled_oversize(WORKSPACE / "skills/rainevo/memory/MacClaw/ai/compiled")
+            assert_no_compiled_oversize(WORKSPACE / "skills/rainevo/memory/macwiki/ai")
     return results
 
 

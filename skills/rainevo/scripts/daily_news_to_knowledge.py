@@ -26,7 +26,7 @@ def find_workspace_root(start: Path) -> Path:
 
 WORKSPACE_ROOT = find_workspace_root(Path(__file__).resolve())
 MEM_CONSOLIDATION_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "scripts" / "memory_consolidation"
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "raw" / "宏观分析"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw" / "宏观分析"
 EXPECTED_DOMAIN = "finance"
 FUSION_QUEUE = WORKSPACE_ROOT / "state" / "rainevo" / "pending_fusion_write.jsonl"
 IMPORTANT_NEWS_REPORT_DIR = WORKSPACE_ROOT / "state" / "reports" / "daily_news_important"
@@ -82,7 +82,7 @@ def normalize_str_list(value: Any) -> List[str]:
 def validate_domain() -> None:
     """校验 WIKI_ROOT 路径是否属于预期域，防止文件误写入其他域。"""
     wiki_root_str = str(WIKI_ROOT)
-    expected_segment = f"/MacClaw/{EXPECTED_DOMAIN}/"
+    expected_segment = f"/macraw/{EXPECTED_DOMAIN}/"
     if expected_segment not in wiki_root_str:
         raise RuntimeError(
             f"域校验失败: WIKI_ROOT={wiki_root_str} 不包含 '{expected_segment}'。"

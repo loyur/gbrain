@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Phase 0: Scan MacClaw finance/compiled/*.md and output JSON manifest.
+"""Phase 0: Scan macwiki finance/*.md and output JSON manifest.
 
-Scans ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/ for all .md files,
+Scans ~/.hermes/skills/rainevo/memory/macwiki/finance/ for all .md files,
 parses YAML frontmatter, and writes state/rainevo_reading/finance_compiled_manifest.json.
 
 Usage:
@@ -38,7 +38,7 @@ COMPILED_DIR = (
     / "skills"
     / "rainevo"
     / "memory"
-    / "MacClaw"
+    / "macwiki"
     / "finance"
     / "compiled"
 )

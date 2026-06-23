@@ -274,7 +274,7 @@ def main() -> int:
     args = parser.parse_args()
 
     ws = _workspace_root()
-    raw_root = ws / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "raw"
+    raw_root = ws / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw"
     if not raw_root.exists():
         print(f"ERROR: raw root not found: {raw_root}", file=sys.stderr)
         return 1

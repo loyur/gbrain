@@ -390,5 +390,5 @@
     "{\"code\": \"stock_sector_suffix\", \"evidence\": {\"stock_code\": \"300024.SZ\"}, \"path\": \"个股分析/300024.SZ-机器人.md\", \"target\": \"\"}"
   ],
   "issues_total": 373,
-  "root": "/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"
+  "root": "/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"
 }

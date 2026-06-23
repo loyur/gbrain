@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
-FINANCE_RAW_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "raw"
+FINANCE_RAW_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw"
 SUPREMEFORMLESS_ROOT = WORKSPACE_ROOT / "skills" / "SupremeFormless"
 while str(SUPREMEFORMLESS_ROOT) in sys.path:
     sys.path.remove(str(SUPREMEFORMLESS_ROOT))

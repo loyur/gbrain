@@ -10,12 +10,12 @@
 
 ## 快速定位路径
 
-Wiki 编译产物的实际根目录（非 `~/MacClaw` 软链）：
+Wiki 编译产物的实际根目录（非 `~/macwiki` 软链）：
 
 ```bash
 # WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
 # WORKSPACE_ROOT 一般为 ~/.hermes
-ls ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/个股分析/
+ls ~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/
 ```
 
 个股文件：`{股票代码.SZ}-{股票名称}.md`（如 `002600.SZ-领益智造.md`）

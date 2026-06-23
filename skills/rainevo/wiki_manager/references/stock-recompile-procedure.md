@@ -40,9 +40,9 @@
 
 ```bash
 # 按 stock code 的专用目录
-ls ~/.hermes/skills/rainevo/memory/MacClaw/finance/raw/stock/{代码}/
+ls ~/.hermes/skills/rainevo/memory/macraw/finance/raw/stock/{代码}/
 # 个股分析/ 目录下所有含该代码/名称的文件
-ls ~/.hermes/skills/rainevo/memory/MacClaw/finance/raw/个股分析/ | grep -E "{代码}|{名称}"
+ls ~/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析/ | grep -E "{代码}|{名称}"
 ```
 
 ### 3. 读取 V3 模板
@@ -99,7 +99,7 @@ response = call_with_fallback(
 
 输出路径：
 ```
-~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/个股分析/{股票代码.SZ}-{股票名称}.md
+~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/{股票代码.SZ}-{股票名称}.md
 ```
 
 直接 overwrite 现有文件。写入后验证：

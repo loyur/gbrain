@@ -25,12 +25,28 @@ import sys
 from pathlib import Path
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
-COMPILED_DIR = WIKI_ROOT / "finance" / "compiled" / "个股分析"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
+RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw"
+COMPILED_DIR = WIKI_ROOT / "finance" / "个股分析"
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
 from skills.rainevo.wiki_manager.core import dump_markdown  # noqa: E402
+
+# 旧路径前缀（历史 frontmatter 里可能残留）+ 新前缀，统一剥离为 wiki 相对路径
+_PATH_PREFIXES = ("memory/macraw/", "memory/macwiki/", "memory/macwiki/")
+
+
+def _strip_to_wiki_rel(s: str) -> str:
+    """Strip absolute/legacy path prefixes to wiki-relative form."""
+    for prefix in _PATH_PREFIXES:
+        if prefix in s:
+            return s.split(prefix, 1)[1]
+    if str(WIKI_ROOT) in s:
+        return s.replace(str(WIKI_ROOT), "").lstrip("/")
+    if str(RAW_ROOT) in s:
+        return s.replace(str(RAW_ROOT), "").lstrip("/")
+    return s
 
 # Canonical stock 章节标准参考 rules/wiki/page_structure.md
 HEADING_RE = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
@@ -223,20 +239,14 @@ def get_raw_files(fm: dict) -> list[str]:
         for rf in raw_files:
             if not isinstance(rf, str):
                 continue
-            if "memory/MacClaw/" in rf:
-                rf = rf.split("memory/MacClaw/", 1)[1]
-            elif str(WIKI_ROOT) in rf:
-                rf = rf.replace(str(WIKI_ROOT), "").lstrip("/")
+            rf = _strip_to_wiki_rel(rf)
             result.append(rf)
         return result
 
     # Try provenance.raw_file or frontmatter.raw_file
     raw_file = provenance.get("raw_file", fm.get("raw_file", ""))
     if isinstance(raw_file, str) and raw_file.strip():
-        if "memory/MacClaw/" in raw_file:
-            raw_file = raw_file.split("memory/MacClaw/", 1)[1]
-        elif str(WIKI_ROOT) in raw_file:
-            raw_file = raw_file.replace(str(WIKI_ROOT), "").lstrip("/")
+        raw_file = _strip_to_wiki_rel(raw_file)
         return [raw_file]
 
     # Try sources list
@@ -246,10 +256,7 @@ def get_raw_files(fm: dict) -> list[str]:
         for s in sources:
             if not isinstance(s, str) or not s.strip():
                 continue
-            if "memory/MacClaw/" in s:
-                s = s.split("memory/MacClaw/", 1)[1]
-            elif str(WIKI_ROOT) in s:
-                s = s.replace(str(WIKI_ROOT), "").lstrip("/")
+            s = _strip_to_wiki_rel(s)
             result.append(s)
         if result:
             return result

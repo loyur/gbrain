@@ -8,10 +8,10 @@
 
 ## 路径定位要点
 
-**踩坑**：真实路径不在 `~/MacClaw/finance/compiled/`，而在 `~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/`。
+**踩坑**：真实路径不在 `~/macwiki/finance/`，而在 `~/.hermes/skills/rainevo/memory/macwiki/finance/`。
 
-- `~/MacClaw/` 已被 quarantine 到 Trash（历史快照，不活跃）
-- `~/.hermes/skills/rainevo/memory/MacClaw/` 是当前活跃路径（在 gitignore 内）
+- `~/macwiki/` 已被 quarantine 到 Trash（历史快照，不活跃）
+- `~/.hermes/skills/rainevo/memory/macwiki/` 是当前活跃路径（在 gitignore 内）
 - 用 `find ~/.hermes/skills/rainevo/memory -path "*finance/compiled/每日信息汇总/*" -type f` 验证
 
 ## 事实标准文件分析（2026-06-07.md）
@@ -156,7 +156,7 @@ result = _load_prompt('finance', '每日信息汇总')
 
 ## 关键经验
 
-1. **真实路径不等于 Trash 路径**——`~/MacClaw/` 是 quarantine 历史，活动路径在 `~/.hermes/skills/rainevo/memory/MacClaw/`
+1. **真实路径不等于 Trash 路径**——`~/macwiki/` 是 quarantine 历史，活动路径在 `~/.hermes/skills/rainevo/memory/macwiki/`
 2. **覆盖层扩展要保留原核心**——不要因"重写"而删除原有 4 条规范
 3. **`_load_prompt` 拼接顺序固定**——base 在前，overlay 在后，不要反向
 4. **历史合规审计只读不改**——模板升级不触发存量重编译（已在原 pitfall 记录）

@@ -11,7 +11,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-COMPILED = Path("skills/rainevo/memory/MacClaw/finance/compiled")
+COMPILED = Path("skills/rainevo/memory/macwiki/finance")
 PLAN_FILE = Path("reports/agent_artifacts/finance-compiled-naming-audit/reclassify-plan-20260530T211232.jsonl")
 OUTPUT_DIR = Path("reports/agent_artifacts/finance-compiled-naming-audit")
 

@@ -3,7 +3,7 @@
 collect_reading_sources.py — 从豆瓣/微信读书等来源收集高质量读书笔记/读后感。
 
 每天从不同分类中轮询选择（投资理财/商业管理/科技前沿/人文历史/个人成长），
-确保覆盖面。收集 2 篇高质量笔记，写入 skills/rainevo/memory/MacClaw/reading/raw/。
+确保覆盖面。收集 2 篇高质量笔记，写入 skills/rainevo/memory/macraw/reading/raw/。
 
 Usage:
   python3 skills/rainevo/scripts/collect_reading_sources.py [--category CATEGORY] [--dry-run] [--limit N]
@@ -48,8 +48,8 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.rainevo.wiki_manager.base_collector import BaseCollector, RawItem, SourceItem
 
-RAW_READING_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "reading" / "raw"
-STATE_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / ".state"
+RAW_READING_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "reading" / "raw"
+STATE_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / ".state"
 COLLECT_STATE_FILE = STATE_DIR / "collect_reading_wiki_state.json"
 
 # ── Config ───────────────────────────────────────────────────────────────────

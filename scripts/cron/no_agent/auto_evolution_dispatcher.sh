@@ -30,7 +30,7 @@ TODAY_NUM=$(TZ=Asia/Shanghai date +%d | sed 's/^0//')
 TODAY_EVEN=$(( TODAY_NUM % 2 == 0 ))
 TS=$(TZ=Asia/Shanghai date +%Y%m%d_%H%M%S)
 RUN_ID="auto_evolution_${TODAY}_${TS}"
-WIKI_DIR="$HOME/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化"
+WIKI_DIR="$HOME/.hermes/skills/rainevo/memory/macwiki/ai/自动进化"
 WIKI_FILE="${WIKI_DIR}/${TODAY}.md"
 INDEX_FILE="${WIKI_DIR}/index.md"
 BRIEF_DIR="$HOME/.hermes/reports/agent_artifacts/${TODAY}"
@@ -172,7 +172,7 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 5. 每个候选走三段评测（quick_validate → grader → comparator），失败 stage 写进 trace
 6. fresh verification + scripts/review_gate.sh
 7. **每轮写 trace** 到 $HOME/.hermes/reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
-8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/${TODAY}.md，含 trace_dir 指针字段
+8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/macwiki/ai/自动进化/${TODAY}.md，含 trace_dir 指针字段
 9. 更新 index.md
 
 ## Trace 编号规则（防覆盖/防冲突）

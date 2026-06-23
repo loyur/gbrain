@@ -29,7 +29,7 @@ SOURCE_ROOT = (
     / "skills"
     / "rainevo"
     / "memory"
-    / "MacClaw"
+    / "macwiki"
     / "finance"
     / "compiled"
 )

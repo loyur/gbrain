@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-BASE = os.path.expanduser("~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/个股分析")
+BASE = os.path.expanduser("~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析")
 DRY_RUN = "--dry-run" in sys.argv
 
 SECTORS = [

@@ -6,7 +6,7 @@ Uses actual os.path.getsize() for verification.
 import os
 import subprocess
 
-BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"
+BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"
 TARGET_BYTES = 140 * 1024  # ~140KB target
 
 def read_file(path):

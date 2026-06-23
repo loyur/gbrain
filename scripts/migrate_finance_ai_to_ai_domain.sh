@@ -10,7 +10,7 @@ set -euo pipefail
 
 # ── 路径 ──────────────────────────────────────────────
 WORKSPACE="/Users/loyuruan/.hermes"
-RAINEVO="$WORKSPACE/skills/rainevo/memory/MacClaw"
+RAINEVO="$WORKSPACE/skills/rainevo/memory/macwiki"
 
 SRC_BASE="$RAINEVO/finance/compiled"
 DST_BASE="$RAINEVO/ai/compiled"

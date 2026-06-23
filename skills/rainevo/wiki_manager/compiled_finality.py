@@ -201,9 +201,9 @@ def scan_compiled_finality(
 _DEFAULT_WORKSPACE = Path(__file__).resolve().parents[3]
 
 DEFAULT_COMPILED_ROOTS: dict[str, Path] = {
-    "finance": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "compiled",
-    "ai": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw" / "ai" / "compiled",
-    "reading": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw" / "reading" / "compiled",
+    "finance": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled",
+    "ai": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "ai" / "compiled",
+    "reading": _DEFAULT_WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "reading" / "compiled",
 }
 
 

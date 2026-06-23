@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ._shared import WIKI_ROOT, WORKSPACE_ROOT, dump_markdown, load_markdown, markdown_title, normalize_frontmatter
+from ._shared import RAW_ROOT, WIKI_ROOT, WORKSPACE_ROOT, dump_markdown, load_markdown, markdown_title, normalize_frontmatter
 
 
 def _obsidian_link_target(raw_ref: str) -> str:
@@ -39,13 +39,16 @@ def _strip_wikilink_ref(value: Any) -> str:
 
 
 def _wiki_relative(path: Path) -> str:
-    try:
-        return path.relative_to(WIKI_ROOT).as_posix()
-    except ValueError:
+    # raw 路径优先剥 RAW_ROOT（macraw），compiled 路径剥 WIKI_ROOT（macwiki）
+    for root in (RAW_ROOT, WIKI_ROOT):
         try:
-            return path.resolve().relative_to(WORKSPACE_ROOT).as_posix()
+            return path.relative_to(root).as_posix()
         except ValueError:
             try:
-                return path.resolve().relative_to(WIKI_ROOT.parent.parent).as_posix()
+                return path.resolve().relative_to(root).as_posix()
             except ValueError:
-                return path.resolve().as_posix()
+                continue
+    try:
+        return path.resolve().relative_to(WORKSPACE_ROOT).as_posix()
+    except ValueError:
+        return path.resolve().as_posix()

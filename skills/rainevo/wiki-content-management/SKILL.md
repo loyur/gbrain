@@ -146,7 +146,7 @@ When moving files between domains/categories:
 
 ### Cross-Domain Move Pattern (e.g., finance → AI)
 ```
-cp {src} ~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/{target}/
+cp {src} ~/.hermes/skills/rainevo/memory/macwiki/ai/{target}/
 delete_prompt("finance/{category}")
 git rm -r finance/compiled/{category}/
 git add ai/compiled/{category}/*

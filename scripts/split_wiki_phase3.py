@@ -6,7 +6,7 @@ Target: split all .md files >200KB into ~150KB chunks.
 import os
 import subprocess
 
-BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"
+BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"
 
 def KB(path):
     return os.path.getsize(path) / 1024

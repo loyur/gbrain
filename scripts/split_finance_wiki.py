@@ -5,7 +5,7 @@ Split oversize finance wiki compiled files (>200KB).
 import os
 import re
 
-BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"
+BASE = "/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"
 
 def get_sections(filepath):
     sections = {}

@@ -16,7 +16,7 @@ from typing import Any, Sequence
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw"
+WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki"
 PLAN_ROOT = WORKSPACE_ROOT / "state/compile_plans"
 LOCK_ROOT = WORKSPACE_ROOT / "run/locks"
 VALID_DOMAINS = ("ai", "finance", "reading")

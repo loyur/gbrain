@@ -4,7 +4,7 @@
 set -euo pipefail
 
 WORKSPACE="/Users/loyuruan/.hermes"
-RAW_ROOT="skills/rainevo/memory/MacClaw"
+RAW_ROOT="skills/rainevo/memory/macwiki"
 EXTERNAL="/Users/loyuruan/.hermes/external_archive/wiki-raw"
 DAYS=30
 DRY_RUN=false

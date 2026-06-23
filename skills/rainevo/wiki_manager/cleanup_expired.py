@@ -18,7 +18,7 @@ from typing import Any
 
 
 from skills.rainevo.wiki_manager._shared import WORKSPACE_ROOT
-DEFAULT_COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
+DEFAULT_COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 DEFAULT_REPORT_ROOT = WORKSPACE_ROOT / "reports/agent_artifacts"
 TRANSIENT_DIRS = ("每日信息汇总", "市场热点")
 STRUCTURAL_NAMES = {

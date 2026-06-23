@@ -63,7 +63,7 @@ WIKI_RAW_BASE = (
     / "skills"
     / "rainevo"
     / "memory"
-    / "MacClaw"
+    / "macwiki"
     / "finance"
     / "raw"
 )

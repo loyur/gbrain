@@ -12,7 +12,7 @@ from typing import Any
 
 
 WORKSPACE = Path(__file__).resolve().parents[1]
-WIKI_ROOT = WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki"
 REVIEW_DIRS = {
     "ai": WIKI_ROOT / "ai" / "review",
     "finance": WIKI_ROOT / "finance" / "review",

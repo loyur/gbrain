@@ -22,7 +22,7 @@ from datetime import datetime
 
 # AUDIT ONLY — 此脚本绝不写入任何 compiled 路径
 COMPILED_DIR = os.path.expanduser(
-    "~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/个股分析"
+    "~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析"
 )
 REPORT_PATH = os.path.expanduser("~/.hermes/state/audit/wiki_cleanup_report.md")
 

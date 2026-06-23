@@ -51,16 +51,16 @@ def extract_docx_text(path: str) -> str:
 
 | 内容类型 | 入库位置 | 模式 |
 |---------|---------|------|
-| 段子群每日总结（docx/微信） | `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md` | append 到 `## 小作文/段子群总结` 章节 |
-| 研报 / 调研纪要 | `MacClaw/finance/compiled/<大类>/<概念>.md` | 增量合并或新建 |
-| 资讯分析（光模块/AI 算力/半导体） | `MacClaw/finance/compiled/AI算力/<概念>.md` | 增量合并 |
-| 资讯分析（医药/消费/金融） | `MacClaw/finance/compiled/<对应大类>/<概念>.md` | 增量合并 |
-| AI 相关通用 | `MacClaw/ai/compiled/` 对应主题 | 按主题分 |
-| 通用资料/读后感 | `MacClaw/ai/compiled/` 或 `MacClaw/reading/` | 按主题分 |
+| 段子群每日总结（docx/微信） | `macwiki/finance/每日信息汇总/YYYY-MM-DD.md` | append 到 `## 小作文/段子群总结` 章节 |
+| 研报 / 调研纪要 | `macwiki/finance/<大类>/<概念>.md` | 增量合并或新建 |
+| 资讯分析（光模块/AI 算力/半导体） | `macwiki/finance/AI算力/<概念>.md` | 增量合并 |
+| 资讯分析（医药/消费/金融） | `macwiki/finance/<对应大类>/<概念>.md` | 增量合并 |
+| AI 相关通用 | `macwiki/ai/` 对应主题 | 按主题分 |
+| 通用资料/读后感 | `macwiki/ai/` 或 `MacClaw/reading/` | 按主题分 |
 
 ## 格式模板（参考现有 raw 文件）
 
-参考：`MacClaw/finance/raw/市场热点/wechat-stock-group-25-0518-optical-communication.md`
+参考：`macraw/finance/raw/市场热点/wechat-stock-group-25-0518-optical-communication.md`
 
 ```markdown
 ---
@@ -71,7 +71,7 @@ url: "<原文链接>"
 pubDate: "YYYY-MM-DD"
 crawledAt: "YYYY-MM-DDTHH:MM:SS+08:00"
 tags: ["<主题1>", "<主题2>", "A股"]
-originalFile: "skills/rainevo/memory/MacClaw/finance/raw/<分类>/<file>.md"
+originalFile: "skills/rainevo/memory/macraw/finance/raw/<分类>/<file>.md"
 status: "raw"
 domain: "finance"
 category: "<分类>"

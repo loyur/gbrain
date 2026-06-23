@@ -23,8 +23,8 @@ from pathlib import Path
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_AI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/ai/compiled"
-DEFAULT_FINANCE_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
+DEFAULT_AI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/ai"
+DEFAULT_FINANCE_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 DEFAULT_REPORT_DIR = WORKSPACE_ROOT / "reports/agent_artifacts/finance-migration"
 VALID_ACTIONS = {"move_new", "move_new_or_merge", "merge_into_existing"}
 

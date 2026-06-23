@@ -22,7 +22,7 @@ for _p in (str(_WORKSPACE_ROOT), str(_SCRIPT_DIR)):
 from paths import WORKSPACE_ROOT  # noqa: E402
 
 DEFAULT_STARTUP_QUERY = "今天的关键任务、风险和持仓管理"
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
 RECALL_LOG_DIR = WORKSPACE_ROOT / "memory" / ".recall-log"
 PENDING_FUSION_QUEUE = WORKSPACE_ROOT / "state" / "rainevo" / "pending_fusion_write.jsonl"
 REGRESSION_GATE_LOG = WORKSPACE_ROOT / "state" / "rainevo" / "regression_gate.jsonl"

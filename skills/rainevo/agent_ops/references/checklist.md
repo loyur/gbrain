@@ -23,8 +23,8 @@ python3 scripts/agents_consistency_check.py --json
 
 ## 3. wiki raw / compiled / state 一致性
 
-- [ ] `skills/rainevo/memory/MacClaw/<domain>/raw/` 存在。
-- [ ] `skills/rainevo/memory/MacClaw/<domain>/compiled/` 存在。
+- [ ] `skills/rainevo/memory/macwiki/<domain>/raw/` 存在。
+- [ ] `skills/rainevo/memory/macwiki/<domain>/compiled/` 存在。
 - [ ] compiled_state 可解析，sources 指向有效 raw。
 - [ ] compiled 页包含标准 frontmatter 与自动生成区块。
 
@@ -77,11 +77,11 @@ python3 skills/rainevo/wiki_manager/wiki_consistency_check.py --domain all --jso
 
 | cron job | 引用路径 | 状态 | 备注 |
 |----------|----------|------|------|
-| 月度 AI 前沿技术研究 | `skills/rainevo/memory/MacClaw/ai/raw/tech/ai_agent/` | 存在 | 输出文件名含日期占位，运行时生成。 |
-| 每日学习轮转 | `skills/rainevo/memory/MacClaw/ai/raw/sources/github_crawler_learning/` | 存在 | 输出文件名含日期占位，运行时生成。 |
-| 每日学习轮转 | `skills/rainevo/memory/MacClaw/finance/raw/auto_investing_learning/` | 存在 | 输出文件名含日期占位，运行时生成。 |
-| 每日学习轮转 | `skills/rainevo/memory/MacClaw/ai/raw/sources/learnings/` | 存在 | 输出文件名含日期占位，运行时生成。 |
-| wiki-review-notify | `skills/rainevo/memory/MacClaw/ai/raw/` | 存在 | 目录扫描任务。 |
+| 月度 AI 前沿技术研究 | `skills/rainevo/memory/macraw/ai/raw/tech/ai_agent/` | 存在 | 输出文件名含日期占位，运行时生成。 |
+| 每日学习轮转 | `skills/rainevo/memory/macraw/ai/raw/sources/github_crawler_learning/` | 存在 | 输出文件名含日期占位，运行时生成。 |
+| 每日学习轮转 | `skills/rainevo/memory/macraw/finance/raw/auto_investing_learning/` | 存在 | 输出文件名含日期占位，运行时生成。 |
+| 每日学习轮转 | `skills/rainevo/memory/macraw/ai/raw/sources/learnings/` | 存在 | 输出文件名含日期占位，运行时生成。 |
+| wiki-review-notify | `skills/rainevo/memory/macraw/ai/raw/` | 存在 | 目录扫描任务。 |
 | daily-news-to-knowledge | `skills/rainevo/scripts/daily_news_to_knowledge.py` | 存在 | 使用 SupremeFormless venv python。 |
 | rainevo-forget-prune | `skills/rainevo/scripts/memory_consolidation/memory_orchestrator.py` | 存在 | 记忆清理。 |
 | wiki-cleared-position-sync | `skills/rainevo/scripts/sync_cleared_position_to_wiki.py` | 存在 | QMT/Wiki 同步。 |

@@ -65,7 +65,8 @@ def _write_with_fallback(path: Path, content: str) -> None:
 
 
 def _domain_root(domain: str) -> Path:
-    return WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / domain
+    """macwiki/<domain>（compiled 根，去掉 compiled 层）。"""
+    return WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / domain
 
 
 def _collect_stats(compiled_dir: Path) -> dict[str, int]:
@@ -323,9 +324,9 @@ generated_by: "wiki_compile"
 """
     for name, count in compiled_stats.items():
         category_index = "README.md" if domain == "finance" else "index.md"
-        md += f"- [[{domain}/compiled/{name}/{category_index}|{name}]]（{count}篇）\n"
+        md += f"- [[{name}/{category_index}|{name}]]（{count}篇）\n"
 
-    md += f"\n## 原始素材\n\n- [[{domain}/raw/|{domain_label} raw 目录]]\n"
+    md += f"\n## 原始素材\n\n原始文档存放在独立的 `macraw/{domain}/raw/` 目录（不在本 vault 内）。\n"
 
     # 追加最近编译记录：优先使用传入的 recent_reports（当次编译实时数据）
     if recent_reports is None:
@@ -371,8 +372,8 @@ def update_domain(
         print(f"[SKIP] {domain} 域不存在: {domain_root}")
         return 0
 
-    compiled_dir = domain_root / "compiled"
-    raw_dir = domain_root / "raw"
+    compiled_dir = domain_root  # macwiki/<domain>（compiled 层已去除）
+    raw_dir = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw" / domain / "raw"
 
     if not compiled_dir.exists():
         print(f"[SKIP] {domain} compiled 目录不存在")

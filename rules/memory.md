@@ -34,7 +34,7 @@ Hermes 原生 memory 写入时报 `Memory at ... would exceed the limit`、`Repl
 canonical raw/compiled store：
 
 ```text
-skills/rainevo/memory/MacClaw/
+skills/rainevo/memory/macwiki/
 ```
 
 管道：
@@ -45,14 +45,14 @@ raw/ → compiled/ → gbrain/Rainevo index → recall → 必要时回源
 
 常用 compiled 路径：
 
-- AI / agent / 模型 / 工具链 / 架构 / 自动化：`skills/rainevo/memory/MacClaw/ai/compiled`
-- 金融 / 投资 / 个股 / 行业 / 宏观 / 交易：`skills/rainevo/memory/MacClaw/finance/compiled`
-- 阅读 / 摘录 / 主题材料：`skills/rainevo/memory/MacClaw/reading/compiled`
+- AI / agent / 模型 / 工具链 / 架构 / 自动化：`skills/rainevo/memory/macwiki/ai`
+- 金融 / 投资 / 个股 / 行业 / 宏观 / 交易：`skills/rainevo/memory/macwiki/finance`
+- 阅读 / 摘录 / 主题材料：`skills/rainevo/memory/macwiki/reading`
 
 日常运行经验结晶目标路径：
 
 ```text
-skills/rainevo/memory/MacClaw/ai/compiled/08-Agent运行经验/
+skills/rainevo/memory/macwiki/ai/08-Agent运行经验/
 ```
 
 ## 查询与召回

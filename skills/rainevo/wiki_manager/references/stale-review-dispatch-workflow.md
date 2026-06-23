@@ -12,13 +12,13 @@
 
 | 概念 | 路径 |
 |---|---|
-| **Vault 根** | `/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/` |
+| **Vault 根** | `/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/` |
 | 编译产物 | `<vault>/finance/compiled/...` |
 | 原始输入 | `<vault>/finance/raw/...` |
 | notify JSON 报告 | `~/.hermes/run/wiki/review_notify_<domain>_<YYYYMMDD>.json` |
 | review_notify 脚本 | `~/.hermes/skills/software-development/hermes-config-mgmt/scripts/wiki_review_notify.sh` |
 
-> ⚠️ **Vault 根不是 `~/MacClaw/`** — 后者曾被删/移到 Trash；当前真实位置在 `.hermes/skills/rainevo/memory/MacClaw/`。**所有 4 profile 都有**同名软链/同步副本（xuanwu/qinglong/zhuque/baihu/qingshe），但写入以 default 为准。
+> ⚠️ **Vault 根不是 `~/macwiki/`** — 后者曾被删/移到 Trash；当前真实位置在 `.hermes/skills/rainevo/memory/macwiki/`。**所有 4 profile 都有**同名软链/同步副本（xuanwu/qinglong/zhuque/baihu/qingshe），但写入以 default 为准。
 
 ## Git 边界
 
@@ -170,7 +170,7 @@ cd /Users/loyuruan/.hermes && hermes --profile xuanwu chat -q "$(cat /tmp/xuanwu
 1. **MacClaw 数据不走 git** — 改了 5 篇 compiled 文件不要 commit
 2. **`wiki_manager compile` 不自动重编译存量**（`wiki_manager/SKILL.md` §模板/代码更新不自动触发存量重编译）— 重编必须显式触发
 3. **JSON 字段 `title` / `days_since_review` 不存在** — 必须读 `path` + `stale_days`（按 `notify-review-contract.md`）
-4. **Vault 根在 `.hermes/skills/rainevo/memory/MacClaw/`**，不是 `~/MacClaw/`
+4. **Vault 根在 `.hermes/skills/rainevo/memory/macwiki/`**，不是 `~/macwiki/`
 5. **Brief 必先 write_file** 再 `$(cat ...)`（Pitfall 70）— 绝不用 `cat <<EOF` 嵌 `$()`
 6. **玄武 memory disabled**（`config.yaml` `memory_enabled: false`）— 不能写 memory
 7. **其他 4 profile 的 skills 跨 profile 软保护** — 玄武只写 default profile 资产

@@ -122,7 +122,7 @@ skills/**/db/
 skills/**/venv/
 skills/**/.venv/
 skills/rainevo/memory/
-# profile-scoped rainevo memory 知识库（含各 profile 的 MacClaw 嵌套 repo），
+# profile-scoped rainevo memory 知识库（含各 profile 的 macwiki/macraw 嵌套 repo），
 # 与上面的根级规则同意图：纯本地 wiki 知识库，严格不入库。
 profiles/*/skills/rainevo/memory/
 skills/rainevo/wiki_manager/prompts/

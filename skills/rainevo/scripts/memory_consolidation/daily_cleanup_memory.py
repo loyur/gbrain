@@ -38,7 +38,7 @@ POLICIES = {
 # 排除目录（不递归处理）
 EXCLUDED_DIRS = {
     "memory/archive",
-    "skills/rainevo/memory/MacClaw",
+    "skills/rainevo/memory/macwiki",
     "memory/knowledge",
     "memory/learning",
     "memory/reviews",

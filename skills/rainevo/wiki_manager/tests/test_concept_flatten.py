@@ -200,47 +200,47 @@ class TestApplySubcategory:
 class TestStateIndexDeepFilter:
     def test_is_deep_returns_true_for_concept_deep(self):
         assert StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/高端制造/军工/2025报告.md"
+            "skills/rainevo/memory/macwiki/finance/高端制造/军工/2025报告.md"
         )
         assert StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/AI算力/AI芯片/NVIDIA.md"
+            "skills/rainevo/memory/macwiki/finance/AI算力/AI芯片/NVIDIA.md"
         )
         assert StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/宏观研究/每日资讯/2026-05-04.md"
+            "skills/rainevo/memory/macwiki/finance/宏观研究/每日资讯/2026-05-04.md"
         )
 
     def test_is_deep_returns_false_for_normal(self):
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/高端制造/军工报告.md"
+            "skills/rainevo/memory/macwiki/finance/高端制造/军工报告.md"
         )
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/AI算力/NVIDIA分析.md"
+            "skills/rainevo/memory/macwiki/finance/AI算力/NVIDIA分析.md"
         )
 
     def test_is_deep_returns_false_for_stock_market(self):
         """个股分析/<market>/ is expected, not deep bug."""
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/个股分析/港股/0700.HK-腾讯.md"
+            "skills/rainevo/memory/macwiki/finance/个股分析/港股/0700.HK-腾讯.md"
         )
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/个股分析/美股/NVDA.US.md"
+            "skills/rainevo/memory/macwiki/finance/个股分析/美股/NVDA.US.md"
         )
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/个股分析/台湾股/2330.TW.md"
+            "skills/rainevo/memory/macwiki/finance/个股分析/台湾股/2330.TW.md"
         )
 
     def test_is_deep_returns_false_for_non_finance(self):
         assert not StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/project/compiled/某分类/子分类/文件.md"
+            "skills/rainevo/memory/macwiki/project/compiled/某分类/子分类/文件.md"
         )
 
     def test_filter_keeps_normal_paths(self):
         idx = StateIndex.__new__(StateIndex)
         assert idx._filter_deep_compiled_paths(
-            "skills/rainevo/memory/MacClaw/finance/compiled/高端制造/报告.md"
+            "skills/rainevo/memory/macwiki/finance/高端制造/报告.md"
         )
         assert not idx._filter_deep_compiled_paths(
-            "skills/rainevo/memory/MacClaw/finance/compiled/高端制造/军工/报告.md"
+            "skills/rainevo/memory/macwiki/finance/高端制造/军工/报告.md"
         )
 
 
@@ -279,7 +279,7 @@ class TestOldManifestTolerance:
             "finance/compiled/高端制造/军工/旧文件.md"
         )
         assert StateIndex._is_deep_finance_concept_path(
-            "skills/rainevo/memory/MacClaw/finance/compiled/宏观研究/每日资讯/2026-05-04.md"
+            "skills/rainevo/memory/macwiki/finance/宏观研究/每日资讯/2026-05-04.md"
         )
         assert not StateIndex._is_deep_finance_concept_path(
             "finance/compiled/高端制造/军工报告.md"

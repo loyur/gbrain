@@ -11,7 +11,7 @@
 #      行业基本面研究 / 金融地产 / 高端制造
 #    - 每维度下的子赛道（sub_tracks）：用于检索聚焦 + 后续报告生成
 # 2. **路径硬编码已改 env var**：
-#    FINANCE_COMPILED_DIR 默认 ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/
+#    FINANCE_COMPILED_DIR 默认 ~/.hermes/skills/rainevo/memory/macwiki/finance/
 # 3. **机构白名单默认开启**（Q4 裁决）：11 家头部券商；可被 --allow-all-orgs 关闭
 # 4. **行业基本面研究跨组**（Q1）：main_keywords 是 AI算力 + 新能源 + 半导体 + 消费
 #    跨组关键词的合集，time_window.strengthen = last1year（其他维度为 last6mon）
@@ -24,7 +24,7 @@ metadata:
   updated: "2026-06-22"
   author: "青龙 (qinglong)"
   source_plan: "~/.hermes/plans/finance-industry-wiki-supplement-20260622.md"
-  target_compiled_dir: "~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/"
+  target_compiled_dir: "~/.hermes/skills/rainevo/memory/macwiki/finance/"
   notes: |
     朱雀 v2 方案 Step 1 交付：矩阵 + 关键词。
     候补 wiki 写入路径已与 v2 Q2 红线对齐 — 直接归入 compiled/<industry>/，
@@ -70,7 +70,7 @@ quality_gates:
     - updated
 
 # ------------------------------------------------------------
-# 7 大维度（与 ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md 一致）
+# 7 大维度（与 ~/.hermes/skills/rainevo/memory/macwiki/finance/index.md 一致）
 # ------------------------------------------------------------
 industries:
 

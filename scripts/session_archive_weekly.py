@@ -42,7 +42,7 @@ if str(WORKSPACE) not in sys.path:
 from skills.rainevo.wiki_manager.size_gate import assert_no_compiled_oversize, configured_max_bytes
 
 AGENTS_ROOT = Path("/Users/loyuruan/.hermes/agents")
-WIKI_RAW_DIR = WORKSPACE / "skills/rainevo/memory/MacClaw/ai/raw/记忆系统/session-archive"
+WIKI_RAW_DIR = WORKSPACE / "skills/rainevo/memory/macraw/ai/raw/记忆系统/session-archive"
 ARCHIVE_ROOT = Path("/Users/loyuruan/.hermes/archives/session_transcripts")
 STATE_DIR = WORKSPACE / "state/session_archive"
 LOG_DIR = WORKSPACE / "logs/session_archive"
@@ -640,7 +640,7 @@ def run_wiki_pipeline(args: argparse.Namespace, raw_files: dict[str, Path]) -> l
         if result["returncode"] != 0:
             raise RuntimeError(f"wiki pipeline failed: {' '.join(command)}")
         if is_wiki_compile_command(command):
-            assert_no_compiled_oversize(WORKSPACE / "skills/rainevo/memory/MacClaw/ai/compiled")
+            assert_no_compiled_oversize(WORKSPACE / "skills/rainevo/memory/macwiki/ai")
     return results
 
 

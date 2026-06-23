@@ -67,9 +67,9 @@ lsof -nP -iTCP:3133 -sTCP:LISTEN
 |------|------|
 | `MacClaw/finance/hot.md` | 最近更新页面 + 目录统计 |
 | `MacClaw/finance/index.md` | 最近编译 run 记录 |
-| `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md` | 每日总览 |
-| `MacClaw/finance/compiled/个股分析/*.md` | 个股分析（stock_code 过滤） |
-| `MacClaw/finance/compiled/<赛道>/*.md` | 赛道/概念页面（category 过滤） |
+| `macwiki/finance/每日信息汇总/YYYY-MM-DD.md` | 每日总览 |
+| `macwiki/finance/个股分析/*.md` | 个股分析（stock_code 过滤） |
+| `macwiki/finance/<赛道>/*.md` | 赛道/概念页面（category 过滤） |
 
 compiled frontmatter 覆盖率：91.95%（finance: 91.17%, ai: 95.38%, reading: 100%）
 

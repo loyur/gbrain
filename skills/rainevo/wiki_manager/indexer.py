@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ._shared import WIKI_ROOT, WORKSPACE_ROOT, dump_markdown, load_markdown, markdown_title, normalize_frontmatter, today_str
+from ._shared import RAW_ROOT, WIKI_ROOT, WORKSPACE_ROOT, dump_markdown, load_markdown, markdown_title, normalize_frontmatter, today_str
 from .crossrefs import CrossRefIndex
 from .normalizers import _coerce_str_list
 from .renderer import _compiled_ref, _obsidian_link_target, _strip_wikilink_ref, _wiki_relative
@@ -169,13 +169,17 @@ def _resolve_provenance_raw_ref(raw_ref: str, compiled_dir: Path) -> Path | None
     else:
         candidates.extend([
             WIKI_ROOT / path,
+            RAW_ROOT / path,
             WORKSPACE_ROOT / path,
             compiled_dir.parent / path,
         ])
-        if "memory/MacClaw/" in text:
-            suffix = text.split("memory/MacClaw/", 1)[1]
-            candidates.append(WIKI_ROOT / suffix)
+        for prefix in ("memory/macraw/", "memory/macwiki/", "memory/macwiki/"):
+            if prefix in text:
+                suffix = text.split(prefix, 1)[1]
+                candidates.append(WIKI_ROOT / suffix)
+                candidates.append(RAW_ROOT / suffix)
         if text.startswith("raw/"):
+            candidates.append(RAW_ROOT / compiled_dir.name / text)
             candidates.append(compiled_dir.parent / text)
 
     for candidate in candidates:

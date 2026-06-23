@@ -2,7 +2,7 @@
 """Generate daily_news_important JSON from compiled daily-info wiki markdown.
 
 Reads the compiled markdown from
-    skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总/{date}.md
+    skills/rainevo/memory/macwiki/finance/每日信息汇总/{date}.md
 and writes a compatible JSON to
     state/reports/daily_news_important/{date}.json
 
@@ -35,7 +35,7 @@ DAILY_INFO_WIKI_DIR = (
     / "skills"
     / "rainevo"
     / "memory"
-    / "MacClaw"
+    / "macwiki"
     / "finance"
     / "compiled"
     / "每日信息汇总"

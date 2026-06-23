@@ -15,9 +15,9 @@ import yaml
 
 # ── Config ────────────────────────────────────────────────────────────────
 
-COMPILED_DIR = Path("skills/rainevo/memory/MacClaw/finance/compiled/个股分析")
-RAW_DIR = Path("skills/rainevo/memory/MacClaw/finance/raw/个股分析")
-WIKI_ROOT = Path("skills/rainevo/memory/MacClaw")
+COMPILED_DIR = Path("skills/rainevo/memory/macwiki/finance/个股分析")
+RAW_DIR = Path("skills/rainevo/memory/macraw/finance/raw/个股分析")
+WIKI_ROOT = Path("skills/rainevo/memory/macwiki")
 
 STOCK_FILENAME_RE = re.compile(
     r"^(?:(?P<code_full>\d{5,6}\.(?:SZ|SH|BJ|HK))|(?P<prefix>bj|sz|sh|hk)(?P<code_partial>\d{5,6}))-(?P<name>.+?)\.md$",

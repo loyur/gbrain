@@ -242,8 +242,8 @@ _INDUSTRY_DIR_MAP: dict[str, Tuple[str, ...]] = {
 
 def _find_compiled_dir() -> Optional[Path]:
     candidates = [
-        Path("/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"),
-        Path("/Users/loyuruan/.hermes/profiles/xuanwu/skills/rainevo/memory/MacClaw/finance/compiled"),
+        Path("/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"),
+        Path("/Users/loyuruan/.hermes/profiles/xuanwu/skills/rainevo/memory/macwiki/finance"),
     ]
     for c in candidates:
         if c.exists():

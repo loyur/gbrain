@@ -63,7 +63,7 @@ MODEL_TUNING_WORKDIR = Path(os.environ.get("MODEL_TUNING_WORKDIR", WORKSPACE_ROO
 DISTILL_ROOT = Path(
     os.environ.get("DISTILL_ROOT", MODEL_TUNING_WORKDIR / "data" / "distill")
 ).expanduser()
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
 DEFAULT_TEACHER_MODELS = ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"]
 LOCAL_8B_MODEL = os.environ.get("DISTILL_8B_MODEL", "loyu-qwen3-8b")
 LOCAL_31B_MODEL = os.environ.get(

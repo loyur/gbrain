@@ -12,7 +12,7 @@ For the current folder map, see [`rules/hermes_layout_policy.md`](rules/hermes_l
 | `AGENTS.md` | Agent routing authority: roles, gates, and red lines. |
 | `rules/` | Detailed role, routing, and gate rules referenced by `AGENTS.md`. |
 | `skills/rainevo/` | Rainevo skill implementation and documentation. |
-| `skills/rainevo/memory/MacClaw/` | Canonical Rainevo Wiki raw/compiled store used by compile, quality, and index jobs. |
+| `skills/rainevo/memory/macwiki/` | Canonical Rainevo Wiki raw/compiled store used by compile, quality, and index jobs. |
 | `scripts/rainevo.py` | Unified Rainevo CLI entry point. |
 | `scripts/model_distillation/` | Distillation data generation and teacher baseline tooling. |
 | `skills/localmodel/` | Unified local model skill: `training/` for tuning plans and `runtime/` for trained on-demand model modules. |
@@ -42,7 +42,7 @@ python3 scripts/system_health_dashboard.py --json
 The active Rainevo Wiki used by scripts is the canonical MacClaw store:
 
 ```text
-skills/rainevo/memory/MacClaw/
+skills/rainevo/memory/macwiki/
 ```
 
 It has domain folders such as `finance`, `ai`, and `reading`, each with

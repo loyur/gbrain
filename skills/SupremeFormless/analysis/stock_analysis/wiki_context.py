@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""wiki_context — Finance Wiki 上下文加载器(完整版,对接 MacClaw 知识库)。
+"""wiki_context — Finance Wiki 上下文加载器(完整版,对接 macwiki 知识库)。
 
 设计原则(由朱雀方案 2026-06-17 锁定):
   1. 始终返回 ``FinanceWikiContext``,绝不抛异常 — 缺数据时 ``has_content=False``。
@@ -40,7 +40,7 @@ except Exception as _e:  # pragma: no cover
 
 # ── 硬编码兜底(rainevo 不可用时用) ───────────────────────────────────────
 _FALLBACK_COMPILED_DIRS: Tuple[Path, ...] = (
-    Path("/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled"),
+    Path("/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance"),
 )
 
 # 交易所 → 个股子目录
@@ -63,7 +63,7 @@ HISTORICAL_DIRS: Tuple[str, ...] = ("每日信息汇总", "散户情绪")
 
 
 def _compiled_dir() -> Path:
-    """解析 MacClaw finance/compiled 目录;rainevo 失败则用硬编码。"""
+    """解析 macwiki finance 目录;rainevo 失败则用硬编码。"""
     if _HAVE_RM and _RM_WIKI_ROOT is not None:
         cand = _RM_WIKI_ROOT / "finance" / "compiled"
         if cand.exists():

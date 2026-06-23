@@ -222,7 +222,7 @@ class WikiTarget:
     related_stocks: tuple[str, ...] = ()
 
 
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
 
 
 def clean_text(value: Any) -> str:

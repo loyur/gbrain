@@ -12,7 +12,7 @@ def write_page(path: Path, text: str) -> None:
 
 
 def test_build_manifest_extracts_entities_and_relations(tmp_path) -> None:
-    wiki_root = tmp_path / "MacClaw"
+    wiki_root = tmp_path / "macwiki"
     write_page(
         wiki_root / "ai" / "compiled" / "AI架构研究" / "hybrid.md",
         """---
@@ -50,7 +50,7 @@ def test_write_manifest_outputs_json(tmp_path) -> None:
 
 
 def test_build_manifest_limit_zero_returns_empty_manifest(tmp_path) -> None:
-    wiki_root = tmp_path / "MacClaw"
+    wiki_root = tmp_path / "macwiki"
     write_page(
         wiki_root / "ai" / "raw" / "ai_raw" / "source.md",
         "# Source\n",

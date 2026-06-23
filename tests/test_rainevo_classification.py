@@ -270,13 +270,13 @@ def test_collectors_use_yaml_source_directory_rules() -> None:
 def test_finance_collector_globs_include_note_wiki() -> None:
     from skills.rainevo.wiki_manager.collect_finance_wiki_sources import SOURCE_GLOBS
 
-    assert "skills/rainevo/memory/MacClaw/note/**/*.md" in SOURCE_GLOBS
+    assert "skills/rainevo/memory/macwiki/note/**/*.md" in SOURCE_GLOBS
 
 
 def test_ai_collector_globs_exclude_note_wiki() -> None:
     from skills.rainevo.wiki_manager.collect_ai_wiki_sources import SOURCE_GLOBS
 
-    assert "skills/rainevo/memory/MacClaw/note/**/*.md" not in SOURCE_GLOBS
+    assert "skills/rainevo/memory/macwiki/note/**/*.md" not in SOURCE_GLOBS
 
 
 def test_finance_note_source_id_routes_to_subdir() -> None:
@@ -300,9 +300,9 @@ def test_finance_note_smid_includes_subdir_and_stem() -> None:
         _derive_smid,
     )
 
-    stock = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/个股/捷佳伟创最新交流纪要.md"
-    industry = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/行业/商业航天板块投资逻辑.md"
-    review = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/投资笔记/2026-05-28 科创与创板判断失误.md"
+    stock = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/个股/捷佳伟创最新交流纪要.md"
+    industry = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/行业/商业航天板块投资逻辑.md"
+    review = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/投资笔记/2026-05-28 科创与创板判断失误.md"
 
     assert _derive_smid(stock, 0) == "note:个股:捷佳伟创最新交流纪要"
     assert _derive_smid(industry, 0) == "note:行业:商业航天板块投资逻辑"
@@ -315,9 +315,9 @@ def test_finance_note_source_type_distinguishes_stock() -> None:
         _note_source_type,
     )
 
-    stock = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/个股/捷佳伟创最新交流纪要.md"
-    industry = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/行业/商业航天板块投资逻辑.md"
-    review = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/投资笔记/2026-05-28 科创与创板判断失误.md"
+    stock = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/个股/捷佳伟创最新交流纪要.md"
+    industry = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/行业/商业航天板块投资逻辑.md"
+    review = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/投资笔记/2026-05-28 科创与创板判断失误.md"
 
     assert _note_source_type(stock) == "manual_note_stock"
     assert _note_source_type(industry) == "manual_note"
@@ -366,7 +366,7 @@ def test_finance_note_build_raw_file_overrides_source_frontmatter() -> None:
         FinanceWikiCollector,
     )
 
-    note_path = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/个股/捷佳伟创最新交流纪要.md"
+    note_path = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/个股/捷佳伟创最新交流纪要.md"
     raw = (
         "---\n"
         "title: \"Unknown\"\n"

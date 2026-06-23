@@ -19,7 +19,7 @@ from typing import Any
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
-PAGE_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总"
+PAGE_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance/每日信息汇总"
 
 # Module-level flag so tests can verify the gate is wired.
 _FINALITY_CHECK_ENABLED = True

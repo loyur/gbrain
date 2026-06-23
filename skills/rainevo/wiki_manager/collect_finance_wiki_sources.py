@@ -6,11 +6,11 @@ from pathlib import Path
 from .base_collector import RawItem, SourceItem, WORKSPACE_ROOT
 
 SOURCE_GLOBS = [
-    "skills/rainevo/memory/MacClaw/finance/raw/**/*.md",
-    "skills/rainevo/memory/MacClaw/note/**/*.md",
+    "skills/rainevo/memory/macraw/finance/raw/**/*.md",
+    "skills/rainevo/memory/macwiki/note/**/*.md",
 ]
 
-RAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/raw"
+RAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/raw"
 
 NOTE_CATEGORY_MAP = {
     "个股": ("个股分析", "manual_note_stock"),
@@ -25,7 +25,7 @@ def _slug_from_source_id(source_id: str) -> str:
 
 def _derive_smid(path: Path, idx: int) -> str:
     try:
-        rel = path.relative_to(WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note")
+        rel = path.relative_to(WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note")
     except ValueError:
         return f"finance:{path.stem or idx}"
     if len(rel.parts) >= 2:

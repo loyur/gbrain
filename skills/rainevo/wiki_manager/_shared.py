@@ -86,20 +86,22 @@ def discover_workspace_root(start: Path | None = None) -> Path:
 
 
 WORKSPACE_ROOT = discover_workspace_root()
-WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
+RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw"
 
 
 def get_domain_config(domain: str) -> DomainConfig:
     domain = domain.strip().lower()
     if domain not in {"ai", "finance", "reading"}:
         raise ValueError(f"unsupported domain: {domain}")
-    root = WIKI_ROOT / domain
+    root = WIKI_ROOT / domain  # compiled 根 = macwiki/<domain>（去掉 compiled 层）
+    raw_domain = RAW_ROOT / domain  # raw 根 = macraw/<domain>/raw
     categories = tuple(get_classification_rules().domain_categories(domain))
     return DomainConfig(
         domain=domain,
         root_dir=root,
-        raw_dir=root / "raw",
-        compiled_dir=root / "compiled",
+        raw_dir=raw_domain / "raw",
+        compiled_dir=root,  # compiled 层已去除，直接写到 macwiki/<domain>/<category>/
         root_index=root / "index.md",
         root_log=root / "log.md",
         categories=categories,

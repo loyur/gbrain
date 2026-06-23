@@ -5,7 +5,7 @@
 ## 当前编译产出路径
 
 ```
-/Users/loyuruan/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md
+/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance/每日信息汇总/YYYY-MM-DD.md
 ```
 
 ## 路径硬编码点（需同步修改）

@@ -886,7 +886,7 @@ def _write_to_rainevo(
         return {"ok": False, "slug": slug, "error": str(exc)}
 
 
-_WIKI_RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+_WIKI_RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
 _WIKI_RAW_ROUTE_ALLOWLIST = {"wiki_first", "full_write"}
 _DOMAIN_TO_WIKI_DOMAIN = {
     "finance": "finance",

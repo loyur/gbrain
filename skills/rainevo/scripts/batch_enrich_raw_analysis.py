@@ -27,7 +27,7 @@ from skills.rainevo.core import llm_config
 
 
 LOG_SOURCE = WORKSPACE / "logs" / "wiki_quality_daily_cron.log"
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "raw" / "个股分析"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw" / "个股分析"
 RUNTIME_LOG_DIR = WORKSPACE / "logs"
 BATCH_SIZE = 5
 BATCH_SLEEP_SECONDS = 2

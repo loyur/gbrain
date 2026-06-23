@@ -60,7 +60,7 @@ def test_auto_evolution_lint_rejects_legacy_review_gate_invocation() -> None:
 
 def test_auto_evolution_lint_rejects_wiki_path_in_gate_env() -> None:
     content = _valid_auto_evolution_skill(
-        "`CODEX_REVIEW_AUTO_COMMIT_PATHS=skills/rainevo/memory/MacClaw/ai/compiled/自动进化/index.md`"
+        "`CODEX_REVIEW_AUTO_COMMIT_PATHS=skills/rainevo/memory/macwiki/ai/自动进化/index.md`"
     )
 
     result = skill_lint.lint_skill(content, "skills/local-imports/auto-evolution/SKILL.md", _opts())

@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
+COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 MIGRATION_MARKER = "<!-- FINANCE-CONCEPT-WIKI-MIGRATION -->"
 HIDDEN_PREFIXES = (".git", ".quarantine", ".qurantine")
 CONCEPT_ALIASES = {

@@ -67,9 +67,9 @@ TIERS: dict[str, TierConfig] = {
 
 NOTE_SOURCES_BY_DOMAIN: dict[str, tuple[SourceConfig, ...]] = {
     "finance": (
-        SourceConfig("note-stock", WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/个股", "个股分析"),
-        SourceConfig("note-industry", WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/行业", "行业基本面研究"),
-        SourceConfig("note-investment", WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/note/投资笔记", "投资复盘"),
+        SourceConfig("note-stock", WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/个股", "个股分析"),
+        SourceConfig("note-industry", WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/行业", "行业基本面研究"),
+        SourceConfig("note-investment", WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/note/投资笔记", "投资复盘"),
     ),
 }
 

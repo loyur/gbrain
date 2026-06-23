@@ -133,7 +133,7 @@ def get_today_or_last_trade_date():
     return today
 
 DAILY_NEWS_IMPORTANT_DIR = WORKSPACE_ROOT / "state" / "reports" / "daily_news_important"
-DAILY_INFO_WIKI_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "compiled" / "每日信息汇总"
+DAILY_INFO_WIKI_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled" / "每日信息汇总"
 NO_IMPORTANT_NEWS_TEXT = "今日重磅财经暂无数据"
 PART3_DEEPSEEK_MODEL = os.environ.get("SF_PART3_DEEPSEEK_MODEL", "deepseek/deepseek-v4-flash")
 

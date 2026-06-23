@@ -12,7 +12,7 @@ from pathlib import Path
 from datetime import date, datetime
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/finance/compiled"
+DEFAULT_COMPILED_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 
 STOCK_CODE_RE = re.compile(r'^([A-Za-z0-9]{1,6}\.(SH|SZ|BJ|HK|US))')
 

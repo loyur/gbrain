@@ -22,7 +22,7 @@ sys.path.insert(0, str(WORKSPACE / "skills" / "SupremeFormless"))
 import psycopg
 from common.settings import get_db_config
 
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "raw" / "个股分析"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw" / "个股分析"
 
 def normalize_date(d: str) -> str:
     """统一日期格式为 YYYY-MM-DD"""

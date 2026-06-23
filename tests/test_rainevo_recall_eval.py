@@ -34,7 +34,7 @@ def test_score_case_matches_terms_across_source_excerpt_and_raw() -> None:
             {
                 "source": "ai/compiled/03-AI工程与工具链/cron-timeout-and-sigkill-misdiagnosis",
                 "excerpt": "Cron error 不一定是执行失败",
-                "raw": {"path": "skills/rainevo/memory/MacClaw/ai/compiled/foo.md"},
+                "raw": {"path": "skills/rainevo/memory/macwiki/ai/foo.md"},
             }
         ]
     }

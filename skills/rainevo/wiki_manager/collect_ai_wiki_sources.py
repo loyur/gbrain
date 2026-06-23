@@ -11,7 +11,7 @@ SOURCE_GLOBS = [
 
 
 class AIWikiCollector:
-    raw_root = WORKSPACE_ROOT / "skills/rainevo/memory/MacClaw/ai/raw"
+    raw_root = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/ai/raw"
 
     def output_path_for(self, source_id: str) -> Path:
         category = "工具链"

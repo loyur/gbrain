@@ -8,7 +8,7 @@
 # 对每个域，跑以下命令对比 compiled dirs vs prompt files
 # 如果结果显示 MISSING，需立即补齐
 
-compiled_dir="$HOME/.hermes/skills/rainevo/memory/MacClaw"
+compiled_dir="$HOME/.hermes/skills/rainevo/memory/macwiki"
 prompt_dir="$HOME/.hermes/skills/rainevo/wiki_manager/prompts"
 
 echo "=== 缺少 prompt 的 compiled 目录 ==="
@@ -78,7 +78,7 @@ echo "=== DONE ==="
 # 完整审计三个域
 for domain in finance ai reading; do
   echo "=== $domain ==="
-  for d in "$HOME/.hermes/skills/rainevo/memory/MacClaw/$domain/compiled/"*/; do
+  for d in "$HOME/.hermes/skills/rainevo/memory/macwiki/$domain/compiled/"*/; do
     bn=$(basename "$d")
     count=$(find "$d" -type f | wc -l | tr -d ' ')
     p="$HOME/.hermes/skills/rainevo/wiki_manager/prompts/$domain/$bn.md"

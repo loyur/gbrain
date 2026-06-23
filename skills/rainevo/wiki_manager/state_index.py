@@ -201,34 +201,40 @@ class StateIndex:
 
     # --- Deep compiled-path filter for concept flatten migration ---
     # Expected compiled structure: compiled/<category>/<file>.md  (depth 2)
-    # Deep (deprecated) structure: compiled/<category>/<subcategory>/<file>.md  (depth 3)
+    # Deep (deprecated) structure: <category>/<subcategory>/<file>.md under finance (depth 3)
+    # New layout (2026-06-23): no compiled/ layer — finance/<category>/<file>.md is normal;
+    # finance/<category>/<subcategory>/<file>.md is the deprecated deep structure.
     # Exceptions: 个股分析/<market>/ is expected (港股, 美股, 台湾股)
     _FINANCE_STOCK_MARKET_SUBDIRS = frozenset({"港股", "美股", "台湾股"})
 
     @staticmethod
     def _is_deep_finance_concept_path(path_text: str) -> bool:
         """Return True if the path is a deprecated deep concept compiled path
-        (compiled/<category>/<subcategory>/<file> with depth >= 3 and NOT 个股分析/<market>)."""
+        (finance/<category>/<subcategory>/<file> with depth >= 3 and NOT 个股分析/<market>).
+        Supports both legacy (finance/compiled/...) and new (finance/...) layouts."""
         p = Path(str(path_text).replace("\\", "/"))
         parts = list(p.parts)
-        # Find 'compiled' in path
+        # Find 'finance' in path as anchor
         idx = None
         for i, part in enumerate(parts):
-            if part == "compiled":
+            if part == "finance":
                 idx = i
                 break
-        if idx is None or idx + 3 > len(parts):
+        if idx is None:
             return False
-        # Only finance domain
-        if idx < 1 or parts[idx - 1] != "finance":
+        # Skip optional 'compiled' segment (legacy layout)
+        base = idx + 1
+        if base < len(parts) and parts[base] == "compiled":
+            base += 1
+        # Need at least category + subcategory + file (3 parts after finance[/compiled])
+        if base + 3 > len(parts):
             return False
-        category = parts[idx + 1]
+        category = parts[base]
         # 个股分析/<market>/ is expected, not a deep bug
         if category == "个股分析":
             return False
-        # depth >= 3 after compiled means subcategory dir exists
-        sub = parts[idx + 2]
-        file_part = parts[idx + 3] if idx + 3 < len(parts) else None
+        # depth >= 3 after finance[/compiled] means subcategory dir exists
+        file_part = parts[base + 2] if base + 2 < len(parts) else None
         if file_part and file_part.endswith(".md"):
             return True
         return False

@@ -34,8 +34,8 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 **所有收到的文件默认自动入库，不再询问主公。**
 
 判断规则：
-- **每日信息汇总** → `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`，作为 finance compiled 当日总览页，集中承载当天全部编译信息
-- **小作文/段子群总结** → `MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`（同日多来源 append 到 `## 小作文/段子群总结`）
+- **每日信息汇总** → `macwiki/finance/每日信息汇总/YYYY-MM-DD.md`，作为 finance compiled 当日总览页，集中承载当天全部编译信息
+- **小作文/段子群总结** → `macwiki/finance/每日信息汇总/YYYY-MM-DD.md`（同日多来源 append 到 `## 小作文/段子群总结`）
 - **新闻/研报/资讯分析** → 按内容主题编译到对应分类下
 - 其他类型按需判断，无需中途征询分类，直接入库
 
@@ -48,7 +48,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 **按日建文件，不按周聚合。**
 
 - 文件名：`YYYY-MM-DD.md`（如 `2026-06-13.md`）
-- 路径：`MacClaw/finance/compiled/每日信息汇总/YYYY-MM-DD.md`
+- 路径：`macwiki/finance/每日信息汇总/YYYY-MM-DD.md`
 - 同日多来源（段子群、公众号、微信文章等）**append 追加**到同一文件，用 `---` 分隔
 - 看到"段子""小作文"字眼直接编译入库，不问主公归类
 - **旧规则（2026-W{n}.md 按周）已废弃**
@@ -163,7 +163,7 @@ crontab -l 2>/dev/null
 ls -lt ~/.hermes/logs/wiki_compile* 2>/dev/null
 
 # 3. 知识库 compiled 目录是否有产出
-find ~/MacClaw/finance/compiled -type f -name "*.md" 2>/dev/null | head -20
+find ~/macwiki/finance -type f -name "*.md" 2>/dev/null | head -20
 
 # 4. 编译脚本是否部署在 disk 上
 find ~/.hermes/skills/rainevo/wiki_manager/ -type f 2>/dev/null | head -20
@@ -171,7 +171,7 @@ find ~/.hermes/skills/rainevo/wiki_manager/ -type f 2>/dev/null | head -20
 find ~/ -path "*/wiki_manager/*.py" -maxdepth 5 2>/dev/null | head -10
 
 # 5. Raw 数据源目录是否存在
-ls -d ~/MacClaw/finance/raw 2>/dev/null
+ls -d ~/macraw/finance/raw 2>/dev/null
 # 注意：raw 目录是编译的前提条件
 
 # 6. 全面巡检 — gateway 日志和 cron output
@@ -201,11 +201,11 @@ ls ~/.hermes/logs/gateway.log 2>/dev/null | xargs wc -l 2>/dev/null
 
 ```bash
 # 1. vault 规模统计
-find ~/.hermes/skills/rainevo/memory/MacClaw -type f -name "*.md" | wc -l
-find ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled -type f -name "*.md" | wc -l
+find ~/.hermes/skills/rainevo/memory/macwiki -type f -name "*.md" | wc -l
+find ~/.hermes/skills/rainevo/memory/macwiki/finance -type f -name "*.md" | wc -l
 
 # 2. 最近 24h 更新的 compiled 页面
-find ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled -type f -name "*.md" -mtime -1 | sort
+find ~/.hermes/skills/rainevo/memory/macwiki/finance -type f -name "*.md" -mtime -1 | sort
 
 # 3. gbrain CLI 健康
 ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh doctor --fast --json 2>/dev/null
@@ -214,8 +214,8 @@ find ~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled -type f -name "*.m
 lsof -nP -iTCP:3133 -sTCP:LISTEN 2>/dev/null
 
 # 5. hot.md 和 index.md（编译产出的最近记录）
-head -30 ~/.hermes/skills/rainevo/memory/MacClaw/finance/hot.md
-head -30 ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md
+head -30 ~/.hermes/skills/rainevo/memory/macwiki/finance/hot.md
+head -30 ~/.hermes/skills/rainevo/memory/macwiki/finance/index.md
 ```
 
 ### 典型诊断模式
@@ -343,12 +343,12 @@ rm -f prompts/<域>/源目录名.md
 
 #### 1. 定位"事实标准"文件
 ```bash
-# 真实路径可能在 ~/.hermes/skills/rainevo/memory/MacClaw/...
-# 而不是 ~/MacClaw/...（后者常被 quarantine 到 Trash）
+# 真实路径可能在 ~/.hermes/skills/rainevo/memory/macwiki/...
+# 而不是 ~/macwiki/...（后者常被 quarantine 到 Trash）
 find ~/.hermes/skills/rainevo/memory -path "*<域>/compiled/<目录>/<事实标准>.md" -type f 2>/dev/null
 ```
 
-注意：MacClaw 实际根目录是 `~/.hermes/skills/rainevo/memory/MacClaw/`（gitignore 内），不是 `~/MacClaw/`（已被 quarantine 到 Trash）。
+注意：MacClaw 实际根目录是 `~/.hermes/skills/rainevo/memory/macwiki/`（gitignore 内），不是 `~/macwiki/`（已被 quarantine 到 Trash）。
 
 #### 2. 提取模板结构（5 个维度）
 读取事实标准文件，提取：
@@ -412,19 +412,19 @@ done
 
 ## ⚠️ Pitfall — MacClaw 知识库不被 git 跟踪
 
-MacClaw vault (`memory/MacClaw/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
+MacClaw vault (`memory/macwiki/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
 
 已由 `.gitignore` 统一排除（commit 9512b44, 2026-06-12）：
 ```
-memory/MacClaw/
-memory/MacClaw/**
+memory/macwiki/
+memory/macwiki/**
 ```
 
 **任何涉及 MacClaw 文件的操作前检查**：
 ```bash
 # 确认 git 不跟踪 MacClaw
 cd ~/.hermes
-git ls-files --cached "memory/MacClaw/" | head -5
+git ls-files --cached "memory/macwiki/" | head -5
 # 应该返回 0 行
 ```
 
@@ -440,7 +440,7 @@ git ls-files --cached "memory/MacClaw/" | head -5
 
 | 范畴 | 路径 | git 处理 | 修改后是否需 commit |
 |------|------|----------|-------------------|
-| Wiki 内容（数据） | `memory/MacClaw/` 全部子目录 | `.gitignore` 排除（commit 9512b44） | **不需要**（走 Nutstore 备份） |
+| Wiki 内容（数据） | `memory/macwiki/` 全部子目录 | `.gitignore` 排除（commit 9512b44） | **不需要**（走 Nutstore 备份） |
 | Wiki 模板/提示词 | `skills/rainevo/wiki_manager/prompts/` | `.gitignore` 排除（commit c905a45） | **不需要**（prompt 模板视为 wiki 数据） |
 | Wiki 工具代码 | `skills/rainevo/wiki_manager/*.py` 等 Python | git 跟踪 | **需要**（功能代码） |
 | 配置 / 元规则 | `.gitignore` / `config.yaml` / `rules/*.md` / `AGENTS.md` | git 跟踪 | **需要**（走 review_gate + commit） |
@@ -757,7 +757,7 @@ Wiki 编译产物的 git 归属容易混淆：
 
 - **走 git**（tracked）：`wiki_manager/*.py`（normalizers / compiler / batch / recompile / llm_stages 等）
 - **不走 git**（gitignore）：
-  - `skills/rainevo/memory/MacClaw/`（MacClaw vault 内容，2026-06-12 commit 9512b44 加 gitignore）
+  - `skills/rainevo/memory/macwiki/`（MacClaw vault 内容，2026-06-12 commit 9512b44 加 gitignore）
   - `skills/rainevo/wiki_manager/prompts/`（编译 prompt 模板，2026-06-14 commit c905a45 加 gitignore）
 
 **主公 2026-06-14 明确规则**：**"wiki 范畴全不走 git"**——MacClaw 数据 + wiki_manager/prompts 都属 wiki 范畴，不进 commit。

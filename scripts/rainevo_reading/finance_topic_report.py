@@ -199,7 +199,7 @@ def main() -> int:
                 date = entry.get("date", entry.get("updated", "?"))
                 report_lines.append(f"- **{title}** — ({date})")
                 # Get first few content lines
-                full_path = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "compiled" / path
+                full_path = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled" / path
                 summary = extract_section_content(Path(full_path), ["核心判断", "关键信息", "## 一", "## 摘要"])
                 for s_line in summary:
                     report_lines.append(f"  - {s_line[:120]}")
@@ -239,7 +239,7 @@ def main() -> int:
         title = entry.get("title", "")
         path = entry.get("path", "")
         # Check for risk keywords in content
-        full_path = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw" / "finance" / "compiled" / path
+        full_path = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled" / path
         if Path(full_path).exists():
             try:
                 text = Path(full_path).read_text(encoding="utf-8", errors="replace")

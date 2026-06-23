@@ -15,12 +15,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-DAILY_INFO_DIR="$WORKSPACE_ROOT/skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总"
-HOT_FILE="$WORKSPACE_ROOT/skills/rainevo/memory/MacClaw/finance/hot.md"
+DAILY_INFO_DIR="$WORKSPACE_ROOT/skills/rainevo/memory/macwiki/finance/每日信息汇总"
+HOT_FILE="$WORKSPACE_ROOT/skills/rainevo/memory/macwiki/finance/hot.md"
 IMPORTANT_REPORT="$WORKSPACE_ROOT/skills/rainevo/scripts/daily_info_important_report.py"
 MANIFEST_PY="$SCRIPT_DIR/finance_manifest.py"
 MANIFEST_FILE="$WORKSPACE_ROOT/state/rainevo_reading/finance_compiled_manifest.json"
-BRIEF_DIR="$WORKSPACE_ROOT/skills/rainevo/memory/MacClaw/finance/compiled/每日简报"
+BRIEF_DIR="$WORKSPACE_ROOT/skills/rainevo/memory/macwiki/finance/每日简报"
 
 # ---- determine date ----
 if [[ "${1:-}" == "--today" ]]; then

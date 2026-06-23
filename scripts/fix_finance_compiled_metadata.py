@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[1]
-WIKI_ROOT = WORKSPACE / "skills" / "rainevo" / "memory" / "MacClaw"
+WIKI_ROOT = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki"
 COMPILED_DIR = WIKI_ROOT / "finance" / "compiled"
 
 AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"

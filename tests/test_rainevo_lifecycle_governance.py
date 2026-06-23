@@ -15,7 +15,7 @@ def write_page(path: Path, text: str, *, mtime: float) -> None:
 
 
 def test_lifecycle_report_flags_old_raw_without_derived_relation(tmp_path) -> None:
-    wiki_root = tmp_path / "MacClaw"
+    wiki_root = tmp_path / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
     raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "old.md"
@@ -44,7 +44,7 @@ category: ai_raw
 
 
 def test_lifecycle_report_does_not_flag_old_raw_used_by_compiled_page(tmp_path) -> None:
-    wiki_root = tmp_path / "MacClaw"
+    wiki_root = tmp_path / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
     raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "source.md"
@@ -87,7 +87,7 @@ sources:
 
 
 def test_lifecycle_report_reads_compiled_state_from_wiki_parent(tmp_path) -> None:
-    wiki_root = tmp_path / "memory" / "MacClaw"
+    wiki_root = tmp_path / "memory" / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
     raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "stale.md"
@@ -143,7 +143,7 @@ def test_lifecycle_report_uses_existing_manifest_and_missing_paths(tmp_path) -> 
 
     report = lifecycle_governance.build_lifecycle_report(
         manifest_path=manifest_path,
-        wiki_root=tmp_path / "MacClaw",
+        wiki_root=tmp_path / "macwiki",
         domains=["ai"],
     )
 
