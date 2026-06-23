@@ -1159,26 +1159,36 @@ def record_trade(
 
             # Same-day buyback keeps the sold leg's deferred PnL in the
             # continuing position instead of resetting cost to the buy price.
-            # For partial sell+buyback (old_shares > 0), the sell already
-            # adjusted remaining cost via net_proceeds, so a simple weighted
-            # average suffices — no need to re-add deferred_cost.
-            # For full-clear+buyback (old_shares == 0), we must recover the
-            # pre-sell basis via _calculate_t0_buyback_cost using net sell amount.
-            if carry_consumed:
-                if old_shares > 0:
-                    buyback_cost = (
-                        (old_cost * Decimal(str(old_shares)) + gross_buy_amount)
-                        / Decimal(str(new_shares_after))
-                    ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-                else:
-                    buyback_cost = _calculate_t0_buyback_cost(
-                        gross_buy_amount,
-                        new_shares_after,
-                        matched_original_cost,
-                        matched_sell_amount,
-                        existing_total_cost=old_cost * Decimal(str(old_shares)),
-                        fallback_carry_amount=Decimal(str(total_carry_consumed)),
-                    )
+            # Source-aware T+0 formula (2026-06-23 Zhuque fix):
+            #   - full-clear (old_shares == 0): always use T+0 formula
+            #   - partial sell+buyback (old_shares > 0): use T+0 formula when
+            #     matched_original_cost > 0, because the sell-side carry has
+            #     cost info whose deferred_cost (matched_original_cost -
+            #     matched_sell_amount) would be lost by weighted average.
+            #   - weighted average fast-path retained only for: no carry
+            #     consumption, or carry without cost info (matched_original_cost==0).
+            #   Cases covered: full-clear, pending-close, from_events, and
+            #   unabsorbed carry buybacks all route to T+0 formula.
+            if carry_consumed and (old_shares == 0 or matched_original_cost > 0):
+                buyback_cost = _calculate_t0_buyback_cost(
+                    gross_buy_amount,
+                    new_shares_after,
+                    matched_original_cost,
+                    matched_sell_amount,
+                    existing_total_cost=old_cost * Decimal(str(old_shares)),
+                    fallback_carry_amount=Decimal(str(total_carry_consumed)),
+                )
+            elif carry_consumed and old_shares > 0:
+                buyback_cost = (
+                    (old_cost * Decimal(str(old_shares)) + gross_buy_amount)
+                    / Decimal(str(new_shares_after))
+                ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            else:
+                buyback_cost = None
+            # Only proceed with holding cost update when buyback_cost was set
+            # (carry_consumed case handled above; no-carry buy still uses
+            #  new_avg_cost from the earlier buy-avg calculation at line ~950)
+            if buyback_cost is not None:
                 # Update holding cost
                 with conn.cursor() as cur:
                     cur.execute("""
