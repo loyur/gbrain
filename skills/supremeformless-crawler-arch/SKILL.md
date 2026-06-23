@@ -67,9 +67,9 @@ grep -rn "SF_CRAWLER_PREPROCESS_ENABLED" ~/.hermes/skills/SupremeFormless/data/c
 - **验证**：`SF_CRAWLER_PREPROCESS_ENABLED=0` 时 lockfile 不创建、no fcntl call、~0.06ms；默认行为不变（contention test 仍序列化）
 
 **架构澄清（A 工单 ac2a25ee 自报）**：
-- zsxq CLI 直写 PostgreSQL `news_data` 表（msg_id `zsxq:<group_id>:<topic_id>`），**不写 MacClaw raw markdown**
-- MacClaw raw markdown 同步由独立 ingestion pipeline（玄武）处理，下个 cycle 自动吸收 news_data → raw
-- 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `MacClaw/finance/raw/jych/` 路径
+- zsxq CLI 直写 PostgreSQL `news_data` 表（msg_id `zsxq:<group_id>:<topic_id>`），**不写 macwiki raw markdown**
+- macwiki raw markdown 同步由独立 ingestion pipeline（玄武）处理，下个 cycle 自动吸收 news_data → raw
+- 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `macraw/finance/raw/jych/` 路径
 
 **详细证据与 fix brief**：`references/preprocess-lock-deadlock-2026-06-22.md`
 

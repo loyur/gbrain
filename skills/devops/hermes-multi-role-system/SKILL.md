@@ -68,7 +68,7 @@ metadata:
 ## 跨 profile 写规则
 
 
-- `skills/rainevo/memory/MacClaw/...` 属于 default profile；玄武/朱雀/白虎写时触发 cross-profile soft guard。
+- `skills/rainevo/memory/macwiki/...` 属于 default profile；玄武/朱雀/白虎写时触发 cross-profile soft guard。
 - 处置：派 default profile (m3) 写；**不**放宽其他 profile SOUL。
 
 ## 角色路由细化（主公 2026-06-14 明确）
@@ -106,7 +106,7 @@ metadata:
 **玄武 SOUL**：`profiles/xuanwu/SOUL.md` "把材料变成可召回、可维护、可追溯的知识"。
 
 **派工前自检清单**：
-- [ ] 任务目标是"往 `~/.hermes/skills/rainevo/memory/MacClaw/<dir>/` 写文件"吗？ → 玄武
+- [ ] 任务目标是"往 `~/.hermes/skills/rainevo/memory/macwiki/<dir>/` 写文件"吗？ → 玄武
 - [ ] 任务目标是"调用 gbrain / Rainevo / Rainevo crystallize"吗？ → 玄武
 - [ ] 任务目标是"跑脚本 / 改 cron / 改 config / 凭证轮换"吗？ → 青龙
 - [ ] 任务目标是"出方案 / 根因 / 技术取舍"吗？ → 朱雀
@@ -847,7 +847,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
 12. **`.gitignore` 目录不需要 review/commit（主公 2026-06-14 明确）。** 白虎/青龙 review brief 标准段：
     - `.hermes/` 仓库 = 主仓库，可 review + commit
     - `hermes-agent/` 只审查不 commit
-    - `MacClaw / profiles/` 不在 git 范围 → 跳过
+    - `macwiki / profiles/` 不在 git 范围 → 跳过
     - review_gate 的 `git add -f` 视为违规（主公规则"gitignore 的不 commit"）。
 
 12a. **`hermes --profile <name> chat -q "$(cat <<'BRIEF' ... BRIEF)"` 会触发 bash EOF 解析错误**——heredoc 嵌在 `$(...)` 里、且 BRIEF 内容含双引号/反引号/反斜杠时，bash 提前 EOF，hermes 进程 exit code 2 + 报错 `bash: unexpected EOF while looking for matching`)'` / `syntax error: unexpected end of file`。

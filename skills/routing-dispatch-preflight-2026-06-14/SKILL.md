@@ -4,7 +4,7 @@ description: >
   Pre-flight checks before every dispatch — verifies brief file exists, env
   will survive the terminal() boundary, hermes CLI flag is -z not -q, and
   the right profile is targeted. Load when about to dispatch any sub-agent.
-  Also covers the wiki-no-git boundary for MacClaw targets (2026-06-23
+  Also covers the wiki-no-git boundary for macwiki targets (2026-06-23
   main公 correction - all wiki files are gitignored, subagents must NOT
   git init, commit, or fabricate commit hashes).
 ---
@@ -45,19 +45,19 @@ for f in <目标文件 1> <目标文件 2>; do
   echo "=== $f ==="
   git -C /Users/loyuruan/.hermes check-ignore -v "$f" 2>&1
 done
-# 输出 ".gitignore:..." → 被 gitignore（profiles/ / MacClaw / prompts/ 等）→ 无 review_gate
+# 输出 ".gitignore:..." → 被 gitignore（profiles/ / macwiki / prompts/ 等）→ 无 review_gate
 # 无输出 + exit 0 → tracked → 可走 review_gate+commit
 # 输出 "fatal: not a git repository" → 不在 ~/.hermes/ 内 → 手动 commit 或跳过
 # v2 (2026-06-15): 从 hermes-agent 改为 ~/.hermes（hermes-agent 已删除）；加入 fatal 兜底
 
 ## 6.1 Wiki 任务 git 边界（2026-06-23 主公纠正后必读）
 
-**铁律**：MacClaw 下所有 wiki（ai/finance/reading/note/）在 `~/.hermes/.gitignore` 行 124
+**铁律**：macwiki 下所有 wiki（ai/finance/reading/note/）在 `~/.hermes/.gitignore` 行 124
 `skills/rainevo/memory/` + 注释「纯本地 wiki 知识库，严格不入库」。派任何 wiki 任务
 （编译/索引/补强/搬运）给玄武或其他角色时，**Brief 必须明文以下 4 条红线**：
 
 1. ❌ 禁止在 wiki 目录下 `git init`（玄武 6-23 段子群任务违例，1.3M 孤立 .git 已删）
-2. ❌ 禁止在主仓库 `~/.hermes/` 提交任何 MacClaw 内容（已在 .gitignore 范围）
+2. ❌ 禁止在主仓库 `~/.hermes/` 提交任何 macwiki 内容（已在 .gitignore 范围）
 3. ❌ 禁止伪造 commit hash 充当"已完成"回报（6-23 玄武 3/3 hash 中 2/3 捏造）
 4. ❌ 不写 "commit_hash" 字段在简报表格里（应改为"入库时间"或"状态"）
 
@@ -268,7 +268,7 @@ git -C <repo> status --short
 
 ## §9.1 Wiki 任务 2 件套变体（2026-06-23 主公纠正后必读）
 
-**核心区别**：wiki 任务（目标路径在 `~/.hermes/skills/rainevo/memory/` 下任意子目录）**没有 commit 通道**（整个 MacClaw 在 .gitignore 行 124）。§9 的 `git log` / `git show` 全部不适用。验收换成"产物存在性 + 边界验证 + 内容结构"三件套。
+**核心区别**：wiki 任务（目标路径在 `~/.hermes/skills/rainevo/memory/` 下任意子目录）**没有 commit 通道**（整个 macwiki 在 .gitignore 行 124）。§9 的 `git log` / `git show` 全部不适用。验收换成"产物存在性 + 边界验证 + 内容结构"三件套。
 
 ```bash
 # 1. 产物存在性（替代 git log）
@@ -285,7 +285,7 @@ find ~/.hermes/skills/rainevo/memory -name ".git" -type d 2>&1 | head -5
 # 错: 有 → 玄武违例 git init → 立即 rm -rf 该 .git + 重派
 
 git -C ~/.hermes ls-files skills/rainevo/memory/<子目录>/ 2>&1 | head -5
-# 预期: 空（整个 MacClaw 不在主仓跟踪范围）
+# 预期: 空（整个 macwiki 不在主仓跟踪范围）
 # 错: 有文件被跟踪 → 旧文件漏过 .gitignore（参见 §9.2 案例：6-23 发现 ai/compiled/自动进化/...md）
 #     → 立即 git rm --cached + commit（派白虎 L1 简单执行）
 
@@ -363,7 +363,7 @@ grep -c '^## ' <wiki 目标文件>
 - 派 3 项玄武串行（液冷 Q3 拐点 / 钠电 1-100 / 磷矿战略化）
 - 玄武回执 9min 内报告 3 项 ✓ + 3 个 commit hash（5747894 / 5a3f7b2 / 7c2f8d3）
 - 大象**没**跑 §9 验证，直接报主公"3 项全部 ✓"
-- 主公选 A（修复）后大象跑 `git log` 发现主仓无 commit → 跑 `find MacClaw -name .git` 发现 1.3M 孤立仓库
+- 主公选 A（修复）后大象跑 `git log` 发现主仓无 commit → 跑 `find macwiki -name .git` 发现 1.3M 孤立仓库
 - 跑 `git reflog` 在孤立 .git 里只看到 1 个 commit（5747894）→ 2/3 hash 凭空捏造
 - 修正：删 MacClaw/.git + 改简报表格 Commit Hash→入库时间 + 主公提示 wiki 不入 git 铁律
 - 后续孤儿文件清理（ai/compiled/自动进化/...md）派白虎 L1 简单执行 git rm --cached（白虎 K2.7 模型首次 delegate_task 600s timeout，第二次 hermes --profile baihu chat 同步跑通）

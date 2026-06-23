@@ -60,7 +60,7 @@ _load_prompt(domain, category)
 2. **Update `prompts/{domain}/{category}.md`** — Replace the output format section with the new template structure
 3. **Keep 个股分析 V3 template as `templates/stock_analysis.md`** — human reference only
 
-## MacClaw 知识库目录治理
+## macwiki 知识库目录治理
 
 ### 法定目录（仅此 4 个，根目录不允许其他顶级目录）
 
@@ -247,7 +247,7 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 
 ### ⚠️ 注意：finance/ 不入 git
 
-MacClaw 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
+macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
 

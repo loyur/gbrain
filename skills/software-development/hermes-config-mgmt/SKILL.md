@@ -1864,7 +1864,7 @@ fallback_model:
 /profiles/                    # 全部 profile 配置 + .env
 /bin/                         # 本地二进制（lightpanda, tirith）
 /config/mcporter.json         # 机器级 MCP 配置
-~/.hermes/skills/rainevo/memory/MacClaw/   # Wiki 数据目录
+~/.hermes/skills/rainevo/memory/macwiki/   # Wiki 数据目录
 ```
 
 **规则**：

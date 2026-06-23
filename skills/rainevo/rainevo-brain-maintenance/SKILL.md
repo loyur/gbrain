@@ -12,7 +12,7 @@ metadata:
 
 # Rainevo 脑维护（health check + orphan + autopilot + pack）
 
-> 标准流封装。Rainevo = 主公 Hermes 知识库（postgres 后端 + gbrain CLI + MacClaw 目录）。
+> 标准流封装。Rainevo = 主公 Hermes 知识库（postgres 后端 + gbrain CLI + macwiki 目录）。
 > 5 类维护任务的可复用流程 + 5 个 2026-06-23 实战 pitfall。
 
 ## 触发场景
@@ -103,7 +103,7 @@ metadata:
 
 **根因常见场景**：工作区迁移（`.openclaw/...` 删 → `~/.hermes/...`）后 wrapper 路径未更新。
 
-### Pitfall 3: MacClaw 目录缺 git init（dream sync phase failed）
+### Pitfall 3: macwiki 目录缺 git init（dream sync phase failed）
 
 ```
 ✗ sync  sync phase failed
@@ -123,7 +123,7 @@ cat > .gitignore <<'EOF'
 *.bak
 EOF
 git add -A
-git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
+git commit -m "chore(rainevo): bootstrap macwiki knowledge repo for gbrain sync"
 ```
 
 ### Pitfall 4: orphan 抽样 → link 注入的标准流
@@ -166,7 +166,7 @@ git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
 - [ ] 备份当前 pack identity：`gbrain schema pack identity gbrain-base --output /tmp/snapshot.json`
 - [ ] 主公确认（高后果 → "manual-only" 信号必须等显式确认）
 
-### Pitfall 6: MacClaw wiki 目录大规模文件丢失（无版本控制可回溯）
+### Pitfall 6: macwiki wiki 目录大规模文件丢失（无版本控制可回溯）
 
 **症状**：主公反映 wiki 内容大量消失（如 reading/、note/ 目录为空或不存在）。
 
@@ -177,7 +177,7 @@ git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
 3. **检查配置级联删除**：`config.yaml` 中 `delete_orphans: true` → 磁盘文件消失后 DB 孤儿会被持续清理，形成**不可逆双删**
 4. **排雷 cron 脚本**：检查所有 cron job 是否有文件删除逻辑（`wiki-daily-info-essay-retention-cleanup-saturday.sh` 只删 finance/compiled/每日信息汇总 ≥30天；`wiki_compile_router.py` 只写不删）
 5. **恢复可能性**：
-   - MacClaw **不入 git**（`.gitignore` 明确排除，纯本地 wiki）→ **无版本历史**
+   - macwiki **不入 git**（`.gitignore` 明确排除，纯本地 wiki）→ **无版本历史**
    - 无 Time Machine 快照（macOS 可能禁用或无外置盘）
    - gbrain DB embedding 仍可查（`rainevo_query` / `gbrain search`），可导出内容重建文件
    - `reading/compiled/` 若被今天重建（空目录），`stat -f "%Sm"` 可确认时间
@@ -191,7 +191,7 @@ git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
 - 从 gbrain DB 导出丢失页面内容 → 写回磁盘
 - 派玄武执行（wiki 编译/索引归玄武职责）
 
-**关键教训**：MacClaw 无版本控制是有意设计（主公 2026-06-23 纠正），但意味着数据丢失**不可逆**。发现丢失应立即从 gbrain DB 抢救，拖延则 DB 孤儿也被 `delete_orphans: true` 清掉后无法恢复。
+**关键教训**：macwiki 无版本控制是有意设计（主公 2026-06-23 纠正），但意味着数据丢失**不可逆**。发现丢失应立即从 gbrain DB 抢救，拖延则 DB 孤儿也被 `delete_orphans: true` 清掉后无法恢复。
 
 ## 验证清单（每次维护完成后）
 

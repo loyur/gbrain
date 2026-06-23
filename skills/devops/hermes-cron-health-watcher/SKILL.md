@@ -382,7 +382,7 @@ zai transient error (attempt 3/4): TimeoutError: The read operation timed out
 | 复现性 | 高度随机（依赖 provider 瞬时负载） | 稳定（credential 过期 / 配置变更） |
 | 处置 | P2，不派工，等下次窗口 | P0，派青龙/朱雀 |
 
-**实战（2026-06-23 12:00 巡检）**：命中 `68f17d30-5b09-471a-94bd-9087b67428e8` 每日信息汇总-08:45——last_error `zai transient error (attempt 1/4): TimeoutError`；但 `skills/rainevo/memory/MacClaw/finance/compiled/每日信息汇总/2026-06-23.md` mtime 12:02（晚于 8:45 cron 失败），生成时间 11:55、compiled_at 12:02:35 → 脚本内置 retry 在后续 attempt 成功了；reports/`last_delivery_error=null`；consecutive_failures=0 → **不派工**；next_run_at 2026-06-24 08:45。
+**实战（2026-06-23 12:00 巡检）**：命中 `68f17d30-5b09-471a-94bd-9087b67428e8` 每日信息汇总-08:45——last_error `zai transient error (attempt 1/4): TimeoutError`；但 `skills/rainevo/memory/macwiki/finance/每日信息汇总/2026-06-23.md` mtime 12:02（晚于 8:45 cron 失败），生成时间 11:55、compiled_at 12:02:35 → 脚本内置 retry 在后续 attempt 成功了；reports/`last_delivery_error=null`；consecutive_failures=0 → **不派工**；next_run_at 2026-06-24 08:45。
 
 **报告用词**：写"compile step LLM transient TimeoutError，retry 机制工作中" / "间歇性 LLM 瞬时超时，4 次重试后整体仍偶发失败；不属代码 bug" — 明确表达"已自愈"+"非代码可修"，避免主公误判为需要派工。
 

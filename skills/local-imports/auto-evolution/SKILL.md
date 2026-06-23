@@ -185,7 +185,7 @@ If `scripts/review_gate.sh --tier high --uncommitted` returns FAIL during a run,
    - bounded eval or regression check
    - keep only if metrics improve or the repro is fixed
    - otherwise restore and record discard
-7. After run, write daily experience record under `skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` and update `index.md`. These are runtime records, not source commit paths.
+7. After run, write daily experience record under `skills/rainevo/memory/macwiki/ai/自动进化/YYYY-MM-DD.md` and update `index.md`. These are runtime records, not source commit paths.
 8. Wiki record is **mandatory** for every run. If no target found, outcome is `no_change` with explanation. Do not return `[SILENT]`.
 
 ## Round Isolation
@@ -236,7 +236,7 @@ For `failure`, `blocked`, and `no_change`, include the exact point where the run
 
 Record handling:
 
-- `skills/rainevo/memory/MacClaw/` is gitignored runtime memory. Wiki records are no-git experience records — no wiki commit, rollback, or nested gate steps.
+- `skills/rainevo/memory/macwiki/` is gitignored runtime memory. Wiki records are no-git experience records — no wiki commit, rollback, or nested gate steps.
 - AI wiki records excluded from source gate commit paths.
 - Success entries record landed source commit hashes; failure/blocked/no_change entries record reason and residual risk.
 
@@ -377,7 +377,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
 - Cron editing files without Zhuque planning; treating model output as final review.
 - Optimizing multiple targets in one run; landing speculative improvements without baseline.
 - Calling legacy review scripts (`scripts/codex_review_gate.sh` or `scripts/opencode_review_gate.sh`) instead of unified `scripts/review_gate.sh`.
-- Treating MacClaw AI wiki as git evidence; trying to commit/rollback wiki records.
+- Treating macwiki AI wiki as git evidence; trying to commit/rollback wiki records.
 - **Leaving stale script references** after refactor/rename — grep full file for old names, fix all matches before run completes.
 - **Returning [SILENT] instead of wiki record** — outcome is `no_change` with explanation, never silent.
 - **Unverified write-only records** — verify with `read_file` even in tool-gap fallback.
@@ -682,7 +682,7 @@ wiki-path rule, which has caused real source-repo pollution in the past).
      - QINGSHE_TIMEOUT + 60s 仍无 final status
   4. 同步更新 `references/dispatcher-fallback-manual-delegate.md` 加"禁止 marker-only 判 SIGKILL"硬规则
 - **实战**：E3 commit `31b3220c`（朱雀 ROOT_CAUSE_FOUND + 青龙落地）
-- **完整方案**：`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
+- **完整方案**：`~/.hermes/skills/rainevo/memory/macwiki/ai/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
 
 ### Pitfall AE-10: 27B 越界 commit（2026-06-20 E1 实战）
 27B 跑 manual_single 时，若 working tree 有 pre-existing M（hermes 0.17 update 残留等），27B 默认 stage 全部 M → commit 含 brief 范围外改动 = governance violation。

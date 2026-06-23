@@ -114,7 +114,7 @@ pdftotext input.pdf output.txt
 
 ## Finance Wiki 入库路径
 
-目标目录：`~/.hermes/skills/rainevo/memory/MacClaw/finance/`
+目标目录：`~/.hermes/skills/rainevo/memory/macwiki/finance/`
 
 | 路径 | 入库位置 | 适用场景 |
 |---|---|---|

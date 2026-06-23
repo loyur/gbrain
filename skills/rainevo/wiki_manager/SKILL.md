@@ -1,6 +1,6 @@
 ---
 name: wiki_manager
-description: Wiki Manager module — compilation, indexing, health, path management for Finance Wiki (MacClaw vault).
+description: Wiki Manager module — compilation, indexing, health, path management for Finance Wiki (macwiki vault).
 tags: [wiki, compilation, finance, rainevo]
 ---
 
@@ -11,7 +11,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 ## Obsidian Vault 文件体积与内容约束（2026-06-08）
 
-以下约束适用于所有写入 MacClaw vault 目录（Obsidian 知识库）的操作：
+以下约束适用于所有写入 macwiki vault 目录（Obsidian 知识库）的操作：
 
 1. **角色 session 日志/transcript/trajectory 不直接入知识库**：必须经脚本（`archive_main_session_logs.py`）或玄武提取、清洗、摘要化后才可写入 AI Wiki。
 2. **入 vault 的 compiled 文件体积上限 50KB**：编译产物超过 50KB 时必须拆分为多个子文件，或存到 vault 外目录（如 `~/.hermes/state/wiki-archive/`）。
@@ -110,7 +110,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 | 脚本 | 功能 |
 |------|------|
-| `scripts/rainevo_reading/finance_manifest.py` | 扫描 MacClaw finance/compiled/ 下所有 .md，输出 JSON manifest（含 path/category/title/domain/updated/stock_code/tags/confidence/size/mtime 等 15 字段） |
+| `scripts/rainevo_reading/finance_manifest.py` | 扫描 macwiki finance/compiled/ 下所有 .md，输出 JSON manifest（含 path/category/title/domain/updated/stock_code/tags/confidence/size/mtime 等 15 字段） |
 | `scripts/rainevo_reading/finance_daily_brief.sh` | 读取昨日每日信息汇总 + hot.md + manifest，生成 readable 简报；无内容静默退出 |
 | `scripts/rainevo_reading/finance_change_push.py` | 增量检测新增/更新页面，按 watchlist 命中/风险词/category 阈值打分排序；支持 --dry-run |
 | `scripts/rainevo_reading/finance_topic_report.py` | 按 topic（AI算力/稀土/持仓/政策/QMT）过滤 manifest + 输出结构化 markdown 报告 |
@@ -234,9 +234,9 @@ head -30 ~/.hermes/skills/rainevo/memory/macwiki/finance/index.md
 
 ### ⚠️ Pitfall — macOS provenance blocks shell file operations (mv/cp/rm)
 
-**现象**：在 MacClaw vault 目录执行 `mv`、`cp`、`rm` 时报 `Operation not permitted`，即使有读权限。
+**现象**：在 macwiki vault 目录执行 `mv`、`cp`、`rm` 时报 `Operation not permitted`，即使有读权限。
 
-**根因**：macOS 的 `com.apple.provenance` 扩展属性标记了文件来源，系统阻止 shell 级别的文件移动/删除操作。这影响所有 MacClaw vault 文件的 shell 操作——不仅仅是 Python `write_text()`（已在下方 Crash Troubleshooting 中记录）。
+**根因**：macOS 的 `com.apple.provenance` 扩展属性标记了文件来源，系统阻止 shell 级别的文件移动/删除操作。这影响所有 macwiki vault 文件的 shell 操作——不仅仅是 Python `write_text()`（已在下方 Crash Troubleshooting 中记录）。
 
 **修复**：操作前先清除 provenance 属性：
 
@@ -348,7 +348,7 @@ rm -f prompts/<域>/源目录名.md
 find ~/.hermes/skills/rainevo/memory -path "*<域>/compiled/<目录>/<事实标准>.md" -type f 2>/dev/null
 ```
 
-注意：MacClaw 实际根目录是 `~/.hermes/skills/rainevo/memory/macwiki/`（gitignore 内），不是 `~/macwiki/`（已被 quarantine 到 Trash）。
+注意：macwiki 实际根目录是 `~/.hermes/skills/rainevo/memory/macwiki/`（gitignore 内），不是 `~/macwiki/`（已被 quarantine 到 Trash）。
 
 #### 2. 提取模板结构（5 个维度）
 读取事实标准文件，提取：
@@ -410,9 +410,9 @@ done
 
 详见 `references/template-extraction-workflow.md`（含 2026-06-14 实际执行案例）。
 
-## ⚠️ Pitfall — MacClaw 知识库不被 git 跟踪
+## ⚠️ Pitfall — macwiki 知识库不被 git 跟踪
 
-MacClaw vault (`memory/macwiki/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
+macwiki vault (`memory/macwiki/`) 是只存在于磁盘的 Obsidian 知识库，**不加入 git 版本管理**。
 
 已由 `.gitignore` 统一排除（commit 9512b44, 2026-06-12）：
 ```
@@ -420,15 +420,15 @@ memory/macwiki/
 memory/macwiki/**
 ```
 
-**任何涉及 MacClaw 文件的操作前检查**：
+**任何涉及 macwiki 文件的操作前检查**：
 ```bash
-# 确认 git 不跟踪 MacClaw
+# 确认 git 不跟踪 macwiki
 cd ~/.hermes
 git ls-files --cached "memory/macwiki/" | head -5
 # 应该返回 0 行
 ```
 
-**操作 MacClaw 后注意**：不要在 `git add -A` 时把 MacClaw 带进去。`git status` 中 MacClaw 文件应标记为 `??`（untracked）而不是 `M`（modified）。
+**操作 macwiki 后注意**：不要在 `git add -A` 时把 macwiki 带进去。`git status` 中 macwiki 文件应标记为 `??`（untracked）而不是 `M`（modified）。
 
 **原因**：知识库体积大（16,000+ 文件），版本控制无意义；Obsidian vault 备份通过 Nutstore 同步完成，不走 git。
 
@@ -757,10 +757,10 @@ Wiki 编译产物的 git 归属容易混淆：
 
 - **走 git**（tracked）：`wiki_manager/*.py`（normalizers / compiler / batch / recompile / llm_stages 等）
 - **不走 git**（gitignore）：
-  - `skills/rainevo/memory/macwiki/`（MacClaw vault 内容，2026-06-12 commit 9512b44 加 gitignore）
+  - `skills/rainevo/memory/macwiki/`（macwiki vault 内容，2026-06-12 commit 9512b44 加 gitignore）
   - `skills/rainevo/wiki_manager/prompts/`（编译 prompt 模板，2026-06-14 commit c905a45 加 gitignore）
 
-**主公 2026-06-14 明确规则**：**"wiki 范畴全不走 git"**——MacClaw 数据 + wiki_manager/prompts 都属 wiki 范畴，不进 commit。
+**主公 2026-06-14 明确规则**：**"wiki 范畴全不走 git"**——macwiki 数据 + wiki_manager/prompts 都属 wiki 范畴，不进 commit。
 
 **派工 brief 收口区分**（主公硬约束）：
 - **(i) 源码/cron 脚本修复** → 必须 `scripts/review_gate.sh` + auto commit

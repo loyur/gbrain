@@ -39,14 +39,15 @@ python3 scripts/system_health_dashboard.py --json
 
 ## Wiki Locations
 
-The active Rainevo Wiki used by scripts is the canonical MacClaw store:
+The Rainevo Wiki is split into two top-level directories under `skills/rainevo/memory/`:
+
+- **`macwiki/`** — compiled wiki pages (Obsidian vault). Domain folders (`finance`, `ai`, `reading`, `note`, `rainevo`) hold category subdirectories directly (no `compiled/` layer).
+- **`macraw/`** — original source documents. Mirrors the domain structure (`<domain>/raw/`).
 
 ```text
-skills/rainevo/memory/macwiki/
+skills/rainevo/memory/macwiki/   # compiled wiki (Obsidian vault)
+skills/rainevo/memory/macraw/    # raw source documents
 ```
-
-It has domain folders such as `finance`, `ai`, and `reading`, each with
-`raw/` and `compiled/` subfolders.
 
 There is also a lightweight external Obsidian-style vault at:
 

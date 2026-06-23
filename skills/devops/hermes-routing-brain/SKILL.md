@@ -483,7 +483,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 - 允许：<允许做什么>
 - 禁止：<禁止做什么>
 - 高后果：<有/无；若有，范围、回滚、证据要求>
-- **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`MacClaw` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。`cron/jobs.config.json` 走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 配置字段可走 git，禁止提交 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
+- **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`macwiki` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。`cron/jobs.config.json` 走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 配置字段可走 git，禁止提交 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
 - **commit 段硬约束**（如要 commit）：**(1) 每改动独立 commit**（brief 写明 `commit 1: <msg> | commit 2: <msg>`）+ **(2) 指定 commit message 字符串**（照抄 brief，不允许 `chore:` 缩写）+ **(3) `CODEX_REVIEW_PATHS` 必须逐路径列出本 commit 允许 review 的文件**（逗号分隔，如 `path1,path2`）+ **(4) `CODEX_REVIEW_AUTO_COMMIT_PATHS` 必须逐路径列出本 commit 允许 auto commit 的文件**，默认应与 `CODEX_REVIEW_PATHS` 完全一致 + **(5) `CODEX_REVIEW_AUTO_COMMIT=1`**（默认已开启）+ **(6) `CODEX_REVIEW_AUTO_COMMIT_MESSAGE`** 设置 commit message（不设则 fallback 到默认可选）+ **(7) 禁止 `git add -A` / `--all` / `.` / 未解释的大范围 pathspec** + **(8) 大象派工后必跑 2 件套**（角色汇报 + path 抽查，见下方 §"派工后 fresh verification 2 件套"）。参考 `references/dispatch-pitfalls-2026-06-14.md`Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束。
 ### 验收
 - Fresh verification：<命令或证据>
@@ -612,7 +612,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
   2. **再判动作**：立刻 / 补跑 / 异步 不改变语义归属
   3. **不颠倒顺序**：不要因为\"青龙平时负责修复\"就默认派青龙；要问\"这次任务本身是什么范畴\"
 - **反例信号**（命中其中任一就要警觉语义）：
-  - 任务涉及\"MacClaw\" 路径下任何读写 → 玄武
+  - 任务涉及\"macwiki\" 路径下任何读写 → 玄武
   - 任务涉及 `wiki_manager/` 编译产物 → 玄武
   - 任务涉及 `finance/compiled/` 或 `ai/compiled/` 写入 → 玄武
   - 任务涉及 `scripts/daily_info_*.py` / `scripts/wiki_*.py` 修复 → 玄武

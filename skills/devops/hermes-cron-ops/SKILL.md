@@ -395,10 +395,10 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - `d2a1df47-...`（每日信息汇总 12:25）：stdout 空，但 stderr 有完整飞书卡片 JSON（含 12 章节 + 完整日报路径），compiled 37 KB 已写入
       - 两个任务 `last_delivery_error: null`（飞书投递无错）但 `status: silent (empty output)`（runner 误报）
     - **排查流程**（silent 时**先**走这个，不要直接判失败）：
-      1. **查实际产出文件**：wiki compiled 路径 `~/.hermes/skills/rainevo/memory/MacClaw/finance/compiled/<category>/YYYY-MM-DD.md`（散户情绪/每日信息汇总/...）存在 + mtime 合理 = 任务成功
+      1. **查实际产出文件**：wiki compiled 路径 `~/.hermes/skills/rainevo/memory/macwiki/finance/<category>/YYYY-MM-DD.md`（散户情绪/每日信息汇总/...）存在 + mtime 合理 = 任务成功
       2. **查 `last_delivery_error`**：从 `~/.hermes/cron/jobs.json` 读，null = 飞书已发；非 null = 投递失败
       3. **查 stderr/run_log**：`~/.hermes/logs/cron/no_agent/<job_id>_<timestamp>.log` 的 stderr 段（飞书卡片 JSON / `{"ok": true, ...}`）
-      4. **查 raw 数据**：`~/.hermes/skills/rainevo/memory/MacClaw/finance/raw/<category>/YYYY-MM-DD_<window>.json` 看 `ok/llm_ok/compiled_path` 字段
+      4. **查 raw 数据**：`~/.hermes/skills/rainevo/memory/macraw/finance/raw/<category>/YYYY-MM-DD_<window>.json` 看 `ok/llm_ok/compiled_path` 字段
     - **修复建议**（**升级立项前不要直接改**）：
       - cron runner 改 status file 判定：检查 `stderr` 内容 + `delivery.error` + 产出文件存在 + `last_delivery_error == null`，综合判定 silent vs error
       - 立项派朱雀出 cron runner 改进方案（涉及 runner 逻辑 + 兼容性测试 + 5 profile cron 输出格式统一）
@@ -731,7 +731,7 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       4. schedule 不同（01:20 / 05:20 / 09:20 / 13:20 / 17:20 / 21:20 / 22:20 全等级路由窗口）
       5. 调 `--domains all --tiers all` 共享同一上游
     - **真伪产出权威指针**（SIGKILL 时必查，**不要看 run_log 字节数**）：
-      - **首推**：`ls -lt skills/rainevo/memory/MacClaw/finance/compiled/` 看 mtime
+      - **首推**：`ls -lt skills/rainevo/memory/macwiki/finance/` 看 mtime
         - mtime 早于 cron 触发时间 = **本次任务 0 真实产出**
         - mtime 接近 cron 触发时间 = 部分成功
       - **次推**：plan_summary 字段
@@ -782,7 +782,7 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
     - **真相**:`cronjob run` 是手动派工,**绕过 cron scheduler 调度循环**——scheduler 只在定时触发自然跑任务时才更新 `jobs.json` 元数据。手动 `run` 仅同步执行 script + 投递输出,**不**回写元数据。
     - **核验真伪的 4 个权威指针**(按权威性排序):
       1. **补跑产物文件**(最权威):补跑脚本写入的文件存在 + mtime 在补跑时间窗 = 补跑成功
-         - dispatcher 例子:`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md` 存在 + mtime ≈ 08:09 = 成功
+         - dispatcher 例子:`~/.hermes/skills/rainevo/memory/macwiki/ai/自动进化/YYYY-MM-DD.md` 存在 + mtime ≈ 08:09 = 成功
          - 爬虫例子 `~/.hermes/cron/output/<job_id>/<timestamp>.md` silent = 成功
       2. **run_log / wrapper 写的 log**:`ls -la <script_log_path>` 看 mtime + 字节数
       3. **output .md 文件**:silent (empty output) = 成功 / "Script exited with code N" = 失败
@@ -1424,7 +1424,7 @@ grep -nE 'references/.+\.md' <skill>.md | xargs -I{} test -f {}
       - 单独 0 字节 marker ≠ SIGKILL 充分证据
       - fallback 必须有 ≥1 个硬规则满足才能触发（不允许 marker-only）
     - **实战案例**：2026-06-20 05:00:05 dispatcher 启动 → fallback 误判 SIGKILL → 大象走 manual_single → 朱雀 30 min ROOT_CAUSE_FOUND → 修法 dispatch commit `31b3220c`
-    - **完整方案 wiki**：`~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
+    - **完整方案 wiki**：`~/.hermes/skills/rainevo/memory/macwiki/ai/朱雀研究/2026-06-20-E3-dispatcher-sigkill.md`（15848 字节）
     - **与已有 Pitfall 对比**：
       - Pitfall 8b = "exit -9 分家族 A/B"（**SIGKILL 现象分类**层）
       - Pitfall 18 = "jettison vs bug 鉴别"（**根因排序**层）

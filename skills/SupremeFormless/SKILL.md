@@ -143,7 +143,7 @@ A 股分析必须先使用可审计、可复核的数据源。仅当高层级来
 
 | 层级 | 数据源 | 使用边界 |
 |---|---|---|
-| **T0 — 最高优先** | **Finance Wiki 知识库**（本机 `MacClaw/finance/compiled/`） | **优先查询**个股基本面、行业概念、公司信息、产业链、政策归纳等 solid 知识。Wiki 有准确信息时不得跳过。入口: `rainevo__recall` / `rainevo__search` |
+| **T0 — 最高优先** | **Finance Wiki 知识库**（本机 `macwiki/finance/`） | **优先查询**个股基本面、行业概念、公司信息、产业链、政策归纳等 solid 知识。Wiki 有准确信息时不得跳过。入口: `rainevo__recall` / `rainevo__search` |
 | T1 最可信 | Tushare 行情数据、交易所官方公告、公司公告 | 可作为结论依据;优先用于实时价格、财务、公告、停复牌、监管与重大事项判断 |
 | T2 可信 | 本地 Wiki 知识库、历史回测结果、自有交易记录 | 可作为结论依据;必须确认知识库编译时间、回测样本期、交易记录来源 |
 | T3 补充 | 雪球/同花顺情绪数据、新闻资讯、研报摘要 | 只能补充解释,不得单独作为买卖、调池、风控或结论依据 |
@@ -627,4 +627,4 @@ strategy + BacktestDataFetcher
 - 新增模块必须从 workspace root 支持 `skills.SupremeFormless.*` 导入;不得只依赖进入 `skills/SupremeFormless` 后的 `analysis.*` 当前目录导入。
 - Alpha Zoo / scoring / backtest engine / stock_analysis 的 `analysis.*` 残留导入需要优先清理,详见 `/Users/loyuruan/.hermes/reports/diagnose/20260526_supreme_architecture_audit.md`。
 - 任何报告、评分、Shadow Signal 或回测验证输出仍是辅助决策草案,不得表述为确定性投资建议或自动交易指令。
-- **`analysis/stock_analysis/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（MacClaw 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_analysis/SKILL.md` §已知缺陷。
+- **`analysis/stock_analysis/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（macwiki 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_analysis/SKILL.md` §已知缺陷。

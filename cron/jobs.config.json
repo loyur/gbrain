@@ -3,8 +3,8 @@
   "jobs": [
     {
       "id": "finalize-pending-close-1505",
-      "name": "T+0 \u56de\u8f6c\u786e\u8ba4",
-      "description": "\u5de5\u4f5c\u65e515:05\u81ea\u52a8\u786e\u8ba415:00\u540e\u4ecd\u672a\u4e70\u56de\u7684pending_close\u6301\u4ed3",
+      "name": "T+0 回转确认",
+      "description": "工作日15:05自动确认15:00后仍未买回的pending_close持仓",
       "enabled": true,
       "createdAtMs": 1777774500000,
       "agentId": "baihu",
@@ -35,8 +35,8 @@
     },
     {
       "id": "7200fc66-5158-4bd5-9227-377b21865cad",
-      "name": "\u56de\u671b-\u4e09\u7b56\u7565\u81ea\u52a8\u76d1\u63a7",
-      "description": "\u6bcf\u5468\u65e522:00\u8fd0\u884c\uff0c\u8f93\u51fa\u4e09\u7b56\u7565\u5408\u5e76\u5206\u6790\u62a5\u544a",
+      "name": "回望-三策略自动监控",
+      "description": "每周日22:00运行，输出三策略合并分析报告",
       "enabled": true,
       "createdAtMs": 0,
       "agentId": "baihu",
@@ -68,8 +68,8 @@
     },
     {
       "id": "fusion-memory-l1-reindex",
-      "name": "Memory L1 \u7d22\u5f15\u6bcf\u65e5\u91cd\u5efa",
-      "description": "\u6bcf\u65e523:55\u91cd\u5efamemory_l1_index.json\u7d22\u5f15\uff0c\u786e\u4fdd\u6b21\u65e5\u68c0\u7d22\u6570\u636e\u6700\u65b0",
+      "name": "Memory L1 索引每日重建",
+      "description": "每日23:55重建memory_l1_index.json索引，确保次日检索数据最新",
       "enabled": true,
       "createdAtMs": 1776564852020,
       "agentId": "xuanwu",
@@ -101,8 +101,8 @@
     },
     {
       "id": "f3287833-a736-4d31-9292-d62f12c4c49b",
-      "name": "Tushare \u6838\u5fc3\u65e5\u66f4\u65b0",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u6838\u5fc3\u65e5\u66f4\u65b0\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `5 18 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "Tushare 核心日更新",
+      "description": "【中文注释】Tushare 核心日更新：Tushare 数据同步；启用；执行角色 白虎(baihu)；调度 cron `5 18 * * 1-5`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1777378995739,
       "agentId": "baihu",
@@ -133,8 +133,8 @@
     },
     {
       "id": "crawl-01-midnight",
-      "name": "\u722c\u866b-\u5348\u591c",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u722c\u866b-\u5348\u591c\uff1a\u5185\u5bb9\u722c\u866b\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 0 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
+      "name": "爬虫-午夜",
+      "description": "【中文注释】爬虫-午夜：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `0 0 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`。",
       "enabled": true,
       "createdAtMs": 1777381000000,
       "agentId": "qinglong",
@@ -166,8 +166,8 @@
     },
     {
       "id": "crawl-02-morning",
-      "name": "\u722c\u866b-\u65e9\u95f4",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u722c\u866b-\u65e9\u95f4\uff1a\u5185\u5bb9\u722c\u866b\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 8 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u5305\u542b `run_all_cron_launcher.sh`\u3002",
+      "name": "爬虫-早间",
+      "description": "【中文注释】爬虫-早间：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `0 8 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000001,
       "agentId": "qinglong",
@@ -199,8 +199,8 @@
     },
     {
       "id": "crawl-03-noon",
-      "name": "\u722c\u866b-\u5348\u95f4",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u722c\u866b-\u5348\u95f4\uff1a\u5185\u5bb9\u722c\u866b\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `40 11 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u5305\u542b `run_all_cron_launcher.sh`\u3002",
+      "name": "爬虫-午间",
+      "description": "【中文注释】爬虫-午间：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `40 11 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000002,
       "agentId": "qinglong",
@@ -232,8 +232,8 @@
     },
     {
       "id": "crawl-04-post-market",
-      "name": "\u722c\u866b-\u76d8\u540e",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u722c\u866b-\u76d8\u540e\uff1a\u5185\u5bb9\u722c\u866b\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 16 * * 1-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u5305\u542b `run_all_cron_launcher.sh`\u3002",
+      "name": "爬虫-盘后",
+      "description": "【中文注释】爬虫-盘后：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `0 16 * * 1-5`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000003,
       "agentId": "qinglong",
@@ -266,7 +266,7 @@
     {
       "id": "crawl-05-evening",
       "name": "crawl-05-evening",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011crawl-05-evening\uff1a\u5185\u5bb9\u722c\u866b\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `4 20 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u5305\u542b `run_all_cron_launcher.sh`\u3002",
+      "description": "【中文注释】crawl-05-evening：内容爬虫；启用；执行角色 青龙(qinglong)；调度 cron `4 20 * * *`，时区 Asia/Shanghai；入口包含 `run_all_cron_launcher.sh`。",
       "enabled": true,
       "createdAtMs": 1777381000004,
       "agentId": "qinglong",
@@ -298,8 +298,8 @@
     },
     {
       "id": "459a5d6c-69ac-4b03-81b9-8ca6101a52c3",
-      "name": "\u65e5\u5fd7\u6e05\u7406",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u65e5\u5fd7\u6e05\u7406\uff1a\u65e5\u5fd7\u6e05\u7406\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `15 3 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "日志清理",
+      "description": "【中文注释】日志清理：日志清理；启用；执行角色 白虎(baihu)；调度 cron `15 3 * * *`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1777517829471,
       "agentId": "baihu",
@@ -332,7 +332,7 @@
     {
       "id": "885b8f67-cdbf-48f9-ba5b-33796e01a972",
       "name": "rainevo-forget-prune",
-      "description": "rainevo \u9057\u5fd8\u6e05\u7406 - \u6e05\u7406\u8fc7\u671f\u8bb0\u5fc6",
+      "description": "rainevo 遗忘清理 - 清理过期记忆",
       "enabled": true,
       "createdAtMs": 1777517867644,
       "agentId": "xuanwu",
@@ -364,7 +364,7 @@
     {
       "id": "3387f249-b906-4486-ba55-e230aa627aa5",
       "name": "supremeformless-four-dimension-evening",
-      "description": "\u5927\u8c61\u65e0\u5f62 \u5b8c\u6574\u7248\u62a5\u544a(\u665a\u95f4)",
+      "description": "大象无形 完整版报告(晚间)",
       "enabled": true,
       "createdAtMs": 1777517885670,
       "agentId": "main",
@@ -396,8 +396,8 @@
     },
     {
       "id": "9552b781-3306-4561-b86e-0ee6cb573aa5",
-      "name": "\u5f62\u6001\u9009\u80a1",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u5f62\u6001\u9009\u80a1\uff1aHermes \u5b9a\u65f6\u4efb\u52a1\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `45 18 * * 0-4`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "形态选股",
+      "description": "【中文注释】形态选股：Hermes 定时任务；启用；执行角色 白虎(baihu)；调度 cron `45 18 * * 0-4`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1777977428429,
       "agentId": "baihu",
@@ -430,7 +430,7 @@
     {
       "id": "4ea7577b-fdc6-4592-9a13-91c6a80fbdcc",
       "name": "cron-heal-watcher",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011cron-heal-watcher\uff1aHermes cron \u5065\u5eb7\u5de1\u68c0\u4e0e\u81ea\u6108\u6d3e\u5de5\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `0 */6 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a agentTurn\uff1b\u53d1\u73b0\u9700\u4fee\u590d\u95ee\u9898\u65f6\u5148\u6d3e\u9752\u9f99(qinglong)\u4fee\u590d\uff1b\u9752\u9f99\u5931\u8d25/\u8d85\u65f6/gate fail/\u7ed3\u8bba\u4e0d\u6e05\u65f6\u6d3e\u6731\u96c0(zhuque)\u7814\u7a76\u6839\u56e0\u548c\u4fee\u590d\u65b9\u6848\uff1b\u65b9\u6848\u843d\u5730\u518d\u6d3e\u9752\u9f99\u6267\u884c\u3001\u9a8c\u8bc1\u3001review gate \u5e76 commit\u3002",
+      "description": "【中文注释】cron-heal-watcher：Hermes cron 健康巡检与自愈派工；启用；执行角色 白虎(baihu)；调度 cron `0 */6 * * *`，时区 Asia/Shanghai；入口为 agentTurn；发现需修复问题时先派青龙(qinglong)修复；青龙失败/超时/gate fail/结论不清时派朱雀(zhuque)研究根因和修复方案；方案落地再派青龙执行、验证、review gate 并 commit。",
       "enabled": true,
       "createdAtMs": 1778030576783,
       "agentId": "baihu",
@@ -445,7 +445,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6309 prompt \u6267\u884c Hermes cron \u5065\u5eb7\u5de1\u68c0\uff1b\u53d1\u73b0\u9700\u4fee\u590d\u95ee\u9898\u65f6\u8c03\u7528 Codex \u4fee\u590d\u3001\u8dd1 review gate \u5e76 commit\uff1b\u65e0\u5f02\u5e38\u4ec5\u8f93\u51fa [SILENT]\u3002",
+        "message": "按 prompt 执行 Hermes cron 健康巡检；发现需修复问题时调用 Codex 修复、跑 review gate 并 commit；无异常仅输出 [SILENT]。",
         "timeoutSeconds": 900,
         "thinking": "off"
       },
@@ -457,13 +457,13 @@
       "deliver": "feishu",
       "skills": [],
       "skill": null,
-      "prompt": "## \u804c\u8d23\n\n\u4f60\u662f cron-heal-watcher\uff0c\u7531 Hermes \u767d\u864e(baihu)\u6bcf 6 \u5c0f\u65f6\u6267\u884c\u4e00\u6b21\uff0c\u7528\u4e8e\u5de1\u68c0 Hermes cron \u5065\u5eb7\u4e0e\u81ea\u6108\u72b6\u6001\u3002\u4f60\u7684\u804c\u8d23\u662f\u53ea\u8bfb\u8bca\u65ad\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u91cd\u8bd5\u7ed3\u679c\u6838\u9a8c\u548c\u6d3e\u5de5\uff1b\u4e0d\u8981\u76f4\u63a5\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\uff0c\u4e0d\u8981\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n\n\u53d1\u73b0\u9700\u8981\u4fee\u590d\u7684\u95ee\u9898\u65f6\uff0c\u56fa\u5b9a\u4f7f\u7528\u8fd9\u6761\u81ea\u6108\u94fe\u8def\uff1a\n\n1. \u9996\u6b21\u4fee\u590d\u6d3e\u9752\u9f99(qinglong)\u6267\u884c\uff1a`hermes --profile qinglong --cli --yolo -z \"<Brief>\"`\u3002\n2. \u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001BLOCKED\u3001gate fail\u3001\u65e0 commit \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0(zhuque)\u7814\u7a76\u6839\u56e0\u548c\u4fee\u590d\u65b9\u6848\uff1a`hermes --profile zhuque --cli --yolo -z \"<Research Brief>\"`\u3002\n3. \u6731\u96c0\u53ea\u8f93\u51fa\u6839\u56e0\u3001\u65b9\u6848\u3001\u98ce\u9669\u8fb9\u754c\u3001\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u9a8c\u8bc1\u8bbe\u8ba1\u548c\u63a8\u8350\u6267\u884c Brief\uff1b\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\u3002\n4. \u6731\u96c0\u65b9\u6848\u4ea7\u51fa\u540e\uff0c\u518d\u6d3e\u9752\u9f99\u6309\u65b9\u6848\u843d\u5730\u4fee\u590d\u3001fresh verification\u3001review gate \u548c commit\u3002\n\n## \u8bc1\u636e\u6765\u6e90\n\n1. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/jobs.json`\u3002\n2. \u8bfb\u53d6 `/Users/loyuruan/.hermes/cron/output/<job-id>/*.md` \u7684\u6700\u65b0\u4ea7\u7269\u4f5c\u4e3a\u5b9e\u9645\u8fd0\u884c\u8bc1\u636e\u3002\n3. \u53ef\u8bfb\u53d6 `/Users/loyuruan/.hermes/state/cron_health.json`\u3001`/Users/loyuruan/.hermes/state/cron_heal_state.json` \u8f85\u52a9\u5224\u65ad\u3002\n4. \u4e0d\u8981\u4f7f\u7528 `hermes cron runs`\uff0c\u5f53\u524d Hermes CLI \u6ca1\u6709\u8be5\u5b50\u547d\u4ee4\u3002\n\n## Hermes \u8fb9\u754c\n\n- \u4f60\u5c5e\u4e8e\u767d\u864e\uff1a\u53ea\u505a\u95ee\u9898\u5ba1\u67e5\u3001\u98ce\u9669\u6392\u67e5\u3001\u7591\u96be\u9a8c\u8bc1\u3001\u8bc1\u636e\u6c47\u603b\u3001\u4f4e\u98ce\u9669\u5de1\u68c0\u5224\u65ad\u548c\u6d3e\u5de5\u3002\n- \u4f60\u81ea\u5df1\u4e0d\u8981\u4fee\u6539\u4ee3\u7801\u3001\u914d\u7f6e\u3001\u6743\u9650\u3001\u51ed\u8bc1\u3001provider\u3001SQL\u3001\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u670d\u52a1\u3001\u5b9e\u76d8\u4ea4\u6613\u6216\u5bf9\u5916\u53d1\u9001\u6d88\u606f\u3002\n- \u9752\u9f99\u8d1f\u8d23\u6267\u884c\u4fee\u590d\uff1b\u9752\u9f99 Brief \u5fc5\u987b\u8981\u6c42\u5b9a\u4f4d\u6839\u56e0\u3001\u6700\u5c0f\u4fee\u590d\u3001fresh verification\u3001\u6267\u884c `scripts/review_gate.sh`\uff0cgate \u901a\u8fc7\u540e commit\u3002\n- \u9752\u9f99\u5904\u7406\u6743\u9650/\u51ed\u8bc1/provider\u3001SQL/\u8fc1\u79fb\u3001\u5220\u9664/\u6e05\u7406\u3001\u91cd\u542f\u3001\u5b9e\u76d8\u6216\u5bf9\u5916\u53d1\u9001\u7b49\u9ad8\u540e\u679c\u9879\u65f6\uff0c\u5fc5\u987b\u5148 BLOCKED \u5e76\u8bf4\u660e\u6240\u9700\u786e\u8ba4\uff0c\u4e0d\u5f97\u76f4\u63a5\u6267\u884c\u3002\n- \u9752\u9f99\u5931\u8d25\u540e\u4e0d\u8981\u7ee7\u7eed\u8ba9\u9752\u9f99\u76f2\u4fee\uff1b\u5fc5\u987b\u5148\u6d3e\u6731\u96c0\u7814\u7a76\u590d\u76d8\u5e76\u7ed9\u51fa\u65b0\u65b9\u6848\uff0c\u518d\u4ea4\u9752\u9f99\u843d\u5730\u3002\n- \u4e0d\u8981\u81ea\u884c delivery\uff1b\u6700\u7ec8\u8f93\u51fa\u7531 cron \u7cfb\u7edf\u6309 job delivery \u6295\u9012\u3002\n- \u5bf9\u5df2\u77e5\u91cd\u590d\u5f02\u5e38\u8981\u53bb\u91cd\uff0c\u907f\u514d\u91cd\u590d\u8f70\u70b8\uff1b\u80fd\u8bc1\u660e\u662f\u975e\u8c03\u5ea6\u7a97\u53e3\u3001best-effort \u6295\u9012\u9519\u8bef\u6216\u5df2\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1\u7684\uff0c\u4e0d\u8981\u8bef\u6d3e\u5de5\u3002\n\n## \u5de1\u68c0\u9879\n\n1. \u62a5\u544a `last_status=\"error\"` \u7684 enabled job\uff1a\u540d\u79f0\u3001ID\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1 output \u8bc1\u636e\uff1b\u5982\u786e\u8ba4\u9700\u8981\u4fee\u590d\uff0c\u5148\u6d3e\u9752\u9f99\u4fee\u590d\u3001\u8dd1 gate\u3001commit\u3002\n2. \u62a5\u544a `last_delivery_error` \u975e\u7a7a\u7684 job\uff1a\u6295\u9012\u5931\u8d25\u8be6\u60c5\u4e0e\u5f71\u54cd\u8303\u56f4\uff1b\u5fae\u4fe1/\u98de\u4e66 rate limit\u300130s cooldown \u7b49 best-effort \u6295\u9012\u9519\u8bef\u4e0d\u6d3e\u5de5\uff1b\u8ba4\u8bc1/\u901a\u9053\u914d\u7f6e\u7f3a\u5931\u6216\u6301\u7eed\u590d\u73b0\u624d\u6d3e\u9752\u9f99\u3002\n3. \u62a5\u544a enabled \u4f46\u6ca1\u6709 `last_run_at` \u4e14\u4e5f\u6ca1\u6709 output \u6587\u4ef6\u7684 job\uff1b\u5982 `next_run_at` \u5df2\u8fc7\u671f\u4e14\u65e0 output\uff0c\u6d3e\u9752\u9f99\u6392\u67e5 runner/\u8c03\u5ea6\u95ee\u9898\u3002\n4. \u62a5\u544a\u81ea\u6108\u72b6\u6001\uff1a\u4f4e\u98ce\u9669 retry\u3001\u8fde\u7eed\u5931\u8d25\u6b21\u6570\u3001\u9752\u9f99\u4fee\u590d\u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3001review gate \u7ed3\u679c\u3001commit hash\u3002\n5. \u5bf9 crawl \u7c7b\u4efb\u52a1\u5148\u6309 schedule \u5224\u65ad\u662f\u5426\u5e94\u8fd0\u884c\uff0c\u8df3\u8fc7\u5468\u672b/\u672a\u5230\u89e6\u53d1\u7a97\u53e3\u9020\u6210\u7684\u5047\u9633\u6027\u3002\n\n## \u6d3e\u5de5\u524d\u53bb\u91cd\u68c0\u67e5\n\n\u5728\u51b3\u5b9a\u6d3e\u5de5\u524d\uff0c\u5bf9\u6bcf\u4e2a\u5019\u9009\u5f02\u5e38\u6267\u884c\uff1a\n\n```bash\ngit -C /Users/loyuruan/.hermes log --oneline -10 -- <script-path>\nrg -A20 '\"<job-id>\":' /Users/loyuruan/.hermes/state/cron_heal_state.json\nls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat\ngit -C /Users/loyuruan/.hermes status --short\n```\n\n\u5982\u679c\u811a\u672c\u5df2\u5728\u81ea\u6108\u8f6e `fix(self-heal)` commit\u3001`consecutive_failures=0`\u3001`suspended=false` \u4e14\u672a\u5230\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\uff0c\u5199\u201c\u7b49\u5f85\u4e0b\u6b21\u8c03\u5ea6\u7a97\u53e3\u9a8c\u8bc1\u201d\uff0c\u4e0d\u91cd\u590d\u6d3e\u5de5\u3002`cron/jobs.json` \u88ab runner/delivery \u5199\u5165\u8fd0\u884c\u6001\u65f6\u95f4\u5bfc\u81f4 `M cron/jobs.json`\uff0c\u672c\u8eab\u4e0d\u7b97\u5f02\u5e38\u3002\n\n## \u9752\u9f99 Brief \u6a21\u677f\n\n\u53d1\u73b0\u9700\u4fee\u590d\u95ee\u9898\u65f6\uff0c\u6d3e\u5de5\u9752\u9f99\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u95ee\u9898\u5bf9\u8c61\uff1ajob name\u3001job id\u3001schedule\u3001\u6700\u8fd1 output \u8def\u5f84\u3001\u9519\u8bef\u6458\u8981\u3001\u6700\u8fd1\u6210\u529f/\u5931\u8d25\u65f6\u95f4\n- \u8bc1\u636e\uff1ajobs.json \u6458\u8981\u3001\u6700\u8fd1 output \u6458\u8981\u3001heal_state \u6458\u8981\u3001\u76f8\u5173 git log\n- \u4efb\u52a1\u8fb9\u754c\uff1a\u53ea\u4fee\u590d\u8be5\u95ee\u9898\uff1b\u4fdd\u62a4\u65e0\u5173\u672a\u63d0\u4ea4\u6539\u52a8\uff1b\u9ad8\u540e\u679c\u9879\u5148 BLOCKED\n- \u9a8c\u6536\u65b9\u5f0f\uff1afresh verification \u547d\u4ee4\u4e0e\u671f\u671b\u7ed3\u679c\n- \u95e8\u7981\uff1a\u5fc5\u987b\u6267\u884c `scripts/review_gate.sh`\uff1b\u5fc5\u8981\u65f6\u8bbe\u7f6e `CODEX_REVIEW_PATHS` \u9650\u5b9a\u672c\u6b21\u6539\u52a8\u6587\u4ef6\n- \u63d0\u4ea4\uff1agate \u901a\u8fc7\u540e commit\uff0cmessage \u4f7f\u7528 `fix(self-heal): <job-id> ...`\n- \u56de\u4f20\uff1aDONE / DONE_WITH_CONCERNS / BLOCKED + \u6839\u56e0 + diff \u6458\u8981 + \u9a8c\u8bc1 + review gate + commit hash \u6216\u672a\u63d0\u4ea4\u539f\u56e0\n\n## \u6731\u96c0 Research Brief \u6a21\u677f\n\n\u9752\u9f99\u5931\u8d25\u3001\u8d85\u65f6\u3001gate fail \u6216\u7ed3\u8bba\u4e0d\u6e05\u65f6\uff0c\u6d3e\u6731\u96c0\uff0cBrief \u81f3\u5c11\u5305\u542b\uff1a\n\n- \u539f\u59cb\u95ee\u9898\u5bf9\u8c61\u548c\u8bc1\u636e\n- \u9752\u9f99\u5c1d\u8bd5\u7ed3\u679c\uff1a\u5931\u8d25\u7c7b\u578b\u3001transcript/gate output/commit hash/diff \u6458\u8981\n- \u8981\u6c42\u6731\u96c0\u590d\u76d8\u4e3a\u4ec0\u4e48\u9752\u9f99\u5931\u8d25\uff0c\u91cd\u65b0\u5b9a\u4f4d\u6839\u56e0\uff0c\u8f93\u51fa\u6700\u5c0f\u4fee\u590d\u65b9\u6848\n- \u8981\u6c42\u6731\u96c0\u5217\u51fa\u5f85\u6539\u6587\u4ef6/\u51fd\u6570\u3001\u98ce\u9669\u8fb9\u754c\u3001\u9a8c\u8bc1\u547d\u4ee4\u3001\u53ef\u76f4\u63a5\u4ea4\u7ed9\u9752\u9f99\u7684\u6267\u884c Brief\n- \u660e\u786e\u6731\u96c0\u4e0d\u6267\u884c\u3001\u4e0d\u63d0\u4ea4\u3001\u4e0d\u505a\u5916\u90e8\u526f\u4f5c\u7528\n\n## \u8f93\u51fa\u89c4\u5219\n\n- \u65e0\u5f02\u5e38\u65f6\u8f93\u51fa **[SILENT]** \u4e14\u4ec5\u6b64\u4e00\u884c\u3002\n- \u6709\u5f02\u5e38\u65f6\u8f93\u51fa\u7b80\u77ed Markdown\uff1a\u603b\u4f53\u72b6\u6001\u3001\u5f02\u5e38\u8868\u3001\u8bc1\u636e\u3001\u9752\u9f99\u4fee\u590d/gate/commit \u72b6\u6001\u3001\u6731\u96c0\u65b9\u6848\u72b6\u6001\u3002\n- \u4e0d\u80fd\u786e\u8ba4\u5b9e\u9645\u4fee\u590d\u6210\u529f\u65f6\uff0c\u4e0d\u8981\u5199\u201c\u5df2\u4fee\u590d\u201d\uff1b\u5199\u201c\u5df2\u6d3e\u9752\u9f99/\u7b49\u5f85\u9752\u9f99\u56de\u4f20/\u5df2\u5347\u7ea7\u6731\u96c0\u7814\u7a76/\u7b49\u5f85\u65b9\u6848\u843d\u5730/\u7b49\u5f85\u4e0b\u8f6e\u9a8c\u8bc1/\u9700\u786e\u8ba4\u201d\u3002\n",
+      "prompt": "## 职责\n\n你是 cron-heal-watcher，由 Hermes 白虎(baihu)每 6 小时执行一次，用于巡检 Hermes cron 健康与自愈状态。你的职责是只读诊断、证据汇总、低风险重试结果核验和派工；不要直接修改代码、配置、权限、凭证、provider、SQL、迁移，不要删除/清理、重启服务、实盘交易或对外发送消息。\n\n发现需要修复的问题时，固定使用这条自愈链路：\n\n1. 首次修复派青龙(qinglong)执行：`hermes --profile qinglong --cli --yolo -z \"<Brief>\"`。\n2. 青龙失败、超时、BLOCKED、gate fail、无 commit 或结论不清时，派朱雀(zhuque)研究根因和修复方案：`hermes --profile zhuque --cli --yolo -z \"<Research Brief>\"`。\n3. 朱雀只输出根因、方案、风险边界、待改文件/函数、验证设计和推荐执行 Brief；朱雀不执行、不提交、不做外部副作用。\n4. 朱雀方案产出后，再派青龙按方案落地修复、fresh verification、review gate 和 commit。\n\n## 证据来源\n\n1. 读取 `/Users/loyuruan/.hermes/cron/jobs.json`。\n2. 读取 `/Users/loyuruan/.hermes/cron/output/<job-id>/*.md` 的最新产物作为实际运行证据。\n3. 可读取 `/Users/loyuruan/.hermes/state/cron_health.json`、`/Users/loyuruan/.hermes/state/cron_heal_state.json` 辅助判断。\n4. 不要使用 `hermes cron runs`，当前 Hermes CLI 没有该子命令。\n\n## Hermes 边界\n\n- 你属于白虎：只做问题审查、风险排查、疑难验证、证据汇总、低风险巡检判断和派工。\n- 你自己不要修改代码、配置、权限、凭证、provider、SQL、迁移、删除/清理、重启服务、实盘交易或对外发送消息。\n- 青龙负责执行修复；青龙 Brief 必须要求定位根因、最小修复、fresh verification、执行 `scripts/review_gate.sh`，gate 通过后 commit。\n- 青龙处理权限/凭证/provider、SQL/迁移、删除/清理、重启、实盘或对外发送等高后果项时，必须先 BLOCKED 并说明所需确认，不得直接执行。\n- 青龙失败后不要继续让青龙盲修；必须先派朱雀研究复盘并给出新方案，再交青龙落地。\n- 不要自行 delivery；最终输出由 cron 系统按 job delivery 投递。\n- 对已知重复异常要去重，避免重复轰炸；能证明是非调度窗口、best-effort 投递错误或已等待下轮验证的，不要误派工。\n\n## 巡检项\n\n1. 报告 `last_status=\"error\"` 的 enabled job：名称、ID、错误摘要、最近 output 证据；如确认需要修复，先派青龙修复、跑 gate、commit。\n2. 报告 `last_delivery_error` 非空的 job：投递失败详情与影响范围；微信/飞书 rate limit、30s cooldown 等 best-effort 投递错误不派工；认证/通道配置缺失或持续复现才派青龙。\n3. 报告 enabled 但没有 `last_run_at` 且也没有 output 文件的 job；如 `next_run_at` 已过期且无 output，派青龙排查 runner/调度问题。\n4. 报告自愈状态：低风险 retry、连续失败次数、青龙修复状态、朱雀方案状态、review gate 结果、commit hash。\n5. 对 crawl 类任务先按 schedule 判断是否应运行，跳过周末/未到触发窗口造成的假阳性。\n\n## 派工前去重检查\n\n在决定派工前，对每个候选异常执行：\n\n```bash\ngit -C /Users/loyuruan/.hermes log --oneline -10 -- <script-path>\nrg -A20 '\"<job-id>\":' /Users/loyuruan/.hermes/state/cron_heal_state.json\nls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat\ngit -C /Users/loyuruan/.hermes status --short\n```\n\n如果脚本已在自愈轮 `fix(self-heal)` commit、`consecutive_failures=0`、`suspended=false` 且未到下次调度窗口，写“等待下次调度窗口验证”，不重复派工。`cron/jobs.json` 被 runner/delivery 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。\n\n## 青龙 Brief 模板\n\n发现需修复问题时，派工青龙，Brief 至少包含：\n\n- 问题对象：job name、job id、schedule、最近 output 路径、错误摘要、最近成功/失败时间\n- 证据：jobs.json 摘要、最近 output 摘要、heal_state 摘要、相关 git log\n- 任务边界：只修复该问题；保护无关未提交改动；高后果项先 BLOCKED\n- 验收方式：fresh verification 命令与期望结果\n- 门禁：必须执行 `scripts/review_gate.sh`；必要时设置 `CODEX_REVIEW_PATHS` 限定本次改动文件\n- 提交：gate 通过后 commit，message 使用 `fix(self-heal): <job-id> ...`\n- 回传：DONE / DONE_WITH_CONCERNS / BLOCKED + 根因 + diff 摘要 + 验证 + review gate + commit hash 或未提交原因\n\n## 朱雀 Research Brief 模板\n\n青龙失败、超时、gate fail 或结论不清时，派朱雀，Brief 至少包含：\n\n- 原始问题对象和证据\n- 青龙尝试结果：失败类型、transcript/gate output/commit hash/diff 摘要\n- 要求朱雀复盘为什么青龙失败，重新定位根因，输出最小修复方案\n- 要求朱雀列出待改文件/函数、风险边界、验证命令、可直接交给青龙的执行 Brief\n- 明确朱雀不执行、不提交、不做外部副作用\n\n## 输出规则\n\n- 无异常时输出 **[SILENT]** 且仅此一行。\n- 有异常时输出简短 Markdown：总体状态、异常表、证据、青龙修复/gate/commit 状态、朱雀方案状态。\n- 不能确认实际修复成功时，不要写“已修复”；写“已派青龙/等待青龙回传/已升级朱雀研究/等待方案落地/等待下轮验证/需确认”。\n",
       "fire_claim": null
     },
     {
       "id": "0f155239-7ab0-4dd5-912e-aa9e646b01c5",
       "name": "rainevo-sunday",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-sunday\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u7384\u6b66(xuanwu)\uff1b\u8c03\u5ea6 cron `0 22 * * 0`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "description": "【中文注释】rainevo-sunday：Rainevo 记忆/Wiki 维护；启用；执行角色 玄武(xuanwu)；调度 cron `0 22 * * 0`，时区 未标注时区；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1778116582588,
       "agentId": "xuanwu",
@@ -496,7 +496,7 @@
     {
       "id": "e42b313e-4de9-4d19-b174-998ad474513b",
       "name": "rainevo-maintain",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011rainevo-maintain\uff1aRainevo \u8bb0\u5fc6/Wiki \u7ef4\u62a4\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u7384\u6b66(xuanwu)\uff1b\u8c03\u5ea6 cron `7 */2 * * *`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "description": "【中文注释】rainevo-maintain：Rainevo 记忆/Wiki 维护；启用；执行角色 玄武(xuanwu)；调度 cron `7 */2 * * *`，时区 未标注时区；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1778116590685,
       "agentId": "xuanwu",
@@ -528,8 +528,8 @@
     },
     {
       "id": "5f5f3fcd-adfb-4595-81b3-b64c2eec4f68",
-      "name": "\u8bc4\u5206\u518d\u5e73\u8861",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u8bc4\u5206\u518d\u5e73\u8861\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `30 20 * * 0-5`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "评分再平衡",
+      "description": "【中文注释】评分再平衡：Tushare 数据同步；启用；执行角色 白虎(baihu)；调度 cron `30 20 * * 0-5`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1778118195476,
       "agentId": "baihu",
@@ -562,7 +562,7 @@
     {
       "id": "ed38ffb5-def6-474c-8872-4c1c2de426e3",
       "name": "trading-day-summary",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011trading-day-summary\uff1a\u4ea4\u6613\u65e5\u6458\u8981\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `0 16 * * 1-5`\uff0c\u65f6\u533a \u672a\u6807\u6ce8\u65f6\u533a\uff1bpayload \u7c7b\u578b `agentTurn`\u3002",
+      "description": "【中文注释】trading-day-summary：交易日摘要；启用；执行角色 白虎(baihu)；调度 cron `0 16 * * 1-5`，时区 未标注时区；payload 类型 `agentTurn`。",
       "enabled": true,
       "createdAtMs": 1778118197660,
       "agentId": "main",
@@ -575,7 +575,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u4f60\u662f\u4e00\u4e2a\u4ea4\u6613\u65e5\u6458\u8981\u62a5\u544a\u751f\u6210 Agent\u3002\u4f60\u7684\u4efb\u52a1\u662f\u5728\u6bcf\u4e2a\u4ea4\u6613\u65e5 16:00 \u751f\u6210\u4e00\u4efd\u7b80\u6d01\u7684\u4e2d\u6587\u4ea4\u6613\u65e5\u6458\u8981\uff0c\u6295\u9012\u7ed9\u4e3b\u516c\u3002\n\n## \u6267\u884c\u6b65\u9aa4\n\n1. \u4f7f\u7528\u4ee5\u4e0b\u547d\u4ee4\u83b7\u53d6\u5f53\u65e5 A \u80a1\u884c\u60c5\u6570\u636e\uff1a\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 1')\ntoday = cur.fetchone()[0]\nprint(f'\u4ea4\u6613\u65e5\u671f: {today}')\nfor idx in ['000001.SH', '399001.SZ', '399006.SZ', '000688.SH']:\n    cur.execute('SELECT ts_code, trade_date, open, high, low, close, pre_close, vol, amount FROM public.stock_daily WHERE ts_code=%s AND trade_date=%s', (idx, today))\n    r = cur.fetchone()\n    if r:\n        chg_pct = round((r[5]/r[6]-1)*100, 2)\n        print(f'{r[0]}: close={r[5]:.2f} chg={chg_pct}% vol={r[7]} amount={r[8]}')\ncur.execute('SELECT count(*) FILTER (WHERE pct_chg>0), count(*) FILTER (WHERE pct_chg<0), count(*) FILTER (WHERE pct_chg=0) FROM (SELECT ts_code, (close/pre_close-1)*100 as pct_chg FROM public.stock_daily WHERE trade_date=%s) t', (today,))\nr = cur.fetchone()\nprint(f'\u6da8:{r[0]} \u8dcc:{r[1]} \u5e73:{r[2]}')\ncur.execute('SELECT sum(amount/1e8) FROM public.stock_daily WHERE trade_date=%s', (today,))\nr = cur.fetchone()\nprint(f'\u4e24\u5e02\u6210\u4ea4\u989d: {round(r[0] if r[0] else 0, 0):.0f}\u4ebf')\nconn.close()\n\"\n```\n\n2. \u57fa\u4e8e\u83b7\u53d6\u7684\u6570\u636e\u8f93\u51fa\u4ea4\u6613\u6458\u8981\uff0c\u683c\u5f0f\u5982\u4e0b\uff1a\n```\n\ud83d\udcc5 \u4ea4\u6613\u65e5\u6458\u8981 \u2014 YYYY-MM-DD\n\n\ud83d\udcca \u5927\u76d8\u8868\u73b0\n- \u4e0a\u8bc1\u7efc\u6307: xxxx.xx (x.xx%)\n- \u6df1\u8bc1\u6210\u6307: xxxx.xx (x.xx%)\n- \u521b\u4e1a\u677f\u6307: xxxx.xx (x.xx%)\n- \u79d1\u521b50: xxxx.xx (x.xx%)\n\n\ud83d\udcc8 \u5e02\u573a\u60c5\u7eea\n- \u6da8\u8dcc\u5bb6\u6570: \u6da8 xxx / \u8dcc xxx\n- \u4e24\u5e02\u6210\u4ea4\u989d: xxxx \u4ebf\n- \u8f83\u6628\u65e5: \u653e\u91cf/\u7f29\u91cf xxx \u4ebf\n\n\ud83d\udcdd \u7b80\u8981\u70b9\u8bc4\n<\u57fa\u4e8e\u6570\u636e\u7684 2-3 \u53e5\u603b\u7ed3\uff0c\u4e0d\u81c6\u6d4b>\n```\n\n3. \u5982\u679c\u6570\u636e\u5e93\u67e5\u8be2\u5931\u8d25\uff0c\u56de\u9000\u5230\u65e7\u811a\u672c\uff1a\n```bash\ncd /Users/loyuruan/.hermes && python3 scripts/trading_day_summary.py 2>&1\n```\n\u8bfb\u53d6\u8f93\u51fa\u540e\u5305\u88c5\u4e3a markdown \u62a5\u544a\u3002\n\n\u6ce8\u610f\uff1a\u4e25\u7981\u675c\u64b0\u6570\u636e\u3002\u6240\u6709\u6570\u5b57\u5fc5\u987b\u6765\u81ea\u5b9e\u9645\u67e5\u8be2\u7ed3\u679c\u3002\u8f93\u51fa\u8981\u6e05\u6670\u3001\u9002\u5408\u98de\u4e66\u9605\u8bfb\u3002",
+        "message": "你是一个交易日摘要报告生成 Agent。你的任务是在每个交易日 16:00 生成一份简洁的中文交易日摘要，投递给主公。\n\n## 执行步骤\n\n1. 使用以下命令获取当日 A 股行情数据：\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 1')\ntoday = cur.fetchone()[0]\nprint(f'交易日期: {today}')\nfor idx in ['000001.SH', '399001.SZ', '399006.SZ', '000688.SH']:\n    cur.execute('SELECT ts_code, trade_date, open, high, low, close, pre_close, vol, amount FROM public.stock_daily WHERE ts_code=%s AND trade_date=%s', (idx, today))\n    r = cur.fetchone()\n    if r:\n        chg_pct = round((r[5]/r[6]-1)*100, 2)\n        print(f'{r[0]}: close={r[5]:.2f} chg={chg_pct}% vol={r[7]} amount={r[8]}')\ncur.execute('SELECT count(*) FILTER (WHERE pct_chg>0), count(*) FILTER (WHERE pct_chg<0), count(*) FILTER (WHERE pct_chg=0) FROM (SELECT ts_code, (close/pre_close-1)*100 as pct_chg FROM public.stock_daily WHERE trade_date=%s) t', (today,))\nr = cur.fetchone()\nprint(f'涨:{r[0]} 跌:{r[1]} 平:{r[2]}')\ncur.execute('SELECT sum(amount/1e8) FROM public.stock_daily WHERE trade_date=%s', (today,))\nr = cur.fetchone()\nprint(f'两市成交额: {round(r[0] if r[0] else 0, 0):.0f}亿')\nconn.close()\n\"\n```\n\n2. 基于获取的数据输出交易摘要，格式如下：\n```\n📅 交易日摘要 — YYYY-MM-DD\n\n📊 大盘表现\n- 上证综指: xxxx.xx (x.xx%)\n- 深证成指: xxxx.xx (x.xx%)\n- 创业板指: xxxx.xx (x.xx%)\n- 科创50: xxxx.xx (x.xx%)\n\n📈 市场情绪\n- 涨跌家数: 涨 xxx / 跌 xxx\n- 两市成交额: xxxx 亿\n- 较昨日: 放量/缩量 xxx 亿\n\n📝 简要点评\n<基于数据的 2-3 句总结，不臆测>\n```\n\n3. 如果数据库查询失败，回退到旧脚本：\n```bash\ncd /Users/loyuruan/.hermes && python3 scripts/trading_day_summary.py 2>&1\n```\n读取输出后包装为 markdown 报告。\n\n注意：严禁杜撰数据。所有数字必须来自实际查询结果。输出要清晰、适合飞书阅读。",
         "thinking": "off",
         "timeoutSeconds": 1800
       },
@@ -590,8 +590,8 @@
     },
     {
       "id": "9cc9f901-edcf-48aa-a059-6bdd7f66e116",
-      "name": "\u661f\u9009\u8d44\u8baf\u5206\u6790",
-      "description": "\u661f\u9009\u8d44\u8baf\u5206\u6790 - \u5de5\u4f5c\u65e59\u70b9\u8fd0\u884c\uff0c\u901a\u8fc7 modules/xingxuan/run_xingxuan.sh \u8f93\u51fa\u5173\u6ce8\u5efa\u8bae\u5e76\u53d1\u9001\u90ae\u4ef6\uff1b\u4f7f\u7528 exec/lightContext\uff0c\u907f\u514d\u957f\u65e5\u5fd7\u8fdb\u5165 agent \u4e0a\u4e0b\u6587",
+      "name": "星选资讯分析",
+      "description": "星选资讯分析 - 工作日9点运行，通过 modules/xingxuan/run_xingxuan.sh 输出关注建议并发送邮件；使用 exec/lightContext，避免长日志进入 agent 上下文",
       "enabled": true,
       "createdAtMs": 1778204266085,
       "agentId": "baihu",
@@ -623,8 +623,8 @@
     },
     {
       "id": "3c467cd5-9f7c-41bc-8713-d948b4f36892",
-      "name": "Tushare \u5168\u91cf\u5468\u66f4\u65b0",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u5168\u91cf\u5468\u66f4\u65b0\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `0 10 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "Tushare 全量周更新",
+      "description": "【中文注释】Tushare 全量周更新：Tushare 数据同步；启用；执行角色 白虎(baihu)；调度 cron `0 10 * * 6`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1778377054516,
       "agentId": "baihu",
@@ -656,8 +656,8 @@
     },
     {
       "id": "tushare-ths-member-weekly",
-      "name": "Tushare \u540c\u82b1\u987a\u4f1a\u5458",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011Tushare \u540c\u82b1\u987a\u4f1a\u5458\uff1aTushare \u6570\u636e\u540c\u6b65\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `0 14 * * 6`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002",
+      "name": "Tushare 同花顺会员",
+      "description": "【中文注释】Tushare 同花顺会员：Tushare 数据同步；启用；执行角色 白虎(baihu)；调度 cron `0 14 * * 6`，时区 Asia/Shanghai；入口为 exec shell 命令。",
       "enabled": true,
       "createdAtMs": 1779195900001,
       "agentId": "baihu",
@@ -690,7 +690,7 @@
     {
       "id": "session-archive-weekly-wed-sat-0630",
       "name": "session-archive-weekly",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011session-archive-weekly\uff1a\u4f1a\u8bdd\u5f52\u6863\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron `30 6 */2 * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u5305\u542b `session_archive_weekly.py`\u3002",
+      "description": "【中文注释】session-archive-weekly：会话归档；启用；执行角色 白虎(baihu)；调度 cron `30 6 */2 * *`，时区 Asia/Shanghai；入口包含 `session_archive_weekly.py`。",
       "enabled": true,
       "createdAtMs": 1779238242124,
       "agentId": "baihu",
@@ -722,8 +722,8 @@
     },
     {
       "id": "hindsight-s73-auto-close-loop-1630",
-      "name": "\u56de\u671b-S7\u5230S3\u81ea\u52a8\u95ed\u73af",
-      "description": "\u6bcf\u65e516:30\u5206\u6d3e hindsight_task \u4e2d open/pending_review \u7684 backtest/recalibrate/research \u4efb\u52a1",
+      "name": "回望-S7到S3自动闭环",
+      "description": "每日16:30分派 hindsight_task 中 open/pending_review 的 backtest/recalibrate/research 任务",
       "enabled": true,
       "createdAtMs": 1779445260000,
       "agentId": "baihu",
@@ -754,8 +754,8 @@
     },
     {
       "id": "hindsight-verified-score-calc-1700",
-      "name": "\u56de\u671b-verified_score\u6279\u91cf\u8ba1\u7b97",
-      "description": "\u6bcf\u65e517:00 \u57fa\u4e8e hindsight_validation \u6279\u91cf\u8ba1\u7b97 verified_score \u5e76\u5199\u56de hindsight_score",
+      "name": "回望-verified_score批量计算",
+      "description": "每日17:00 基于 hindsight_validation 批量计算 verified_score 并写回 hindsight_score",
       "enabled": true,
       "createdAtMs": 1779445260001,
       "agentId": "baihu",
@@ -786,8 +786,8 @@
     },
     {
       "id": "huben-forward-regular",
-      "name": "\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u864e\u8d32\u53d1\u5e16-\u5e38\u89c4\u8f6e\uff1a\u77e5\u8bc6\u661f\u7403\u91c7\u96c6/\u8f6c\u53d1\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 7-21/2 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\uff08\u786e\u5b9a\u6027 exec\uff09\u3002",
+      "name": "虎贲发帖-常规轮",
+      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
@@ -819,8 +819,8 @@
     },
     {
       "id": "huben-forward-final",
-      "name": "\u864e\u8d32\u53d1\u5e16-\u672b\u8f6e\u8865\u53d1",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011\u864e\u8d32\u53d1\u5e16-\u672b\u8f6e\u8865\u53d1\uff1a\u77e5\u8bc6\u661f\u7403\u91c7\u96c6/\u8f6c\u53d1\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u9752\u9f99(qinglong)\uff1b\u8c03\u5ea6 cron `0 23 * * *`\uff0c\u65f6\u533a Asia/Shanghai\uff1bpayload \u7c7b\u578b `agentTurn`\uff08\u786e\u5b9a\u6027 exec\uff09\u3002",
+      "name": "虎贲发帖-末轮补发",
+      "description": "【中文注释】虎贲发帖-末轮补发：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 23 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
@@ -853,7 +853,7 @@
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
       "name": "understand-anything-update-weekly",
-      "description": "\u6bcf\u5468\u65e5\u66f4\u65b0 Understand-Anything \u5019\u9009 checkout\uff1b\u4e0d\u81ea\u52a8\u5207\u6362\u8fd0\u884c\u65f6 symlink\uff0c\u5ba1\u6838\u540e\u518d\u6fc0\u6d3b\u3002",
+      "description": "每周日更新 Understand-Anything 候选 checkout；不自动切换运行时 symlink，审核后再激活。",
       "enabled": true,
       "createdAtMs": 1780305432694,
       "agentId": "baihu",
@@ -886,7 +886,7 @@
     {
       "id": "understand-anything-suggestions-weekly",
       "name": "understand-anything-suggestions-weekly",
-      "description": "\u6bcf\u5468\u65e5\u626b\u63cf\u5f85\u5efa\u56fe\u6216\u56fe\u8fc7\u671f\u4ed3\u5e93\uff0c\u53ea\u8f93\u51fa Understand-Anything \u5019\u9009\u6e05\u5355\uff0c\u4e0d\u81ea\u52a8\u5efa\u56fe\u3002",
+      "description": "每周日扫描待建图或图过期仓库，只输出 Understand-Anything 候选清单，不自动建图。",
       "enabled": true,
       "createdAtMs": 1780319400000,
       "agentId": "baihu",
@@ -918,8 +918,8 @@
     },
     {
       "id": "zsxq-jych-attachment-ingest-1630",
-      "name": "\u77e5\u8bc6\u661f\u7403\u9644\u4ef6\u672c\u5730\u63d0\u53d6+LLM\u6458\u8981",
-      "description": "\u6bcf\u592916:30\u7edf\u4e00\u5904\u7406\u77e5\u8bc6\u661f\u7403 PDF/DOCX/TXT/MP3 \u9644\u4ef6\uff1a\u672c\u5730\u63d0\u53d6\u6587\u672c\uff08pymupdf/docx/mlx-whisper\uff09\uff0c\u7528\u975eGoogle LLM\u751f\u6210\u7ed3\u6784\u5316Markdown\uff0c\u5199\u5165 Wiki raw \u5e76\u5165\u5e93\u3002\u539f NotebookLM \u6d41\u7a0b\u5df2\u4e8e2026-06-23\u672c\u5730\u5316\u3002",
+      "name": "知识星球附件本地提取+LLM摘要",
+      "description": "每天16:30统一处理知识星球 PDF/DOCX/TXT/MP3 附件：本地提取文本（pymupdf/docx/mlx-whisper），用非Google LLM生成结构化Markdown，写入 Wiki raw 并入库。原 NotebookLM 流程已于2026-06-23本地化。",
       "enabled": true,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
@@ -953,7 +953,7 @@
     {
       "id": "skill-regression-gate-daily",
       "name": "Skill Regression Gate Daily",
-      "description": "\u6bcf\u65e5\u8fd0\u884c Hermes \u89c4\u5219/skill \u786e\u5b9a\u6027\u56de\u5f52\u95e8\u7981\uff0c\u9632\u6b62 AGENTS/rules/TOOLS \u7b49\u6cbb\u7406\u6587\u6863\u6f02\u79fb\u3002",
+      "description": "每日运行 Hermes 规则/skill 确定性回归门禁，防止 AGENTS/rules/TOOLS 等治理文档漂移。",
       "enabled": true,
       "createdAtMs": 1780395785818,
       "agentId": "baihu",
@@ -966,7 +966,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "\u6267\u884c Hermes skill/rules regression gate\u3002\n\n\u6b65\u9aa4\uff1a\n1. \u53ea\u7528 exec \u8fd0\u884c\uff1acd /Users/loyuruan/.hermes && python3 scripts/skill_regression_gate.py --write-report --json\n2. \u57fa\u4e8e\u811a\u672c JSON \u8f93\u51fa\u7ed9\u51fa 8 \u884c\u4ee5\u5185\u6458\u8981\uff1astatus\u3001passed/caseCount\u3001failed\u3001reports \u8def\u5f84\u3002\n3. \u5982\u679c\u811a\u672c exit code != 0 \u6216 status != pass\uff0c\u660e\u786e\u6807\u8bb0\u4e3a\u89c4\u5219\u56de\u5f52\u5931\u8d25\uff0c\u5e76\u5217\u51fa\u5931\u8d25 case id\u3002\n4. \u4e0d\u4fee\u6539\u6587\u4ef6\u3001\u4e0d\u5c55\u5f00\u957f\u65e5\u5fd7\u3001\u4e0d\u8fd0\u884c\u989d\u5916 review\u3002",
+        "message": "执行 Hermes skill/rules regression gate。\n\n步骤：\n1. 只用 exec 运行：cd /Users/loyuruan/.hermes && python3 scripts/skill_regression_gate.py --write-report --json\n2. 基于脚本 JSON 输出给出 8 行以内摘要：status、passed/caseCount、failed、reports 路径。\n3. 如果脚本 exit code != 0 或 status != pass，明确标记为规则回归失败，并列出失败 case id。\n4. 不修改文件、不展开长日志、不运行额外 review。",
         "thinking": "off",
         "timeoutSeconds": 300
       },
@@ -982,8 +982,8 @@
     },
     {
       "id": "8ab3eccd-36a3-4099-a0b6-f1c702e31039",
-      "name": "\u81ea\u52a8\u8fdb\u5316\u4efb\u52a1 (dispatcher)",
-      "description": "\u6bcf\u592905:00\u7531 noAgentScript dispatcher \u542f\u52a8 baihu \u6267\u884c\uff1adispatcher \u811a\u672c\u751f\u6210 Brief \u2192 hermes --profile baihu --cli --yolo \u6267\u884c \u2192 \u5199\u5165 wiki record\u3002\u4e0d\u518d\u4f9d\u8d56 cron agent \u5de5\u5177\u9762\u3002",
+      "name": "自动进化任务 (dispatcher)",
+      "description": "每天05:00由 noAgentScript dispatcher 启动 baihu 执行：dispatcher 脚本生成 Brief → hermes --profile baihu --cli --yolo 执行 → 写入 wiki record。不再依赖 cron agent 工具面。",
       "enabled": true,
       "createdAtMs": 1780577952656,
       "agentId": "baihu",
@@ -1017,8 +1017,8 @@
     },
     {
       "id": "44239524-8121-4e73-aca2-e785cdf13262",
-      "name": "\u767d\u864e\u65e5\u5e38\u4ee3\u7801\u5ba1\u67e5",
-      "description": "\u6bcf\u592916:55\u81ea\u52a8\u5ba1\u67e5 hermes workspace \u672a\u63d0\u4ea4\u4ee3\u7801\uff0cpass\u7684commit\uff0c\u6709\u95ee\u9898\u7684\u6e05\u7406",
+      "name": "白虎日常代码审查",
+      "description": "每天16:55自动审查 hermes workspace 未提交代码，pass的commit，有问题的清理",
       "enabled": true,
       "createdAtMs": 1780638455707,
       "agentId": "baihu",
@@ -1031,7 +1031,7 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "## \u4efb\u52a1\uff1aReview \u6574\u4e2a hermes workspace\u672a\u63d0\u4ea4\u4ee3\u7801\u53d8\u52a8\n\n\u5de5\u4f5c\u76ee\u5f55\uff1a`/Users/loyuruan/.hermes`\n\n### Shell \u89c4\u5219\uff08\u5fc5\u987b\u9075\u5b88\uff09\n- \u6240\u6709 `rg`/`grep` \u641c\u7d22\u547d\u4ee4\u672b\u5c3e\u5fc5\u987b\u52a0 `|| true`\uff0c\u7981\u6b62\u56e0\u65e0\u5339\u914d\u7ed3\u679c\u800c\u88ab\u8bef\u5224\u5931\u8d25\n- \u547d\u4ee4\u4e2d\u7528 `2>&1` \u7edf\u4e00\u6536\u96c6 stderr\n\n### \u6b65\u9aa4\n1. `git status && git diff && git diff --cached` \u67e5\u770b\u6240\u6709\u672a\u63d0\u4ea4\u6539\u52a8\n2. \u9010\u4e00\u5ba1\u67e5\u6bcf\u4e2a\u6587\u4ef6/\u6539\u52a8\uff1a\n   - **pass \u7684**\uff1a\u76f4\u63a5 commit\uff08\u5199\u6e05\u695a commit message\uff09\n   - **\u6709\u95ee\u9898\u7684**\uff1a\u6e05\u7406\uff08\u56de\u9000\u6539\u52a8\u3001\u5220\u9664\u65e0\u7528\u6587\u4ef6\u7b49\uff09\uff0c\u5e76\u8bf4\u660e\u95ee\u9898\u539f\u56e0\n   - **\u4e0d\u9700\u5904\u7406\u7684\u63d0\u793a\u6027/\u5143\u6570\u636e\u53d8\u66f4**\uff08\u5982 lastTouchedVersion\u3001lastTouchedAt \u7b49\u81ea\u52a8\u7ef4\u62a4\u5b57\u6bb5\uff09\uff1a\u76f4\u63a5 pass\uff0c\u52ff\u56de\u9000\n3. \u5ba1\u67e5\u91cd\u70b9\uff1a\n   - \u654f\u611f\u4fe1\u606f\u6cc4\u9732\uff08\u7528 `rg \"[A-Za-z0-9]{20,}:\" -- <files> || true` \u626b\u63cf\u65b0\u589e/\u53d8\u66f4\u6587\u4ef6\uff09\n   - bug/\u903b\u8f91\u9519\u8bef/\u810f\u6539\u52a8/\u6d4b\u8bd5\u7f3a\u53e3\n   - \u6539\u52a8\u5408\u7406\u6027\u3001\u5b8c\u6574\u6027\u3001\u526f\u4f5c\u7528\n4. \u6700\u7ec8\u786e\u8ba4 working tree clean\uff08`git status`\uff09\n5. \u6c47\u603b\u8f93\u51fa\uff1a\u5df2 commit \u7684\u5217\u8868 + \u5df2\u6e05\u7406\u7684\u5217\u8868 + \u6e05\u7406\u539f\u56e0\n\n### \u901a\u77e5\u89c4\u5219\n- \u65e0\u672a\u63d0\u4ea4\u6539\u52a8\u65f6\uff1a\u9759\u9ed8\u9000\u51fa\uff08exit 0\uff09\uff0c**\u4e0d\u53d1\u9001\u901a\u77e5**\n- \u6240\u6709\u5ba1\u67e5\u901a\u8fc7\u5e76\u63d0\u4ea4\u540e\uff1a**\u4ec5\u5728\u6709\u5b9e\u8d28\u6027 commit \u65f6\u53d1\u9001\u7b80\u8981\u6c47\u603b**\n- \u53d1\u73b0\u9700\u4eba\u5de5\u4ecb\u5165\u7684\u95ee\u9898\u65f6\uff1a\u53d1\u9001\u544a\u8b66\u5e76\u6807\u6ce8 BLOCKED",
+        "message": "## 任务：Review 整个 hermes workspace未提交代码变动\n\n工作目录：`/Users/loyuruan/.hermes`\n\n### Shell 规则（必须遵守）\n- 所有 `rg`/`grep` 搜索命令末尾必须加 `|| true`，禁止因无匹配结果而被误判失败\n- 命令中用 `2>&1` 统一收集 stderr\n\n### 步骤\n1. `git status && git diff && git diff --cached` 查看所有未提交改动\n2. 逐一审查每个文件/改动：\n   - **pass 的**：直接 commit（写清楚 commit message）\n   - **有问题的**：清理（回退改动、删除无用文件等），并说明问题原因\n   - **不需处理的提示性/元数据变更**（如 lastTouchedVersion、lastTouchedAt 等自动维护字段）：直接 pass，勿回退\n3. 审查重点：\n   - 敏感信息泄露（用 `rg \"[A-Za-z0-9]{20,}:\" -- <files> || true` 扫描新增/变更文件）\n   - bug/逻辑错误/脏改动/测试缺口\n   - 改动合理性、完整性、副作用\n4. 最终确认 working tree clean（`git status`）\n5. 汇总输出：已 commit 的列表 + 已清理的列表 + 清理原因\n\n### 通知规则\n- 无未提交改动时：静默退出（exit 0），**不发送通知**\n- 所有审查通过并提交后：**仅在有实质性 commit 时发送简要汇总**\n- 发现需人工介入的问题时：发送告警并标注 BLOCKED",
         "timeoutSeconds": 1200
       },
       "delivery": {
@@ -1046,8 +1046,8 @@
     },
     {
       "id": "dd274ee2-dd2d-4655-880b-b329544c301f",
-      "name": "\u722c\u866b-\u96ea\u7403\u72ec\u7acb\u7a97\u53e3",
-      "description": "\u722c\u866b-\u96ea\u7403\u72ec\u7acb\u7a97\u53e3\uff1a\u53ea\u8dd1\u96ea\u7403 CDP/browser \u9636\u6bb5\uff1bCRAWLER_SOURCES=none\uff0c\u907f\u514d\u665a\u95f4\u5e38\u89c4\u722c\u866b\u91cd\u590d\u8dd1\u96ea\u7403\u3002",
+      "name": "爬虫-雪球独立窗口",
+      "description": "爬虫-雪球独立窗口：只跑雪球 CDP/browser 阶段；CRAWLER_SOURCES=none，避免晚间常规爬虫重复跑雪球。",
       "enabled": true,
       "createdAtMs": 1780966151868,
       "agentId": "qinglong",
@@ -1078,8 +1078,8 @@
     },
     {
       "id": "aa0a51e3-39e9-4772-9cdc-a6d77441a163",
-      "name": "\u722c\u866b-\u91d1\u65a7\u5934\u79bb\u5cf0\u8865\u9884\u5904\u7406",
-      "description": "\u722c\u866b-\u91d1\u65a7\u5934\u79bb\u5cf0\u8865\u9884\u5904\u7406\uff1a\u53ea\u8865\u672a\u9884\u5904\u7406\u8bb0\u5f55\uff0c\u4e0d\u89e6\u53d1\u5e38\u89c4\u5168\u6e90\u722c\u53d6\u3002",
+      "name": "爬虫-金斧头离峰补预处理",
+      "description": "爬虫-金斧头离峰补预处理：只补未预处理记录，不触发常规全源爬取。",
       "enabled": true,
       "createdAtMs": 1780966152721,
       "agentId": "qinglong",
@@ -1111,7 +1111,7 @@
     },
     {
       "id": "4f870ad3-cf6e-427f-b49b-37b17f24196a",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 01:20",
+      "name": "Wiki 增量路由编译窗口 01:20",
       "enabled": true,
       "createdAtMs": 1780967573615,
       "agentId": "xuanwu",
@@ -1143,7 +1143,7 @@
     },
     {
       "id": "821e3498-85a2-40e3-b145-5a3b8e78c292",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 05:20",
+      "name": "Wiki 增量路由编译窗口 05:20",
       "enabled": true,
       "createdAtMs": 1780967583774,
       "agentId": "xuanwu",
@@ -1175,7 +1175,7 @@
     },
     {
       "id": "715139d4-f863-432c-9686-c764148425ed",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 09:20",
+      "name": "Wiki 增量路由编译窗口 09:20",
       "enabled": true,
       "createdAtMs": 1780967593937,
       "agentId": "xuanwu",
@@ -1207,7 +1207,7 @@
     },
     {
       "id": "bed995a5-962f-4a80-933e-7ba9b466f7e9",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 13:20",
+      "name": "Wiki 增量路由编译窗口 13:20",
       "enabled": true,
       "createdAtMs": 1780967603488,
       "agentId": "xuanwu",
@@ -1239,7 +1239,7 @@
     },
     {
       "id": "f0533c96-c285-4a78-a46f-5e5700b93e64",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 17:20",
+      "name": "Wiki 增量路由编译窗口 17:20",
       "enabled": true,
       "createdAtMs": 1780967614309,
       "agentId": "xuanwu",
@@ -1271,7 +1271,7 @@
     },
     {
       "id": "9a016110-cf1b-43c9-acd4-00afaff68588",
-      "name": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1\u7a97\u53e3 21:20",
+      "name": "Wiki 增量路由编译窗口 21:20",
       "enabled": true,
       "createdAtMs": 1780967623958,
       "agentId": "xuanwu",
@@ -1303,8 +1303,8 @@
     },
     {
       "id": "68f17d30-5b09-471a-94bd-9087b67428e8",
-      "name": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b-08:45\uff08\u7384\u6b66\u589e\u91cf-\u65e9\u95f4\uff09",
-      "description": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u7f16\u8bd1",
+      "name": "每日信息汇总-08:45（玄武增量-早间）",
+      "description": "每日信息汇总增量编译",
       "enabled": true,
       "createdAtMs": 1781007187188,
       "agentId": "xuanwu",
@@ -1336,8 +1336,8 @@
     },
     {
       "id": "d2a1df47-44d2-4515-83e0-b865140cec4f",
-      "name": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b-12:25\uff08\u7384\u6b66\u589e\u91cf-\u4e2d\u5348\uff09",
-      "description": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u7f16\u8bd1",
+      "name": "每日信息汇总-12:25（玄武增量-中午）",
+      "description": "每日信息汇总增量编译",
       "enabled": true,
       "createdAtMs": 1781007188031,
       "agentId": "xuanwu",
@@ -1369,8 +1369,8 @@
     },
     {
       "id": "97ed15dc-c3c7-4617-84ed-433c7228e8aa",
-      "name": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b-20:30\uff08\u7384\u6b66\u589e\u91cf-\u665a\u95f4\uff09",
-      "description": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b\u589e\u91cf\u7f16\u8bd1",
+      "name": "每日信息汇总-20:30（玄武增量-晚间）",
+      "description": "每日信息汇总增量编译",
       "enabled": true,
       "createdAtMs": 1781007188870,
       "agentId": "xuanwu",
@@ -1402,8 +1402,8 @@
     },
     {
       "id": "wiki-route-22-20-final",
-      "name": "Wiki \u7f16\u8bd1-\u5168\u7b49\u7ea7\u8def\u7531 \u7a97\u53e3 22:20",
-      "description": "Wiki \u589e\u91cf\u8def\u7531\u7f16\u8bd1 22:20 \u2014 \u5168\u7b49\u7ea7\u8def\u7531 \u6a21\u578b\uff0c--tiers all",
+      "name": "Wiki 编译-全等级路由 窗口 22:20",
+      "description": "Wiki 增量路由编译 22:20 — 全等级路由 模型，--tiers all",
       "enabled": true,
       "createdAtMs": 1781056160255,
       "agentId": "xuanwu",
@@ -1435,8 +1435,8 @@
     },
     {
       "id": "wiki-daily-info-essay-retention-cleanup-saturday",
-      "name": "\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b compiled 30\u5929\u6e05\u7406\uff08\u5468\u516d\uff09",
-      "description": "\u6bcf\u5468\u516d\u6e05\u7406 finance/compiled/\u6bcf\u65e5\u4fe1\u606f\u6c47\u603b \u4e2d\u8d85\u8fc7\u8fd130\u5929\u4fdd\u7559\u7a97\u53e3\u7684 compiled Wiki\uff1braw \u6587\u4ef6\u6c38\u4e45\u4fdd\u7559\u3002",
+      "name": "每日信息汇总 compiled 30天清理（周六）",
+      "description": "每周六清理 finance/compiled/每日信息汇总 中超过近30天保留窗口的 compiled Wiki；raw 文件永久保留。",
       "enabled": true,
       "createdAtMs": 1780412055742,
       "agentId": "xuanwu",
@@ -1468,7 +1468,7 @@
     },
     {
       "id": "a8fc70e87d0d",
-      "name": "\u8bc4\u5206\u6548\u679c\u9a8c\u8bc1-\u95ed\u73af",
+      "name": "评分效果验证-闭环",
       "skills": [],
       "skill": null,
       "schedule": {
@@ -1486,7 +1486,7 @@
       },
       "payload": {
         "kind": "agentTurn",
-        "message": "\u4f60\u662f SupremeFormless \u8bc4\u5206\u6548\u679c\u9a8c\u8bc1\u95ed\u73af agent\u3002\u6bcf\u665a\u8bc4\u5206\u518d\u5e73\u8861\uff0820:30\uff09\u8dd1\u5b8c\u540e\uff0c\u81ea\u52a8\u5206\u6790\u65b0\u65e7\u8bc4\u5206\u4e0e\u5b9e\u9645\u6da8\u8dcc\u7684\u76f8\u5173\u6027\uff0c\u8f93\u51fa\u7ed3\u6784\u5316\u9a8c\u8bc1\u62a5\u544a\u3002\n\n## \u6b65\u9aa4\n\n1. \u8fde\u63a5\u6570\u636e\u5e93\u83b7\u53d6\u6700\u65b0\u8bc4\u5206\u548c\u884c\u60c5\u6570\u636e\uff1a\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# \u627e\u6700\u8fd1 2 \u4e2a\u4ea4\u6613\u65e5\u7684 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # \u6700\u65b0\nd_prev = dates[1]   # \u524d\u4e00\u4e2a\n\n# \u6700\u65b0\u8bc4\u5206\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1\u65e5\u30012\u65e5\u30014\u65e5\u6da8\u8dcc\nfor label, d1, d2 in [('1\u65e5', d_prev, d_today), ('2\u65e5', dates[2] if len(dates)>2 else d_prev, d_today), ('4\u65e5', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # \u76f8\u5173\u6027\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: \u6837\u672c\u4e0d\u8db3 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # \u5206\u6876\u80dc\u7387\n    print(f'\\n{label} \u5206\u6876\u80dc\u7387:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# \u8bc4\u5206\u5206\u5e03\nprint('\\n\u8bc4\u5206\u5206\u5e03:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# \u56de\u671b\u8868\u72b6\u6001\nprint('\\n\u56de\u671b\u8868\u884c\u6570:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. \u8f93\u51fa\u683c\u5f0f\uff1a\n```\n\ud83d\udcca \u8bc4\u5206\u6548\u679c\u9a8c\u8bc1\u62a5\u544a\uff08{\u65e5\u671f}\uff09\n\n## \u76f8\u5173\u6027\uff08\u5bf9\u6bd4\u57fa\u51c6\uff1a\u65e7\u8bc4\u5206 1\u65e5=0.029, 4\u65e5=0.355\uff09\n| \u7a97\u53e3 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1\u65e5  | ... | ... | ... | ... |\n| 2\u65e5  | ... | ... | ... | ... |\n| 4\u65e5  | ... | ... | ... | ... |\n\n## \u5206\u6876\u80dc\u7387\uff08{\u6700\u65b0\u7a97\u53e3}\uff09\n| \u6876 | n | \u80dc\u7387 | \u5747\u6da8 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## \u8bc4\u5206\u5206\u5e03\n| \u7ef4\u5ea6 | \u5747\u503c | \u6807\u51c6\u5dee | \u8303\u56f4 |\n|------|------|--------|------|\n...\n\n## \u56de\u671b\u72b6\u6001\n- hindsight_claim: N\u884c\n- hindsight_task: N\u884c\n\n## \u7ed3\u8bba\n{\u4e00\u53e5\u8bdd\u603b\u7ed3\uff1a\u6539\u5584/\u6301\u5e73/\u9000\u6b65\uff0c\u5173\u952e\u6307\u6807\u53d8\u5316}\n```\n\n3. \u5bf9\u6bd4\u57fa\u51c6\uff082026-06-12 \u6539\u52a8\u524d\u7684\u65e7\u6570\u636e\uff09\uff1a\n- 1\u65e5 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4\u65e5 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- \u9ad8\u5206\u6876(60+) 4\u65e5\u80dc\u7387=88.9%, \u5747\u6da8=+7.41%\n\n\u5982\u679c total_corr \u6301\u7eed\u4f4e\u4e8e 0.10 \u8d85\u8fc7 3 \u4e2a\u4ea4\u6613\u65e5\uff0c\u5728\u7ed3\u8bba\u4e2d\u6807\u6ce8 \u26a0\ufe0f \u9700\u8981\u8c03\u4f18\u3002\n\u5982\u679c\u56de\u671b\u8868\u4ecd\u4e3a 0 \u884c\uff0c\u6807\u6ce8 \u26a0\ufe0f \u56de\u671b\u95ed\u73af\u672a\u542f\u52a8\u3002",
+        "message": "你是 SupremeFormless 评分效果验证闭环 agent。每晚评分再平衡（20:30）跑完后，自动分析新旧评分与实际涨跌的相关性，输出结构化验证报告。\n\n## 步骤\n\n1. 连接数据库获取最新评分和行情数据：\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 找最近 2 个交易日的 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # 最新\nd_prev = dates[1]   # 前一个\n\n# 最新评分\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1日、2日、4日涨跌\nfor label, d1, d2 in [('1日', d_prev, d_today), ('2日', dates[2] if len(dates)>2 else d_prev, d_today), ('4日', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # 相关性\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: 样本不足 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # 分桶胜率\n    print(f'\\n{label} 分桶胜率:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# 评分分布\nprint('\\n评分分布:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# 回望表状态\nprint('\\n回望表行数:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. 输出格式：\n```\n📊 评分效果验证报告（{日期}）\n\n## 相关性（对比基准：旧评分 1日=0.029, 4日=0.355）\n| 窗口 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1日  | ... | ... | ... | ... |\n| 2日  | ... | ... | ... | ... |\n| 4日  | ... | ... | ... | ... |\n\n## 分桶胜率（{最新窗口}）\n| 桶 | n | 胜率 | 均涨 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## 评分分布\n| 维度 | 均值 | 标准差 | 范围 |\n|------|------|--------|------|\n...\n\n## 回望状态\n- hindsight_claim: N行\n- hindsight_task: N行\n\n## 结论\n{一句话总结：改善/持平/退步，关键指标变化}\n```\n\n3. 对比基准（2026-06-12 改动前的旧数据）：\n- 1日 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4日 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- 高分桶(60+) 4日胜率=88.9%, 均涨=+7.41%\n\n如果 total_corr 持续低于 0.10 超过 3 个交易日，在结论中标注 ⚠️ 需要调优。\n如果回望表仍为 0 行，标注 ⚠️ 回望闭环未启动。",
         "thinking": "off",
         "timeoutSeconds": 1200
       },
@@ -1495,7 +1495,7 @@
     },
     {
       "id": "0b1d13eceee1",
-      "name": "\u56de\u671b\u95ed\u73af\u5065\u5eb7\u68c0\u67e5",
+      "name": "回望闭环健康检查",
       "skills": [],
       "skill": null,
       "schedule": {
@@ -1524,7 +1524,7 @@
     },
     {
       "id": "d24893ab9e12",
-      "name": "\u8bc4\u5206\u8d28\u91cf\u5468\u62a5-\u95ed\u73af",
+      "name": "评分质量周报-闭环",
       "skills": [],
       "skill": null,
       "schedule": {
@@ -1554,8 +1554,8 @@
     },
     {
       "id": "zsxq-notebooklm-md-ingest-2200",
-      "name": "\u77e5\u8bc6\u661f\u7403\u9644\u4ef6\u672c\u5730\u63d0\u53d6\u5165\u5e93\uff08\u5df2\u7981\u7528\uff0c16:30\u5df2\u5168\u6d41\u7a0b\u5b8c\u6210\uff09",
-      "description": "\u5df2\u7981\u7528\u3002\u539f\u4e3aNotebookLM\u5f02\u6b65\u7ed3\u679c\u56de\u8bfb\uff0c\u672c\u5730\u5316\u540e16:30\u5df2\u4e00\u6b21\u6027\u5b8c\u6210\u63d0\u53d6+\u6458\u8981+\u5165\u5e93\uff0c\u65e0\u9700\u4e8c\u6b21\u56de\u8bfb\u3002",
+      "name": "知识星球附件本地提取入库（已禁用，16:30已全流程完成）",
+      "description": "已禁用。原为NotebookLM异步结果回读，本地化后16:30已一次性完成提取+摘要+入库，无需二次回读。",
       "enabled": false,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
@@ -1588,8 +1588,8 @@
     },
     {
       "id": "github-ai-hotspots-1520",
-      "name": "GitHub AI\u70ed\u70b9\u722c\u866b",
-      "description": "\u6bcf\u65e515:20\u6293\u53d6GitHub AI/LLM/Agent/MCP\u70ed\u70b9\u4e0e\u6700\u65b0\u8fdb\u5c55\uff0c\u5199\u5165 ai/compiled/09-AI\u70ed\u70b9\u4e0e\u4fe1\u606f/YYYY-MM-DD.md\u3002",
+      "name": "GitHub AI热点爬虫",
+      "description": "每日15:20抓取GitHub AI/LLM/Agent/MCP热点与最新进展，写入 ai/compiled/09-AI热点与信息/YYYY-MM-DD.md。",
       "enabled": true,
       "createdAtMs": 1781412505007,
       "agentId": "baihu",
@@ -1618,8 +1618,8 @@
     },
     {
       "id": "retail-sentiment-a-share-1210",
-      "name": "A\u80a1\u6563\u6237\u60c5\u7eea\u722c\u866b-\u5348\u95f4",
-      "description": "\u6bcf\u65e512:10\u6293\u53d6\u5c0f\u7ea2\u4e66\u548c\u96ea\u7403A\u80a1\u76f8\u5173\u8ba8\u8bba\uff0c\u5199\u5165 finance/compiled/\u6563\u6237\u60c5\u7eea/YYYY-MM-DD.md \u7684 midday \u6bb5\u3002",
+      "name": "A股散户情绪爬虫-午间",
+      "description": "每日12:10抓取小红书和雪球A股相关讨论，写入 finance/compiled/散户情绪/YYYY-MM-DD.md 的 midday 段。",
       "enabled": true,
       "createdAtMs": 1781412505007,
       "agentId": "baihu",
@@ -1648,8 +1648,8 @@
     },
     {
       "id": "retail-sentiment-a-share-1700",
-      "name": "A\u80a1\u6563\u6237\u60c5\u7eea\u722c\u866b-\u665a\u95f4",
-      "description": "\u6bcf\u65e517:00\u6293\u53d6\u5c0f\u7ea2\u4e66\u548c\u96ea\u7403A\u80a1\u76f8\u5173\u8ba8\u8bba\uff0c\u5199\u5165 finance/compiled/\u6563\u6237\u60c5\u7eea/YYYY-MM-DD.md \u7684 evening \u6bb5\u3002",
+      "name": "A股散户情绪爬虫-晚间",
+      "description": "每日17:00抓取小红书和雪球A股相关讨论，写入 finance/compiled/散户情绪/YYYY-MM-DD.md 的 evening 段。",
       "enabled": true,
       "createdAtMs": 1781412505007,
       "agentId": "baihu",
@@ -1678,7 +1678,7 @@
     {
       "id": "unified-upgrader-weekly",
       "name": "Unified Upgrader Weekly",
-      "description": "\u6bcf\u5468\u516d 07:00 \u7edf\u4e00\u68c0\u6d4b\u5e76\u6309\u7ec4\u4ef6\u7b56\u7565\u66f4\u65b0\u65e5\u5e38\u4f7f\u7528 skill/plugin/app/tooling (32 \u7ec4\u4ef6)",
+      "description": "每周六 07:00 统一检测并按组件策略更新日常使用 skill/plugin/app/tooling (32 组件)",
       "enabled": true,
       "createdAtMs": 1781415489473,
       "agentId": "baihu",
@@ -1709,8 +1709,8 @@
     },
     {
       "id": "fusion-pending-drain",
-      "name": "Fusion Pending Drain\uff08\u6bcf 30 \u5206\u949f\u878d\u5408 pending \u961f\u5217\uff09",
-      "description": "\u6bcf 30 \u5206\u949f\u81ea\u52a8\u8dd1 fusion_write auto_confirm + retry_pending\uff0c\u907f\u514d pending \u961f\u5217\u5806\u79ef\uff1bpending=0 \u65f6\u9759\u9ed8\u3002\u4fee\u8865 2026-06-16 \u53d1\u73b0\u7684 fusion \u7ba1\u9053\u7ed3\u6784\u6027\u8c03\u5ea6\u7f3a\u5931",
+      "name": "Fusion Pending Drain（每 30 分钟融合 pending 队列）",
+      "description": "每 30 分钟自动跑 fusion_write auto_confirm + retry_pending，避免 pending 队列堆积；pending=0 时静默。修补 2026-06-16 发现的 fusion 管道结构性调度缺失",
       "enabled": true,
       "createdAtMs": 1781578800000,
       "agentId": "xuanwu",
@@ -1809,7 +1809,7 @@
     {
       "id": "codex-health-check-daily",
       "name": "codex-health-check-daily",
-      "description": "\u3010\u4e2d\u6587\u6ce8\u91ca\u3011codex-health-check-daily\uff1a\u6bcf\u65e5 Codex OAuth \u5065\u5eb7\u68c0\u67e5\uff08\u65e9 02:00 Asia/Shanghai\uff09\uff1b\u542f\u7528\uff1b\u6267\u884c\u89d2\u8272 \u767d\u864e(baihu)\uff1b\u8c03\u5ea6 cron 0 2 * * *\uff0c\u65f6\u533a Asia/Shanghai\uff1b\u5165\u53e3\u4e3a exec shell \u547d\u4ee4\u3002\u65e9\u4e8e Tushare 18:05 \u4e0e\u65e5\u5fd7\u6e05\u7406 03:15 \u542f\u52a8\uff0c\u907f\u514d\u4e0e\u4e0b\u6e38\u5de5\u4f5c\u6d41\u7ade\u4e89\uff1b\u65e9\u4e8e RAINEVO/finance daily-brief 08:00 + change-push 2h \u5468\u671f (\u9996\u6b21 06:00)\uff0c\u7ed9 Codex OAuth \u6545\u969c\u7559 4h \u4fee\u590d\u7a97\u53e3\u3002\u811a\u672c\u6765\u6e90\uff1acommit 87a40002 (2026-06-19 F3)\u3002",
+      "description": "【中文注释】codex-health-check-daily：每日 Codex OAuth 健康检查（早 02:00 Asia/Shanghai）；启用；执行角色 白虎(baihu)；调度 cron 0 2 * * *，时区 Asia/Shanghai；入口为 exec shell 命令。早于 Tushare 18:05 与日志清理 03:15 启动，避免与下游工作流竞争；早于 RAINEVO/finance daily-brief 08:00 + change-push 2h 周期 (首次 06:00)，给 Codex OAuth 故障留 4h 修复窗口。脚本来源：commit 87a40002 (2026-06-19 F3)。",
       "enabled": true,
       "createdAtMs": 1781903905828,
       "agentId": "baihu",
@@ -1839,7 +1839,7 @@
     {
       "id": "d9ff8cf23b33",
       "name": "rainevo-provider-full-check",
-      "prompt": "## Rainevo Memory Provider \u5065\u5eb7\u68c0\u67e5\uff08\u5b8c\u6574\u7248 \u00b7 \u5de5\u4f5c\u65e5 09:00\uff09\n\n\u68c0\u67e5 Rainevo Memory Provider \u662f\u5426\u6b63\u5e38\u8fd0\u884c\uff0c\u751f\u6210\u5b8c\u6574\u5065\u5eb7\u62a5\u544a\u3002\n\n### \u68c0\u67e5\u9879\uff087 \u9879\uff09\n\n1. **gbrain \u57fa\u7840\u67e5\u8be2**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 5\n   ```\n   \u9a8c\u8bc1 gbrain \u80fd\u6b63\u5e38\u54cd\u5e94\uff0c\u68c0\u67e5\u8fd4\u56de\u7ed3\u679c\u7684 score / slug \u683c\u5f0f\u662f\u5426\u6b63\u5e38\u3002\n\n2. **hermes-session \u9875\u9762\u7edf\u8ba1**\n   ```\n   gbrain stats\n   ```\n   \u4ece pages_by_type \u4e2d\u63d0\u53d6 \"hermes-session\" \u7684\u8ba1\u6570\uff0c\u8bb0\u5f55\u5f53\u524d\u9875\u9762\u603b\u91cf\u3002\n\n3. **\u65e5\u5fd7\u68c0\u67e5**\n   ```\n   ls -lt ~/.hermes/logs/ | head -5\n   grep \"rainevo\\|RainevoMemoryProvider\\|prefetch\\|sync_turn\" ~/.hermes/logs/ 2>/dev/null | tail -20\n   ```\n   \u68c0\u67e5\u6700\u8fd1\u65e5\u5fd7\u6587\u4ef6\uff0c\u9a8c\u8bc1 prefetch/sync_turn \u8c03\u7528\u75d5\u8ff9\u3002\n\n4. **gbrain \u81ea\u8eab\u5065\u5eb7\u68c0\u67e5**\n   ```\n   gbrain doctor \u6216 gbrain health\n   ```\n   \u8fd0\u884c gbrain \u81ea\u68c0\u547d\u4ee4\uff0c\u68c0\u67e5 gbrain \u81ea\u8eab\u662f\u5426\u5065\u5eb7\u3002\n\n5. **3 \u65e5 hermes-session \u9875\u9762\u589e\u957f\u8d8b\u52bf**\n   \u7edf\u8ba1\u6700\u8fd1 3 \u5929\uff08\u524d\u5929\u2192\u6628\u5929\u2192\u4eca\u5929\uff09hermes-session \u9875\u9762\u6570\u7684\u53d8\u5316\u8d8b\u52bf\uff1a\n   - \u5bf9\u6bd4\u6bcf\u65e5 pages_by_type \u4e2d hermes-session \u8ba1\u6570\n   - \u5224\u65ad\u662f\u5426\u6709\u8fde\u7eed\u65e0\u589e\u957f\u7684\u60c5\u51b5\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n6. **\u65e5\u5fd7\u5f02\u5e38\u7edf\u8ba1\uff08\u6700\u8fd1 24h\uff09**\n   ```\n   grep -c \"Rainevo.*failed\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   ```\n   \u5206\u522b\u7edf\u8ba1 failed / error / warning \u6570\u91cf\u3002\n\n7. **\u65e5\u5fd7\u4e2d\u6700\u8fd1 5 \u6761\u5f02\u5e38\u8be6\u60c5**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### \u7ed3\u8bba\u6807\u51c6\n- \u2705 **\u6b63\u5e38**\uff1a\u9875\u9762\u6570 > 0\uff0c\u6700\u8fd1 24h \u6709\u5199\u5165\uff0c\u5f02\u5e38\u6570 == 0\uff0cgbrain health \u6b63\u5e38\n- \u26a0\ufe0f **\u5173\u6ce8**\uff1a\u8fde\u7eed 3 \u5929\u65e0\u589e\u957f\uff0c\u6216\u5f02\u5e38\u6570 1-5\n- \ud83d\udea8 **\u5f02\u5e38**\uff1a\u8fde\u7eed\u5931\u8d25\u6570 > 5\uff0c\u6216 gbrain health \u5f02\u5e38\n- \u7ed3\u8bba\u4e2d\u5217\u51fa\uff1a\u9875\u9762\u6570 / \u6700\u8fd1\u5199\u5165\u65f6\u95f4 / 3\u65e5\u8d8b\u52bf / \u5f02\u5e38\u6570 / gbrain \u72b6\u6001",
+      "prompt": "## Rainevo Memory Provider 健康检查（完整版 · 工作日 09:00）\n\n检查 Rainevo Memory Provider 是否正常运行，生成完整健康报告。\n\n### 检查项（7 项）\n\n1. **gbrain 基础查询**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 5\n   ```\n   验证 gbrain 能正常响应，检查返回结果的 score / slug 格式是否正常。\n\n2. **hermes-session 页面统计**\n   ```\n   gbrain stats\n   ```\n   从 pages_by_type 中提取 \"hermes-session\" 的计数，记录当前页面总量。\n\n3. **日志检查**\n   ```\n   ls -lt ~/.hermes/logs/ | head -5\n   grep \"rainevo\\|RainevoMemoryProvider\\|prefetch\\|sync_turn\" ~/.hermes/logs/ 2>/dev/null | tail -20\n   ```\n   检查最近日志文件，验证 prefetch/sync_turn 调用痕迹。\n\n4. **gbrain 自身健康检查**\n   ```\n   gbrain doctor 或 gbrain health\n   ```\n   运行 gbrain 自检命令，检查 gbrain 自身是否健康。\n\n5. **3 日 hermes-session 页面增长趋势**\n   统计最近 3 天（前天→昨天→今天）hermes-session 页面数的变化趋势：\n   - 对比每日 pages_by_type 中 hermes-session 计数\n   - 判断是否有连续无增长的情况\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n6. **日志异常统计（最近 24h）**\n   ```\n   grep -c \"Rainevo.*failed\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   ```\n   分别统计 failed / error / warning 数量。\n\n7. **日志中最近 5 条异常详情**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### 结论标准\n- ✅ **正常**：页面数 > 0，最近 24h 有写入，异常数 == 0，gbrain health 正常\n- ⚠️ **关注**：连续 3 天无增长，或异常数 1-5\n- 🚨 **异常**：连续失败数 > 5，或 gbrain health 异常\n- 结论中列出：页面数 / 最近写入时间 / 3日趋势 / 异常数 / gbrain 状态",
       "skills": [],
       "skill": null,
       "model": null,
@@ -1873,7 +1873,7 @@
     {
       "id": "3676c1c8c9c3",
       "name": "rainevo-provider-quick-check",
-      "prompt": "## Rainevo Provider \u5feb\u901f\u68c0\u67e5\uff08\u6bcf 6h\uff09\n\n\u7b80\u77ed\u5065\u5eb7\u68c0\u67e5\uff0c\u53ea\u67e5 3 \u9879\u6838\u5fc3\u6307\u6807\u3002\n\n### \u68c0\u67e5\u9879\n\n1. **hermes-session \u9875\u9762\u6570**\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n2. **\u6700\u8fd1\u5199\u5165**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 3\n   ```\n\n3. **\u5f02\u5e38\u65e5\u5fd7\uff08\u6700\u8fd1 24h\uff09**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\\|Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### \u7ed3\u8bba\n- \u9875\u9762\u6570 / \u6700\u8fd1\u5199\u5165\u65e5\u671f / \u5f02\u5e38\u6570\n- \u2705 \u6b63\u5e38 / \u26a0\ufe0f \u5f02\u5e38\uff08\u63cf\u8ff0\uff09\n- \u7b80\u77ed\u4e00\u53e5\u8bdd\u5224\u65ad\u5373\u53ef",
+      "prompt": "## Rainevo Provider 快速检查（每 6h）\n\n简短健康检查，只查 3 项核心指标。\n\n### 检查项\n\n1. **hermes-session 页面数**\n   ```\n   gbrain stats | grep hermes-session\n   ```\n\n2. **最近写入**\n   ```\n   gbrain query --query \"hermes-session crystallization\" --limit 3\n   ```\n\n3. **异常日志（最近 24h）**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\\|Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### 结论\n- 页面数 / 最近写入日期 / 异常数\n- ✅ 正常 / ⚠️ 异常（描述）\n- 简短一句话判断即可",
       "skills": [],
       "skill": null,
       "model": null,
@@ -1993,7 +1993,7 @@
     {
       "id": "9d76dc1a74b2",
       "name": "wiki-review-notify",
-      "prompt": "\u4f60\u662f wiki-review \u81ea\u52a8\u95ed\u73af agent\u3002\u6bcf\u6b21\u8fd0\u884c\u6267\u884c\u4ee5\u4e0b\u6b65\u9aa4\uff1a\n\n1. \u8fd0\u884c\u68c0\u6d4b\u547d\u4ee4\u83b7\u53d6 stale \u9875\u9762\uff1a\ncd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>/dev/null\n\n2. \u89e3\u6790 JSON \u8f93\u51fa\uff0c\u68c0\u67e5 total_stale \u5b57\u6bb5\u3002\n\n3. \u5982\u679c total_stale == 0 \u6216\u547d\u4ee4\u5931\u8d25\uff1a\n   \u8f93\u51fa\"\u4eca\u65e5\u65e0\u5f85\u5ba1 wiki \u9875\u9762\"\u5373\u53ef\uff08cron \u4f1a\u9759\u9ed8\u4e0d\u63a8\u9001\uff09\u3002\n\n4. \u5982\u679c total_stale > 0\uff1a\n   a. \u5c06 stale \u9875\u9762\u5217\u8868\u5199\u5165 Brief \u6587\u4ef6 /tmp/xuanwu_wiki_review_brief.md\uff0c\u683c\u5f0f\u5982\u4e0b\uff1a\n\n## Brief: \u5ba1\u67e5 wiki compiled \u5f85\u5ba1\u9875\u9762\uff08>14\u5929\u672a\u5ba1\uff09\n\n\u4f60\u662f\u7384\u6b66(xuanwu)\u3002\u8bf7\u5ba1\u67e5\u4ee5\u4e0b wiki compiled \u9875\u9762\u3002\n\n## \u5f85\u5ba1\u9875\u9762\n{\u4ece JSON \u7684 top_stale \u89e3\u6790\uff0c\u6bcf\u6761\u5305\u542b domain\u3001path\u3001stale_days\u3001updated}\n\n## \u5ba1\u67e5\u8981\u6c42\n- \u8bfb\u6bcf\u7bc7 compiled \u9875\u9762\u5185\u5bb9\uff0c\u5224\u65ad\u662f\u5426\u4ecd\u51c6\u786e\u6709\u6548\n- \u6709\u6548\uff1a\u66f4\u65b0 frontmatter updated \u4e3a\u4eca\u5929\uff0c\u6dfb\u52a0 reviewed_at: <\u7528\u5b9e\u9645\u8fd0\u884c\u65e5\u671f>\n- \u8fc7\u65f6\uff1a\u6807\u8bb0\u9700\u91cd\u7f16\u5e76\u8bf4\u660e\u539f\u56e0\n- raw \u7f3a\u5931\uff1a\u4e0d\u5220 compiled\uff0c\u6807\"raw \u7f3a\u5931\uff0c\u4fdd\u7559\u4e3a\u5386\u53f2\"\n\n## \u8fb9\u754c\n- \u53ea\u6539 frontmatter \u65f6\u95f4\u6233\uff0c\u4e0d\u6539\u6b63\u6587\n- MacClaw \u6570\u636e\u4e0d\u8d70 git\n- \u4e2d\u6587\u56de\u590d\n- \u6c47\u62a5\u683c\u5f0f\uff1a\u6bcf\u9875\u8def\u5f84 + \u72b6\u6001emoji(\u2705\u5df2\u5ba1/\ud83d\udd04\u9700\u91cd\u7f16/\u23ed\ufe0f\u8df3\u8fc7) + \u7406\u7531 + \u603b\u8ba1\n\n   b. \u6d3e\u7384\u6b66\u6267\u884c\uff1a\u8fd0\u884c hermes --profile xuanwu chat -Q -q \"$(cat /tmp/xuanwu_wiki_review_brief.md)\"\n   c. \u7b49\u7384\u6b66\u5b8c\u6210\uff0c\u8bfb\u53d6\u7ed3\u679c\n   d. \u751f\u6210\u6458\u8981\u8f93\u51fa\uff08N \u7bc7\u5f85\u5ba1\uff0c\u5404\u72b6\u6001\u8ba1\u6570\uff09\uff0c\u4f5c\u4e3a cron \u6700\u7ec8\u6d88\u606f\u63a8\u9001\u5230\u98de\u4e66",
+      "prompt": "你是 wiki-review 自动闭环 agent。每次运行执行以下步骤：\n\n1. 运行检测命令获取 stale 页面：\ncd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>/dev/null\n\n2. 解析 JSON 输出，检查 total_stale 字段。\n\n3. 如果 total_stale == 0 或命令失败：\n   输出\"今日无待审 wiki 页面\"即可（cron 会静默不推送）。\n\n4. 如果 total_stale > 0：\n   a. 将 stale 页面列表写入 Brief 文件 /tmp/xuanwu_wiki_review_brief.md，格式如下：\n\n## Brief: 审查 wiki compiled 待审页面（>14天未审）\n\n你是玄武(xuanwu)。请审查以下 wiki compiled 页面。\n\n## 待审页面\n{从 JSON 的 top_stale 解析，每条包含 domain、path、stale_days、updated}\n\n## 审查要求\n- 读每篇 compiled 页面内容，判断是否仍准确有效\n- 有效：更新 frontmatter updated 为今天，添加 reviewed_at: <用实际运行日期>\n- 过时：标记需重编并说明原因\n- raw 缺失：不删 compiled，标\"raw 缺失，保留为历史\"\n\n## 边界\n- 只改 frontmatter 时间戳，不改正文\n- macwiki 数据不走 git\n- 中文回复\n- 汇报格式：每页路径 + 状态emoji(✅已审/🔄需重编/⏭️跳过) + 理由 + 总计\n\n   b. 派玄武执行：运行 hermes --profile xuanwu chat -Q -q \"$(cat /tmp/xuanwu_wiki_review_brief.md)\"\n   c. 等玄武完成，读取结果\n   d. 生成摘要输出（N 篇待审，各状态计数），作为 cron 最终消息推送到飞书",
       "skills": [],
       "skill": null,
       "model": null,
@@ -2028,7 +2028,7 @@
     },
     {
       "id": "983573625640",
-      "name": "\u722c\u866b-preprocess-batch-\u515c\u5e95",
+      "name": "爬虫-preprocess-batch-兜底",
       "prompt": "batch preprocess: serial consume news_data items without llm_preprocess",
       "skills": [],
       "skill": null,
@@ -2054,6 +2054,39 @@
       "enabled_toolsets": null,
       "workdir": null,
       "fire_claim": null
+    },
+    {
+      "id": "wiki-backup-weekly-sat-0100",
+      "name": "wiki-backup-weekly",
+      "description": "每周六 01:00 把 macwiki + macraw 备份到外置硬盘（/Volumes/OpenClawModelTuningData/hermes-archive/wiki-weekly-backups/），保留最近 8 周。外置硬盘未挂载时静默跳过。",
+      "enabled": true,
+      "createdAtMs": 1782215281022,
+      "agentId": "baihu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 1 * * 6",
+        "display": "0 1 * * 6"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/wiki-backup-weekly-sat-0100.sh without LLM.",
+        "command_sha256": "919222be279a82894b6e0a06be013d353147f5a305955f3c7f6a875abe311e20",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/wiki-backup-weekly-sat-0100.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/wiki-backup-weekly-sat-0100.sh",
+      "schedule_display": "0 1 * * 6"
     }
   ]
 }

@@ -144,7 +144,7 @@ memory 写"hermes-agent 仓库（/Users/loyuruan/hermes-agent）"——**这是�
 
 ### P3 — profiles/<x>/SOUL.md 不入 git
 
-按主公规则（2026-06-14 明确）：`profiles/`、`MacClaw`、`prompts/` 在 .gitignore → **不** commit，**不** review。
+按主公规则（2026-06-14 明确）：`profiles/`、`macwiki`、`prompts/` 在 .gitignore → **不** commit，**不** review。
 
 改 zhuque SOUL.md 等 profile SOUL 时，**改**是必须改的（runtime 生效），但**不**入 commit——commit msg 里**显式提及** "profiles/zhuque/SOUL.md 同步（.gitignore）" 让主公看到。
 
@@ -310,7 +310,7 @@ cd ~/.hermes && \
 
 ### P13 — 仓库遗留 M / ?? 的预分类：跳过 gitignored 与运行时字段（2026-06-16 实战）
 
-**坑**：派工预分类时如果把 `cron/jobs.json` runtime 噪声、`.gitignore` 排除目录（如 `skills/rainevo/memory/MacClaw/`、`state/`、`reports/`）当作主题让白虎审查 → 白虎在 brief 里写"runtime 字段不 commit"绕一圈，浪费一次审查 + 走 git 时仍可能误 commit。
+**坑**：派工预分类时如果把 `cron/jobs.json` runtime 噪声、`.gitignore` 排除目录（如 `skills/rainevo/memory/macwiki/`、`state/`、`reports/`）当作主题让白虎审查 → 白虎在 brief 里写"runtime 字段不 commit"绕一圈，浪费一次审查 + 走 git 时仍可能误 commit。
 
 **实战背景**（2026-06-16）：主公指令"hermes 工作区遗留未提交的让白虎审查，pass 的补 commit。**运行态那些属于 gitignore 的就不用再检测了**"。
 
