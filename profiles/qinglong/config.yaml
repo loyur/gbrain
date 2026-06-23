@@ -2,9 +2,8 @@ model:
   default: glm-5.2
   max_tokens: 32768
   provider: zai
-fallback_model:
-  provider: google-gemini-cli
-  model: gemini-3-flash-preview
+  fallback_provider: deepseek
+  fallback_model: deepseek-v4-flash
 agent:
   reasoning_effort: none
   coding_context: focus
@@ -26,3 +25,4 @@ skills:
 onboarding:
   seen:
     tool_progress_prompt: true
+    openclaw_residue_cleanup: true
