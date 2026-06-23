@@ -5,11 +5,18 @@ set -euo pipefail
 
 HOME="${HOME:-$(cd ~ && pwd)}"
 SKILLS_DIR="$HOME/.hermes/skills"
-REPORT_DIR="$HOME/.hermes/reports/skill-index"
+# 支持环境变量覆盖报告目录 (便于测试/多 profile)
+REPORT_DIR="${SKILL_INDEX_REPORT_DIR:-$HOME/.hermes/reports/skill-index}"
 STATE_FILE="$REPORT_DIR/state.json"
 DISABLED_DIR="$SKILLS_DIR/.disabled"
 COLLECTOR="$HOME/.hermes/scripts/skill_index_collector.py"
 DIFF_FILE="$REPORT_DIR/diff-latest.md"
+
+# ---- 0. 自检: collector 必须存在, 否则早失败 (避免 cron 静默吞错) ----
+if [ ! -f "$COLLECTOR" ]; then
+    echo "[skill-index] FATAL: collector not found at $COLLECTOR" >&2
+    exit 1
+fi
 
 # ---- 1. 判断 run_count，决定运行模式 ----
 # state.json 中 last_run 的更新次数 = collector 已执行的次数
@@ -45,7 +52,7 @@ fi
 
 # ---- 2. 执行 collector ----
 echo "[skill-index] Running collector..."
-python3 "$COLLECTOR" $APPLY_FLAG
+python3 "$COLLECTOR" --report-dir "$REPORT_DIR" $APPLY_FLAG
 
 # ---- 3. 更新 run_count ----
 echo $((run_count + 1)) > "$RUN_COUNT_FILE"
@@ -58,6 +65,31 @@ if [ -f "$DIFF_FILE" ]; then
     echo "================================="
 else
     echo "[skill-index] No diff report generated (first run)"
+fi
+
+# ---- 5. cleanup 候选摘要 (人工审查用, 不执行任何文件操作) ----
+LATEST_JSON="$REPORT_DIR/latest.json"
+if [ -f "$LATEST_JSON" ]; then
+    n_cleanup=$(python3 -c "
+import json
+try:
+    r = json.load(open('$LATEST_JSON'))
+    print(len(r.get('actions', {}).get('proposed_cleanup', [])))
+except Exception:
+    print(0)
+" 2>/dev/null || echo 0)
+    if [ "$n_cleanup" -gt 0 ]; then
+        echo ""
+        echo "========== 🗑️ CLEANUP CANDIDATES ($n_cleanup, 只标记不执行) =========="
+        python3 -c "
+import json
+r = json.load(open('$LATEST_JSON'))
+for s in r['skills']:
+    if s.get('classification') == 'cleanup':
+        print('  - %-32s q=%-3d path=%s' % (s['name'], s['quality_score'], s['path']))
+"
+        echo "==================================================================="
+    fi
 fi
 
 echo "[skill-index] Done. Run #$((run_count + 1)) completed."

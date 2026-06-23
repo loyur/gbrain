@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-skill_index_collector.py — Hermes Skill 索引采集 / 分类 / 报告器
+skill_index_collector.py — Hermes Skill 综合评价 / 分类 / 报告器
 
 独立运行:
     python3 ~/.hermes/scripts/skill_index_collector.py            # 默认 dry-run
@@ -13,13 +13,17 @@ skill_index_collector.py — Hermes Skill 索引采集 / 分类 / 报告器
   2) 读取 ~/.hermes/skills/.usage.json 获取 curator 计数
      (use_count / view_count / patch_count / pinned / 各类时间戳)
   3) 只读查询 ~/.hermes/state.db, 统计过去 30/90/365 天内 skill_view 调用次数
-  4) 四档分类: core / occasional / standby / unused
-  5) 评分 = 5*use30d + 2*use90d + recency_bonus + pinned_bonus(+100) - disabled_penalty(-5)
-  6) state.json 持久化每个 skill 连续 unused 期数 (跨次运行累计)
-  7) 自动 disable (active + 连续 3 期 unused + 非 pinned) / 自动恢复
+  4) 调用 skill_lint.py 对每个 skill 做静态质量检查 + broken reference 检测,
+     计算 quality_score (0-100)
+  5) 五档分类: core / occasional / standby / unused / cleanup
+     —— 前四档基于使用频率; cleanup 在 unused 基础上叠加 (长期闲置 + 低质量 + 无依赖保护)
+  6) 综合评分 = frequency_score + quality_score 归一化加权
+  7) state.json 持久化每个 skill 连续 unused 期数 (跨次运行累计)
+  8) 自动 disable (active + 连续 3 期 unused + 非 pinned) / 自动恢复
      (disabled 但 90d 内有 skill_view 命中)
      —— 默认 dry-run 只报告; 加 --apply 才真正移动目录
-  8) 输出 reports/skill-index/ 下:
+     —— cleanup 档永远只标记不执行 (遵守红线: 不自动删除)
+  9) 输出 reports/skill-index/ 下:
        latest.json / YYYY-MM-DD.json / latest.md / diff-latest.md
 """
 
@@ -31,6 +35,7 @@ import time
 import re
 import shutil
 import argparse
+import types
 from datetime import datetime, timezone
 from collections import defaultdict
 
@@ -38,6 +43,16 @@ try:
     import yaml  # frontmatter 解析 (环境自带 PyYAML 6.0.3)
 except Exception:  # pragma: no cover
     yaml = None
+
+# 复用同目录的 skill_lint.py 做静态质量门禁 (纯标准库, 无外部依赖)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from skill_lint import lint_skill  # noqa: E402
+    _LINT_OK = True
+    _LINT_IMPORT_ERR = None
+except Exception as _e:  # pragma: no cover
+    _LINT_OK = False
+    _LINT_IMPORT_ERR = str(_e)
 
 
 # ============================================================
@@ -59,6 +74,47 @@ SKIP_PATH_TOKENS = (
     "/.archive/", "/.hub/", "/logs/", "/.curator_backups/",
     "/test/", "/fixtures/", "/examples/",
 )
+
+# cleanup 建议卸载阈值: unused 且连续闲置 >= 此期数 才进入 cleanup 候选 (默认 6 ≈ 6 周)
+CLEANUP_UNUSED_THRESH = 6
+# cleanup 候选的质量门槛: quality_score < 此值 或有 lint error 视为低质量
+CLEANUP_QUALITY_THRESH = 40
+
+# 质量分扣分权重 (quality_score 公式, base=100)
+QUALITY_PENALTY = {
+    "lint_error": 25,       # 每个 lint error 扣分
+    "lint_warn": 5,         # 每个 lint warn 扣分
+    "no_frontmatter": 30,   # 缺 frontmatter 重扣
+    "no_description": 20,   # 缺 description
+    "broken_ref": 8,        # 每个 broken reference
+}
+
+# lint opts (skill_lint.lint_skill 需要; allow_127=True 避免对内部 skill 误报内网地址)
+_LINT_OPTS = types.SimpleNamespace(
+    max_lines=500,
+    max_tokens=5000,
+    max_desc_len=300,
+    max_code_lines=20,
+    strict=False,
+    allow_127=True,
+)
+
+# quality_score 计算时忽略的 lint code (这些是门禁专用, 不反映"可维护性质量"):
+#   TOO_MANY_LINES — 大型核心 skill 行数高是正常的, 不扣质量分
+#   SENSITIVE_KEYWORD / SENSITIVE_KEYWORD_CN / SENSITIVE_NETWORK — 常为反面教材示例, 误报多
+QUALITY_IGNORE_CODES = {
+    "TOO_MANY_LINES", "SENSITIVE_KEYWORD", "SENSITIVE_KEYWORD_CN", "SENSITIVE_NETWORK",
+}
+
+# 正文里相对路径引用的正则: references/xxx.md modules/yyy.md 等
+_REF_PATH_RE = re.compile(r'\b(references|modules|scripts|docs)/([\w./-]+\.md)\b')
+
+# 对外报告档位映射: 内部 5 档 (core/occasional/standby/unused/cleanup) → 报告 4 档。
+# unused (长期未用但质量还行) 归并入 standby, 报告呈现「常用/偶尔用/备用/建议卸载」4 档。
+# 注意: 内部 classify() 仍返回 unused — auto-disable / cleanup 判定依赖它,
+# 仅在 build_report / write_md / 终端摘要 层用 report_class 归并。
+def report_class(internal_cls):
+    return "standby" if internal_cls == "unused" else internal_cls
 
 
 # ============================================================
@@ -134,6 +190,93 @@ def parse_frontmatter(path):
     name = gfirst(r"^name:\s*(.+)$")
     desc = gfirst(r'^description:\s*"([^"\n]+)"') or gfirst(r"^description:\s*(.+)$")
     return name, desc, [], []
+
+
+# ============================================================
+# 1b) 静态质量评估 (复用 skill_lint.py) + broken reference 检测
+# ============================================================
+def lint_one(skill_md_path):
+    """对单个 SKILL.md 跑 skill_lint, 返回质量维度 dict。
+    若 skill_lint import 失败则返回空维度 (quality_score 走中性默认)。"""
+    out = {
+        "lint_errors": 0, "lint_warns": 0, "lint_issues": [],
+        "qual_error_count": 0, "qual_warn_count": 0,
+        "has_frontmatter": False, "frontmatter_keys": [],
+        "lines": 0, "tokens_estimated": 0, "code_blocks": 0,
+        "broken_ref_count": 0, "broken_refs": [],
+        "has_description": False,
+        "quality_score": 60,  # 中性默认 (无 lint 时给及格分)
+    }
+    if not _LINT_OK:
+        return out
+    try:
+        with open(skill_md_path, "r", encoding="utf-8") as f:
+            content = f.read()
+    except Exception:
+        return out
+
+    try:
+        r = lint_skill(content, skill_md_path, _LINT_OPTS)
+    except Exception:
+        return out
+
+    out["lint_errors"] = r.error_count
+    out["lint_warns"] = r.warn_count
+    # 只保留 error + warn 级别的 code (info 太多噪音)
+    out["lint_issues"] = [
+        {"code": i.code, "severity": i.severity}
+        for i in r.issues if i.severity in ("error", "warn")
+    ]
+    # 质量评分用的 error/warn 计数: 排除门禁专用 code (行数/敏感词示例), 只保留结构性问题
+    qual_issues = [i for i in r.issues
+                   if i.code not in QUALITY_IGNORE_CODES and i.severity in ("error", "warn")]
+    out["qual_error_count"] = sum(1 for i in qual_issues if i.severity == "error")
+    out["qual_warn_count"] = sum(1 for i in qual_issues if i.severity == "warn")
+    stats = r.stats or {}
+    out["has_frontmatter"] = bool(stats.get("has_frontmatter"))
+    out["frontmatter_keys"] = stats.get("frontmatter_keys", [])
+    out["lines"] = stats.get("lines", 0)
+    out["tokens_estimated"] = stats.get("tokens_estimated", 0)
+    out["code_blocks"] = stats.get("code_blocks", 0)
+    out["has_description"] = bool(_desc_from_content(content))
+
+    # broken reference 检测: 扫正文里 references/x.md 等引用, 校验文件是否存在
+    skill_dir = os.path.dirname(skill_md_path)
+    for m in _REF_PATH_RE.finditer(content):
+        rel = os.path.join(m.group(1), m.group(2))
+        target = os.path.join(skill_dir, rel)
+        if not os.path.isfile(target):
+            out["broken_ref_count"] += 1
+            if len(out["broken_refs"]) < 10:  # 最多记 10 个, 避免超大输出
+                out["broken_refs"].append(rel)
+
+    # quality_score 公式 (base=100, 逐项扣分, clamp [0,100])
+    # 用过滤后的 qual_error_count/qual_warn_count (排除行数/敏感词示例等门禁专用项)
+    q = 100
+    q -= min(out["qual_error_count"], 3) * QUALITY_PENALTY["lint_error"]
+    q -= min(out["qual_warn_count"], 4) * QUALITY_PENALTY["lint_warn"]
+    if not out["has_frontmatter"]:
+        q -= QUALITY_PENALTY["no_frontmatter"]
+    if not out["has_description"]:
+        q -= QUALITY_PENALTY["no_description"]
+    # broken ref 扣分设上限 (集成类 skill 可能引用大量外部 docs, 避免单维度打穿)
+    q -= min(out["broken_ref_count"], 5) * QUALITY_PENALTY["broken_ref"]
+    out["quality_score"] = max(0, min(100, q))
+    return out
+
+
+def _desc_from_content(content):
+    """从 frontmatter 或正文抽 description (用于质量判定)"""
+    m = _FM_RE.search(content)
+    if m and yaml:
+        try:
+            data = yaml.safe_load(m.group(1)) or {}
+            if isinstance(data, dict) and data.get("description"):
+                return data.get("description")
+        except Exception:
+            pass
+    mm = re.search(r'^description:\s*(.+)$', content, re.MULTILINE)
+    return mm.group(1).strip() if mm else None
 
 
 # ============================================================
@@ -366,7 +509,8 @@ def has_unique_capability(s, active_tag_union):
 
 
 def classify(s):
-    """四档分类 (first-match): core > occasional > standby > unused"""
+    """五档分类 (first-match): core > occasional > standby > unused
+    cleanup 不在此判定, 由 maybe_cleanup() 在 unused 基础上叠加 override"""
     if s["pinned"] or s["use90"] >= 8 or s["use30"] >= 3:
         return "core"
     if (2 <= s["use90"] <= 7) or (1 <= s["use30"] <= 2):
@@ -380,7 +524,35 @@ def classify(s):
     return "standby"  # 兜底: 不明确则保守保留, 避免误判 unused
 
 
-def compute_score(s, now):
+def maybe_cleanup(s, thresh=CLEANUP_UNUSED_THRESH, qthresh=CLEANUP_QUALITY_THRESH):
+    """建议卸载清理判定 (只标记不执行):
+       unused + 长期闲置 + 低质量 + 无依赖保护 → cleanup 候选
+
+    闲置度取 max(consecutive_unused, disabled_age_periods):
+      - consecutive_unused: active 状态下连续 unused 期数 (驱动 auto-disable)
+      - disabled 且 use365==0: 已被 disable 且一年内无任何 skill_view 命中,
+        是典型可清理对象 (这些 skill 的 consecutive_unused 因被 disable 而归零,
+        不能只看它)
+
+    保护条件 (任一满足则不清理): pinned / referenced_by_core / unique_capability"""
+    if s["classification"] != "unused":
+        return False
+    if s["pinned"] or s["referenced_by_core"] or s["unique_capability"]:
+        return False
+    # 闲置度: active 连续未用 OR 已 disabled 且一年内零命中
+    idle = s.get("consecutive_unused", 0)
+    if s["disabled"] and s["use365"] == 0:
+        idle = max(idle, thresh)  # disabled + 零命中直接视为达闲置阈值
+    if idle < thresh:
+        return False
+    # 低质量: quality_score < 阈值 (quality_score 已综合 lint error/warn/broken ref 扣分,
+    # 不单独用 lint_errors>0 判定 — 集成类 skill 常有 API key 示例等误报敏感词,
+    # 单个 error 不代表 skill 不可用)
+    return s.get("quality_score", 60) < qthresh
+
+
+def compute_frequency_score(s, now):
+    """频率分 (原 score 公式, 保持不变): 5*use30d + 2*use90d + recency + pinned - disabled"""
     base = 5 * s["use30"] + 2 * s["use90"]
     base += recency_bonus(s["last_activity_epoch"], now)
     base += 100 if s["pinned"] else 0
@@ -414,9 +586,28 @@ def enrich(skills, usage_map, session_map, now):
     compute_refs_and_core(skills)
     for s in skills:
         s["unique_capability"] = has_unique_capability(s, active_tag_union)
-        s["classification"] = classify(s)
-        s["score"] = compute_score(s, now)
+        s["classification"] = classify(s)  # 四档 (cleanup 由 apply_cleanup override)
+        # 质量评估 (复用 skill_lint)
+        q = lint_one(os.path.join(s["abs_path"], "SKILL.md"))
+        s.update(q)
+        # 频率分 (原 score 公式) + 综合分 = 频率分 + 质量分归一化加权
+        s["frequency_score"] = compute_frequency_score(s, now)
+        s["score"] = s["frequency_score"] + s["quality_score"] * 0.3 - (10 if s["qual_error_count"] > 0 else 0)
         s["last_activity"] = epoch_to_date(s["last_activity_epoch"])
+
+
+def apply_cleanup_override(skills):
+    """在 update_state 后调用: unused + 满足 cleanup 条件 → 分类 override 为 cleanup
+    cleanup 是建议档, 只标记不执行任何文件操作 (遵守红线: 不自动删除)"""
+    n = 0
+    for s in skills:
+        if s["classification"] == "unused" and maybe_cleanup(s):
+            s["classification"] = "cleanup"
+            s["cleanup_candidate"] = True
+            n += 1
+        else:
+            s["cleanup_candidate"] = False
+    return n
 
 
 # ============================================================
@@ -521,10 +712,11 @@ def apply_actions(disable_list, enable_list, state):
 # 8) 报告输出
 # ============================================================
 def build_report(skills, db_msg, applied, args, run_iso):
-    by_class = {"core": 0, "occasional": 0, "standby": 0, "unused": 0}
+    # 对外报告 4 档: unused 归并入 standby (内部 5 档保留供 auto-disable/cleanup 用)
+    by_class = {"core": 0, "occasional": 0, "standby": 0, "cleanup": 0}
     n_active = n_disabled = 0
     for s in skills:
-        by_class[s["classification"]] = by_class.get(s["classification"], 0) + 1
+        by_class[report_class(s["classification"])] = by_class.get(report_class(s["classification"]), 0) + 1
         if s["disabled"]:
             n_disabled += 1
         else:
@@ -535,7 +727,18 @@ def build_report(skills, db_msg, applied, args, run_iso):
         rows.append({
             "name": s["name"],
             "classification": s["classification"],
+            "report_class": report_class(s["classification"]),
             "score": s["score"],
+            "frequency_score": s["frequency_score"],
+            "quality_score": s["quality_score"],
+            "lint_errors": s["lint_errors"],
+            "lint_warns": s["lint_warns"],
+            "broken_ref_count": s["broken_ref_count"],
+            "has_frontmatter": s["has_frontmatter"],
+            "has_description": s["has_description"],
+            "lines": s["lines"],
+            "tokens_estimated": s["tokens_estimated"],
+            "cleanup_candidate": s.get("cleanup_candidate", False),
             "disabled": s["disabled"],
             "pinned": s["pinned"],
             "use30": s["use30"],
@@ -559,6 +762,7 @@ def build_report(skills, db_msg, applied, args, run_iso):
         })
 
     disable_list, enable_list = compute_actions(skills)
+    cleanup_list = [s for s in skills if s["classification"] == "cleanup"]
     return {
         "generated_at": run_iso,
         "mode": "apply" if args.apply else "dry-run",
@@ -567,10 +771,12 @@ def build_report(skills, db_msg, applied, args, run_iso):
         "data_sources": {
             "usage_file": os.path.isfile(USAGE_FILE),
             "state_db": db_msg,
+            "skill_lint": _LINT_OK if _LINT_OK else "import failed: %s" % _LINT_IMPORT_ERR,
         },
         "actions": {
             "proposed_disable": [s["name"] for s in disable_list],
             "proposed_enable": [s["name"] for s in enable_list],
+            "proposed_cleanup": [s["name"] for s in cleanup_list],
             "applied": applied,
         },
         "skills": rows,
@@ -596,10 +802,11 @@ def write_md(report):
     ap("- 生成时间: %s" % report["generated_at"])
     ap("- 模式: **%s**" % report["mode"])
     ap("- skill 总数: %d (active %d / disabled %d)" % (t["skills"], t["active"], t["disabled"]))
-    ap("- 分类分布: core=%d  occasional=%d  standby=%d  unused=%d"
-       % (bc.get("core", 0), bc.get("occasional", 0), bc.get("standby", 0), bc.get("unused", 0)))
-    ap("- 数据源: usage_file=%s / state_db=%s"
-       % (report["data_sources"]["usage_file"], report["data_sources"]["state_db"]))
+    ap("- 分类分布: core=%d  occasional=%d  standby=%d  cleanup=%d"
+       % (bc.get("core", 0), bc.get("occasional", 0), bc.get("standby", 0), bc.get("cleanup", 0)))
+    ap("- 数据源: usage_file=%s / state_db=%s / skill_lint=%s"
+       % (report["data_sources"]["usage_file"], report["data_sources"]["state_db"],
+          report["data_sources"]["skill_lint"]))
     ap("")
 
     # 建议动作
@@ -616,14 +823,17 @@ def write_md(report):
        % (", ".join(act["proposed_disable"]) or "无"))
     ap("- 建议 enable (disabled + 90d 内有命中): %s"
        % (", ".join(act["proposed_enable"]) or "无"))
+    ap("- 🗑️ 建议卸载清理 cleanup (unused + 闲置≥%d期 + 低质量 + 无依赖; **只标记不执行**): %s"
+       % (CLEANUP_UNUSED_THRESH, ", ".join(act["proposed_cleanup"]) or "无"))
     ap("")
 
-    # 按分类列出
-    for cls, title in (("core", "🟢 Core 核心高频"),
-                       ("occasional", "🟡 Occasional 偶尔使用"),
-                       ("standby", "⚪ Standby 待命保留"),
-                       ("unused", "🔴 Unused 长期未用")):
-        rows = [r for r in report["skills"] if r["classification"] == cls]
+    # 按报告档位列出 (4 档; unused 已归并入 standby 显示, standby 段含长期未用)
+    # 表格按 report_class 分组, 同组内仍按 score 排序
+    for cls, title in (("core", "🟢 Core 常用"),
+                       ("occasional", "🟡 Occasional 偶尔用"),
+                       ("standby", "⚪ Standby 备用（含长期未用）"),
+                       ("cleanup", "🗑️ Cleanup 建议卸载清理")):
+        rows = [r for r in report["skills"] if r["report_class"] == cls]
         ap("## %s (%d)" % (title, len(rows)))
         if not rows:
             ap("")
@@ -631,15 +841,26 @@ def write_md(report):
             ap("")
             continue
         ap("")
-        ap("| skill | score | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |")
-        ap("|---|---:|---:|---:|---:|---:|---|---|")
-        for r in rows:
-            status = "disabled" if r["disabled"] else ("pinned" if r["pinned"] else "active")
-            if r.get("auto_action"):
-                status += " ⟶ %s" % r["auto_action"]
-            ap("| `%s` | %d | %d | %d | %d | %d | %s | %s |"
-               % (r["name"], r["score"], r["use30"], r["use90"], r["use365"],
-                  r["consecutive_unused"], r["last_activity"], status))
+        if cls == "cleanup":
+            # cleanup 表多列质量维度, 便于人工审查决定是否真删
+            ap("| skill | 综合 | 频率 | 质量 | lint(err/warn) | broken | 连续unused | 最近活动 | 路径 |")
+            ap("|---|---:|---:|---:|---|---:|---:|---|---|")
+            for r in rows:
+                ap("| `%s` | %.0f | %d | %d | %d/%d | %d | %d | %s | %s |"
+                   % (r["name"], r["score"], r["frequency_score"], r["quality_score"],
+                      r["lint_errors"], r["lint_warns"], r["broken_ref_count"],
+                      r["consecutive_unused"], r["last_activity"], r["path"]))
+        else:
+            ap("| skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |")
+            ap("|---|---:|---:|---:|---:|---:|---:|---:|---|---|")
+            for r in rows:
+                status = "disabled" if r["disabled"] else ("pinned" if r["pinned"] else "active")
+                if r.get("auto_action"):
+                    status += " ⟶ %s" % r["auto_action"]
+                ap("| `%s` | %.0f | %d | %d | %d | %d | %d | %d | %s | %s |"
+                   % (r["name"], r["score"], r["frequency_score"], r["quality_score"],
+                      r["use30"], r["use90"], r["use365"],
+                      r["consecutive_unused"], r["last_activity"], status))
         ap("")
 
     with open(LATEST_MD, "w", encoding="utf-8") as f:
@@ -769,7 +990,10 @@ def main():
     state = load_state()
     state = update_state(state, skills, run_iso)
 
-    # 计算并 (可选) 执行自动动作
+    # cleanup override (依赖 consecutive_unused, 必须在 update_state 之后)
+    n_cleanup = apply_cleanup_override(skills)
+
+    # 计算并 (可选) 执行自动动作 (cleanup 不参与, 只标记)
     disable_list, enable_list = compute_actions(skills)
     # 兜底: 按 path 深度倒序排序, 确保子目录先于父目录被搬走 (即使未来 filter_submodules 漏网也不会触发 FileNotFoundError)
     if disable_list:
@@ -802,13 +1026,16 @@ def main():
     print("Skill 索引采集完成  %s  [%s]" % (run_iso, report["mode"]))
     print("=" * 60)
     print("skill 总数: %d (active %d / disabled %d)" % (t["skills"], t["active"], t["disabled"]))
-    print("分类分布: core=%d  occasional=%d  standby=%d  unused=%d"
-          % (bc.get("core", 0), bc.get("occasional", 0), bc.get("standby", 0), bc.get("unused", 0)))
-    print("数据源: usage_file=%s / state_db=%s"
-          % (report["data_sources"]["usage_file"], db_msg))
+    print("分类分布: core=%d  occasional=%d  standby=%d  cleanup=%d"
+          % (bc.get("core", 0), bc.get("occasional", 0), bc.get("standby", 0), bc.get("cleanup", 0)))
+    print("数据源: usage_file=%s / state_db=%s / skill_lint=%s"
+          % (report["data_sources"]["usage_file"], db_msg,
+             "ok" if _LINT_OK else "FAIL(%s)" % _LINT_IMPORT_ERR))
     print("-" * 60)
     print("建议 disable (%d): %s" % (len(disable_list), ", ".join(s["name"] for s in disable_list) or "无"))
     print("建议 enable  (%d): %s" % (len(enable_list), ", ".join(s["name"] for s in enable_list) or "无"))
+    print("🗑️ 建议卸载清理 cleanup (%d, 只标记不执行): %s"
+          % (bc.get("cleanup", 0), ", ".join(report["actions"]["proposed_cleanup"]) or "无"))
     print("去重镜像副本 (%d): %s" % (len(dropped_dups), ", ".join("%s(%s)" % (n, p) for n, p in dropped_dups) or "无"))
     if args.apply:
         print("已执行 disable: %d / enable: %d / 失败: %d"
