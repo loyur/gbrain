@@ -420,16 +420,15 @@ texts = [str(seg.get("text") or "").strip() for seg in segments if str(seg.get("
 out = "\n".join(texts)
 print(out)
 """
-    env = {
-        "ZSXQ_MLX_WHISPER_MODEL": MLX_WHISPER_MODEL,
-        "ZSXQ_AUDIO_LANGUAGE": MLX_WHISPER_LANGUAGE,
-    }
+    env = os.environ.copy()
+    env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
+    env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
     proc = subprocess.run(
         [sys.executable, "-c", script, str(path)],
         capture_output=True,
         text=True,
         timeout=MLX_TRANSCRIBE_TIMEOUT,
-        env={**os.environ, **env},
+        env=env,
         check=False,
     )
     if proc.returncode != 0:
