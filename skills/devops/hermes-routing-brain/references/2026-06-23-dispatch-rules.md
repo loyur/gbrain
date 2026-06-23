@@ -1,6 +1,6 @@
 # 派工边界与降级路径规则（2026-06-23 实战）
 
-主公 6-23 实战确立的 6 条派工规则，扩展自主公"盯着"、主公"简化持仓操作流程"、主公"zai 偶尔 429 不要过度降级"3 次纠正。
+主公 6-23 实战确立的 9 条派工规则，扩展自主公"盯着"、主公"简化持仓操作流程"、主公"zai 偶尔 429 不要过度降级"、主公"金额差异容忍"4 次纠正。
 
 ---
 
@@ -114,6 +114,65 @@
 
 ---
 
+## 规则 7：持仓操作不需要 review + 验证（除非代码改动）
+
+**主公 2026-06-23 明确**："持仓操作不需要做review和验证，登记了就行。后面有问题我通过查看持仓股票池也能发现。"
+
+**派工 brief 模板**：
+- 持仓操作 brief **不**写 "必 review + 必 fresh verification + 必 self-check"
+- 必填项保留：ts_code / 资金 pre-flight / 字段陷阱 / T+0 提示 / trade_type 判断 / 不重复 review
+- 主公通过 portfolio_holding 查持仓发现问题（无需大象 verify）
+
+**例外**（高后果代码改动走 review）：
+- 改 `record_trade.py` / `realized_pnl.py` 等核心账务脚本
+- 改 profile config.yaml provider
+- 改 SKILL.md / rules/
+
+这些**仍**走 review_gate + commit（gates.md 默认）。
+
+---
+
+## 规则 8：持续 429 才临时改 config 角色互换，任务完恢复
+
+**触发**：zai 持续 3+ 次 429（30+ 秒窗口，全部 retry 失败）
+
+**操作**：
+1. 临时改 profile config.yaml，把 zai 降级为 fallback，deepseek 升为 default
+   ```yaml
+   model:
+     default: deepseek-v4-flash    # 临时从 glm-5.2 改
+     provider: deepseek             # 临时从 zai 改
+     fallback_provider: zai
+     fallback_model: glm-5.2
+   ```
+2. 派任务（profile 不变 qinglong，自动用 deepseek）
+3. 任务**完**后立即改回 zai/glm-5.2 还原 default
+
+**6-23 实战案例**：commit 99d6ba66（改回嵌套 fallback）后 commit db57ee50（同时改 qinglong + xuanwu）
+
+**注意**：
+- 仅改**主路径** profile（qinglong / zhuque 等）—— 不动 baihu/xuanwu
+- xuanwu / qinglong / baihu 一律用**嵌套** fallback_provider/fallback_model 格式（不要顶层 fallback_model block）
+- 任务完必改回——避免主公后续用 zai 时实际跑 deepseek
+
+---
+
+## 规则 9：金额差异 1% 内属正常范围（主公 2026-06-23 明确）
+
+**触发**：浮盈亏 / 成本价 / 资金计算等小差异
+
+**容差**：1% 以内属正常（实时价刷新时点不同 / 小计舍入 / 费率近似等）
+
+**处理**：
+- 大象不主动质问或反推
+- 必回执时直接用当前 SQL/Python 计算结果
+- 主公自己通过持仓股票池核对（如需）
+
+**实例**（2026-06-23）：
+- 高测股份浮亏 46,485 元（大象算）vs 46,415.22 元（主公口径）→ 差 0.15% → 正常
+
+---
+
 ## 6-23 实战案例索引
 
 | 时间 | 任务 | 派工路径 | 教训 |
@@ -128,16 +187,19 @@
 | 16:15 | 派白虎 L1 跑 SQL UPDATE cost_price | 白虎 L1 | `python -c` 触发 approval gate |
 | 16:20 | 大象直接 terminal 跑 SQL UPDATE | 大象 | 1 分钟完成 |
 | 16:30 | 派 zhuque profile 跑 T+0 bug 研究 | zhuque | 纠正降级到 baihu 的过度反应 |
+| 16:50 | 改 qinglong config 角色互换（zai→deepseek）跑青龙任务 | 青龙 | 持续 429 降级路径 ✓ |
+| 17:00 | 青龙 commit 79565587 + 4 个 docs commit 落地 | 青龙 | 5 commits 全部走通 |
 
 ---
 
 ## 交叉引用
 
-- `skills/SupremeFormless/portfolio_pool/SKILL.md` Pitfall 7 — T+0 累加公式 bug 详细描述
+- `skills/SupremeFormless/portfolio_pool/SKILL.md` Pitfall 4 (trade_type 混淆) + Pitfall 7 (T+0 累加公式 bug) + trade_time 默认 10:00:00
 - `skills/devops/hermes-multi-role-system/SKILL.md` — 角色边界 + 失败升级
 - `rules/routing.md` — 完整路由规则
 - `rules/gates.md` — 门禁与闭环
+- `~/.hermes/AGENTS.md` 红线 8（高后果通道）— 账务操作 / provider 改动走朱雀方案+青龙执行
 
 ---
 
-_本文件由 2026-06-23 实战 + 主公 3 次纠正生成，结构按"规则 → 例外 → 案例"展开，便于大象派工时快速 lookup。_
+_本文件由 2026-06-23 实战 + 主公 4 次纠正生成，结构按"规则 → 例外 → 案例"展开，便于大象派工时快速 lookup。_
