@@ -3,10 +3,9 @@ model:
   max_tokens: 32768
   provider: opencode-go
 fallback_model:
-  provider: custom
-  model: qwen27b
-  base_url: http://127.0.0.1:18085/v1
-  api_key: placeholder
+  provider: ollama
+  model: hermes-baihu-qwen36-27b-mtp
+  max_output_tokens: 8192
 agent:
   reasoning_effort: high
   coding_context: focus

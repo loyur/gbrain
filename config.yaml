@@ -63,6 +63,9 @@ providers:
       bge-m3:
         context_length: 8192
         max_output_tokens: 8192
+      hermes-baihu-qwen36-27b-mtp:
+        context_length: 65536
+        max_output_tokens: 8192
   opencode-go:
     name: opencode-go
     api: https://opencode.ai/zen/go/v1
