@@ -1243,7 +1243,14 @@ def _parse_deepseek_audit_json(raw: str) -> dict[str, Any] | None:
 
 
 def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
-    """Run structure audit on the final compiled page (glm-4.7 primary, deepseek fallback).
+    """Run structure audit on the final compiled page.
+
+    Fallback chain: zai/glm-4.7 → deepseek/deepseek-v4-flash.
+    Each model gets a single full call (call_llm already retries 4× internally);
+    on ok=False OR JSON-parse-failure we move to the next model instead of
+    retrying the same one. This replaces the previous "3 outer × 4 inner retries
+    on zai alone" loop, which proved fail-closed when zai hit sustained
+    TimeoutError bursts (cron 97ed15dc-… 2026-06-23 incident).
 
     Returns dict with fields:
         ok, pass, severity, issues, checks, section_headings,
@@ -1254,29 +1261,33 @@ def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
     system_prompt = _AUDIT_SYSTEM_PROMPT
     user_prompt = _AUDIT_USER_PROMPT_TEMPLATE.format(page_text=compiled_page_text)
 
+    _AUDIT_FALLBACK_CHAIN = ("zai/glm-4.7", "deepseek/deepseek-v4-flash")
+
     last_error: str | None = None
     last_raw = ""
-    model_used = "zai/glm-4.7"
+    model_used = _AUDIT_FALLBACK_CHAIN[0]
     total_retries = 0
 
-    for attempt in range(_AUDIT_MAX_RETRIES):
+    for model in _AUDIT_FALLBACK_CHAIN:
         result = call_llm(
             prompt=user_prompt,
             system_prompt=system_prompt,
             max_tokens=2048,
             temperature=0.0,
-            model="zai/glm-4.7",
-            route="finality",
+            model=model,
+            route=None,  # explicit model → chain=[model]; route is ignored when model is set
             timeout=120,
         )
         total_retries += result.get("retries", 0)
-        model_used = result.get("model", model_used)
+        model_used = result.get("model", model)
 
         if not result.get("ok"):
             last_error = result.get("error", "api_error")
             last_raw = ""
-            if attempt < _AUDIT_MAX_RETRIES - 1:
-                time.sleep(_AUDIT_BACKOFF_SECONDS[attempt])
+            print(
+                f"[daily_info_compile] structure audit: {model} failed ({last_error}); trying next",
+                file=sys.stderr,
+            )
             continue
 
         raw_content = result.get("content", "") or ""
@@ -1298,12 +1309,14 @@ def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
                 "raw_response": raw_content[-2000:],
             }
 
-        # JSON parse failure — retry
+        # JSON parse failure — try next model instead of retrying same one
         last_error = "llm_parse_error"
-        if attempt < _AUDIT_MAX_RETRIES - 1:
-            time.sleep(_AUDIT_BACKOFF_SECONDS[attempt])
+        print(
+            f"[daily_info_compile] structure audit: {model} returned non-JSON; trying next",
+            file=sys.stderr,
+        )
 
-    # All retries exhausted — fail closed
+    # All models in fallback chain failed — fail closed
     return {
         "ok": False,
         "pass": False,
@@ -1312,7 +1325,10 @@ def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
             {
                 "code": last_error or "audit_failed",
                 "severity": "blocking",
-                "message": f"DeepSeek audit failed after {_AUDIT_MAX_RETRIES} attempt(s): {last_error or 'unknown'}",
+                "message": (
+                    f"Structure audit failed across {len(_AUDIT_FALLBACK_CHAIN)} "
+                    f"model(s); last error: {last_error or 'unknown'}"
+                ),
             }
         ],
         "checks": {},

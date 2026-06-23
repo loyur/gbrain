@@ -37,7 +37,6 @@ DAILY_INFO_WIKI_DIR = (
     / "memory"
     / "macwiki"
     / "finance"
-    / "compiled"
     / "每日信息汇总"
 )
 DAILY_NEWS_IMPORTANT_DIR = WORKSPACE_ROOT / "state" / "reports" / "daily_news_important"
