@@ -60,7 +60,6 @@ class PitfallClass:
     hits_in_window: int = 0
     last_hit_date: str = ""
     all_hit_dates: list[str] = field(default_factory=list)
-    recurrence_type: str = "intra_file"
 
     def to_dict(self, today: date) -> dict:
         d = asdict(self)
@@ -71,13 +70,21 @@ class PitfallClass:
         return d
 
 
+def _parse_date(s: str) -> date | None:
+    """宽松解析日期; 无效日期 (笔误如 2026-13-45) 返回 None 而非抛异常。"""
+    try:
+        return datetime.strptime(s, DATE_FMT).date()
+    except ValueError:
+        return None
+
+
 def extract_hit_dates(path: Path) -> list[str]:
-    """从一个文件提取结构化命中日期 (标题/实战/文件名), 同日去重。"""
+    """从一个文件提取结构化命中日期 (标题/实战/文件名), 同日去重, 无效日期过滤。"""
     hits: set[str] = set()
 
     # 文件名尾部日期
     m = RE_FILENAME_DATE.search(path.name)
-    if m:
+    if m and _parse_date(m.group(1)):
         hits.add(m.group(1))
 
     try:
@@ -87,18 +94,15 @@ def extract_hit_dates(path: Path) -> list[str]:
 
     # markdown 标题日期 (主要格式: ### 2026-06-19 12:00 巡检)
     for m in RE_HEADING_DATE.finditer(text):
-        hits.add(m.group(1))
+        if _parse_date(m.group(1)):
+            hits.add(m.group(1))
 
     # 正文 实战（2026-06-19 标记
     for m in RE_SHIZHAN_DATE.finditer(text):
-        hits.add(m.group(1))
+        if _parse_date(m.group(1)):
+            hits.add(m.group(1))
 
     return sorted(hits)
-
-
-def classify_recurrence(source_files: list[str]) -> str:
-    """v1: 单文件 = intra_file; 多文件聚合 = cross_file (v1 一般不产生)。"""
-    return "cross_file" if len(source_files) > 1 else "intra_file"
 
 
 def suggest_action(hits: int, last_hit: str, today: date) -> str:
@@ -137,10 +141,10 @@ def scan(days: int, min_hits: int) -> list[PitfallClass]:
         all_dates = extract_hit_dates(path)
         if not all_dates:
             continue
-        # 过滤到窗口内
+        # 过滤到窗口内 (extract_hit_dates 已过滤无效日期, 这里只比较)
         window_dates = [
             d for d in all_dates
-            if window_start <= datetime.strptime(d, DATE_FMT).date() <= today
+            if window_start <= _parse_date(d) <= today
         ]
         if len(window_dates) < min_hits:
             continue
@@ -152,7 +156,6 @@ def scan(days: int, min_hits: int) -> list[PitfallClass]:
                 hits_in_window=len(window_dates),
                 last_hit_date=max(window_dates),
                 all_hit_dates=window_dates,
-                recurrence_type=classify_recurrence([str(path)]),
             )
         )
 
@@ -162,9 +165,10 @@ def scan(days: int, min_hits: int) -> list[PitfallClass]:
 
 
 def render_md(results: list[PitfallClass], days: int, min_hits: int) -> str:
-    today = date.today().isoformat()
+    today = date.today()
+    today_iso = today.isoformat()
     lines = [
-        f"# Heal Pitfall Recurrence Report ({today}, window={days}d, min_hits={min_hits})",
+        f"# Heal Pitfall Recurrence Report ({today_iso}, window={days}d, min_hits={min_hits})",
         "",
     ]
     if not results:
@@ -177,7 +181,7 @@ def render_md(results: list[PitfallClass], days: int, min_hits: int) -> str:
     for i, r in enumerate(results, 1):
         lines.append(
             f"| {i} | {r.pitfall_class} | {r.source_files[0]} | "
-            f"{r.hits_in_window} | {r.last_hit_date} | {suggest_action(r.hits_in_window, r.last_hit_date, date.today())} |"
+            f"{r.hits_in_window} | {r.last_hit_date} | {suggest_action(r.hits_in_window, r.last_hit_date, today)} |"
         )
     lines.append("")
     lines.append(
