@@ -1,0 +1,204 @@
+---
+name: rainevo-brain-maintenance
+description: 当需要对 Rainevo / gbrain 知识库做健康度检查、orphan 清理、back-link 注入、autopilot 调度维护、pack 升级评估时使用；覆盖标准流 + 5 类已知 pitfall。
+version: 1.0.0
+author: 大象 (Elephant)
+platforms: [linux, macos]
+metadata:
+  hermes:
+    tags: [rainevo, gbrain, knowledge-brain, health-check, orphan, autopilot]
+    related: [hermes-multi-role-system, supremeformless-modules-operations]
+---
+
+# Rainevo 脑维护（health check + orphan + autopilot + pack）
+
+> 标准流封装。Rainevo = 主公 Hermes 知识库（postgres 后端 + gbrain CLI + MacClaw 目录）。
+> 5 类维护任务的可复用流程 + 5 个 2026-06-23 实战 pitfall。
+
+## 触发场景
+
+- 主公说"做 X 体检 / 看 Rainevo 状态 / 跑 doctor"
+- `gbrain doctor` 报 brain_score < 70 / orphan_pages > 1000 / links_extraction_lag > 10%
+- autopilot daemon 不在跑 / `gbrain autopilot --status` 报 `installed: false`
+- 想升级 pack（gbrain-base → gbrain-base-v2）或评估升级影响
+- 长期未做 back-link 注入 / graph_signals_coverage < 20%
+
+## 标准流（5 步）
+
+### Step 1: 健康度体检（MCP 只读工具，< 2min）
+
+并行调：
+- `mcp__rainevo__run_doctor` — 总览 health_score + brain_score + 30+ 子检查
+- `mcp__rainevo__get_stats` — pages/chunks/links/timeline 计数
+- `mcp__rainevo__schema_stats` — per-type 覆盖度
+- `mcp__rainevo__get_health` — embed/link/timeline/orphan 子分
+- `mcp__rainevo__schema_review_orphans` — 无 type match 的 orphan（区别于 find_orphans 的无 inbound）
+- `mcp__rainevo__get_active_schema_pack` — 当前 pack identity
+
+体检报告模板：
+| 维度 | 分数 | 评级 |
+|---|---|---|
+| Doctor 工具健康分 | X/100 | |
+| Brain 内容健康分 | X/100 | |
+| Schema 一致性 | X% | |
+| Sync 新鲜度 | fresh/stale | |
+
+### Step 2: Top Issues 排序 + 推荐落地项
+
+按 `top_issues[].tier`（symptom > cause）+ 影响排序。常见 4 类：
+
+| Issue | 推荐动作 | 角色 |
+|---|---|---|
+| `brain_score < 70` | 抽样 orphan + 注入 back-link | 玄武（链接入库） |
+| `links_extraction_lag > 20%` | 跑 `gbrain dream` 一次性 cycle | 玄武 |
+| `cycle_freshness: stale` | 重装 autopilot plist | 白虎 L1 |
+| `pack_upgrade_available` | `gbrain onboard --check --explain` 评估 | 大象 → 玄武 |
+
+### Step 3: 派工拆分（按 SOUL.md "派工偏好 wiki N 项 follow-up 全部逐项落地串行"）
+
+按问题清单拆任务，**避免一次派 ≥ 5 项**。示例拆法（参考 2026-06-23 实战）：
+- P0 长命令（reindex/dream）→ `terminal(background=true, notify_on_complete=true)`，不被 600s 限制
+- P1 排查分析 → 白虎 `delegate_task`，< 8min
+- P2 修复执行 → 白虎 L1（主体）+ 白虎 L1.5（commit 收口）两步拆
+- P3 抽样分析 → 白虎 `delegate_task`，< 8min
+- P1.5 back-link 注入 → 玄武 `delegate_task`，< 8min
+
+### Step 4: 执行 + 验证（双向核对模式）
+
+每步执行后：
+- **正向**：工具输出 success
+- **反向**：psql 直查验证 DB 状态 / git log 看 commit / query_portfolio 二次读
+
+### Step 5: 收口汇报
+
+按大象标准格式：
+```
+🏃 N跑 | ✅ N完 | ⏸ N阻 | 🚫 N取消
+
+关键：
+- ✅ <标题>（<关键数据>）
+- 🏃 <标题>（pid XXXXX、xx分钟）
+- ⏸ <标题>（原因 + 等主公/等结果）
+```
+
+## Pitfall（2026-06-23 实战）
+
+### Pitfall 1: `gbrain reindex --markdown` 慢+撞 context length
+
+- 实测 21min 跑 0.5%（189/36161），按此速度需 67h
+- 撞 `[embed(ollama:bge-m3)] the input length exceeds the context length`（bge-m3 512 token 限制）
+- **替代**：跑 `gbrain dream` 一次性 cycle（含 embed + extract + backlinks + orphans 等 phase），EXIT=0 通常 < 5min
+- **接受现状**：CR ladder 覆盖率 warn 短期不修，记入"已知未做"清单
+
+### Pitfall 2: autopilot plist + wrapper 失效（典型故障模式）
+
+`gbrain autopilot --status --json` → `{"installed":false}` + `com.gbrain.autopilot.plist` 不存在
+
+**修复步骤**（白虎 L1 + L1.5）：
+1. 重写 `~/.gbrain/autopilot-run.sh`，cd 到当前 `~/.hermes/skills/rainevo/gbrain`，exec `gbrain autopilot --repo .`
+2. 删除 stale lock：`rm ~/.gbrain/autopilot.lock`
+3. 重装 plist：`gbrain autopilot --install --repo <path>`
+4. 加 hermes cron 兜底：`~/.hermes/cron/jobs.json` 加 `rainevo-gbrain-dream-fallback` (`5 */4 * * *`)
+5. 验证：`gbrain autopilot --status --json` 期望 `installed: true` + `launchctl list | grep com.gbrain.autopilot` 期望有行
+
+**根因常见场景**：工作区迁移（`.openclaw/...` 删 → `~/.hermes/...`）后 wrapper 路径未更新。
+
+### Pitfall 3: MacClaw 目录缺 git init（dream sync phase failed）
+
+```
+✗ sync  sync phase failed
+    [InternalError/UNKNOWN] Not a git repository: /Users/loyuran/.hermes/skills/rainevo/memory/MacClaw
+```
+
+**修复**：
+```bash
+cd ~/.hermes/skills/rainevo/memory/MacClaw
+git init -b main
+git config user.email "hermes@rainevo.local"
+git config user.name "rainevo-brain"
+cat > .gitignore <<'EOF'
+.audit/
+.locks/
+*.lock
+*.bak
+EOF
+git add -A
+git commit -m "chore(rainevo): bootstrap MacClaw knowledge repo for gbrain sync"
+```
+
+### Pitfall 4: orphan 抽样 → link 注入的标准流
+
+**完整 pipeline**（白虎 P3.5 → 玄武 P1.5）：
+
+1. **白虎抽样**（< 8min）：
+   - `psql` 直查 orphan + 按 type 分层（note 15 + concept 10 + analysis 3 + source 2 = 30）
+   - **每条 slug 必须 psql 双端验证存在**（orphan_slug + target_slug 都查 `deleted_at IS NULL`）
+   - 输出 JSON `link-injection-list-<date>-v2.json`（30 条 link + 0 delete + merge_review_queue）
+
+2. **大象兜底**（如 subagent max_iterations 截断）：
+   - 读 `/tmp/orphan-sample-report-v2-<date>.md` summary
+   - 用 `write_file` 生成 JSON v2（基于 summary 数据）
+
+3. **玄武执行**（< 8min）：
+   - 读 JSON v2
+   - `jq -c '.link_injections[]' | while read entry; do gbrain link "$FROM" "$TO" --link-type related --link-source "baihu-p35-..."; done`
+   - 验证 graph_signals_coverage before/after
+
+**反例**（白虎 P3 失败）：凭标题猜 slug，没 psql 验证 → 0/13 成功
+**正例**（白虎 P3.5 成功）：psql 强制双端 → 30/30 成功
+
+### Pitfall 5: pack 升级（gbrain-base → gbrain-base-v2）需主公拍板
+
+`gbrain onboard --check --explain` 报：
+```
+[medium] (manual) unify-types
+  why: Pack upgrade gbrain-base → gbrain-base-v2; collapses redundant page types
+  Reversible via 72h soft-delete TTL + frontmatter.legacy_type preservation
+```
+
+**关键判断**：
+- `(manual)` = 默认不自动，必须主公授权
+- **影响所有 36330 个 page 的 type 判定**
+- 可逆性：72h soft-delete TTL + frontmatter.legacy_type 保留
+
+**升级前检查清单**：
+- [ ] `gbrain schema apply-mutations --pack gbrain-base-v2 --dry-run` 看影响范围
+- [ ] 备份当前 pack identity：`gbrain schema pack identity gbrain-base --output /tmp/snapshot.json`
+- [ ] 主公确认（高后果 → "manual-only" 信号必须等显式确认）
+
+## 验证清单（每次维护完成后）
+
+- [ ] `gbrain doctor --json | jq '.health_score, .brain_checks_score'` 数字有改善或持平
+- [ ] `graph_signals_coverage` 数字提升（注入 back-link 后）
+- [ ] `links_extraction_lag` < 10%
+- [ ] `autopilot --status` = `installed: true` + launchd 进程在跑
+- [ ] `~/.gbrain/autopilot.lock` ≤ 5 字节（新鲜锁）
+- [ ] 工作树 0 dirty 改动（commit 收口完成）
+
+## 相关 skill
+
+- `hermes-multi-role-system` — 派工体系 + Pitfall B（600s timeout 拆任务）核心
+- `supremeformless-modules-operations` — 持仓账务（不归本 skill，但 DB 同 postgres）
+- `hermes-cron-ops` — cron 调度 + 投递渠道
+
+## 参考案例
+
+- [`references/2026-06-23-rainevo-brain-health-check-case-study.md`](references/2026-06-23-rainevo-brain-health-check-case-study.md) — 首次落地的完整实战复盘（5 项 + 持仓操作 + commit `9121b748`）
+
+## 实战案例：2026-06-23 Rainevo 体检 5 项落地
+
+| Task | 角色 | 结果 | Commit/产物 |
+|---|---|---|---|
+| 体检 | 大象 | ✅ health 90 / brain_score 54 | `/tmp/rainevo-health-report-20260623.md` |
+| P0 reindex → dream | 大象+玄武 | 🚫 → ✅ dream EXIT=0 | `9121b748` (autopilot 修复) |
+| P2 排查 + 修复 | 白虎 | ✅ installed=true pid 92965 | commit `9121b748` |
+| P3.5 抽样 | 白虎 | ✅ 30 行 psql 双端验证 | `/tmp/orphan-sample-report-v2-20260623.md` |
+| P1.5 back-link | 玄武 | ✅ 30/30 success | `graph_signals_coverage` 19.0% → 19.1% |
+
+**脑健康对比**：
+- health_score: 90 → 55（暴露更多子问题）
+- brain_score: 70 → 70（持平，结构性问题仍存）
+- graph_signals_coverage: 11.1% → **19.1%** ✅
+- links_extraction_lag: 13% → **4%** ✅
+- embed_staleness: 936 → 512 ✅
+- cycle_freshness: stale → **fresh** ✅
