@@ -96,6 +96,12 @@ _load_prompt(domain, category)
 
 > note 的 `index.md` 是**手工维护**（note 不被 `update_hot_index.py` 覆盖）。
 
+### Git 跟踪边界
+
+**`.gitignore` 排除了所有 wiki 生成物目录**（`ai/`、`finance/`、`reading/`、`rainevo/`）。这些目录由坚果云同步，**不入 git**。git 只跟踪 `note/`、`.obsidian/`（部分）和根目录 meta 文件。
+
+对 compiled 页面的删除/修改/归档操作，不要执行 `git add + commit`——坚果云会自动同步。
+
 ### 非法目录清理工作流
 
 1. **扫描**：`ls -la` 确认根目录实际内容
@@ -197,6 +203,16 @@ The cron system runs `scripts/wiki_compile_router.py` on fixed windows (01:20, 0
 | 1 | **Quality/size gate SOFT failure** — compilation completed but quality score too low or output oversized | ✅ Non-fatal (fixed 2026-06-13) |
 - `references/daily-info-model-routing-2026-06-15.md` — daily_info_compile 模型路由架构文档（2 档路由 vs 主公期望的 3 档：简单→讯飞 / 中等→glm-4.7 / 困难→deepseek）
 
+### Router Spawns Multiple Subprocesses
+
+Each router run creates **parallel + high tier** child processes:
+- `wiki-route-parallel-finance-raw` → `compile --max-jobs 6 --workers 1` (bulk raws, 1-2h)
+- `wiki-route-parallel-finance-note-industry` → `compile --max-jobs 1 --workers 1` (note-industry, ~1h)
+- `wiki-route-high-finance-note-investment` → `compile --max-jobs 1 --workers 1 --inter-file-delay 2.0` (harder items)
+- Plus scan-phase plans for each sub-category
+
+Plan files accumulate in `state/compile_plans/` (hundreds of KB each, 4-hour intervals). These are normal — the router uses `--resume <run-id>` to pick up where it left off.
+
 ### Debugging Failed Wiki Compile Cron Jobs
 
 1. **The `no_agent` log is often empty** — the cron wrapper redirects output to `logs/wiki_compile_router_cron.log` via `>>` append. Check there for the JSON output with per-domain `returncode`, `stdout_tail`, `stderr_tail`.
@@ -209,6 +225,32 @@ The cron system runs `scripts/wiki_compile_router.py` on fixed windows (01:20, 0
 
 When intentionally changing behavior (e.g., relaxing exit code checks), the automated reviewer (Codex/白虎) may flag it as "behavior regression" — it lacks business context about return code semantics. This is a known false positive pattern; document the rationale in the commit message and proceed if the change is verified correct.
 
+## Compiled 页面过期审计工作流
+
+当需要对 compiled 页面做批量清理/归档时，按以下流程：
+
+### 分类标准
+
+| 类型 | 判断 | 处理 |
+|------|------|------|
+| 日资讯/盘前资讯（每日信息汇总 split 产物） | 超过 14 天 → 时效已过 | **删除**（个股数据已通过 canonical_stock 页面保留） |
+| 年份研究报告（如 2024商业航天） | 基础行业数据仍有结构参考价值 | **归档**（`status: archived` + `archive_reason`） |
+| Draft insight 页面（群聊总结拆解） | 含未证实传言 / gap 警告 / 缺乏验证指标 | **归档**（同上，注明具体缺陷） |
+
+### 操作步骤
+
+1. `find finance/compiled/ -name "*.md" | grep -E "目标关键词"` 定位文件
+2. `head -60` 读 frontmatter（status、created、updated、source、confidence）
+3. 批量删除：`rm -f`（日资讯类）
+4. 批量归档：`patch` frontmatter `status: "archived"` + `archive_reason: "具体原因"`
+5. 验证：遍历检查 status 是否正确更新/文件是否删除
+
+### ⚠️ 注意：finance/ 不入 git
+
+MacClaw 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
+
+仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
+
 ## Pitfalls
 
 - **Don't edit `templates/` expecting pipeline changes** — it's human-only reference
@@ -218,12 +260,17 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 - **Domain base prompt must defer to overlay** when hardcoded sections conflict with category-specific structure
 - **Cron `no_agent` log empty for wiki compile** — actual output goes to `logs/wiki_compile_router_cron.log`, not the per-job `no_agent` log file
 - **review_gate flags intentional behavior changes as regression** — document rationale and override when verified correct
-- **`compile_config.py` dataclass default ≠ actual fallback** — `_shared.py:get_quality_gate_mode()` has its own `return "shadow"` (line 363). Changing the dataclass default from `"shadow"` to `"hard"` is NOT sufficient; must also fix `_shared.py`'s fallback. Check BOTH files when toggling gate mode.
+- **`compile_config.py` dataclass default ≠ actual fallback** — `_shared.py:get_quality_gate_mode()` has its own `return "shadow"` (line 363). Changing the dataclass default from `"shadow"` to `"hard"` is NOT sufficient; must also fix `_shared.py`'s fallback (line 363: `"shadow"` → `"hard"`). Check BOTH files when toggling gate mode. (Fixed in commits `8eb42f63` + `eb57f71`)
 - **`compile` command cannot target specific stocks** — it scans ALL raw files in the domain (~7 min for 5000+ finance raws), then compiles only those needing recompilation. `--limit` truncates after scan, not before. To force recompile specific stocks: delete their compiled files + clear compiled state entries, then run full `compile`.
 - **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
 - **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
 - **compiled state coverage < 20%** — `finance/state/compiled_state_finance.json` only tracks ~946 sources out of 5000+ raws. Most files recompile via mtime check. Deleting compiled file without clearing state may still skip recompile if state entry exists with matching content hash.
 - **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
+- **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses (parallel-finance-raw, parallel-note-industry, high-note-investment) that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**
+  1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`
+  2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`
+  3. Resume cron only after manual compile is fully done
+  Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops (each decompose pass generates new raws that trigger another compile), (c) 9+ hour runs that never complete.
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 

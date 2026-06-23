@@ -47,6 +47,11 @@ fxbaogao download <reportId> [--out file.pdf | --dir downloads] [--overwrite] [-
 - 返回匹配 keyword 的段落列表 + **summary 字段**（结构化 markdown）
 - summary 质量高，包含核心观点/行业背景/财务/结论/风险提示
 - summary 内含 `<em>` HTML 标签，入库前需 strip
+- **⚠️ 限速 300013（2026-06-22 实测发现）**：高频 paragraph 调用会触发 `code: 300013, msg: "请求超速"`。实测：
+  - 35 路并发（7 维度 × 5 关键词 ThreadPoolExecutor）+ 500ms rate-limit 仍触发 300013 → 0 候选入库
+  - 降为 4×3 并发 + 1500ms rate-limit 稳定通过
+  - **推荐生产参数**：max_workers ≤ 4×3 + rate_limit_ms ≥ 1500ms（保守可 2000ms）
+  - **不要用 500ms 以下 + 高并发组合**，会触发 server 端 fast-fail
 
 ### download
 - **部分报告无 PDF**，报错 "no PDF download URL found"（不是所有报告都能下载）
