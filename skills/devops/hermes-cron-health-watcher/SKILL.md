@@ -247,6 +247,21 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 | 根因 | baihu 无执行证据 | 27B 不可用 | 调度器超时杀进程 |
 | 派工 | 不派 | cf≥2 升级朱雀 | 连续≥2 检查 timeout |
 
+### 复合子型（同日 B+C）+ total_heals 饱和信号
+
+同一 job 同一天可先后命中不同子型（典型：05:00 命中子型 B prewarm_failed + 08:22 命中子型 C scheduler_sigterm）。各子型**独立判定** dedup 规则，不互相升级。
+
+**`total_heals ≥ 5` 饱和信号**（关键新增）：当 heal_state `total_heals >= 5` 且**全部 heal_attempt 的 error_type 均为 `unknown_failure` 或 `core_failure`（非代码定位型）**，说明：
+- 自愈组件已尝试 5+ 次修复但无法定位可修复的代码 bug
+- 根因是**基础设施瞬态**（Ollama 启动时序 / 调度器 timeout / LLM 响应延迟）
+- 派青龙/朱雀**无效**——代码层已无新 fix 可做
+
+**饱和后的行为**：
+- **不派工、不在异常表列出**（与单次子型 B/C 的 dedup 一致）
+- 报告中标注：`total_heals=5 根因是基础设施（Ollama/timeout），非代码 bug`
+- **cf 仍正常递增/重置**——饱和信号只影响"是否派工"，不影响 cf 计数和朱雀升级阈值
+- 当 cf 持续增长（≥3）**即使 total_heals 已饱和**，仍需升级主公确认是否调整 schedule / timeout / model 或暂停 job
+
 ### 子型 B 升级朱雀触发条件
 
 - `consecutive_failures ≥ 2`（连续 2 天 `prewarm_failed`，cf=1 升级 cf=2）→ 升级朱雀查 ollama 服务 / keep_alive 配置 / 端口 18085 健康状态
@@ -261,6 +276,13 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - heal_state `cf=1` + `suspended=false` + `last_heal_time=2026-06-11`（无近期尝试）
 - next_run 2026-06-25 05:00，cf=2 升级阈值未到 → dedup 命中
 - 同期 `97ed15dc` 命中 LLM 瞬时超时 retry P2（独立事件），`43695f51dda8` 命中 wrapper bridge script 字段 fix 已自愈 dedup
+
+### 实战（2026-06-25 06:00 巡检）— 复合 B+C + total_heals 饱和
+
+- 命中 `8ab3eccd` **复合子型**：昨日 05:01 子型 B（prewarm_failed）+ 08:22 子型 C（SIGTERM -15，baihu_spawned 后 62s 被杀）
+- heal_state `total_heals=5`（历史 5 次修复尝试全部 unknown_failure/core_failure）+ `consecutive_failures=1`（单次）
+- **判定**：饱和信号命中 + 各子型 cf 未达升级阈值 → 不派工，报告标注基础设施根因
+- 旁证：Ollama 当前运行正常（`ollama list` qwen27b 存在），05:00 时 Ollama 可能未启动 / keep_alive 过期 → 瞬态
 
 ## 必读证据
 
