@@ -461,11 +461,17 @@ ensure_dir "$HOME/.hermes/run"
 write_status "baihu_spawned"
 run_baihu_with_timeout "$BRIEF_PROMPT"
 
-# A1 SIGKILL 重试（incident 2026-06-17-I001 §14 三件套）：baihu 子进程被 OS 偶发 SIGKILL
-# （家族 A：launchd 启动期 / 家族 B：运行期）时，sleep 30 后重试 1 次
+# A1 SIGKILL/SIGTERM 重试（incident 2026-06-17-I001 §14 三件套 + 2026-06-24-A2）：baihu 子进程被 OS
+# 或 cron runner SIGTERM（exit 143 / -15）或 SIGKILL（exit -9 / 137）杀死时，sleep 30 后重试 1 次
+# NOTE: SIGTERM 的 wait 返回码是 143（128+15），SIGKILL 是 137（128+9）。
 # RETRY BRANCH: MUST use run_baihu_with_timeout, never bare $()
-if [ "$BAIHU_EXIT" -eq -9 ] || [ "$BAIHU_EXIT" -eq 137 ]; then
-    echo "[$(date '+%H:%M:%S')] [RETRY] baihu exit -9 (SIGKILL), retrying once in 30s" >> "$BAIHU_LOG"
+if [ "$BAIHU_EXIT" -eq -9 ] || [ "$BAIHU_EXIT" -eq 137 ] || [ "$BAIHU_EXIT" -eq 143 ] || [ "$BAIHU_EXIT" -eq -15 ]; then
+    signal_name="unknown"
+    case "$BAIHU_EXIT" in
+        -9|137) signal_name="SIGKILL" ;;
+        143|-15) signal_name="SIGTERM" ;;
+    esac
+    echo "[$(date '+%H:%M:%S')] [RETRY] baihu exit ${BAIHU_EXIT} (${signal_name}), retrying once in 30s" >> "$BAIHU_LOG"
     sleep 30
     run_baihu_with_timeout "$BRIEF_PROMPT"
 fi

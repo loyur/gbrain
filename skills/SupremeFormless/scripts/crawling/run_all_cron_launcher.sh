@@ -155,18 +155,6 @@ fi
 if [[ ! -x "$SCRIPT" ]]; then
     echo "HERMES_CRON_WARN ${JOB_ID}: script is not executable: $SCRIPT — auto-repairing"
     chmod +x "$SCRIPT" || true
-    # 尝试飞书告警（从环境变量或 .env 读 FEISHU_WEBHOOK）
-    FEISHU_URL="${FEISHU_WEBHOOK:-}"
-    if [ -z "$FEISHU_URL" ] && [ -f /Users/loyuruan/.hermes/.env ]; then
-        FEISHU_URL=$(grep "^FEISHU_WEBHOOK=" /Users/loyuruan/.hermes/.env | head -1 | cut -d= -f2-)
-    fi
-    if [ -n "$FEISHU_URL" ]; then
-        ALERT_MSG="爬虫权限自愈: JOB_ID=${JOB_ID}, SCRIPT=$(basename $SCRIPT), 已自动 chmod +x"
-        curl -s -X POST "$FEISHU_URL" \
-          -H "Content-Type: application/json" \
-          -d "{\"msg_type\":\"text\",\"content\":{\"text\":\"$ALERT_MSG\"}}" \
-          >/dev/null 2>&1 || true
-    fi
     echo "HERMES_CRON_HEALED ${JOB_ID}: restored +x on $SCRIPT"
 fi
 
