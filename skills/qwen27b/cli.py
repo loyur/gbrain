@@ -22,10 +22,10 @@ from skills.qwen27b.runtime import main as runtime_main  # noqa: E402
 # Inline model config (mirrors registry.json models.xuanwu-qwen36-27b-mtp)
 MODEL_INFO = {
     "alias": "qwen27b",
-    "endpoint": "http://127.0.0.1:18085/v1",
-    "runtime": "llama.cpp",
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "runtime": "ollama",
     "host": "127.0.0.1",
-    "port": 18085,
+    "port": 11434,
     "context_tokens": 65536,
     "max_tokens": 32768,
     "temperature": 0,

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only llama.cpp helper for local preflight and prescan tasks.
+"""Read-only Ollama helper for local preflight and prescan tasks.
 
 Migrated from skills/localmodel/runtime/llama_task_helper.py on 2026-06-14.
-The underlying llama-server (pid-managed, port 18085, alias qwen27b) is unchanged.
+2026-06-24: underlying backend migrated from standalone llama-server (:18085)
+to Ollama (:11434, alias qwen27b, GGUF-on-MLX).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from typing import Any
 
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_BASE_URL = "http://127.0.0.1:18085/v1"
+DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_MODEL = "qwen27b"
 
 PROMPTS: dict[str, str] = {
@@ -96,9 +97,9 @@ def _read_input(args: argparse.Namespace) -> str:
 
 
 def _healthy(base_url: str) -> bool:
-    health_url = base_url.removesuffix("/v1") + "/health"
+    # Ollama has no /health; probe /v1/models instead.
     try:
-        with urllib.request.urlopen(health_url, timeout=3) as resp:
+        with urllib.request.urlopen(f"{base_url.rstrip('/')}/models", timeout=3) as resp:
             return resp.status == 200
     except Exception:
         return False
@@ -108,12 +109,22 @@ def _ensure_server(base_url: str, no_auto_start: bool) -> None:
     if _healthy(base_url):
         return
     if no_auto_start:
-        raise RuntimeError(f"llama.cpp service is not healthy: {base_url}")
-    subprocess.run(
-        [str(WORKSPACE_ROOT / "scripts/localmodel_start_llama.sh"), "chat"],
-        cwd=WORKSPACE_ROOT,
-        check=True,
-    )
+        raise RuntimeError(f"Ollama service is not healthy: {base_url}")
+    # Ollama.app is a resident service (auto-started at login); there is no script
+    # to launch it. Attempt `ollama serve` as a best-effort fallback so callers in
+    # a non-GUI/headless context can still recover, otherwise surface a clear hint.
+    try:
+        subprocess.Popen(["ollama", "serve"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (FileNotFoundError, OSError):
+        raise RuntimeError(
+            f"Ollama service is not healthy: {base_url}. Start Ollama.app (or `ollama serve`)."
+        )
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        if _healthy(base_url):
+            return
+        time.sleep(2)
+    raise RuntimeError(f"Ollama service is not healthy: {base_url}. Start Ollama.app (or `ollama serve`).")
 
 
 def _call_chat(base_url: str, model: str, system_prompt: str, user_input: str, max_tokens: int) -> dict[str, Any]:
@@ -147,14 +158,14 @@ def _call_chat(base_url: str, model: str, system_prompt: str, user_input: str, m
     return {
         "ok": True,
         "model": model,
-        "runtime": "llama.cpp",
+        "runtime": "ollama",
         "elapsed_sec": round(time.perf_counter() - started, 3),
         "parsed": parsed,
     }
 
 
 def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
-    parser = argparse.ArgumentParser(description="Run llama.cpp read-only preflight helper")
+    parser = argparse.ArgumentParser(description="Run Ollama read-only preflight helper")
     parser.add_argument("--mode", choices=sorted(PROMPTS), default="generic")
     parser.add_argument("--title", default="")
     parser.add_argument("--text", default="")

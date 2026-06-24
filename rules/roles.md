@@ -22,7 +22,7 @@
 
 主责：中等难度执行、困难任务的 zcode 调用与闭环、高后果方案落地。
 
-本地 SmallCode 执行边界：simple/simple-code/medium 统一走 27B llama.cpp MTP（2026-06-16 起 12B 已下线）。模型/fallback 的实际配置仍以对应 profile `config.yaml` 为准。
+本地 SmallCode 执行边界：simple/simple-code/medium 统一走 27B Ollama MTP（2026-06-16 起 12B 已下线，2026-06-24 起后端从独立 llama-server 切到 Ollama）。模型/fallback 的实际配置仍以对应 profile `config.yaml` 为准。
 
 可做：
 
@@ -69,7 +69,7 @@
 
 ## 白虎 `baihu`
 
-> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（127.0.0.1:18085，本地兜底）。白虎同时承担原青蛇的 L1 简单执行职责——审查与 L1 执行由大象按任务语义派工，白虎统一承接，不再切换 profile。
+> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（127.0.0.1:11434，本地兜底）。白虎同时承担原青蛇的 L1 简单执行职责——审查与 L1 执行由大象按任务语义派工，白虎统一承接，不再切换 profile。
 
 主责：问题审查、风险排查、疑难验证 + 简单难度、范围清楚、repo-contained 的执行任务（原青蛇职责）。
 
@@ -92,7 +92,7 @@
 - 不落地 SQL、删除、凭据、对外发送、实盘等高后果动作；需要落地时回朱雀方案或青龙执行。
 - 失败、越界、范围不清或复杂度升高时立即升级，按 `rules/routing.md` 处理。
 
-本地 SmallCode 执行边界：simple/simple-code/medium 统一走 27B llama.cpp MTP（2026-06-16 起 12B 已下线）。模型/fallback 的实际配置以 `baihu` profile `config.yaml` 为准。
+本地 SmallCode 执行边界：simple/simple-code/medium 统一走 27B Ollama MTP（2026-06-16 起 12B 已下线，2026-06-24 起后端从独立 llama-server 切到 Ollama）。模型/fallback 的实际配置以 `baihu` profile `config.yaml` 为准。
 
 ## 失败升级
 

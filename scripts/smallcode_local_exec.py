@@ -14,7 +14,6 @@ import sys
 import tempfile
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,14 +21,11 @@ from typing import Any
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_27B_ENDPOINT = "http://127.0.0.1:18085/v1"
+DEFAULT_27B_ENDPOINT = "http://127.0.0.1:11434/v1"
 DEFAULT_CODE_GRAPH_DB = Path.home() / ".hermes" / "state" / "smallcode-codegraph" / "graph.db"
 GENERATED_STATE_DIRS = (".smallcode", ".memory", ".code-graph")
 SMALLCODE_27B_MODEL = "qwen27b"
 LOCALMODEL_SERIAL_LOCK = WORKSPACE_ROOT / "run" / "locks" / "localmodel-xuanwu-qingshe.lock"
-LLAMA_27B_LABEL = "com.hermes.localmodel.llama-27b"
-LLAMA_27B_PLIST = WORKSPACE_ROOT / "config" / "launch_agents" / f"{LLAMA_27B_LABEL}.plist"
-LAUNCHCTL = Path("/bin/launchctl")
 SMALLCODE_ENDPOINT_START_TIMEOUT = 240
 DEFAULT_ALLOWED_PREFIXES = (
     "AGENTS.md",
@@ -38,7 +34,6 @@ DEFAULT_ALLOWED_PREFIXES = (
     "docs/",
     "scripts/",
     "skills/qwen27b/",
-    "skills/image-vlm/",
     "skills/openrouter-wiki/",
     "tests/",
 )
@@ -169,13 +164,6 @@ def require_smallcode() -> str:
     return binary
 
 
-def maybe_start_llama(start: bool) -> None:
-    if not start:
-        return
-    script = WORKSPACE_ROOT / "scripts" / "localmodel_start_llama.sh"
-    run_cmd([str(script), "chat"], cwd=WORKSPACE_ROOT, check=True)
-
-
 def endpoint_healthy(endpoint: str, timeout: float = 5.0) -> bool:
     try:
         request = urllib.request.Request(f"{endpoint.rstrip('/')}/models", method="GET")
@@ -186,31 +174,24 @@ def endpoint_healthy(endpoint: str, timeout: float = 5.0) -> bool:
 
 
 def ensure_smallcode_endpoint(endpoint: str) -> None:
+    """Verify the local model endpoint is up; Ollama is a resident app, no auto-start.
+
+    Waits up to SMALLCODE_ENDPOINT_START_TIMEOUT for the endpoint to become healthy
+    (covers Ollama cold-loading the qwen27b model on first request).
+    """
     if endpoint_healthy(endpoint):
         return
 
-    parsed = urllib.parse.urlparse(endpoint)
-    if parsed.hostname in {"127.0.0.1", "localhost"} and parsed.port == 18085:
-        start_llama_27b()
-        deadline = time.monotonic() + SMALLCODE_ENDPOINT_START_TIMEOUT
-        while time.monotonic() < deadline:
-            if endpoint_healthy(endpoint):
-                return
-            time.sleep(2)
+    deadline = time.monotonic() + SMALLCODE_ENDPOINT_START_TIMEOUT
+    while time.monotonic() < deadline:
+        if endpoint_healthy(endpoint):
+            return
+        time.sleep(2)
 
-    raise RuntimeError(f"SmallCode endpoint is unavailable: {endpoint}")
-
-
-def start_llama_27b() -> None:
-    if sys.platform != "darwin":
-        raise RuntimeError("SmallCode auto-start is only supported on macOS launchd; start 18085 manually")
-    if not LAUNCHCTL.exists() or not os.access(LAUNCHCTL, os.X_OK):
-        raise RuntimeError(f"SmallCode auto-start requires executable launchctl: {LAUNCHCTL}")
-    if not LLAMA_27B_PLIST.exists():
-        raise RuntimeError(f"SmallCode endpoint is unavailable and launchd plist is missing: {LLAMA_27B_PLIST}")
-    domain = f"gui/{os.getuid()}"
-    run_cmd([str(LAUNCHCTL), "bootstrap", domain, str(LLAMA_27B_PLIST)], cwd=WORKSPACE_ROOT, check=False)
-    run_cmd([str(LAUNCHCTL), "kickstart", "-k", f"{domain}/{LLAMA_27B_LABEL}"], cwd=WORKSPACE_ROOT, timeout=30)
+    raise RuntimeError(
+        f"SmallCode endpoint is unavailable: {endpoint}. "
+        "Start Ollama.app (it serves the qwen27b model on :11434)."
+    )
 
 
 def prepare_code_graph_db_path() -> Path:
@@ -355,7 +336,7 @@ def ensure_apply_allowed(args: argparse.Namespace, repo_root: Path) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run SmallCode against local llama.cpp models in an isolated git worktree."
+        description="Run SmallCode against the local Ollama qwen27b model in an isolated git worktree."
     )
     parser.add_argument("--tier", required=True, choices=sorted(TIER_CONFIG))
     parser.add_argument("--prompt", required=True)
@@ -367,7 +348,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-diff-lines", type=int)
     parser.add_argument("--apply", action="store_true", help="Apply validated diff back to the main workspace.")
     parser.add_argument("--confirm-apply", action="store_true", help="Required with --apply after supervising diff review.")
-    parser.add_argument("--start", action="store_true", help="Start local llama.cpp before running SmallCode.")
     parser.add_argument("--keep-worktree", action="store_true")
     parser.add_argument("--json", action="store_true")
     return parser.parse_args(argv)
@@ -395,7 +375,6 @@ def main(argv: list[str] | None = None) -> int:
         temp_root = Path(tempfile.mkdtemp(prefix=f"smallcode-{args.tier}-"))
         result["worktree"] = str(temp_root / "worktree")
         ensure_apply_allowed(args, repo_root)
-        maybe_start_llama(bool(args.start))
         ensure_smallcode_endpoint(tier.endpoint)
         worktree = create_worktree(repo_root, temp_root)
         env = make_smallcode_env(tier.endpoint, tier.model)

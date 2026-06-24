@@ -1,11 +1,11 @@
 ---
 name: qwen27b
-description: Qwen3.6 27B MTP llama.cpp read-only helper for log summaries, commit summaries, simple routing, JSON repair, Wiki/news prechecks, and simple Wiki drafts
+description: Qwen3.6 27B MTP Ollama read-only helper for log summaries, commit summaries, simple routing, JSON repair, Wiki/news prechecks, and simple Wiki drafts
 ---
 
 # qwen27b — Qwen3.6 27B MTP Read-Only Helper
 
-Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14.
+Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14. 2026-06-24 后端从独立 llama-server（:18085）统一切到 Ollama（:11434）。
 
 ## 触发条件
 
@@ -15,12 +15,10 @@ Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14.
 
 ## 运行时
 
-> **2026-06-23 架构迁移**：27B 从独立 llama-server（:18085）迁到 Ollama（:11434）。原 llama-server 已 bootout 卸载，plist 保留备用。baihu fallback 改指向 Ollama。
-
 - `runtime`: Ollama（Apple Silicon 走 MLX 后端，GGUF-on-MLX）
-- `ollama_model`: hermes-baihu-qwen36-27b-mtp
+- `ollama_model`: qwen27b（别名，与 hermes-baihu-qwen36-27b-mtp 同源 GGUF，但不挂 baihu 角色 SYSTEM）
 - `model_path`: ~/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
-- `modelfile`: scripts/model_distillation/ollama_modelfiles/hermes-baihu-qwen36-27b-mtp.Modelfile
+- `modelfile`: scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
 - `endpoint`: http://127.0.0.1:11434/v1（provider: ollama）
 - `context_tokens`: 65536
 - `max_output_tokens`: 8192（开思考时 reasoning + content 共享预算，需大值兜底）
@@ -32,11 +30,7 @@ Ollama 0.30.9 的 `/v1/chat/completions`（Hermes chat_completions transport）*
 
 **当前状态**：接受开思考，靠 `max_output_tokens: 8192` 兜底确保 content 在 reasoning 之后能产出。代价：每次调用 30s-4min（含 reasoning），简单问题也会先思考几百 token。
 
-### 旧架构（已弃用，仅存档）
-
-- `endpoint`: http://127.0.0.1:18085/v1（llama-server，已 bootout 卸载）
-- `plist`: config/launch_agents/com.hermes.localmodel.llama-27b.plist（保留，`launchctl bootstrap` 可重启）
-- 重启命令：`launchctl bootstrap gui/$(id -u) ~/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist`
+> 注：本 skill 的 `response_format: json_object` 经实测（2026-06-24）能被 Ollama `/v1/chat/completions` 正确接受，简单 prompt 下可产出纯 JSON；runtime 另有 `json.loads` try/except 兜底，思考混入时退化为 `{"raw": ...}` 不崩。
 
 ## 用法
 
@@ -102,7 +96,7 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 python3 -m skills.qwen27b.cli --dry-run --text "test"
 
 # 2. 检查服务在线
-curl -s http://127.0.0.1:18085/health
+curl -s http://127.0.0.1:11434/v1/models
 
 # 3. 实际调用
 python3 -m skills.qwen27b.cli --mode log-summary --text "测试日志内容"
