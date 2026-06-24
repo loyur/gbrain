@@ -124,7 +124,7 @@ def build_indexes(config: DomainConfig) -> dict[str, Any]:
             1 for page in category_dir.rglob("*.md")
             if page.name not in {"index.md", "README.md"}
         )
-        top_entries.append(f"- [[compiled/{category}/|{category}]]（{page_count}篇）")
+        top_entries.append(f"- [[{category}/|{category}]]（{page_count}篇）")
 
     # raw 目录清单（从文件系统实际扫描，含 code-owned 独有目录）
     raw_root = config.root_dir / "raw"
