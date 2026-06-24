@@ -95,11 +95,14 @@ rm "$HOME/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist"
 
 ### config.yaml 改点（3 处同 6-20 embedding recipe）
 
-| 行 | 段 | 旧 | 新 |
-|---|---|---|---|
-| 169 | `providers.llama.api` | `http://127.0.0.1:18088/v1` | `http://127.0.0.1:11434/v1` |
-| 891 | `model_profiles[name=llama].base_url` | `http://127.0.0.1:18088/v1` | `http://127.0.0.1:11434/v1` |
-| ~/.gbrain/config.json | `provider_base_urls.llama-server` | 18088 | 11434 |
+| 位置 | 段 | 状态 |
+|---|---|---|
+| config.yaml lines 56-70 | `providers.ollama` | **已就绪** — `api: http://127.0.0.1:11434/v1`, models 含 bge-m3 + hermes-baihu-qwen36-27b-mtp（已合并为 qwen27b:latest tag） |
+| config.yaml | `providers.llama` + `model_profiles[name=llama]` | **已删除**（commit `ace3ce26` rename llama→ollama + `f21b9825` baihu 27B fallback → Ollama） |
+| ~/.gbrain/config.json | `provider_base_urls.llama-server` | **已就绪** — `http://127.0.0.1:11434/v1`（6-20 改过） |
+| ~/.hermes/config/launch_agents/ | `com.hermes.localmodel.llama-27b.plist` | **已卸载** + git rm（commit `6d24b3d7`）  |
+
+**关键变更**：providers.llama + model_profiles.llama 两段在 2026-06-20 后已从 config.yaml 删除（不是改名，是删掉）。Ollama 对应的 `providers.ollama` 段（line 56-70）永续运行。
 
 **6-20 实战教训**：第三处 `~/.gbrain/config.json` 不在 git tracked，brief 容易漏列——青龙必须 `grep -rn '18088\|llama-server' ~/.gbrain/` 主动发现。
 
