@@ -887,6 +887,11 @@ def _write_to_rainevo(
 
 
 _WIKI_RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
+# conclusion (任务经验结晶) 作为 raw 原料写入 macraw，经 wiki 编译任务编进
+# macwiki 的对应板块，再通过 gbrain sync 进 DB。不走 gbrain put，避免
+# put_page 的 write-through 把文件落盘到 macwiki 根的 rainevo/ 非法目录。
+_MACRAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw"
+_CONCLUSION_MACRAW_DIR = _MACRAW_ROOT / "ai" / "raw" / "经验沉淀"
 _WIKI_RAW_ROUTE_ALLOWLIST = {"wiki_first", "full_write"}
 _DOMAIN_TO_WIKI_DOMAIN = {
     "finance": "finance",
@@ -1039,6 +1044,59 @@ def _write_to_wiki_raw(
         wiki_domain,
     )
     return {"ok": True, "path": str(path), "route": route, "domain": wiki_domain}
+
+
+def _write_conclusion_to_macraw(entry: Dict[str, Any], text: str, smid: str) -> Dict[str, Any]:
+    """Write a task conclusion to macraw as raw material for later wiki compile.
+
+    Conclusions (review_gate crystallizations) are low-value runtime records.
+    Instead of ``gbrain put`` (whose write-through pollutes the macwiki vault
+    root with a non-canonical ``rainevo/`` directory), write them to macraw so
+    the standard wiki compile pipeline picks them up and lands the compiled
+    page in the correct macwiki domain/category.
+
+    Returns a dict shaped like ``fusion_write``'s result so the pending-queue
+    consumer treats it as a successful write.
+    """
+    task = str(entry.get("task") or "unknown-task").strip()
+    date_str = str(entry.get("date") or datetime.now(timezone(timedelta(hours=8))).date().isoformat()).strip()
+    task_slug = _slugify_rainevo_component(task, "task")
+
+    _CONCLUSION_MACRAW_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"conclusion-{date_str}-{task_slug}.md"
+    path = _CONCLUSION_MACRAW_DIR / filename
+
+    atoms = entry.get("atoms") if isinstance(entry.get("atoms"), list) else []
+    domains = sorted({str(a.get("domain") or "").strip() for a in atoms if isinstance(a, dict) and a.get("domain")})
+    frontmatter = "\n".join([
+        "---",
+        f"title: {_frontmatter_scalar(f'任务经验结晶：{task}')}",
+        "domain: ai",
+        f"date: {_frontmatter_scalar(date_str)}",
+        f"sources: {_frontmatter_list(['review_gate', 'auto_crystallize'])}",
+        "type: conclusion",
+        f"source_memory_id: {_frontmatter_scalar(smid)}",
+        "---",
+    ])
+    body = text.strip()
+    path.write_text(frontmatter + "\n\n" + body + "\n", encoding="utf-8")
+    try:
+        log_path = path.relative_to(WORKSPACE_ROOT)
+    except ValueError:
+        log_path = path
+    LOGGER.info("conclusion macraw write ok path=%s task=%s", log_path, task_slug)
+    return {
+        "ok": True,
+        "rainevo_ok": True,
+        "rainevo": {"ok": True, "skip": True, "reason": "macraw_conclusion"},
+        "write_status": "completed",
+        "dual_write_status": "completed",
+        "overall_status": "completed",
+        "idempotency_key": str(entry.get("idempotency_key") or ""),
+        "source_memory_id": smid,
+        "macraw_path": str(path),
+        "wiki_raw": {"ok": True, "skipped": True, "reason": "macraw_conclusion_route"},
+    }
 
 
 # ── Gbrain write status ──────────────────────────────────────────────────────
@@ -1845,30 +1903,38 @@ def _process_pending_entries(
                     )
                 routing_tags = _routing_tags_for_entry(entry, text_for_processing)
 
-                result = fusion_write(
-                    text=text_for_processing,
-                    source_memory_id=smid,
-                    source_file=entry.get("source_file", "pending_fusion_write.jsonl"),
-                    source_type=entry.get("source_type", entry.get("type", "manual")),
-                    user_id=entry.get("user_id", "shared"),
-                    created_at=entry.get("created_at"),
-                    routing_tags=routing_tags,
-                    agent_id=entry.get("agent_id", ""),
-                    skip_idempotency_check=True,
-                )
+                # Conclusion (review_gate 任务经验结晶): write to macraw as raw
+                # material instead of gbrain put. gbrain put's write-through
+                # would land the file in macwiki/rainevo/ (a non-canonical
+                # vault-root directory). macraw → wiki compile → macwiki 板块
+                # → gbrain sync is the correct Dual Vault path.
+                if entry.get("type") == "conclusion":
+                    result = _write_conclusion_to_macraw(entry, text_for_processing, smid)
+                else:
+                    result = fusion_write(
+                        text=text_for_processing,
+                        source_memory_id=smid,
+                        source_file=entry.get("source_file", "pending_fusion_write.jsonl"),
+                        source_type=entry.get("source_type", entry.get("type", "manual")),
+                        user_id=entry.get("user_id", "shared"),
+                        created_at=entry.get("created_at"),
+                        routing_tags=routing_tags,
+                        agent_id=entry.get("agent_id", ""),
+                        skip_idempotency_check=True,
+                    )
 
-                if result.get("rainevo_ok"):
-                    try:
-                        wiki_result = _write_to_wiki_raw(
-                            entry,
-                            str(result.get("rainevo", {}).get("slug") or ""),
-                            str(entry.get("domain") or routing_tags.get("domain") or ""),
-                            routing_tags,
-                        )
-                        result["wiki_raw"] = wiki_result
-                    except Exception as exc:
-                        LOGGER.warning("wiki raw write failed smid=%s: %s", smid, exc)
-                        result["wiki_raw"] = {"ok": False, "error": str(exc)}
+                    if result.get("rainevo_ok"):
+                        try:
+                            wiki_result = _write_to_wiki_raw(
+                                entry,
+                                str(result.get("rainevo", {}).get("slug") or ""),
+                                str(entry.get("domain") or routing_tags.get("domain") or ""),
+                                routing_tags,
+                            )
+                            result["wiki_raw"] = wiki_result
+                        except Exception as exc:
+                            LOGGER.warning("wiki raw write failed smid=%s: %s", smid, exc)
+                            result["wiki_raw"] = {"ok": False, "error": str(exc)}
 
                 if result.get("ok"):
                     # Mark as completed in the result
