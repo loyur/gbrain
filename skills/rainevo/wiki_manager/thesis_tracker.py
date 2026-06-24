@@ -23,7 +23,7 @@ def _wiki_relative(path: Path) -> str:
 
 def _stock_page(stock_code: str) -> Path | None:
     normalized = stock_code.strip().upper()
-    stock_dir = WIKI_ROOT / "finance" / "compiled" / "个股分析"
+    stock_dir = WIKI_ROOT / "finance" / "个股分析"
     if not stock_dir.exists():
         return None
     exact = sorted(stock_dir.glob(f"{normalized}-*.md"))

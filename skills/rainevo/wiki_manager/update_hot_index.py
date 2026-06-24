@@ -257,7 +257,7 @@ def generate_hot_md(domain: str, compiled_stats: dict[str, int],
                      raw_stats: dict[str, int]) -> str:
     """生成 hot.md 内容"""
     now = datetime.now(timezone(timedelta(hours=8)))
-    compiled_root = _domain_root(domain) / "compiled"
+    compiled_root = _domain_root(domain)
     total_compiled = sum(compiled_stats.values())
     total_raw = sum(raw_stats.values())
 

@@ -65,7 +65,7 @@ HISTORICAL_DIRS: Tuple[str, ...] = ("每日信息汇总", "散户情绪")
 def _compiled_dir() -> Path:
     """解析 macwiki finance 目录;rainevo 失败则用硬编码。"""
     if _HAVE_RM and _RM_WIKI_ROOT is not None:
-        cand = _RM_WIKI_ROOT / "finance" / "compiled"
+        cand = _RM_WIKI_ROOT / "finance"
         if cand.exists():
             return cand
     for c in _FALLBACK_COMPILED_DIRS:

@@ -91,19 +91,31 @@ def iter_pages(
         return []
     records: list[PageRecord] = []
     layers = ("raw", "compiled") if scope == "all" else (scope,)
+    # raw 原料在 macraw/<domain>/raw/ (独立 vault 根); compiled 成品直接在
+    # macwiki/<domain>/<板块>/ 下 (实际布局无 compiled/ 中间层)。
+    macraw_root = wiki_root.parent / "macraw"
     for domain in domains:
         for layer in layers:
-            root = wiki_root / domain / layer
+            if layer == "raw":
+                root = macraw_root / domain / "raw"
+            else:
+                root = wiki_root / domain
             if not root.exists():
                 continue
             for path in sorted(root.rglob("*.md")):
                 if path.name in SKIP_FILENAMES or not path.is_file():
                     continue
+                # compiled 扫描时跳过残留的 raw/ 子目录, 避免原料混入成品层。
+                if layer == "compiled" and Path(*path.relative_to(root).parts[:1]).name == "raw":
+                    continue
                 fm, body = load_markdown(path)
+                # rel_path 相对各自 vault 根: raw 剥 macraw_root, compiled 剥 wiki_root。
+                # 这样产出 ai/raw/ai_raw/source.md 形式的相对路径, 便于跨 vault 解析回溯。
+                rel_root = macraw_root if layer == "raw" else wiki_root
                 records.append(
                     PageRecord(
                         path=path,
-                        rel_path=wiki_relative(path, wiki_root),
+                        rel_path=path.relative_to(rel_root).as_posix(),
                         domain=domain,
                         layer=layer,
                         title=markdown_title(fm, body, path.stem),

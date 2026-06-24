@@ -74,7 +74,7 @@ CONTEXT_SEED_SECTION_HEADINGS = (
 
 DEFAULT_RAINEVO_COMPILE_CONTEXT = """## 目录规范
 - raw 素材位于 `skills/rainevo/memory/macraw/<domain>/raw/`。
-- compiled 输出位于 `skills/rainevo/memory/macwiki/<domain>/compiled/<category>/`；Finance 大类索引使用 `README.md`。
+- compiled 输出位于 `skills/rainevo/memory/macwiki/<domain>/<category>/`；Finance 大类索引使用 `README.md`。
 - finance compiled 的大类目录下不再创建细分目录；非个股细分行业/概念沉淀到 `<category>/<concept>.md`，个股沉淀到 `个股分析/<stock>.md`。
 - 编译输出的 category 和 finance concept 必须使用当前解析出的固定分类/概念页，不得自行创造目录或分类。
 

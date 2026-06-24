@@ -46,7 +46,7 @@ def _resolve_compiled_path(compiled_ref: str, domain: str) -> Path:
         candidates.append(WORKSPACE_ROOT / ref)
     candidates.extend(
         [
-            WIKI_ROOT / domain / "compiled" / ref,
+            WIKI_ROOT / domain / ref,
             WIKI_ROOT / ref,
             WORKSPACE_ROOT / ref,
         ]

@@ -14,7 +14,7 @@ def write_page(path: Path, text: str) -> None:
 def test_build_manifest_extracts_entities_and_relations(tmp_path) -> None:
     wiki_root = tmp_path / "macwiki"
     write_page(
-        wiki_root / "ai" / "compiled" / "AI架构研究" / "hybrid.md",
+        wiki_root / "ai" / "AI架构研究" / "hybrid.md",
         """---
 title: Hybrid Knowledge Engine
 domain: ai

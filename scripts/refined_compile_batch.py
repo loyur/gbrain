@@ -31,7 +31,6 @@ SOURCE_ROOT = (
     / "memory"
     / "macwiki"
     / "finance"
-    / "compiled"
 )
 REPORT_PATH = (
     WORKSPACE_ROOT

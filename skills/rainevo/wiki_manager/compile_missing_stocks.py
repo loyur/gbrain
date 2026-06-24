@@ -24,8 +24,8 @@ import threading
 # Config
 DOMAIN = "finance"
 CATEGORY = "个股分析"
-source_root = WIKI_ROOT / DOMAIN / "raw"
-target_root = WIKI_ROOT / DOMAIN / "compiled"
+source_root = WIKI_ROOT.parent / "macraw" / DOMAIN / "raw"
+target_root = WIKI_ROOT / DOMAIN
 ensure_dir(target_root / CATEGORY)
 
 config = get_domain_config(DOMAIN)

@@ -18,7 +18,7 @@ def test_lifecycle_report_flags_old_raw_without_derived_relation(tmp_path) -> No
     wiki_root = tmp_path / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
-    raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "old.md"
+    raw_path = wiki_root.parent / "macraw" / "ai" / "raw" / "ai_raw" / "old.md"
     write_page(
         raw_path,
         """---
@@ -47,8 +47,8 @@ def test_lifecycle_report_does_not_flag_old_raw_used_by_compiled_page(tmp_path) 
     wiki_root = tmp_path / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
-    raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "source.md"
-    compiled_path = wiki_root / "ai" / "compiled" / "ai_raw" / "source.md"
+    raw_path = wiki_root.parent / "macraw" / "ai" / "raw" / "ai_raw" / "source.md"
+    compiled_path = wiki_root / "ai" / "ai_raw" / "source.md"
     write_page(
         raw_path,
         """---
@@ -90,7 +90,7 @@ def test_lifecycle_report_reads_compiled_state_from_wiki_parent(tmp_path) -> Non
     wiki_root = tmp_path / "memory" / "macwiki"
     current = datetime(2026, 6, 4, tzinfo=timezone.utc)
     old_mtime = current.timestamp() - 120 * 86400
-    raw_path = wiki_root / "ai" / "raw" / "ai_raw" / "stale.md"
+    raw_path = wiki_root.parent / "macraw" / "ai" / "raw" / "ai_raw" / "stale.md"
     write_page(
         raw_path,
         """---

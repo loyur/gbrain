@@ -20,8 +20,8 @@ from scripts import news_to_wiki_raw as news_sync
 from skills.rainevo.wiki_manager.core import load_markdown
 
 
-RAW_ROOT = news_sync.WIKI_ROOT / "finance" / "raw"
-COMPILED_ROOT = news_sync.WIKI_ROOT / "finance" / "compiled"
+RAW_ROOT = news_sync.WIKI_ROOT.parent / "macraw" / "finance" / "raw"
+COMPILED_ROOT = news_sync.WIKI_ROOT / "finance"
 ARCHIVE_ROOT = RAW_ROOT / "archive" / "news_data_orphans_archive"
 COMPILED_ARCHIVE_ROOT = RAW_ROOT / "archive" / "news_data_orphans_archive_compiled"
 

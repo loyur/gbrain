@@ -134,7 +134,7 @@ class StateIndex:
 
     @staticmethod
     def _default_compiled_roots() -> list[Path]:
-        return [WIKI_ROOT / domain / "compiled" for domain in sorted(WIKI_DOMAINS)]
+        return [WIKI_ROOT / domain for domain in sorted(WIKI_DOMAINS)]
 
     @staticmethod
     def _coerce_raw_index(value: Any) -> dict[str, list[str]]:

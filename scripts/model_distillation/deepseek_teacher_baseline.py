@@ -99,8 +99,8 @@ RAINEVO_EXPERIENCE_DIRS = [
     WORKSPACE_ROOT / ".learnings",
     WORKSPACE_ROOT / "memory" / "learning",
     WORKSPACE_ROOT / "memory" / "logs",
-    WIKI_ROOT / "ai" / "compiled" / "learnings",
-    WIKI_ROOT / "ai" / "raw" / "经验沉淀",
+    WIKI_ROOT / "ai" / "Agent运行经验",
+    WIKI_ROOT.parent / "macraw" / "ai" / "raw" / "经验沉淀",
 ]
 SECRET_RE = re.compile(
     r"(?i)(api[_-]?key|secret|token|password|cookie|authorization)\s*[:=]\s*['\"]?[^'\"\s]+"
@@ -309,7 +309,7 @@ def iter_zhangjuzheng_wiki_compile_tasks(limit: int) -> Iterable[DistillTask]:
 
 def iter_zhangjuzheng_wiki_health_tasks(limit: int) -> Iterable[DistillTask]:
     compiled_files = sorted(
-        (path for path in WIKI_ROOT.glob("*/compiled/**/*.md") if path.is_file()),
+        (path for path in WIKI_ROOT.glob("*/**/*.md") if path.is_file()),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )
@@ -441,7 +441,7 @@ def iter_rainevo_experience_tasks(limit: int) -> Iterable[DistillTask]:
 
 def iter_rainevo_knowledge_tasks(limit: int) -> Iterable[DistillTask]:
     compiled_files = sorted(
-        (path for path in WIKI_ROOT.glob("*/compiled/**/*.md") if path.is_file()),
+        (path for path in WIKI_ROOT.glob("*/**/*.md") if path.is_file()),
         key=lambda p: p.stat().st_mtime,
         reverse=True,
     )

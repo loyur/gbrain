@@ -15,7 +15,7 @@ from typing import Any, Iterable
 from wiki_manager._shared import load_markdown, dump_markdown, today_str
 
 BASE_DIR = Path("/Users/loyuruan/.hermes")
-ROOT = BASE_DIR / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled"
+ROOT = BASE_DIR / "skills" / "rainevo" / "memory" / "macwiki" / "finance"
 ARTIFACT_DIR = BASE_DIR / "reports" / "agent_artifacts" / "2026-05-25"
 MANIFEST_PATH = ARTIFACT_DIR / "compiled-recompile-manifest.jsonl"
 SUMMARY_PATH = ARTIFACT_DIR / "compiled-recompile-summary.md"

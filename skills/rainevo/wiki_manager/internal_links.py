@@ -24,8 +24,8 @@ from ._shared import WORKSPACE_ROOT
 
 WORKSPACE = WORKSPACE_ROOT
 COMPILED_DIRS = {
-    "finance": WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled",
-    "ai": WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "ai" / "compiled",
+    "finance": WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance",
+    "ai": WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "ai",
 }
 
 # Sector directory names → display name

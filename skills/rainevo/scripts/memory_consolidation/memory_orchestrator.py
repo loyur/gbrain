@@ -121,11 +121,11 @@ def _compiled_dirs() -> list[Path]:
     if not WIKI_ROOT.exists():
         return compiled_dirs
 
+    # 实际布局无 compiled/ 层: compiled 页直接在 macwiki/<domain>/<板块>/ 下。
     for name in sorted(os.listdir(WIKI_ROOT)):
         domain_dir = WIKI_ROOT / name
-        compiled_dir = domain_dir / "compiled"
-        if domain_dir.is_dir() and compiled_dir.is_dir():
-            compiled_dirs.append(compiled_dir)
+        if domain_dir.is_dir():
+            compiled_dirs.append(domain_dir)
     return compiled_dirs
 
 

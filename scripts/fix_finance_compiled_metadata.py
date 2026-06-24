@@ -22,7 +22,7 @@ from pathlib import Path
 
 WORKSPACE = Path(__file__).resolve().parents[1]
 WIKI_ROOT = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki"
-COMPILED_DIR = WIKI_ROOT / "finance" / "compiled"
+COMPILED_DIR = WIKI_ROOT / "finance"
 
 AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
 AUTO_END = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"

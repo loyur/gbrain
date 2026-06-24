@@ -29,9 +29,9 @@ from skills.rainevo.wiki_manager.core import load_markdown, markdown_title
 from skills.rainevo.wiki_manager.compiled_finality import scan_compiled_finality
 
 WIKI_COMPILED_DIRS = {
-    "ai": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "ai" / "compiled",
-    "finance": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled",
-    "reading": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "reading" / "compiled",
+    "ai": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "ai",
+    "finance": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance",
+    "reading": WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "reading",
 }
 SECTION_ALIASES = {
     "summary": {"摘要", "summary"},

@@ -21,7 +21,7 @@ TYPE_ICONS = {"concept": "💡", "entity": "🏢", "analysis": "🔍", "procedur
 
 def _scan_compiled(domain: str) -> list[dict[str, Any]]:
     """Scan compiled pages for a domain, extract frontmatter + title."""
-    compiled_dir = WIKI_ROOT / domain / "compiled"
+    compiled_dir = WIKI_ROOT / domain
     if not compiled_dir.exists():
         return []
     pages = []
@@ -185,15 +185,15 @@ def main(argv: list[str] | None = None) -> int:
 
         if not args.hot_only:
             # Per-domain index
-            index_path = WIKI_ROOT / domain / "compiled" / "_index.md"
+            index_path = WIKI_ROOT / domain / "_index.md"
             index_path.parent.mkdir(parents=True, exist_ok=True)
             index_path.write_text(_build_index(pages, domain), encoding="utf-8")
-            print(f"  {domain}/compiled/_index.md ({len(pages)} pages)")
+            print(f"  {domain}/_index.md ({len(pages)} pages)")
 
         # Per-domain hot.md
-        hot_path = WIKI_ROOT / domain / "compiled" / "hot.md"
+        hot_path = WIKI_ROOT / domain / "hot.md"
         hot_path.write_text(_build_hot(pages, domain), encoding="utf-8")
-        print(f"  {domain}/compiled/hot.md")
+        print(f"  {domain}/hot.md")
 
     if not args.hot_only:
         # Global index

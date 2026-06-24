@@ -136,7 +136,7 @@ STATE_DIR = WORKSPACE_ROOT / "state" / "rainevo_reading"
 COMPILED_DIR = resolve_path(
     env_var="FINANCE_COMPILED_DIR",
     state_key="compiled_dir",
-    default=WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled",
+    default=WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance",
 )
 SWEEP_STATE_DIR = resolve_path(
     env_var="FINANCE_SWEEP_STATE_DIR",

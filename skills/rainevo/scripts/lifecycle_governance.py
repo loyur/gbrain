@@ -44,7 +44,9 @@ def resolve_workspace_path(path_text: str, *, wiki_root: Path = WIKI_ROOT) -> Pa
     path = Path(path_text)
     if path.is_absolute():
         return path
-    candidates = [WORKSPACE_ROOT / path, wiki_root / path]
+    # raw 相对路径 (ai/raw/...) 相对 macraw 根解析; compiled 相对 wiki_root 解析。
+    macraw_root = wiki_root.parent / "macraw"
+    candidates = [WORKSPACE_ROOT / path, macraw_root / path, wiki_root / path]
     for candidate in candidates:
         if candidate.exists():
             return candidate
