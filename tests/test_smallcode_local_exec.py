@@ -34,7 +34,7 @@ def test_validate_diff_blocks_files_outside_allowlist() -> None:
     assert any("outside allowed prefixes" in error for error in errors)
 
 
-def test_ensure_smallcode_endpoint_starts_local_llama_when_18085_unhealthy(monkeypatch) -> None:
+def test_ensure_smallcode_endpoint_starts_local_llama_when_11434_unhealthy(monkeypatch) -> None:
     smallcode = _load_module()
     calls = []
     health = iter([False, True])
@@ -46,7 +46,7 @@ def test_ensure_smallcode_endpoint_starts_local_llama_when_18085_unhealthy(monke
 
     monkeypatch.setattr(smallcode, "run_cmd", fake_run_cmd)
 
-    smallcode.ensure_smallcode_endpoint("http://127.0.0.1:18085/v1")
+    smallcode.ensure_smallcode_endpoint("http://127.0.0.1:11434/v1")
 
     assert calls == [
         [
@@ -119,7 +119,7 @@ def test_ensure_smallcode_endpoint_times_out_after_start(monkeypatch) -> None:
     monkeypatch.setattr(smallcode, "SMALLCODE_ENDPOINT_START_TIMEOUT", 0)
 
     try:
-        smallcode.ensure_smallcode_endpoint("http://127.0.0.1:18085/v1")
+        smallcode.ensure_smallcode_endpoint("http://127.0.0.1:11434/v1")
     except RuntimeError as exc:
         assert "SmallCode endpoint is unavailable" in str(exc)
     else:
@@ -190,7 +190,7 @@ def test_tiers_route_all_to_27b() -> None:
     assert smallcode.TIER_CONFIG["simple-code"].model == smallcode.SMALLCODE_27B_MODEL
     assert smallcode.TIER_CONFIG["simple-code"].endpoint == smallcode.DEFAULT_27B_ENDPOINT
     assert smallcode.TIER_CONFIG["medium"].model == "qwen27b"
-    assert smallcode.TIER_CONFIG["medium"].endpoint == "http://127.0.0.1:18085/v1"
+    assert smallcode.TIER_CONFIG["medium"].endpoint == "http://127.0.0.1:11434/v1"
     assert smallcode.TIER_CONFIG["simple"].timeout == 300
     assert smallcode.TIER_CONFIG["simple-code"].timeout == 300
     assert smallcode.TIER_CONFIG["medium"].timeout == 900
