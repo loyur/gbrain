@@ -31,6 +31,10 @@ paths.py
 /.update_check
 /.locks/
 /.memory/
+/.smallcode/
+/.code-graph/
+/.codegraph/
+/.understand-anything/
 /shared/
 /skills/.bundled_manifest
 /skills/.usage.json

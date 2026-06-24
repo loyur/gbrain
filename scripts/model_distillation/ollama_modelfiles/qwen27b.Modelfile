@@ -2,7 +2,7 @@ FROM /Users/loyuruan/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
 
 PARAMETER temperature 0
 PARAMETER top_p 0.8
-PARAMETER num_ctx 131072
+PARAMETER num_ctx 32768
 PARAMETER num_predict 32768
 
 TEMPLATE """{{ if .System }}<|im_start|>system

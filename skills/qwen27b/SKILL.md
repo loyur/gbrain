@@ -16,13 +16,23 @@ Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14. 20
 ## 运行时
 
 - `runtime`: Ollama（Apple Silicon 走 MLX 后端，GGUF-on-MLX）
-- `ollama_model`: qwen27b（工作区统一的本地 27B 主模型名，白虎主模型候选 + 本 skill 通用 helper + SmallCode + crawler 预处理共用；131072 ctx / 32768 output，白虎角色 SYSTEM 作裸调用 fallback）
+- `ollama_model`: qwen27b（工作区统一的本地 27B 主模型名，白虎主模型候选 + 本 skill 通用 helper + SmallCode + crawler 预处理共用；32768 ctx / 32768 output，白虎角色 SYSTEM 作裸调用 fallback）
 - `model_path`: ~/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
 - `modelfile`: scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
 - `endpoint`: http://127.0.0.1:11434/v1（provider: ollama）
-- `context_tokens`: 65536
+- `context_tokens`: 32768（Modelfile num_ctx；2026-06-24 从 131072 降下来，见下方"性能调优"）
 - `max_output_tokens`: 8192（关思考后纯 content 预算，runtime 默认 reasoning_effort:none）
 - 常驻：Ollama.app 开机自启，模型按需加载/卸载
+
+### 性能调优（2026-06-24）
+
+| 参数 | 旧值 | 新值 | 实测收益 | 配置位置 |
+|---|---|---|---|---|
+| num_ctx | 131072 (128k) | 32768 (32k) | RSS 27→18.4GB，冷加载 12.6→5s | qwen27b.Modelfile |
+| OLLAMA_NUM_PARALLEL | 1（默认）| 2 | 真 2 路并发（白虎+SmallCode 不排队）| ~/.ollama/ensure-keepalive.sh setenv |
+| keep_alive | 5m | 5m（不变）| 按需驻留 | 同上 |
+
+依据：无调用方真正用 128k ctx（runtime 声明 65536 但实际摘要/预检 prompt 多在 2-8k；baihu 审查最大约 16-20k diff）。32k ctx 的 KV cache 约 2.5GB（vs 128k 的 10GB），省下的内存正好开第二个并发 slot。64GB 机器并发后 free 仍 18GB+，无 swap 压力。
 
 ### 思考模式（重要约束）
 
@@ -93,11 +103,32 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 ## 约束
 
 - **已退役用于新任务**（2026-06-14）：新路由一律走 `skills.xunfei.cli`，不再新建 qwen27b 调用点
-- 只读：不写文件、不执行命令、不做最终决策
-- 不是 SmallCode 执行路径、不是 CodeGraph
+- 只读：不写文件、不执行命令、不做最终决策（本 skill runtime 自身；SmallCode 走 27B 时是另一条执行路径）
 - 不作为玄武正式编译 fallback
 - 不作为默认推理路由或 fallback——仅维护已有调用兼容
 - Provider 名 `localmodel-local/qwen27b` 不变
+
+## 工具链集成（2026-06-24 配齐）
+
+27B 作为本地小模型执行链路的推理后端，三件套协同：
+
+| 工具 | 角色 | 配置 | 实测 |
+|---|---|---|---|
+| **SmallCode** | AI coding agent（27B 执行器）| `.env` 里 `SMALLCODE_*`（provider=openai, model=qwen27b, base_url=11434/v1, thinking_disable=true）| ✅ read_file/search + 27B 分析代码跑通 |
+| **CodeGraph** | 代码符号索引/查询/影响分析（MCP server）| `config.yaml` mcp_servers.codegraph + `codegraph init`（.codegraph/，3349 文件/45086 节点）| ✅ callers/impact/query 跑通 |
+| **understand-anything** | 代码库→知识图谱（plugin 形态）| repo 保留在 `~/.understand-anything/`，**未装进 Hermes**（plugin.json 无 Hermes 适配，与 CodeGraph 功能重叠）| 备用 |
+
+### SmallCode 关键坑
+
+裸 SmallCode 走 v1 接口但**不传** `reasoning_effort`，Qwen3.6 默认思考 → v1 不回传 thinking → **content 空 + 超时**。必须设 `SMALLCODE_THINKING_DISABLE=true`（smallcode 内部 applyThinkingBudget 会在 v1 请求里注入关思考逻辑）。
+
+另一条执行路径 `scripts/smallcode_local_exec.py` 不受此影响（它自己设环境变量 + worktree 隔离 + 关思考参数）。
+
+### CodeGraph 集成
+
+- MCP 配置写入 `config.yaml`（codegraph install --target hermes --location global）
+- 索引 DB 在 `.codegraph/codegraph.db`（gitignored）
+- Hermes session 重启后，27B/白虎可通过 MCP 查代码图谱（callers/callees/impact/query），不必盲读文件
 
 ## 验证步骤
 
