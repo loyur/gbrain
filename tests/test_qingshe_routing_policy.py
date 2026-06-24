@@ -2,7 +2,7 @@
 
 2026-06-21 角色合并（第二轮物理合并）：原「青蛇 qingshe」已物理合并进「白虎 baihu」，
 profiles/qingshe/ 目录已删除。白虎单一 `baihu` profile：主模型 Kimi K2.7 Code（云端
-opencode-go），fallback 本地 qwen27b（127.0.0.1:18085，本地兜底）。白虎同时承担审查与
+opencode-go），fallback 本地 qwen27b（127.0.0.1:11434，本地兜底）。白虎同时承担审查与
 原青蛇的 L1 执行职责，不再切换 profile。本测试断言的本地-first 路由语义不变——只把
 「角色」主语从青蛇改为白虎，保留 smallcode-llama/qwen27b、smallcode-local/qwen27b、
 27B llama.cpp MTP、12B 已下线 标记串。
