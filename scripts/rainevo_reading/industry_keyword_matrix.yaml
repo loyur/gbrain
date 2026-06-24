@@ -6,16 +6,14 @@
 # ============================================================
 # 设计原则
 # ============================================================
-# 1. **7 维度 + 子赛道双层结构**（Q1 裁决）：
-#    - 7 大维度（顶层 category）：AI算力 / 周期行业 / 新能源 / 消费医药 /
-#      行业基本面研究 / 金融地产 / 高端制造
+# 1. **6 维度 + 子赛道双层结构**（Q1 裁决）：
+#    - 6 大维度（顶层 category）：AI算力 / 周期行业 / 新能源 / 消费医药 /
+#      金融地产 / 高端制造
 #    - 每维度下的子赛道（sub_tracks）：用于检索聚焦 + 后续报告生成
 # 2. **路径硬编码已改 env var**：
 #    FINANCE_COMPILED_DIR 默认 ~/.hermes/skills/rainevo/memory/macwiki/finance/
 # 3. **机构白名单默认开启**（Q4 裁决）：11 家头部券商；可被 --allow-all-orgs 关闭
-# 4. **行业基本面研究跨组**（Q1）：main_keywords 是 AI算力 + 新能源 + 半导体 + 消费
-#    跨组关键词的合集，time_window.strengthen = last1year（其他维度为 last6mon）
-# 5. **不修改现有 finance_manifest.py / finance_topic_report.py / finance_change_push.py**
+# 4. **不修改现有 finance_manifest.py / finance_topic_report.py / finance_change_push.py**
 #    / finance_daily_brief.sh — 本文件是新模块 finance_industry_sweep.py 的输入。
 # ============================================================
 
@@ -187,33 +185,6 @@ industries:
       - 出海消费
     time_window:
       strengthen: last6mon
-      incremental: last7day
-
-  # ---------------- 行业基本面研究（跨组）----------------
-  # Q1 裁决：跨组关键词（AI算力 + 新能源 + 半导体 + 消费）
-  # 时间窗补强改为 last1year（其他维度 last6mon），因基本面研究跨度更大
-  行业基本面研究:
-    main_keywords:
-      # 跨组关键词合集（来自 AI算力 + 新能源 + 半导体 + 消费）
-      - AI算力
-      - 新能源
-      - 半导体
-      - 消费
-    supplement_keywords: []        # 跨组维度无补充
-    sub_tracks:
-      - 宏观研究
-      - 估值
-      - ROE
-      - 业绩驱动
-      - 行业景气
-    cross_group: true              # 标记跨组（finance_industry_sweep.py 会识别）
-    cross_group_sources:           # 跨组来源标注（仅供 audit）
-      - AI算力
-      - 新能源
-      - 半导体
-      - 消费
-    time_window:
-      strengthen: last1year        # 🔴 跨组需要更长窗口（其他维度 last6mon）
       incremental: last7day
 
   # ---------------- 金融地产 ----------------

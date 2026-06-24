@@ -31,7 +31,7 @@ def _configure_27b_preprocess() -> None:
     # structured post-processing: summary/category/keywords/relevance/stock tags.
     os.environ["SF_CRAWLER_PREPROCESS_BACKEND"] = "llama"
     os.environ["SF_CRAWLER_PREPROCESS_MODEL_NAME"] = "Hermes Qwen3.6 27B MTP"
-    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL"] = "http://127.0.0.1:18085/v1"
+    os.environ["SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL"] = "http://127.0.0.1:11434/v1"
     os.environ["SF_CRAWLER_PREPROCESS_LLAMA_MODEL"] = "qwen27b"
     os.environ["SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX"] = "0"
     os.environ["SF_CRAWLER_PREPROCESS_MAX_CHARS"] = "3500"
@@ -184,24 +184,24 @@ def parse_args() -> argparse.Namespace:
         default=os.environ.get("JYCH_ATTACHMENT_AUDIO_MODE", "defer"),
         help="MP3 处理策略：defer=只下载记录，inline=当场本地转写，skip=忽略音频",
     )
-    parser.add_argument("--no-start-27b", action="store_true", help="不自动启动本地 llama.cpp 27B 服务")
+    parser.add_argument("--no-start-27b", action="store_true", help="(legacy) Ollama is resident; this flag is kept for backward compatibility")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--pretty", action="store_true")
     return parser.parse_args()
 
 
 def _ensure_27b_runtime(args: argparse.Namespace) -> None:
-    if args.dry_run or args.no_start_27b:
+    """Verify the local Ollama qwen27b endpoint is up (resident app, no script to launch)."""
+    if args.dry_run:
         return
-    if os.environ.get("JYCH_ATTACHMENT_START_27B", "1").strip().lower() in {"0", "false", "no"}:
-        return
-    script = WORKSPACE_ROOT / "scripts" / "localmodel_start_llama.sh"
-    if not script.exists():
-        return
+    import urllib.request
     try:
-        subprocess.run([str(script), "chat"], cwd=WORKSPACE_ROOT, check=False, timeout=120)
+        with urllib.request.urlopen("http://127.0.0.1:11434/v1/models", timeout=10) as resp:
+            if resp.status == 200:
+                return
     except Exception:
         pass
+    print("WARN: Ollama not reachable on :11434; start Ollama.app before this job", flush=True)
 
 
 def main() -> int:

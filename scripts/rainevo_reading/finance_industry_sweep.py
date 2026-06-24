@@ -11,7 +11,7 @@
    ② 机构白名单（11 家头部券商，默认开启 + --allow-all-orgs 可关）
    ③ paragraph summary 字数 ≥ min_summary_chars (默认 600)
    ④ MD5 去重（持久化到 state/rainevo_reading/industry_sweep_md5.json）
-   ⑤ 时间窗（last6mon 补强 / last7day 增量；行业基本面研究跨组 last1year）
+   ⑤ 时间窗（last6mon 补强 / last7day 增量）
    ⑥ frontmatter 完整（6 必填字段）
 2. **只 append 不覆盖**（§6.1.1）：
    - 写入前 Path.exists() 检查：若已存在 → 跳过 + log warn，**绝不覆盖**
@@ -781,7 +781,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--industry",
         default="all",
-        help="目标行业（all=7 维度并行）；可选: AI算力, 周期行业, 新能源, 消费医药, 行业基本面研究, 金融地产, 高端制造",
+        help="目标行业（all=6 维度并行）；可选: AI算力, 周期行业, 新能源, 消费医药, 金融地产, 高端制造",
     )
     parser.add_argument(
         "--subcategory",
