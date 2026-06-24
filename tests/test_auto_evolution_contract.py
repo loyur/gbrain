@@ -48,7 +48,7 @@ def test_auto_evolution_dispatcher_returns_nonzero_for_blocked_child(tmp_path: P
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
 
-    # Fake curl: prewarm_27b calls curl -sf --max-time 10 http://127.0.0.1:18085/health
+    # Fake curl: prewarm_27b calls curl -sf --max-time 10 http://127.0.0.1:11434/api/version
     # Must succeed (exit 0) so prewarm passes and dispatcher reaches the hermes call.
     fake_curl = fake_bin / "curl"
     fake_curl.write_text(
