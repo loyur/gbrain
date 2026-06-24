@@ -204,8 +204,8 @@ class StateIndex:
     # Deep (deprecated) structure: <category>/<subcategory>/<file>.md under finance (depth 3)
     # New layout (2026-06-23): no compiled/ layer — finance/<category>/<file>.md is normal;
     # finance/<category>/<subcategory>/<file>.md is the deprecated deep structure.
-    # Exceptions: 个股分析/<market>/ is expected (港股, 美股, 台湾股)
-    _FINANCE_STOCK_MARKET_SUBDIRS = frozenset({"港股", "美股", "台湾股"})
+    # Exceptions: 个股分析/<market>/ is expected (港股, 北交所, 美股和其他, 台湾股)
+    _FINANCE_STOCK_MARKET_SUBDIRS = frozenset({"港股", "北交所", "美股和其他", "台湾股"})
 
     @staticmethod
     def _is_deep_finance_concept_path(path_text: str) -> bool:

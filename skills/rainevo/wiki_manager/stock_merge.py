@@ -117,13 +117,15 @@ def _append_finance_daily_compile_record(
 STOCK_MERGE_CATEGORY = "个股分析"
 STOCK_MARKET_SUBDIR_BY_SUFFIX = {
     "HK": "港股",
-    "US": "美股",
+    "US": "美股和其他",
+    "BJ": "北交所",
     "TW": "台湾股",
 }
 STOCK_CANONICAL_REL_DIRS = (
     (STOCK_MERGE_CATEGORY,),
     (STOCK_MERGE_CATEGORY, "港股"),
-    (STOCK_MERGE_CATEGORY, "美股"),
+    (STOCK_MERGE_CATEGORY, "北交所"),
+    (STOCK_MERGE_CATEGORY, "美股和其他"),
     (STOCK_MERGE_CATEGORY, "台湾股"),
 )
 STOCK_CANONICAL_PAGE_KIND = "canonical_stock"
@@ -1389,7 +1391,11 @@ def _process_stock_raw_group(
             preferred["body"],
             f"{name} ({code})",
         )
-        resolved_category = STOCK_MERGE_CATEGORY
+        _market_subdir = _stock_market_subdir(code)
+        if _market_subdir:
+            resolved_category = _market_subdir
+        else:
+            resolved_category = STOCK_MERGE_CATEGORY
         target_path = _stock_merged_compiled_path(preferred["raw_path"], target_root)
         if target_path is None:
             target_path = target_root / STOCK_MERGE_CATEGORY / f"{code}-{name}.md"
