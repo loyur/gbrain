@@ -203,6 +203,43 @@ done
 
 ### hermes-session 会话捕获文件由 Rainevo Memory Provider 写入，不由手动入库。对于用户投递的**群聊每日总结（段子群每日总结）**，有独立手动工作流：
 
+### 外部文章（公众号/网页）入库工作流
+
+当用户投递公众号文章/网页链接（如炒股群围观记录、深度研报、新闻解读），按以下步骤入库：
+
+**步骤：**
+
+1. **提取内容** — 用 `web_extract` 获取文章全文 Markdown
+2. **保存原始资料到 macraw** — 写入 `macraw/finance/raw/群围观记录/<标题>_YYYY-MM-DD.md` 或同类 raw 目录
+   - 记录原始 URL 在正文开头或 frontmatter
+3. **编译到每日信息汇总** — 追加摘要到已有 `finance/每日信息汇总/YYYY-MM-DD.md`（在 `AUTO-GENERATED:WIKI-MANAGER END` 之后），以新章节插入
+4. **编译到概念题材 wiki** — 提取文章涉及的核心主线，更新/创建对应概念页面（必须属于 index 允许的分类）：
+   - 已有概念页 → 追加「YYYY-MM-DD 来源名」小节，2-3 句关联观点
+   - 无对应页且主线明确 → 新建简明概念页（必须带 `type: concept` frontmatter，分类属于 index）
+5. **核心个股（可选）** — 仅对文章的"情绪锚点"类核心股票，追加信息到已有个股分析页面（不新建不存在的个股页）
+
+**关键规则：**
+
+| 用途 | 正确做法 |
+|------|---------|
+| RAW 源 | `macraw/finance/raw/群围观记录/<标题>_YYYY-MM-DD.md` |
+| 每日信息汇总 | 追加新章节到已有 `finance/每日信息汇总/YYYY-MM-DD.md` |
+| 概念页 | 追加到已有概念页，或新建（必须 `type: concept`，分类属于 index） |
+| 个股页 | 只追加到已有页面，不新建 |
+
+**⚠️ Pitfall：delegate_task 子代理可能写入错误 vault 路径**
+
+用 `delegate_task` 派工编译时，子代理的工作目录可能解析到 `~/macwiki/`（用户 home 下的同名目录）而非正确的 `~/.hermes/skills/rainevo/memory/macwiki/`。表现为：主系统找不到新文件，但子代理声称写入成功。
+
+- **诊断**：`find ~/macwiki -name "<预期文件名>"` 命中 → 写错路径了
+- **修复**：`cp` 到正确路径，清理错误位置
+- **预防**：
+  - 在 `delegate_task` context 中**显式写全绝对路径** `~/.hermes/skills/rainevo/memory/macwiki/finance/...`
+  - 或改用玄武 profile 执行（`hermes --profile xuanwu chat -q "..."`），cwd 和工具集对齐主 vault
+  - **子代理完成后必须验证输出路径**（`find` + `ls` 确认文件存在且路径正确）
+
+**详细参考：** `references/external-article-ingestion.md`（2026-06-24 实战案例：25个炒股群围观记录入库）。
+
 ### 群聊总结（段子群每日总结）入库工作流
 
 当用户投递「段子群每日总结」DOCX（早间群聊市场总结，昨15点至今8点），按以下步骤入库：
