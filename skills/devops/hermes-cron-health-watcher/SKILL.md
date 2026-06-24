@@ -40,12 +40,12 @@ cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo
   ```bash
   ls -dt /Users/loyuruan/.hermes/skills/.curator_backups/*/cron-jobs.json | head -3
   # 在最新一份备份中查目标 job：
-  python3 -c "
-  import json
-  with open('<最新备份路径>/cron-jobs.json') as f: bk=json.load(f)
-  for j in bk['jobs']:
-      if j['id']=='0bea68e1a538': print('BACKUP script:', repr(j.get('script')))
-  "
+```python3
+import json
+with open('<最新备份路径>/cron-jobs.json') as f: bk=json.load(f)
+for j in bk['jobs']:
+    if j['id']=='0bea68e1a538': print('BACKUP script:', repr(j.get('script')))
+```
   ```
 - **实战（2026-06-19 12:00 巡检）**：命中 `0bea68e1a538` rainevo-finance-daily-brief——jobs.json 当前 `script: raineescript`（无前导）已自愈；`profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板仍错写 `script: scripts/rainevo_reading/finance_daily_brief.sh`，下轮复发需升级青龙修创建链路。
 - **实战（2026-06-19 18:00 巡检）**：同一 fingerprint 第 2 次连续命中（12:00 → 18:00）。last_run_at=2026-06-19T08:00:56、last_error 与 12:00 一致（双 `scripts/` 路径错误），但当前 jobs.json `script` 字段已无前导 → 仍是经验性修正 dedup，不是「同 fingerprint 复发」。维持「等下次窗口验证」，未到 2026-06-22 08:00 周一 schedule 不重复派工。**判别要点**：跨 watcher 周期看到同一 last_error 时，先比对「last_error 时间戳 vs jobs.json `script` 字段当前值 vs 首次修正时间戳」再判 dedup；若 last_error pre-fix / jobs.json post-fix / 未到下次窗口 → 纯 dedup；只有 post-fix 仍 fail 才升级青龙。完整跨周期观察记录见 `references/cron-job-script-field-leading-prefix-pitfall.md` 「实战案例 18:00 巡检」一节。
