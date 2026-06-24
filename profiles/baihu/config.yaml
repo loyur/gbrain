@@ -1,13 +1,12 @@
 model:
-  default: kimi-k2.7-code
+  default: qwen27b
   max_tokens: 32768
-  provider: opencode-go
-fallback_model:
   provider: ollama
-  model: qwen27b
+fallback_model:
+  provider: opencode-go
+  model: kimi-k2.7-code
   max_output_tokens: 32768
 agent:
-  reasoning_effort: high
   coding_context: focus
   disabled_toolsets:
   - web
