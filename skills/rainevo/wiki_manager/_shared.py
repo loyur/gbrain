@@ -353,7 +353,7 @@ def backup_directory(src: Path, *, keep_recent: int = 2) -> Path:
 def get_quality_gate_mode(config: object | None = None) -> str:
     """Return the quality gate mode with env override.
 
-    Priority: WIKI_COMPILE_QUALITY_GATE env > config.quality_gate_mode > 'shadow'.
+    Priority: WIKI_COMPILE_QUALITY_GATE env > config.quality_gate_mode > 'hard'.
     """
     env_val = os.environ.get("WIKI_COMPILE_QUALITY_GATE", "").strip().lower()
     if env_val in ("shadow", "soft", "hard"):
