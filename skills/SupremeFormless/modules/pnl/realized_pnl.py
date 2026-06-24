@@ -1051,14 +1051,15 @@ def record_trade(
                         sol.shares_before AS sell_shares_before,
                         sol.cost_before AS sell_cost_before,
                         sol.price AS sell_price,
-                        sol.net_proceeds AS sell_net_proceeds
+                        sol.net_proceeds AS sell_net_proceeds,
+                        sol.shares AS original_carry_shares
                     FROM public.pending_carry pc
                     LEFT JOIN public.stock_operation_log sol
                       ON sol.source_trade_id = pc.source_trade_id
                     WHERE pc.ts_code=%s
                       AND pc.status='pending'
                       AND DATE(COALESCE(pc.sell_trade_time, pc.created_at))=%s
-                      AND COALESCE(pc.sell_trade_time, pc.created_at) < %s
+                      AND COALESCE(pc.sell_trade_time, pc.created_at) <= %s
                     ORDER BY COALESCE(pc.sell_trade_time, pc.created_at) ASC, pc.id ASC
                     FOR UPDATE OF pc
                 """, (ts_code, trade_time.date(), trade_time))
@@ -1125,10 +1126,12 @@ def record_trade(
                 sell_net_proceeds = pr.get('sell_net_proceeds')
                 if sell_cost_before is not None and sell_price is not None:
                     matched_original_cost += Decimal(str(sell_cost_before)) * Decimal(str(match_s))
-                    # Use net proceeds (after fees+tax) pro-rated by shares matched
+                    # Use net proceeds (after fees+tax) pro-rated by original sell shares.
+                    # pr['original_carry_shares'] is the sell op_log's shares column (original sell quantity),
+                    # which does NOT get decremented on partial consumption.
                     if sell_net_proceeds is not None:
-                        ratio = match_s / pr['carry_shares'] if pr['carry_shares'] > 0 else 0
-                        matched_sell_amount += Decimal(str(sell_net_proceeds)) * Decimal(str(ratio))
+                        orig_ratio = match_s / pr['original_carry_shares'] if pr['original_carry_shares'] > 0 else 0
+                        matched_sell_amount += Decimal(str(sell_net_proceeds)) * Decimal(str(orig_ratio))
                     else:
                         matched_sell_amount += Decimal(str(sell_price)) * Decimal(str(match_s))
                 elif pr.get('from_events') and sell_price is not None:
