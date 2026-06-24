@@ -212,14 +212,13 @@ and adding 1. Never overwrite an existing trace file.
 - 验证结果
 - commit hash 或 no_commit_reason"
 
-# --- Pre-warm 27B (wake from --sleep-idle-seconds 300, I-003 H1b) ---
-# Now BLOCKED on failure, no longer proceeding anyway
+# --- Pre-warm 27B (load qwen27b in Ollama, which lazy-loads on first request) ---
 prewarm_27b() {
     local max_tries=3
     local i
     for i in $(seq 1 $max_tries); do
-        if curl -sf --max-time 10 http://127.0.0.1:18085/health >/dev/null 2>&1; then
-            curl -sf --max-time 30 http://127.0.0.1:18085/v1/chat/completions \
+        if curl -sf --max-time 10 http://127.0.0.1:11434/v1/models >/dev/null 2>&1; then
+            curl -sf --max-time 30 http://127.0.0.1:11434/v1/chat/completions \
                 -H "Content-Type: application/json" \
                 -d '{"model":"qwen27b","messages":[{"role":"user","content":"ping"}],"max_tokens":1}' \
                 >/dev/null 2>&1
