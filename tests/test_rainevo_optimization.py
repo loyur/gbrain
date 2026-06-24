@@ -201,6 +201,7 @@ def test_stock_merge_writes_canonical_obsidian_page(tmp_path: Path, monkeypatch)
                 "domain": "finance",
                 "category": "新能源板块",
                 "related_stocks": ["300750.SZ-宁德时代"],
+                "generated_by": "wiki_manager",
             },
             "# 新能源板块\n",
         ),
@@ -211,6 +212,7 @@ def test_stock_merge_writes_canonical_obsidian_page(tmp_path: Path, monkeypatch)
         return "# 宁德时代\n\n## 摘要\n\n新能源龙头。\n", []
 
     monkeypatch.setattr(compiler, "call_with_fallback", fake_llm)
+    monkeypatch.setenv("WIKI_COMPILE_QUALITY_GATE", "shadow")
     state: dict = {}
     result = compiler._process_stock_raw_group(
         [raw_a, raw_b],
@@ -290,6 +292,7 @@ def test_compile_routes_content_matched_raw_to_existing_canonical_stock(tmp_path
         return "# 宁德时代\n\n## 摘要\n\n宁德时代储能订单信息更新。\n", "fake"
 
     monkeypatch.setattr(compiler, "call_with_fallback", fake_llm)
+    monkeypatch.setenv("WIKI_COMPILE_QUALITY_GATE", "shadow")
 
     stock_groups, non_stock_files = compiler._group_compile_inputs(
         [raw],
@@ -377,7 +380,7 @@ def test_compile_plan_since_accepts_timezone_aware_iso(tmp_path: Path, monkeypat
     raw_dir = tmp_path / "ai" / "raw"
     compiled_dir = tmp_path / "ai" / "compiled"
     raw_dir.mkdir(parents=True)
-    raw_path = raw_dir / "ai_raw" / "source.md"
+    raw_path = raw_dir / "AI技术与模型" / "source.md"
     raw_path.parent.mkdir()
     raw_path.write_text("# Source\n\nRainevo aware since.", encoding="utf-8")
 
@@ -391,11 +394,11 @@ def test_compile_plan_since_accepts_timezone_aware_iso(tmp_path: Path, monkeypat
             compiled_dir=compiled_dir,
             root_index=tmp_path / "ai" / "index.md",
             root_log=tmp_path / "ai" / "log.md",
-            categories=("ai_raw",),
+            categories=("AI技术与模型",),
         ),
         raw_dir=raw_dir,
         compiled_dir=compiled_dir,
-        category="ai_raw",
+        category="AI技术与模型",
         since="2000-01-01T00:00:00+00:00",
         run_id="aware-since-test",
         plan_only=True,
@@ -464,7 +467,7 @@ def test_compile_plan_source_info_routes_non_stock_concept_out_of_stock_parent(t
             compiled_dir=compiled_dir,
             root_index=tmp_path / "finance" / "index.md",
             root_log=tmp_path / "finance" / "log.md",
-            categories=("行业基本面研究", "个股分析"),
+            categories=("AI算力", "个股分析"),
         ),
         source_root=raw_dir,
         target_root=compiled_dir,
@@ -472,15 +475,15 @@ def test_compile_plan_source_info_routes_non_stock_concept_out_of_stock_parent(t
         state_index=StateIndex(tmp_path / "state", compiled_roots=[compiled_dir]),
     )
 
-    assert info["category"] == "行业基本面研究"
+    assert info["category"] == "AI算力"
     assert len(info["target_candidates"]) == 1
     candidate = info["target_candidates"][0]
     assert candidate["kind"] == "concept"
-    assert candidate["category"] == "行业基本面研究"
+    assert candidate["category"] == "AI算力"
     assert candidate["subcategory"] == "AI产业"
     assert candidate["mode"] == "extract_concept"
-    assert candidate["target_path"].endswith("/finance/compiled/行业基本面研究/AI产业.md")
-    assert "/行业基本面研究/AI产业/" not in candidate["target_path"]
+    assert candidate["target_path"].endswith("/finance/compiled/AI算力/AI产业.md")
+    assert "/AI算力/AI产业/" not in candidate["target_path"]
 
 
 def test_compile_plan_source_info_keeps_invalid_finance_category_pending(tmp_path: Path) -> None:
@@ -526,7 +529,7 @@ def test_compile_plan_source_info_keeps_qmt_candidate_out_of_research(tmp_path: 
 
     raw_dir = tmp_path / "finance" / "raw"
     compiled_dir = tmp_path / "finance" / "compiled"
-    raw_path = raw_dir / "QMT实盘" / "交易策略" / "qmt-automation-loop.md"
+    raw_path = raw_dir / "交易规则" / "交易策略" / "qmt-automation-loop.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text("# QMT automation loop\n\nQMT 实盘策略和 xtquant 通信链路。\n", encoding="utf-8")
 
@@ -539,7 +542,7 @@ def test_compile_plan_source_info_keeps_qmt_candidate_out_of_research(tmp_path: 
             compiled_dir=compiled_dir,
             root_index=tmp_path / "finance" / "index.md",
             root_log=tmp_path / "finance" / "log.md",
-            categories=("QMT实盘", "行业基本面研究"),
+            categories=("交易规则", "AI算力"),
         ),
         source_root=raw_dir,
         target_root=compiled_dir,
@@ -547,8 +550,8 @@ def test_compile_plan_source_info_keeps_qmt_candidate_out_of_research(tmp_path: 
         state_index=StateIndex(tmp_path / "state", compiled_roots=[compiled_dir]),
     )
 
-    assert info["category"] == "QMT实盘"
-    assert info["target_candidates"][0]["category"] == "QMT实盘"
+    assert info["category"] == "交易规则"
+    assert info["target_candidates"][0]["category"] == "交易规则"
     assert info["target_candidates"][0]["subcategory"] == "交易策略"
 
 
@@ -752,7 +755,7 @@ def test_compile_plan_industry_report_does_not_become_stock_from_body_code_only(
             compiled_dir=compiled_dir,
             root_index=tmp_path / "finance" / "index.md",
             root_log=tmp_path / "finance" / "log.md",
-            categories=("行业基本面研究", "个股分析"),
+            categories=("AI算力", "个股分析"),
         ),
         source_root=raw_dir,
         target_root=compiled_dir,
@@ -760,7 +763,7 @@ def test_compile_plan_industry_report_does_not_become_stock_from_body_code_only(
         state_index=StateIndex(tmp_path / "state", compiled_roots=[compiled_dir]),
     )
 
-    assert info["category"] == "行业基本面研究"
+    assert info["category"] == "AI算力"
     assert [item["kind"] for item in info["target_candidates"]] == ["concept"]
     assert info["target_candidates"][0]["subcategory"] == "AI产业"
 
@@ -788,7 +791,7 @@ def test_compile_plan_source_report_ignores_report_title_stock_code(tmp_path: Pa
             compiled_dir=compiled_dir,
             root_index=tmp_path / "finance" / "index.md",
             root_log=tmp_path / "finance" / "log.md",
-            categories=("AI算力", "行业基本面研究", "个股分析"),
+            categories=("AI算力", "个股分析"),
         ),
         source_root=raw_dir,
         target_root=compiled_dir,
@@ -796,7 +799,7 @@ def test_compile_plan_source_report_ignores_report_title_stock_code(tmp_path: Pa
         state_index=StateIndex(tmp_path / "state", compiled_roots=[compiled_dir]),
     )
 
-    assert info["category"] == "行业基本面研究"
+    assert info["category"] == "AI算力"
     assert [item["kind"] for item in info["target_candidates"]] == ["concept"]
     assert info["target_candidates"][0]["subcategory"] == "AI产业"
 
@@ -951,6 +954,7 @@ def test_compile_enrichment_adds_timeline_and_real_cross_links(tmp_path: Path, m
         return "# AI算力动态\n\n## 摘要\n\n算力链动态。\n\n## 来源锚点\n\n- raw\n\n## 板块归类\n\n- 当前板块：AI板块\n", []
 
     monkeypatch.setattr(compiler, "call_with_fallback", fake_llm)
+    monkeypatch.setenv("WIKI_COMPILE_QUALITY_GATE", "shadow")
     state: dict = {}
     result = compiler._process_raw_file(
         raw_path,
@@ -992,6 +996,7 @@ def test_finance_process_raw_file_writes_to_subcategory(tmp_path: Path, monkeypa
         return "# 券商策略研报\n\n## 摘要\n\n研报摘要。\n", "fake"
 
     monkeypatch.setattr(compiler, "call_with_fallback", fake_llm)
+    monkeypatch.setenv("WIKI_COMPILE_QUALITY_GATE", "shadow")
     result = compiler._process_raw_file(
         raw_path,
         get_domain_config("finance"),

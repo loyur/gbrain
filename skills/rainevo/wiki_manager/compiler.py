@@ -1176,7 +1176,13 @@ def _compile_plan_source_info(
     if category == "__pending__":
         category = "pending"
     if reportish and category == "个股分析":
-        category = "行业基本面研究"
+        # 报告类内容不应误判为个股分析。"行业基本面研究" 板块已移除
+        # (2026-06-24)。先尝试 concept_map 精细路由(如 AI应用→AI算力),
+        # 命中则用 concept category；未命中才 pending 等待人工分类。
+        _concept_fallback = _finance_concept_candidate(
+            raw_path, title, f"{_finance_frontmatter_hint(fm)} {body}", config=config
+        ) if config.domain == "finance" else None
+        category = _concept_fallback[0] if _concept_fallback else "pending"
     if category not in {"pending"} and "个股分析" in raw_path.parts and not reportish:
         category = "个股分析"
     subcategory = None if category == "pending" else _infer_subcategory(raw_path, category, title, body)

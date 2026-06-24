@@ -106,6 +106,7 @@ finance:
 
   concept_wikis:
     AI算力:
+      - AI产业
       - 半导体
       - 光模块
       - 光通信
@@ -156,6 +157,9 @@ finance:
       - 化工
       - 有色
       - 钢铁
+    交易规则:
+      - 交易策略
+      - QMT实盘
   pending_concept_policy:
     AI算力: "AI算力"
     高端制造: "高端制造"

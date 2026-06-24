@@ -1033,7 +1033,7 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
         if any(token in haystack for token in ("商业航天", "火箭", "卫星", "船舶")):
             return "高端制造"
         if "ai" in haystack and "应用" in haystack:
-            return "行业基本面研究"
+            return "AI算力"
     if category:
         if config.domain == "finance":
             return _finance_normalize_category(category, config) or FINANCE_PENDING_CATEGORY
@@ -1053,7 +1053,7 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
                 if (
                     concept_candidate
                     and concept_candidate[0] != normalized
-                    and normalized in {"行业基本面研究", "宏观研究"}
+                    and normalized in {"宏观研究"}
                     and not _finance_subcategory_strong_match(raw_path, title, normalized_subcategory, normalized)
                 ):
                     return concept_candidate[0]
@@ -1200,14 +1200,14 @@ def _finance_concept_candidate(
     weak_haystack = str(body[:1600]).lower()
     matches: list[tuple[int, str, str]] = []
 
-    industry_concepts = rules.finance_subcategories().get("行业基本面研究", [])
+    industry_concepts = rules.finance_subcategories().get("AI算力", [])
     if (
-        "行业基本面研究" in categories
+        "AI算力" in categories
         and "AI产业" in industry_concepts
         and "ai" in strong_haystack
         and "应用" in strong_haystack
     ):
-        return "行业基本面研究", "AI产业"
+        return "AI算力", "AI产业"
 
     def match_score(token: str, *, label: bool) -> int:
         lowered = token.lower()
@@ -1269,7 +1269,7 @@ def _infer_subcategory(raw_path: Path, category: str, title: str = "", body: str
         return None
 
     strong_haystack = f"{raw_path.name} {title}".lower()
-    if category == "行业基本面研究" and "AI产业" in allowed and "ai" in strong_haystack and "应用" in strong_haystack:
+    if category == "AI算力" and "AI产业" in allowed and "ai" in strong_haystack and "应用" in strong_haystack:
         return "AI产业"
 
     parts = raw_path.parts
