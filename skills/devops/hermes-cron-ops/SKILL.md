@@ -15,6 +15,12 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 2. **补跑** — 用 `cronjob(action='run')` 直接跑一遍失败的任务
 3. **核验** — 确认补跑结果，以及回答"今天爬虫/任务产出如何"
 
+> **立刻补跑不要走 `cronjob action='run'`**：实测只 enqueue 给下个 tick（间隔 8 min）。正确做法 + 5 个补跑实战坑（race / process wait 假完成 / jobs.json 不更新等）见 `references/catch-up-run-pitfalls.md`。
+
+## 跨组件产出核验：cron → 落盘 → macwiki 入口
+
+cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本地文件后，还要经**入口索引（index.md）+ manifest + Obsidian shoujidiannao 同步插件**三道门才能在主公面前显形。任何一道门断链都表现为"我看不到"。**完整诊断流程、finance_manifest.py 已知 bug class 修复模板、sync 验证清单、派工边界偏好见 `references/macwiki-entry-diagnosis.md`**。
+
 ## ⚠️ 反模式警示（2026-06-23 踩坑）
 
 ❌ **不要派 subagent（青龙/白虎）补跑 cron** — 补跑 = 大象直接执行 `cronjob action='run' job_id=...`（或 CLI `hermes cron run <id>`）的标准 CLI 操作，秒级返回，**无需派工**。

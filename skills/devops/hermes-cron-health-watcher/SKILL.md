@@ -52,6 +52,54 @@ cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo
 - **实战（2026-06-20 00:00 巡检）**：同 fingerprint 第 3 轮稳定命中 dedup（12:00 / 18:00 / 00:00 连续 3 个 6h 周期）。关键观察：jobs.json 整个 6/19 无新 run（schedule `0 8 * * 1-5` 下次 = 6/22 08:00），last_error 一直是 6/19 08:00 pre-fix 数据，last_status 字段未刷新。**旁证 `c6ae4bc14bc2` (rainevo-finance-change-push) 同结构 job 2 天内 16 次成功执行**，确认当前 jobs.json 路径解析机制无 bug，问题确实在已修正的 0bea68e1a538 个案。**本轮同时命中 3 型 dedup**（Type A 自愈 commit / Type B jobs.json 经验性修正 / Type C 首次调度未到点）—— 6h 巡检的"低噪声常态"。闭环触发条件：6/22 08:00 跑成功 → 主动派青龙修 `profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板（预防性不等复发）；若 6/22 仍 fail → 升级青龙同步修 script 字段 + plan 模板。
 - **实战（2026-06-20 06:00 巡检）**：同 fingerprint 第 4 轮稳定命中 dedup。**新增正向取证**：用 `skills/.curator_backups/2026-06-18T13-19-53Z/cron-jobs.json`（创建时刻）对比当前 jobs.json，确认备份里 `script: 'scripts/rainevo_reading/finance_daily_brief.sh'`（**带前导**）而当前 `script: 'rainevo_reading/finance_daily_brief.sh'`（**无前导**）——给「post-fix dedup」判别加上闭环证据，从经验推断升级为正向佐证。**3 个旁证叠加**：① curator 备份证明创建时字段错位 ② 同结构兄弟 job `c6ae4bc14bc2` 当日 06:00 已成功执行 ③ 脚本本身手动 `bash` 执行 exit 0 + 输出正常简报。`tushare-ths-member-weekly` 同步命中 Type A dedup（fix commit `210d0dec` gbk fallback，今日 14:00 ~8h 后验证），新增 `codex-health-check-daily` 命中 Type C dedup（`87a40002 (2026-06-19 F3)` 新建，next 2026-06-21 02:00 未到首调窗口）。
 
+## no_agent wrapper 桥接：real script 在 skills/ 树外（scheduler 强制 `scripts/` 前缀的根因侧）
+
+**与上面两个 sub-pattern 的关键区分**（症状相似、根因不同、修法不同）：
+
+| 模式 | 错误路径特征 | 根因 | 修法 |
+|---|---|---|---|
+| cwd 陷阱 | `.../scripts/cron/no_agent/scripts/...` | wrapper 内 `python3 scripts/...` 相对路径，cwd 在 wrapper dir | wrapper 内 `cd "$HERMES_HOME"` |
+| jobs.json `script` 字段双 `scripts/` | `.../scripts/scripts/...` | jobs.json 字段以 `scripts/` 开头，scheduler 再拼一个 | jobs.json 字段去掉前导 `scripts/` |
+| **wrapper 桥接（本节）** | `.../scripts/skills/...` 或 `.../scripts/<其它非脚本树>/...` | real script 在 `~/.hermes/skills/<x>/scripts/...` 或 `~/.hermes/<其它树>/`，scheduler 强制加 `scripts/` 前缀，**无论 jobs.json 字段怎么改都解不开** | **创建薄 wrapper** at `~/.hermes/scripts/cron/no_agent/<id>.sh` exec 真实脚本的绝对路径 |
+
+**症状诊断**：
+- `jobs.json last_error` 含 `Script not found: .../scripts/skills/<x>/...` 或 `.../scripts/<非脚本树>/...`
+- 路径中**没有** `cron/no_agent/` 子串（区别于 cwd 陷阱）
+- 路径中**没有** `scripts/scripts/` 双前缀（区别于字段前导陷阱）
+- 推测 jobs.json `script` 字段值（如 `skills/SupremeFormless/scripts/crawling/foo.sh`）去掉 `scripts/` 前导后**仍是真实脚本所在的目录**（如 `skills/...`），但 scheduler 解析时强制把它当相对路径拼到 `scripts/` 下 → `scripts/skills/...` → 文件不存在
+
+**根因**：scheduler 解析 `script` 字段时**总是**用 `(scripts_dir / script).resolve()`，无法跨树引用。jobs.json 字段改成 `../skills/<x>/...` 也救不了（resolve 后仍会被归一化到 `scripts/`）。**唯一**正确做法是在 `scripts/cron/no_agent/` 下放一个 wrapper shell 脚本，把绝对路径 exec 出去。
+
+**修复模式**（薄 wrapper，3 行核心 + 注释 + chmod +x）：
+
+```bash
+#!/usr/bin/env bash
+# Wrapper for job <id> (<job-name>)
+# delegates to the real script under skills/ tree.
+#
+# scheduler resolves non-absolute script paths relative to HERMES_HOME/scripts/.
+# The real script lives under HERMES_HOME/skills/ (not scripts/), so we need
+# this wrapper in the scripts/ tree to bridge the path.
+set -euo pipefail
+exec /Users/loyuruan/.hermes/skills/<skill-name>/scripts/<real-script>.sh "$@"
+```
+
+- jobs.json `script` 字段：`cron/no_agent/<id>.sh`
+- wrapper 必须 `chmod +x`
+- wrapper 第一行业务命令必须 `exec <abs-path> "$@"`（**绝对路径**，避免 cwd 陷阱叠加）
+- commit message：`fix(self-heal): <id> <job-name> wrapper bridge`
+
+**dedup 判定（修复后等下次窗口验证）**：
+- wrapper 文件 `ls -la` 显示 `-rwx--x--x` + 路径正确
+- `bash <wrapper> --help` 或 dry-run 参数 → exit 0（验证 `exec` 路径可达）
+- jobs.json `script` 字段 = `cron/no_agent/<id>.sh`（basename，无 `scripts/` 前导）
+- `git log` 有 `fix(self-heal)` commit + commit 时间 > last_error 时间
+- next_run_at 未到
+
+满足以上 5 条 → dedup，等下次自然窗口验证。
+
+**实战（2026-06-24 00:04 巡检）**：命中 `983573625640` (爬虫-preprocess-batch-兜底)——`last_error: Script not found: /Users/loyuruan/.hermes/scripts/skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh`（注意是 `scripts/skills/` 不是 `scripts/scripts/`，与字段前导陷阱区分）。fix commit `3557ee67 fix(self-heal): 983573625640 preprocess-batch-兜底 script path wrapper` (2026-06-23 06:14) 在 `scripts/cron/no_agent/983573625640.sh` 落薄 wrapper + `exec` 真实脚本绝对路径；本轮手动 `bash wrapper --help` exit 0 → dedup 命中；next_run_at 2026-06-24 03:30（约 3h 后）。**升级朱雀触发条件**：若 06-24 03:30 仍报 `Script not found: .../scripts/skills/...`，升级朱雀排查 wrapper exec 链 / scheduler 路径解析逻辑。
+
 ## cron-heal-watcher 自指失败：provider 余额类 402（非代码可修，必走 dedup）
 
 白虎 cron-heal-watcher 自己报 `last_error: RuntimeError: Error code: 402 - {'error': {'message': 'Insufficient Balance', 'type': 'unknown_error', 'code': 'invalid_request_error'}}` 时，是当前 active 模型的 provider 账户余额耗尽，**非代码可修**，派青龙无效。
@@ -136,15 +184,47 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 
 ## 已知预期 error（不派工）：auto-evolution dispatcher BLOCKED + exit 1
 
-`8ab3eccd-36a3-4099-a0b6-f1c702e31039`（自动进化任务 dispatcher）在以下情况报 `last_status=error` + `Script exited with code 1`：
+`8ab3eccd-36a3-4099-a0b6-f1c702e31039`（自动进化任务 dispatcher）在多 phase 都可能因阻断条件报 `last_status=error` + `Script exited with code 1` + `Outcome: BLOCKED`。**所有 BLOCKED 子型都是预期行为**——dispatcher 主动检测到阻断条件后写 wiki record + brief + exit 1，**非运行时错误**。
 
-- stderr 末尾含 `status: final_blocked` + stdout 含 `BLOCKED`
-- 错误含 `Outcome: BLOCKED` / `No commit reason: unrecognized baihu output, no execution evidence`
+### 子型 A：`final_blocked`（baihu 输出无可执行证据）
+
+- stderr 末 `status: final_blocked` + stdout 含 `BLOCKED`
+- 错误含 `No commit reason: unrecognized baihu output, no execution evidence`
+- 根因：dispatcher 检测白虎(baihu)执行结果后发现无 fresh traces / 无 commit / 无执行证据，判定"无变化日，无需执行"
 - heal_state `consecutive_failures=0`（不是真正的连续失败）
 
-**这是预期行为**：dispatcher 检测白虎(baihu)执行结果后发现无 fresh traces / 无 commit / 无执行证据，判定"无变化日，无需执行"，以 `BLOCKED` 退出。wiki record 和 brief 文件已正常写入，非运行时错误。
+### 子型 B：`prewarm_failed`（本地 27B 服务不可用）
 
-**dedup 规则**：`last_error` 含 `final_blocked` + `Outcome: BLOCKED` + `no execution evidence` → 直接跳过，不派青龙，不派朱雀，不在异常表中列出。仅在自愈状态汇总中一笔带过"预期 BLOCKED"。
+- stderr 末 `status: prewarm_failed` + stdout 含 `BLOCKED`
+- 错误含 `No commit reason: 27B pre-warm failed after 3 tries` / `No commit reason: 27B pre-warm failed after 3 tries, aborting`
+- `status.json` `phase=prewarm_failed`（不是 `final_blocked`）
+- 根因：dispatcher `prewarm_27b()` 对 `http://127.0.0.1:18085/health` curl 3 次重试均失败 → 本地 ollama qwen27b 服务不可用，dispatcher 主动 BLOCKED 在 baihu 启动前
+- heal_state `consecutive_failures=1`（单次失败，非升级）
+- **非代码 bug**：dispatcher 正确检测到服务层不可用并 graceful BLOCKED；修 dispatcher parse 逻辑无法根治（不在 parse 层）
+
+### dedup 规则（通用）
+
+两个子型都满足：
+
+- `last_error` 含 `BLOCKED` + `Outcome: BLOCKED` + 对应子型关键词（`final_blocked` 或 `prewarm_failed`）→ 直接跳过
+- **不派青龙、不派朱雀、不在异常表中列出**
+- 仅在自愈状态汇总中一笔带过"预期 BLOCKED + 子型"
+- 子型 B 需在汇总中标注"27B 服务不可用"——便于主公判断是否需重启 ollama / 调整 keep_alive
+
+### 子型 B 升级朱雀触发条件
+
+- `consecutive_failures ≥ 2`（连续 2 天 `prewarm_failed`，cf=1 升级 cf=2）→ 升级朱雀查 ollama 服务 / keep_alive 配置 / 端口 18085 健康状态
+- 同一 6h 周期内出现两次 `prewarm_failed`（罕见，说明 27B 频繁掉）→ 主公确认是否需把 cron 从 27B 切换到 cloud provider 兜底
+- 子型 A 反复出现且不是"无变化日"语义 → 升级朱雀查 dispatcher parse 逻辑（极少数 case）
+
+### 实战（2026-06-24 06:00 巡检）
+
+- 命中 `8ab3eccd` 子型 B（**首次记录**，子型 A 2026-06-22 12:03 已记录）
+- stderr 末 `status: prewarm_failed` + `27B pre-warm failed after 3 tries, aborting`
+- `status.json phase=prewarm_failed`（关键判别字段），`baihu_exit=0`（dispatcher BLOCKED 在 baihu 启动前）
+- heal_state `cf=1` + `suspended=false` + `last_heal_time=2026-06-11`（无近期尝试）
+- next_run 2026-06-25 05:00，cf=2 升级阈值未到 → dedup 命中
+- 同期 `97ed15dc` 命中 LLM 瞬时超时 retry P2（独立事件），`43695f51dda8` 命中 wrapper bridge script 字段 fix 已自愈 dedup
 
 ## 必读证据
 
