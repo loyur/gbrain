@@ -1034,6 +1034,18 @@ print('CONTAINS overlay key:', '<key>' in result)
 "
 ```
 
+### ⚠️ Pitfall — Compile pipeline only scans `.md` raw files
+
+The compile pipeline (`compiler.py:233`) uses `raw_dir.rglob("*.md")` — it **silently ignores JSON, CSV, and other formats**. If a crawler writes `.json` raw data (e.g. `retail_sentiment_a_share.py` outputs JSON), those files are invisible to the compile system.
+
+**Fix**: Convert JSON raw data to `.md` format in the raw directory, or add a pre-processing step that reads JSON and creates `.md` stubs for the compile pipeline to pick up.
+
+**Example (散户情绪)**: `retail_sentiment_a_share.py` writes JSON raw files. The compile pipeline never picks them up. The script has its own built-in `compile_with_llm()` but writes compiled output to an old path (`macwiki/finance/compiled/散户情绪/`) that doesn't exist in the current layout.
+
+## Batch Recompile Daemon
+
+When >100 old-format stock pages need recompilation, use the background daemon approach (see `references/batch-recompile-daemon.md`) instead of sequential `delegate_task` batches.
+
 ## Module Entry Points
 
 ```bash
