@@ -48,7 +48,7 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.rainevo.wiki_manager.base_collector import BaseCollector, RawItem, SourceItem
 
-RAW_READING_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "reading" / "raw"
+RAW_READING_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw" / "reading" / "raw"
 STATE_DIR = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / ".state"
 COLLECT_STATE_FILE = STATE_DIR / "collect_reading_wiki_state.json"
 

@@ -24,7 +24,7 @@ from typing import Any
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _WORKSPACE_ROOT = _SCRIPT_DIR.parent if not os.environ.get("WORKSPACE_ROOT") else Path(os.environ["WORKSPACE_ROOT"]).expanduser().resolve()
 
-RAW_ROOT = _WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw"
+RAW_ROOT = _WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw"
 COMPILED_ROOT = _WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "compiled"
 ARCHIVE_ROOT = RAW_ROOT / "archive"
 

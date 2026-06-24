@@ -62,7 +62,7 @@ Rainevo deliberately uses a two-layer knowledge-engine shape:
 
 | Layer | Audience | Role | Primary paths |
 |---|---|---|---|
-| Wiki layer | Humans and reviewers | Compile raw source material into readable, auditable Markdown pages. | `skills/rainevo/memory/macwiki/*/raw`, `skills/rainevo/memory/macwiki/*/compiled`, `skills/rainevo/wiki_manager/` |
+| Wiki layer | Humans and reviewers | Compile raw source material into readable, auditable Markdown pages. | `skills/rainevo/memory/macraw/*/raw`, `skills/rainevo/memory/macwiki/<domain>/<category>`, `skills/rainevo/wiki_manager/` |
 | Memory layer | Agents and dispatch workflows | Recall, rank, and reuse stable facts, prior decisions, and indexed Wiki pages. | `skills/rainevo/scripts/index_memory.py`, `skills/rainevo/scripts/active_recall.py`, `skills/rainevo/scripts/dispatch_seed.py`, fusion queue |
 
 The Wiki layer is the source-of-truth surface for structured knowledge. The

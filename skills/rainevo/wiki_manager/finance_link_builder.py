@@ -21,7 +21,7 @@ from pathlib import Path
 
 # ── 路径 ──────────────────────────────────────────────────────────────
 WORKSPACE = Path(os.environ.get("HERMES_HOME", Path(__file__).resolve().parents[3]))
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw"
 STOCKS_DIR = RAW_DIR / "个股分析"
 
 # ── 板块-关键词映射（硬编码初步）─────────────────────────────────────────

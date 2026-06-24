@@ -25,7 +25,7 @@ from typing import Optional
 
 # ── 路径 ──────────────────────────────────────────────────────────────
 WORKSPACE = Path(os.environ.get("HERMES_HOME", Path(__file__).resolve().parents[3]))
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw" / "个股分析"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw" / "个股分析"
 ARCHIVE_DIR = RAW_DIR.parent / "archive"
 
 # ── 关键词 ─────────────────────────────────────────────────────────────

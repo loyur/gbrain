@@ -406,8 +406,8 @@ def _first_db_identity(queries: list[tuple[str, tuple]]) -> dict[str, str]:
 
 def _lookup_stock_in_finance_pages(stock_name: str) -> dict[str, str]:
     roots = [
-        _PROJECT_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw" / "个股分析",
-        _PROJECT_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance" / "raw",
+        _PROJECT_ROOT / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw" / "个股分析",
+        _PROJECT_ROOT / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw",
     ]
     for root in roots:
         if not root.exists():

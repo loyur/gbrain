@@ -385,7 +385,7 @@ def build_actions(topic_results: list[dict[str, Any]], category_coverage: dict[s
                 "domain": topic["domain"],
                 "category": topic["category"],
                 "reason": f"coverage={topic['confidence']} status={topic['status']}",
-                "suggested_raw_dir": f"skills/rainevo/memory/macwiki/{topic['domain']}/raw/{topic['category']}/",
+                "suggested_raw_dir": f"skills/rainevo/memory/macraw/{topic['domain']}/raw/{topic['category']}/",
                 "missing_keywords": topic["missing_keywords"][:8],
             })
     for domain, categories in category_coverage.items():
@@ -398,7 +398,7 @@ def build_actions(topic_results: list[dict[str, Any]], category_coverage: dict[s
                     "domain": domain,
                     "category": category,
                     "reason": "fixed category has no compiled page",
-                    "suggested_raw_dir": f"skills/rainevo/memory/macwiki/{domain}/raw/{category}/",
+                    "suggested_raw_dir": f"skills/rainevo/memory/macraw/{domain}/raw/{category}/",
                 })
     if int(pending_raw.get("total") or 0) > 0:
         actions.append({
