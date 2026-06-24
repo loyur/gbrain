@@ -38,9 +38,8 @@ finance compiled 子类别：
 ### gbrain 修复路径（推荐 G1）
 
 ```bash
-# G1：最小修复 symlink → canonical wrapper
-ln -sf /Users/loyuruan/.hermes/skills/rainevo/scripts/gbrain_exec.sh ~/.bun/bin/gbrain
-gbrain --version  # 验证
+# G1：直接用 canonical wrapper 绝对路径（不再依赖 ~/.bun/bin 软链）
+~/.hermes/skills/rainevo/scripts/gbrain_exec.sh --version  # 验证
 
 # G2：从 source repo 做 bun link
 cd /Users/loyuruan/.hermes/skills/rainevo/gbrain

@@ -56,5 +56,5 @@ gbrain get "<slug>" 2>/dev/null
 - Manifest 脚本：`scripts/rainevo_reading/finance_manifest.py`
 - 每日简报脚本：`scripts/rainevo_reading/finance_daily_brief.sh`
 - 专题报告脚本：`scripts/rainevo_reading/finance_topic_report.py`
-- gbrain CLI：`~/.bun/bin/gbrain`
+- gbrain CLI：`~/.hermes/skills/rainevo/scripts/gbrain_exec.sh`
 - 状态目录：`state/rainevo_reading/`

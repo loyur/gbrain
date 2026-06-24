@@ -160,6 +160,31 @@ or compiled Wiki pages before crystallizing knowledge.
 
 ## System Maintenance Log
 
+### 2026-06-24 — gbrain 引擎升级 0.42.42.0 → 0.42.53.0
+
+| 项目 | 变更前 | 变更后 | 说明 |
+|------|--------|--------|------|
+| vendored 引擎 VERSION | 0.42.42.0 | **0.42.53.0** | 落后上游 11 个版本 |
+| schema 版本 | 116 | **119** | 3 个迁移：context_volunteer_events / page_generation_clock_sequence_swap / op_checkpoints_array_check |
+| autopilot dead-job storm | sync age 涨至 170min+ 不收敛，反复刷 `[health] Possible stall` | **已修复** | 0.42.52 cycle 拆分 + supervisor 退避自愈 |
+| postgres sync checkpoint abort | 多 source sync 首个 checkpoint 即 abort（postgres 独有 bug） | **已修复** | 0.42.53 JSONB double-encode 修复 |
+| autopilot.err 日志 | 422MB（被旧 bug 刷爆） | **0** | 已清空 |
+
+**升级方式（最小侵入，零定制丢失）：**
+- 本地 vendored 副本有 3 个 Hermes 定制文件：`src/core/ai/gateway.ts`（自定义 embedding model + anthropic baseURL）、`src/core/model-pricing.ts`（DeepSeek 定价）、`src/core/budget/budget-tracker.ts`（非 Anthropic provider 定价回退）。确认上游 0.42.42→0.42.53 期间**未改动**这三个文件。
+- 用 `git diff --name-only 4ee530f..HEAD` 精确算出上游改动文件集（119 个），`rsync --files-from` 只覆盖这些文件；本地定制、Hermes 本地 skill（hermes-routing-brain/hermes-review-gate/technical_forecast/trade_audit/bin 等）原样保留。
+- 备份：`/tmp/gbrain-vendored-backup-0.42.42-20260624-213810.tar.gz`（58M，排除 node_modules/.context）。
+
+**升级中额外处理：**
+- 清理了旧版本遗留的孤儿子进程（`embed --stale`/`jobs work`，周日就在跑）和 stale `autopilot.lock`，它们导致 launchd respawn 风暴。清理后干净重启。
+- 升级路径定型：升级 = 「停 autopilot/MCP → rsync --files-from 覆盖上游改动文件 → `bun run src/cli.ts migrate` → 重启服务 → `gbrain doctor`」。无需 `gbrain upgrade` 换二进制（本实例跑 vendored 源码，非编译二进制）。
+
+**验证方式：**
+- `cat VERSION` → 0.42.53.0
+- `bun run src/cli.ts doctor` → exit 0，70/100 brain + 100 skill/ops，无 FAIL；stale_locks/wedged_queue/queue_health/sync_freshness 全 OK
+- autopilot.log 出现新 `autopilot-global-maintenance` handler 和 fanout cooldown 字段，确认 0.42.52 修复生效
+- `launchctl list | grep gbrain` → autopilot + mcp 均在线
+
 ### 2026-05-17 — 系统巡检与修复
 
 | 项目 | 变更前 | 变更后 | 说明 |
