@@ -21,9 +21,10 @@ from typing import Any
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
-RAW_ROOT = WIKI_ROOT / "raw/散户情绪"
-COMPILED_ROOT = WIKI_ROOT / "compiled/散户情绪"
+MACRAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw"
+MACWIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
+RAW_ROOT = MACRAW_ROOT / "finance/raw/散户情绪"
+COMPILED_ROOT = MACWIKI_ROOT / "散户情绪"
 
 XHS_KEYWORDS = ["A股", "今日A股", "A股 复盘", "A股 散户", "A股 情绪", "A股 亏钱"]
 THEME_KEYWORDS = [
