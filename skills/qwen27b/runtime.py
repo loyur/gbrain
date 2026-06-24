@@ -138,6 +138,10 @@ def _call_chat(base_url: str, model: str, system_prompt: str, user_input: str, m
         "max_tokens": max_tokens,
         "stream": False,
         "response_format": {"type": "json_object"},
+        # Qwen3.6 关思考：v1 接口靠 reasoning_effort:none（实测 2026-06-24，
+        # Ollama 0.30.9 有效）。本 skill 全是只读预检/摘要，不需要思考，
+        # 默认关掉以省 token 和时间（30s-4min → 数秒）。
+        "reasoning_effort": "none",
     }
     req = urllib.request.Request(
         f"{base_url.rstrip('/')}/chat/completions",

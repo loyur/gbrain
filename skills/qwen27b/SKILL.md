@@ -21,15 +21,25 @@ Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14. 20
 - `modelfile`: scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
 - `endpoint`: http://127.0.0.1:11434/v1（provider: ollama）
 - `context_tokens`: 65536
-- `max_output_tokens`: 8192（开思考时 reasoning + content 共享预算，需大值兜底）
+- `max_output_tokens`: 8192（关思考后纯 content 预算，runtime 默认 reasoning_effort:none）
 - 常驻：Ollama.app 开机自启，模型按需加载/卸载
 
 ### 思考模式（重要约束）
 
-Ollama 0.30.9 的 `/v1/chat/completions`（Hermes chat_completions transport）**无法关闭 Qwen3.6 的思考模式**。已穷尽验证（2026-06-23）：PARAMETER think / Jinja 模板覆盖 / chat_template_kwargs / 顶层 think 字段 / Go TEMPLATE 全部无效。仅原生 `/api/chat` + `think:false` 有效，但 Hermes 不走该接口。
+Qwen3.6 默认进 thinking 模式。**关思考的正确机制（实测 2026-06-24，Ollama 0.30.9）**：
 
-**当前状态**：接受开思考，靠 `max_output_tokens: 8192` 兜底确保 content 在 reasoning 之后能产出。代价：每次调用 30s-4min（含 reasoning），简单问题也会先思考几百 token。
+| 接口 | 关思考方式 | 有效？ |
+|---|---|---|
+| `/v1/chat/completions` | payload 加 `"reasoning_effort":"none"` | ✅ **有效** |
+| `/api/chat`（原生）| payload 加 `"think":false` | ✅ 有效 |
+| `/v1/chat/completions` | `/no_think` 指令 | ❌ 无效，且会把答案也吞掉 |
+| `/v1/chat/completions` | 裸调用（不传任何参数）| ❌ content 为空（默认进 thinking 但 v1 不回传）|
+| Modelfile | TEMPLATE 硬塞空 `<think></think>` 块 | ❌ 无效（已删除）|
 
+**当前状态**：`runtime.py` 的 `_call_chat` 已默认传 `reasoning_effort:"none"` 关思考。效果：调用从 30s-4min 降到数秒级（纯生成时间），简单预检/摘要不再浪费思考 token。
+
+> 历史结论修正：2026-06-23 记录的"v1 接口无法关闭思考"已过期，彼时可能未测 `reasoning_effort` 字段或 ollama 版本不同。
+>
 > 注：本 skill 的 `response_format: json_object` 经实测（2026-06-24）能被 Ollama `/v1/chat/completions` 正确接受，简单 prompt 下可产出纯 JSON；runtime 另有 `json.loads` try/except 兜底，思考混入时退化为 `{"raw": ...}` 不崩。
 
 ## 用法
