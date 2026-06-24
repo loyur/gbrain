@@ -9,7 +9,23 @@ tags: [wiki, compilation, finance, rainevo]
 `skills/rainevo/wiki_manager` is the Wiki compilation and health module for Rainevo.
 Wiki maintenance and compilation are also documented in the project `README.md`.
 
-## 双 Vault 定位（2026-06-23）
+## 双 Vault 定位（2026-06-23 主公明确）
+
+### ⚠️ Pitfall — 分类规则改动必须通过 index 一致性门禁（2026-06-24）
+
+**现象**：修改 `config/wiki_classification.yaml` 或 `normalizers.py` 的分类逻辑后，白虎审查因"分类测试失败"回滚了 7 个 wiki_manager 文件（compiler.py、normalizers.py、_shared.py、ingest_news.py、cleanup_expired.py、collect_finance_wiki_sources.py、wiki_classification.yaml）。
+
+**根因**：`wiki_classification.yaml` 的 `domain_categories` 与 `macwiki/<domain>/index.md` 编译板块列表不一致。**index.md 是 compiled 板块的唯一权威源**，yaml 必须与之完全匹配。
+
+**正确做法**：
+1. 任何分类改动前，先读取 index.md 确认当前分类
+2. yaml 的 `domain_categories`、`category_rules`、`aliases` 必须与 index 完全一致
+3. 非法分类（如 `系统运维`）用 alias 映射到 index 内分类，不创建新目录
+4. 通过分类一致性验证后再走 review_gate
+
+详见 `wiki-content-management` skill 的 `references/classification-alignment-gate.md`。
+
+## 双 Vault 定位（2026-06-23 主公明确）
 
 知识库采用双 vault 模型，物理位置均在 `skills/rainevo/memory/`：
 

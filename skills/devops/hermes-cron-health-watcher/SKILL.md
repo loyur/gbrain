@@ -357,6 +357,7 @@ git -C /Users/loyuruan/.hermes status --short
 `cron/jobs.json` 被 delivery/runner 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。
 
 - `state/cron_heal_state.json` 自 2026-06-13 起废弃，**不**作为派工判断依据；但其 `consecutive_failures` / `suspended` 字段对 dedup 仍可作辅助确认（如看到 `suspended=true` 直接确认 wrapper 已停用）。
+- **⚠️ `cron_heal_state.json` 双段结构 gotcha**：文件有两个顶级键 `crontab_jobs`（旧 OpenClaw 系统级 crontab，数据停在 2026-05-18）和 `jobs`（Hermes cron，相对较新）。`rg '"<job-id>":'` 会**先命中 `crontab_jobs` 段**（文件中在前），返回**完全过时的** `consecutive_failures=3, suspended=true`。必须向下滚动确认命中的是 `jobs` 段还是 `crontab_jobs` 段，或用 `rg -A30 '"<job-id>":'` 加大 context 区分。辅助确认**只用 `jobs` 段数据**，`crontab_jobs` 段的数据全部不可信。
 
 ### Fix 在 gitignored 共享模块里 = dedup 通过但有回归风险（2026-06-23 新增 sub-pattern）
 

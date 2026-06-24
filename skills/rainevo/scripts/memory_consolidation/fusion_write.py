@@ -886,7 +886,12 @@ def _write_to_rainevo(
         return {"ok": False, "slug": slug, "error": str(exc)}
 
 
-_WIKI_RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
+# Fan-out raw material lands in macraw (NOT macwiki). macwiki is the
+# compiled-only vault; raw must live in macraw so wiki_compile picks it up
+# and lands the compiled page in macwiki, then gbrain sync ingests macwiki.
+# Mirrors the conclusion route (_write_conclusion_to_macraw) and the
+# hermes-session provider fix (commit 2a3e6728).
+_WIKI_RAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw"
 # conclusion (任务经验结晶) 作为 raw 原料写入 macraw，经 wiki 编译任务编进
 # macwiki 的对应板块，再通过 gbrain sync 进 DB。不走 gbrain put，避免
 # put_page 的 write-through 把文件落盘到 macwiki 根的 rainevo/ 非法目录。

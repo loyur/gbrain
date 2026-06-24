@@ -344,3 +344,7 @@ cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-rev
 **预防**：brief 验收段加 `禁止修改本 brief 未列出的文件`。
 
 **案例**：2026-06-22 claude-code 清理 subagent 同时改了 `supremeformless-crawler-arch/SKILL.md` 并新建 `references/`。详见 `hermes-routing-brain` → `references/subagent-scope-violation-2026-06-22.md`。
+
+## 审查后回滚分析
+
+review_gate 以 PASS_WITH_NOTE 回滚部分文件时，用 `references/post-review-revert-analysis.md` 评估回滚必要性（四步分析：基线确定、风险分级、测试覆盖、代价评估）。

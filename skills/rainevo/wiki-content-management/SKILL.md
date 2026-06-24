@@ -74,16 +74,92 @@ _load_prompt(domain, category)
 > 根目录允许保留：4 个法定目录 + `.git/` + `.obsidian/`（Obsidian 配置，需 gitignore 动态文件）。
 > meta 文件（`hot.md`、`index.md`、`log.md`）由 `update_hot_index.py` 系统维护，**保留**，不手动清除。
 
-### 法定板块枚举（compiled/ 子目录，单一权威源 = `config/wiki_classification.yaml` 的 `domain_categories`）
+### 法定板块枚举（compiled/ 子目录，权威源 = `macwiki/<domain>/index.md`，yaml 必须与 index 严格一致）
 
-新增/删除板块必须先改 yaml，再改 compiled/ 目录。`index.md` 的板块列表由 `update_hot_index.py` 动态扫描 compiled/ 生成，不要手改。
+新增/删除板块必须先改 index.md，再同步改 yaml 和 compiled/ 目录。index.md 是 compiled 板块的唯一权威源，`config/wiki_classification.yaml` 的 `domain_categories` 必须与 index 完全匹配。
+
+**2026-06-24 实战教训**：白虎审查因 yaml 与 index 分类不一致（finance 缺 2 类、ai 缺 1 类）导致 7 个 wiki_manager 文件被回滚。详见 `references/classification-alignment-gate.md`。
 
 | 域 | compiled 板块（与 yaml `domain_categories` 一致） |
 |----|---------------------------------------------------|
-| `ai` | AI技术与模型、Agent与自动化系统、AI工程与工具链、记忆系统、AI产品与应用、AI基础设施、治理安全与评测、Agent运行经验、AI热点与信息、自动进化、sources、工作流程、朱雀研究（13） |
-| `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、消费医药、金融地产、高端制造（13） |
+| `ai` | AI技术与模型、Agent与自动化系统、AI工程与工具链、记忆系统、AI产品与应用、AI基础设施、治理安全与评测、Agent运行经验、AI热点与信息、自动进化、工作流程（11） |
+| `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、每日简报、消费医药、行业基本面研究、金融地产、高端制造（15） |
 | `reading` | 个人成长、人文历史、商业管理、投资理财、科技前沿、跨分类随机、archive（7） |
 | `note` | 不参与编译，无 compiled 板块。法定子目录见下 |
+
+### 个股分析市场子目录编排
+
+`个股分析/` 下可按市场类型建立子目录，分隔不同市场的股票 compiled 页面：
+
+| 子目录 | 市场 | 代码特征 |
+|--------|------|---------|
+| `港股/` | 香港交易所 | `.HK` 后缀 或 0/8 开头 HK 代码 |
+| `北交所/` | 北京证券交易所 | `8xxxxx.BJ` |
+| `美股和其他/` | 美股及其他 | 字母开头代码 (NVDA/TSLA) 或非标准命名 |
+
+#### 新增子目录操作步骤
+
+当主公要求新增市场子目录时，三步走：
+
+**① 更新 prompt 目录规则**
+修改 `prompts/finance/个股分析.md` 的 `## 目录规则` 行，将新的子目录加入规则描述。prompts/ 在 gitignore 内，无需 commit。
+
+**② 创建目录并移动文件**
+```bash
+WIKI_DIR="$HOME/.hermes/skills/rainevo/memory/macwiki/finance/个股分析"
+mkdir -p "$WIKI_DIR/港股" "$WIKI_DIR/北交所" "$WIKI_DIR/美股和其他"
+
+# 移入港股（.HK 后缀或非标准 HK 代码）
+for f in "$WIKI_DIR"/*.HK-*.md; do
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+  mv "$f" "$WIKI_DIR/港股/"
+done
+
+# 移入北交所（.BJ 后缀）
+for f in "$WIKI_DIR"/*.md; do
+  bn=$(basename "$f")
+  [[ "$bn" =~ ^8[0-9]{4}\.BJ- ]] || continue
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+  mv "$f" "$WIKI_DIR/北交所/"
+done
+
+# 移入美股和其他（非标准 A 股格式）
+for f in "$WIKI_DIR"/*.md; do
+  bn=$(basename "$f")
+  [[ "$bn" =~ ^[0-9]{6}\.(SH|SZ|BJ) ]] && continue
+  xattr -d com.apple.provenance "$f" 2>/dev/null
+  mv "$f" "$WIKI_DIR/美股和其他/"
+done
+```
+
+**③ 验证文件完整性**
+```bash
+for d in 港股 北交所 "美股和其他"; do echo "$d: $(ls "$WIKI_DIR/$d" | wc -l)"; done
+echo "A股根: $(ls "$WIKI_DIR"/*.md 2>/dev/null | wc -l)"
+echo "合计: $(( $(ls "$WIKI_DIR"/*.md 2>/dev/null | wc -l) + $(ls "$WIKI_DIR/港股/" | wc -l) + $(ls "$WIKI_DIR/北交所/" | wc -l) + $(ls "$WIKI_DIR/美股和其他/" | wc -l) ))"
+```
+合计应等于变更前总文件数，证明无丢失。
+
+#### ⚠️ Pitfall — 港股代码以 8 开头会被误归入北交所
+港股股票代码 `83690-美团-WR` 以 `8` 开头。**不能**用 `8*.md` glob 归类北交所，必须先检查 `.BJ` 后缀：
+```bash
+for f in "$WIKI_DIR"/8*.md; do
+  bn=$(basename "$f")
+  [[ "$bn" =~ \.BJ- ]] && echo "BSE: $bn" || echo "⚠️ NOT BSE: $bn"
+done
+```
+
+#### 🔧 市场子目录 prompt 分流（2026-06-24 修复，commit `0b7d656`）
+**问题**：`stock_merge.py:1392` 硬编码 `resolved_category = STOCK_MERGE_CATEGORY`（"个股分析"），所有个股都用同一个 prompt。
+
+**修复内容**：
+1. `stock_merge.py` — `STOCK_MARKET_SUBDIR_BY_SUFFIX` 加 `"BJ": "北交所"`，改 `"US": "美股"` → `"US": "美股和其他"`
+2. `stock_merge.py` — `STOCK_CANONICAL_REL_DIRS` 同步更新
+3. `stock_merge.py:1392` — `resolved_category` 改为按 market subdir 分流：有子目录时使用子目录名，A 股保持 "个股分析"
+4. `state_index.py:208` — frozenset 更新为 `{"港股", "北交所", "美股和其他", "台湾股"}`
+5. 新建 3 个 prompt overlay：`prompts/finance/港股.md`、`prompts/finance/北交所.md`、`prompts/finance/美股和其他.md`
+
+**效果**：港股走 `_load_prompt('finance', '港股')` 加载 `港股.md`，北交所加载 `北交所.md`，美股加载 `美股和其他.md`，A 股保持 `个股分析.md`。
 
 ### note 法定子目录（4 个，由 `wiki_compile_router.py` 的 `NOTE_SOURCES_BY_DOMAIN` 硬编码映射）
 
@@ -157,6 +233,68 @@ _load_prompt(domain, category)
 **落盘位置**：`ai/raw/hermes-session/<date>/<turn>.md`（slug 前缀由 `plugins/rainevo/__init__.py` 的 `_session_slug` 定义）。会话流水作为 ai 域的原始素材，会被 `wiki_compile` 扫描编译进 `ai/compiled/` 对应板块。
 
 **判断标准**：默认全部保留（会自动编译提炼）。若需手动清理，先确认对应 DB slug（`gbrain list --type hermes-session`）同步处理，避免 DB 与文件系统不一致。
+
+## 概念题材 Wiki 创建工作流
+
+当主公要求"根据 tushare 概念题材创建概念 Wiki"时，按以下流程操作。
+
+### 铁律
+
+**概念题材页面不得新建独立目录。** 必须按主题归入已有 finance compiled 目录中。这是主公 2026-06-24 明确纠正的——不要创建 `概念题材/` 目录，应把每个概念页放入最匹配的现有目录。
+
+### 标准映射
+
+| 概念分类 | 目标目录 |
+|---------|---------|
+| AI/芯片/算力/光通信/华为/6G/5G/云计算/存储 | `AI算力/` |
+| 光伏/电池/储能/风电/核电/氢/新能源汽车/充电桩/无人驾驶 | `新能源/` |
+| 医药/CRO/消费/白酒/食品/电商/家电/旅游/传媒/游戏 | `消费医药/` |
+| 机器人/军工/航天/航空/无人机/机器视觉/传感器 | `高端制造/` |
+| 金融/支付/数字资产/地产/物业 | `金融地产/` |
+| 金属/化工/航运/物流/有色/自贸区/一带一路 | `周期行业/` |
+| 国企改革/碳中和/乡村振兴/农业/水利/环保/专精特新 | `政策/` |
+| 融资融券/沪深股通/ST/高股息/并购重组 | `交易规则/` |
+
+### 实施步骤
+
+```bash
+# 1. 从 tushare 获取概念列表
+ts.set_token(TUSHARE_TOKEN)
+pro = ts.pro_api()
+df = pro.ths_index(type='N')  # N=概念, I=行业
+# 过滤掉指数型概念 (8833xx) 和季度预增类
+
+# 2. 按映射表分类，逐概念创建 .md 文件到对应目录
+# 每个概念页 frontmatter:
+# ---
+# title: {概念名}
+# type: concept
+# domain: finance
+# category: {目标目录}
+# concept_code: {tushare 代码}
+# stock_count: {成分股数}
+# ---
+
+# 3. 验证分布
+for d in AI算力 新能源 消费医药 高端制造 金融地产 周期行业 政策 交易规则; do
+  grep -rl "^type: concept" "$MACWIKI/$d/" 2>/dev/null | wc -l
+done
+# 总计 = tushare 概念总数（过滤后），无文件丢失
+```
+
+### 后续 enrich
+
+- 重要概念（人形机器人、DeepSeek、低空经济等）可补充 tushare 成分股数据到 `related_stocks` 字段
+- 后续 macraw 有对应 raw 源文档时，编译管线会自动识别主题并更新概念页（通过已存在的 frontmatter `type: concept` + `category` 匹配）
+- 概念页 prompt overlay 位于 `prompts/finance/概念题材.md`（虽然目录不存在，prompt 保留供后续 LLM 编译使用）
+
+### Pitfall
+
+- **DRG/DIP 含 `/`** → 文件名需替换为 `_`，否则报 FileNotFoundError
+- **港股代码以 8 开头**（如 83690-美团-WR）→ 不可简单用 `8*.md` glob 归类北交所，需检查 `.BJ` 后缀
+- **不要跳过"低辐射玻璃"等边缘概念**——用映射表兜底，确保每个概念都有归宿
+- **概念数量很大**（同花顺 407 个），分批创建，先用基本信息填充，再逐步 enrich
+- **frontmatter 必须带 `type: concept`**，这是后续管线识别概念页的唯一标记
 
 ## Content Reclassification
 
@@ -297,11 +435,26 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
 - **compiled state coverage < 20%** — `finance/state/compiled_state_finance.json` only tracks ~946 sources out of 5000+ raws. Most files recompile via mtime check. Deleting compiled file without clearing state may still skip recompile if state entry exists with matching content hash.
 - **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
-- **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses (parallel-finance-raw, parallel-note-industry, high-note-investment) that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**
-  1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`
-  2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`
-  3. Resume cron only after manual compile is fully done
-  Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops (each decompose pass generates new raws that trigger another compile), (c) 9+ hour runs that never complete.
+- **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**  
+  1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`  
+  2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`  
+  3. Resume cron only after manual compile is fully done  
+  Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops, (c) 9+ hour runs that never complete.  
+- **库存编译不自动重编** — V3 模板上线后，存量 compiled 页面（69% 仍为旧格式）不会自动刷新。管线只对"新 raw 进来"触发增量编译。批量重编存量页的方式：  
+  (A) 删 old compiled + 清 compiled_state → 跑全量 `compile`。2849 个股 ≈ 24h 连续编译
+  (B) 用 `~/.hermes/scripts/batch_recompile_v3_daemon.py` 后台脚本（2026-06-24 实战）。按 raw 数据量降序，每只 ~20-30s，666 只 ≈ 3.5-5.5h。日志 `/tmp/stock_recompile_{PID}.log`，进度 `/tmp/stock_recompile_progress.json`，支持 `--resume` 断点续跑。
+  (C) `delegate_task` 分批定向喂 raw + V3 模板，每批 5-10 只，可控可中断
+- **概念题材文件必须 `type: concept`** — 这是管线识别概念页的唯一标记，缺少则不会被自动更新。
+- **概念文件名含特殊字符** — DRG/DIP 含 `/`，创建前需 `re.sub(r'[/\\\\:*?\"<>|]', '_', name)` 否则 FileNotFoundError。
+- **概念目录 prompt 审计** — 创建新 compiled 目录后必须同时创建 `prompts/{domain}/{目录名}.md` 覆盖层。审计命令：
+  ```bash
+  for d in $MACWIKI/{domain}/*/; do
+    bn=$(basename "$d")
+    p="prompts/{domain}/$bn.md"
+    [ -f "$p" ] && echo "✅ $bn" || echo "❌ $bn (missing prompt)"
+  done
+  ```
+- **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 
