@@ -446,6 +446,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   (C) `delegate_task` 分批定向喂 raw + V3 模板，每批 5-10 只，可控可中断
 - **概念题材文件必须 `type: concept`** — 这是管线识别概念页的唯一标记，缺少则不会被自动更新。
 - **概念文件名含特殊字符** — DRG/DIP 含 `/`，创建前需 `re.sub(r'[/\\\\:*?\"<>|]', '_', name)` 否则 FileNotFoundError。
+- **自包含爬虫+编译脚本**（如散户情绪 `retail_sentiment_a_share.py`）不走中心管线，其 `RAW_ROOT` 和 `COMPILED_ROOT` 路径必须手动对齐 Dual Vault 布局（macraw/macwiki），不会自动迁移。详见 `references/self-contained-crawl-compile-pattern.md`。
 - **概念目录 prompt 审计** — 创建新 compiled 目录后必须同时创建 `prompts/{domain}/{目录名}.md` 覆盖层。审计命令：
   ```bash
   for d in $MACWIKI/{domain}/*/; do
