@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Rainevo GBrain CLI wrapper — entity file (not symlink), self-contained in hermes.
+# Resolves the vendored engine via the canonical gbrain_exec.sh.
+exec "$(dirname "$0")/../gbrain_exec.sh" "$@"

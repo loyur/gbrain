@@ -160,6 +160,30 @@ or compiled Wiki pages before crystallizing knowledge.
 
 ## System Maintenance Log
 
+### 2026-06-24 — brain 孤儿数据清理 + embed 超时根治
+
+| 项目 | 变更前 | 变更后 | 说明 |
+|------|--------|--------|------|
+| brain 存活页面 | 16168 | **9546** (-41%) | 清理 6583 个非业务孤儿页面 |
+| stale chunks | 498 | **0** | 超长 chunk 全清零 |
+| autopilot embed phase | 95s 超时 → exit 78 反复重启 | **秒过, 进程稳定** | embed_staleness 从 WARN → OK |
+| autopilot.err | 422MB（被旧 bug 刷爆） | **0** | 已清空 |
+
+**根因：** brain 里累积了 6583 个非业务孤儿页面（40%），含大量超长 chunk（>8192 token）超过 bge-m3 context window，导致 ollama embed 超时 → embed phase 95s 超过 30s force-evict 阈值 → autopilot 被 SIGTERM (exit 78) 反复重启。
+
+**清理范围（软删 deleted_at，可恢复；chunks 物理删，派生数据）：**
+- `skills/memevo/*` 6077 个：memevo 系统已删除，纯孤儿（磁盘无文件）
+- `memory/*` 207 个、`skills/rainevo/memory/wiki/*` 70 个、`skills/rainevo/memory/macclaw/*` 79 个：旧路径残留
+- `finance/compiled/*` 53 个：compiled/ 中间层已废弃（磁盘在 finance/ 下直接分类）
+- `reports/*` 46 个、`logs/*` 42 个、`ops/*` 9 个：运行时产物/日志误入 brain
+
+**去软链连带修复：** 删除 `~/.bun/bin/gbrain` 软链后，autopilot 内部 `resolveGbrainCliPath()` 用 `which gbrain` 找不到 CLI。新建 `skills/rainevo/scripts/bin/gbrain` 实体 wrapper（非软链），autopilot-run.sh 注入 PATH。autopilot-run.sh 编辑后执行权限丢失（Edit 重置 chmod），导致 launchd exit 78 (EX_CONFIG)，`chmod +x` 修复。
+
+**验证方式：**
+- `embed --stale` → 0 stale found, 无 exceeds context length 错误
+- autopilot cycle: `Embedded 0 chunks (0 stale found)`, force-evict 计数 0, 进程稳定运行（PID 19757, last exit 0）
+- `gbrain doctor` → exit 0, embed_staleness OK, embed 35/35
+
 ### 2026-06-24 — gbrain 引擎升级 0.42.42.0 → 0.42.53.0
 
 | 项目 | 变更前 | 变更后 | 说明 |
