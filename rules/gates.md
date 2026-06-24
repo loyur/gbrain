@@ -10,9 +10,9 @@
 - 缺件、exit_code != 0、验证命令未执行或证据无法对应最终 diff，门禁视为 fail，退回执行角色补齐。
 - 大象只调度门禁和汇总证据，不做二次 review、不直接 commit。
 
-## Fresh Verification
+## Fresh Verification (Verification Before Completion)
 
-任何源代码、测试、配置、规则、脚本、SQL 或数据文件修改后，执行角色必须在最后一次文件改动之后至少跑一次 fresh verification。
+任何源代码、测试、配置、规则、脚本、SQL 或数据文件修改后，执行角色必须在最后一次文件改动之后至少跑一次 fresh verification，不得复用之前缓存或早前的验证结果。
 
 常用验证：
 
@@ -31,7 +31,7 @@
 **"review" 语义**：主公或系统说"review"、门禁通过后提交"，走 hermes-review-gate 工作流：
 `git add <files>` → 设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` → 跑 `scripts/review_gate.sh` → PASS → **auto-commit**。
 
-**高风险→codex，其余一律 opencode**。详细规则见 `hermes-review-gate` skill。
+**高风险→codex，其余一律 opencode**。详细规则见 `hermes-review-gate` skill。统一入口为 Codex review gate（由 `scripts/review_gate.sh` 编排）。
 
 统一入口：
 
@@ -76,7 +76,7 @@ Corex 会话内的本地代码操作，默认用 Corex 内部 diff review + fres
 
 ## 白虎介入边界
 
-白虎不是默认二次门禁，只在以下情况介入：
+白虎不作为默认 review 后二次门禁，不是默认二次门禁，只在以下情况介入：
 
 - 用户显式要求白虎审查。
 - review gate 发现 bug、风险、回归、脏改动、测试缺口或结论不清。
