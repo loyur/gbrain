@@ -24,7 +24,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; export PATH="/Users/loyuruan/.hermes/skills/rainevo/scripts/bin:/Users/loyuruan/.bun/bin:$PATH" && gbrain dream --source default && echo HERMES_CRON_OK rainevo-gbrain-dream-fallback'
+/bin/zsh -lc 'set -euo pipefail; /Users/loyuruan/.hermes/skills/rainevo/scripts/bin/gbrain dream --source default && echo HERMES_CRON_OK rainevo-gbrain-dream-fallback'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
