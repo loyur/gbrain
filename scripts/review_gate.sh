@@ -4,10 +4,10 @@
 # 用法:
 #   scripts/review_gate.sh [--tier low|medium|high] [--uncommitted]
 #
-# 三档划分:
-#   低风险 (low)    — 用 opencode review（轻量语法/安全/质量检查）
-#   中风险 (medium) — 用 opencode review（轻量语法/安全/质量检查）
-#   高风险 (high)   — 用 codex review（深度审查）
+# 三档划分（2026-06-24 审查引擎统一）:
+#   低风险 (low)    — 用 CRG + 27B review（code-review-graph 证据 + 本地 27B 审查）
+#   中风险 (medium) — 用 CRG + 27B review（同 low）
+#   高风险 (high)   — 用 codex review（codex CLI 深度审查）
 #
 # 风险等级判定依据（执行角色在回传前填写 REVIEW_TIER 环境变量）:
 #   low:
@@ -324,76 +324,38 @@ echo "Review paths: ${CODEX_REVIEW_PATHS:-<none>}"
 echo "Auto commit: $CODEX_REVIEW_AUTO_COMMIT"
 echo ""
 
-# === Low risk: opencode review ===
+# === Low/medium risk: CRG + 27B review ===
 
-do_opencode_review() {
+do_crg_27b_review() {
   local result=0
-  echo ">>> OpenCode Review (low tier)..."
+  echo ">>> CRG + 27B Review (low/medium tier)..."
 
   local output
-  output=$("$SCRIPT_DIR/opencode_review_gate.sh" 2>&1) || result=$?
+  output=$("$SCRIPT_DIR/crg_27b_review.sh" 2>&1) || result=$?
 
   echo "$output"
   echo ""
 
   if [[ "$result" -ne 0 ]]; then
-    # Extract verdict
-    if echo "$output" | grep -q "Verdict.*FAIL\|Verdict.*FAILED"; then
-      echo "OpenCode Review: FAILED"
-      return 1
-    fi
-    # Some non-zero exit but not explicit fail — check
-    if echo "$output" | grep -q "Blocking issues\|blocking" || echo "$output" | grep -qiE "FAILED|failed" ; then
-      echo "OpenCode Review: FAILED"
-      return 1
-    fi
-    # Non-zero exit with pass-like output — treat as pass
-    if echo "$output" | grep -q "PASSED\|No blocking\|all checks pass"; then
-      echo "OpenCode Review: PASSED (non-zero exit but content suggests OK)"
-      return 0
-    fi
-    echo "OpenCode Review: FAILED (exit code $result)"
+    echo "CRG+27B Review: FAILED (exit code $result)"
     return 1
   fi
 
-  echo "OpenCode Review: PASSED"
-  return 0
-}
-
-# === High risk: GLM-5.2 review (primary) + codex (fallback) ===
-
-do_glm_review() {
-  local result=0
-  echo ">>> GLM-5.2 Review (high tier, primary)..."
-
-  local output
-  # Build pathspec for glm_review.sh from CODEX_REVIEW_PATHS
-  local glm_paths="${CODEX_REVIEW_PATHS:-${CODEX_REVIEW_AUTO_COMMIT_PATHS:-}}"
-  if [[ -z "$glm_paths" ]]; then
-    # Fall back to staged file list
-    glm_paths="$(git diff --cached --name-only 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
-  fi
-
-  if [[ -z "$glm_paths" ]]; then
-    echo "GLM Review: no paths to review"
-    return 1
-  fi
-
-  output=$("$SCRIPT_DIR/glm_review.sh" --paths "$glm_paths" 2>&1) || result=$?
-
-  echo "$output"
-  echo ""
-
-  if [[ "$result" -ne 0 ]]; then
-    echo "GLM-5.2 Review: FAILED (exit code $result)"
-    return 1
-  fi
-
-  # Check the verdict in the last JSON line
+  # 解析最后一行 verdict JSON（crg_27b_review.sh 输出契约和 glm_review 一致）
   local last_json
   last_json="$(printf '%s\n' "$output" | grep -E '^\s*\{.*"verdict"' | tail -1)"
   if [[ -z "$last_json" ]]; then
-    echo "GLM-5.2 Review: FAILED (no verdict JSON in output)"
+    # 多行 JSON：取最后一个 { 开头的块
+    last_json="$(printf '%s\n' "$output" | python3 -c '
+import sys, re, json
+lines = sys.stdin.read()
+m = re.findall(r"\{[^{}]*\"verdict\"[^{}]*\}", lines, re.S)
+if m:
+    print(m[-1])
+' 2>/dev/null)"
+  fi
+  if [[ -z "$last_json" ]]; then
+    echo "CRG+27B Review: FAILED (no verdict JSON)"
     return 1
   fi
 
@@ -402,19 +364,21 @@ do_glm_review() {
 
   case "$verdict" in
     PASS|PASS_WITH_NOTE)
-      echo "GLM-5.2 Review: PASSED ($verdict)"
+      echo "CRG+27B Review: PASSED ($verdict)"
       return 0
       ;;
     *)
-      echo "GLM-5.2 Review: FAILED ($verdict)"
+      echo "CRG+27B Review: FAILED ($verdict)"
       return 1
       ;;
   esac
 }
 
+# === High risk: codex review ===
+
 do_codex_review() {
   local result=0
-  echo ">>> Codex Review (high tier, fallback)..."
+  echo ">>> Codex Review (high tier)..."
 
   local output
   output=$("$SCRIPT_DIR/codex_review_gate.sh" --uncommitted 2>&1) || result=$?
@@ -621,37 +585,23 @@ main() {
 
   case "$TIER" in
     low)
-      echo "=== Running low-risk review (opencode) ==="
-      if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
-        do_opencode_review || review_pass=false
-      else
-        echo "OpenCode review skipped (OPENCODE_REVIEW_ENABLED=0)"
-      fi
+      echo "=== Running low-risk review (CRG + 27B) ==="
+      do_crg_27b_review || review_pass=false
       ;;
     medium)
-      echo "=== Running medium-risk review (opencode) ==="
-      if [[ "$OPENCODE_REVIEW_ENABLED" == "1" ]]; then
-        do_opencode_review || review_pass=false
-      else
-        echo "OpenCode review skipped (OPENCODE_REVIEW_ENABLED=0)"
-      fi
+      echo "=== Running medium-risk review (CRG + 27B) ==="
+      do_crg_27b_review || review_pass=false
       ;;
     high)
-      echo "=== Running high-risk review (GLM-5.2 + codex fallback) ==="
+      echo "=== Running high-risk review (codex) ==="
       if [[ "$bypass_high_double_review" == "true" ]]; then
-        echo "--single-review is a no-op: high risk already uses one codex review"
+        echo "--single-review is a no-op: high risk uses codex review"
       fi
-      # Try GLM-5.2 first, fall back to codex
-      local glm_pass=false
       if [[ "$CODEX_REVIEW_ENABLED" == "1" ]]; then
-        do_glm_review && glm_pass=true || glm_pass=false
-        if [[ "$glm_pass" == "false" ]]; then
-          echo "GLM-5.2 failed, falling back to codex..."
-          do_codex_review || review_pass=false
-        fi
+        do_codex_review || review_pass=false
       else
         echo "Codex review skipped (CODEX_REVIEW_ENABLED=0)"
-        do_glm_review || review_pass=false
+        review_pass=false
       fi
       ;;
   esac
