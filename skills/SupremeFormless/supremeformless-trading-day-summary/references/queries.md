@@ -122,17 +122,60 @@ ORDER BY pct_chg DESC LIMIT 10
 """, (target_date,))
 ```
 
+## 涨跌家数 via self-join (推荐路径, 2026-06-23 验证)
+
+当 `pct_chg` 为 NULL 时，用今日 close 与前日 close 做 self-join：
+
+```python
+cur.execute('''
+    SELECT
+        count(*) FILTER (WHERE t.close > y.close AND y.close > 0),
+        count(*) FILTER (WHERE t.close < y.close AND y.close > 0),
+        count(*) FILTER (WHERE t.close = y.close OR y.close = 0 OR y.close IS NULL),
+        count(*)
+    FROM public.stock_daily t
+    LEFT JOIN public.stock_daily y ON t.ts_code = y.ts_code AND y.trade_date = %s
+    WHERE t.trade_date = %s
+''', (yesterday_date, target_date))
+up, down, flat, total = cur.fetchone()
+```
+
+涨停/跌停计数（基于 close 比值 ≥1.099 / ≤0.901）：
+
+```python
+cur.execute('''
+    SELECT count(*) FROM public.stock_daily t
+    JOIN public.stock_daily y ON t.ts_code = y.ts_code AND y.trade_date = %s
+    WHERE t.trade_date = %s AND y.close > 0 AND t.close/y.close >= 1.099
+''', (yesterday_date, target_date))
+limit_up = cur.fetchone()[0]
+
+cur.execute('''
+    SELECT count(*) FROM public.stock_daily t
+    JOIN public.stock_daily y ON t.ts_code = y.ts_code AND y.trade_date = %s
+    WHERE t.trade_date = %s AND y.close > 0 AND t.close/y.close <= 0.901
+''', (yesterday_date, target_date))
+limit_down = cur.fetchone()[0]
+```
+
+⚠️ 涨跌停阈值 1.099/0.901 是 10% 涨跌停板的近似值（不含 ST 个股 5% 板和创业板 20% 板）。
+
 ## Stock daily (USE WITH CAUTION)
 
 stock_daily has close/open/high/low values but:
-- `pre_close`, `change`, `pct_chg` are NULL for most rows → can't compute涨跌家数
+- `pre_close`, `change`, `pct_chg` are NULL for most rows → 用 self-join 替代（见上方模板）
 - `close` values look wrong for some stocks (e.g. 300308.SZ = 1367.88, should be ~150-200)
 - Only use for: amount aggregation (in 元, /1e8 for 亿), or for specific stock lookup where you trust the symbol
 
 Avoid using stock_daily for:
-- 涨跌家数 counts (NULL pct_chg)
-- 跨日涨跌幅 comparison (NULL pct_chg)
+- 涨跌家数 via pct_chg (NULL) → 用 self-join
 - Generic 收盘价 mention (data quality suspect)
+
+## Index amount unit
+
+⚠️ **stock_index_daily.amount 单位是千元**（Tushare 源头），不是元也不是万元。
+转换：`float(amount) * 1000 / 1e8` 得到亿元。
+stock_daily.amount 是元（/1e8 得亿元）。两者不要混用。
 
 ## Conn close
 

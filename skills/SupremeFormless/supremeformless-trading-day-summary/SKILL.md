@@ -64,11 +64,12 @@ WHERE trade_date = :target_date;
 
 ### 4. 涨跌家数（stock_daily，pct_chg 不可用时的 workaround）
 
-⚠️ **stock_daily 表的 `pre_close / change / pct_chg` 字段对绝大多数个股为 NULL**，无法直接计算涨跌家数。可选替代路径（按可用性优先级）：
+⚠️ **stock_daily 表的 `pre_close / change / pct_chg` 字段对绝大多数个股为 NULL**，无法直接用 pct_chg > 0 过滤。可选替代路径（按可用性优先级）：
 
-1. **`limit_list_ths`（最直接）**：`limit_type` 列存'U'/'D'/'Z'（涨停/跌停/炸板），`WHERE trade_date = :target_date` 取计数。但 schema 不一致时需先 `SELECT DISTINCT limit_type` 摸清枚举。
-2. **`stock_daily_basic`（基本行情）**：含 `turnover_rate` / `volume_ratio` 但**无 pct_chg**，无法算涨跌家数。
-3. **资金面反推**：`moneyflow_mkt_dc` 的 `buy_sm_amount > 0 + buy_elg_amount < 0` 暗示小盘股普涨；不严谨但可作叙述。
+1. **self-join stock_daily（推荐，精确）**：将今日 close 与前日 close 做 self-join，按涨跌平分组。此方法在 pct_chg 为 NULL 时仍可用。
+2. **`limit_list_ths`（涨停/跌停枚举）**：`limit_type` 列存'U'/'D'/'Z'（涨停/跌停/炸板），但只覆盖涨跌停个股，不覆盖全部涨跌家数。
+3. **`stock_daily_basic`（基本行情）**：含 `turnover_rate` / `volume_ratio` 但**无 pct_chg**，无法算涨跌家数。
+4. **资金面反推**：`moneyflow_mkt_dc` 的 `buy_sm_amount > 0 + buy_elg_amount < 0` 暗示小盘股普涨；不严谨但可作叙述。
 
 如所有路径都拿不到涨跌家数，**显式标注"涨跌家数不可得（DB 字段缺失）"**，不要硬凑数字。
 
@@ -125,7 +126,7 @@ ORDER BY trade_date DESC LIMIT 1;
 |---|---|---|---|
 | 大盘指数 | `stock_index_daily` | close, pct_chg | 4 个指数代码固定 |
 | 资金面 | `moneyflow_mkt_dc` | net_amount, buy_*_amount | 元为单位 |
-| 涨跌家数 | `limit_list_ths` | limit_type | 兜底方案，先查枚举 |
+| 涨跌家数 | stock_daily self-join | close vs 前日 close | **推荐路径**：self-join 前日 close 算涨跌家数；涨停跌停用 limit_list_ths |
 | 方向预测 | `market_direction_daily` | direction, probability, composite_score | 滞后 1 日 |
 | 涨停个股 | `limit_list_ths` | ts_code, name, pct_chg | 列出前 5-10 个 |
 
@@ -134,7 +135,7 @@ ORDER BY trade_date DESC LIMIT 1;
 1. **数据时差 ≠ 数据缺失**：`MAX(trade_date) = today - 1` 是**正常**时差（16:00 vs 18:05），不是 cron 失败。直接基于昨日生成 + 标注即可，不要 SILENT 逃避。
 2. **stock_daily.pct_chg 大面积 NULL**：不要用 stock_daily 算涨跌家数；走 stock_index_daily（指数）或 limit_list_ths（涨跌停枚举）。
 3. **stock_daily.close 异常值**：300308.SZ 等股票 close 字段显示为 1367 之类天文数字——单位问题或脏数据；只用 pct_chg / 资金面做叙述，不要把 close 数字当股价。
-4. **金额单位**：stock_daily.amount 单位是**元**（不是万元也不是亿元），需要 /1e8 转成亿。moneyflow_mkt_dc 同理。
+4. **金额单位**：stock_daily.amount 单位是**元**（不是万元也不是亿元），需要 /1e8 转成亿。moneyflow_mkt_dc 同理。**stock_index_daily.amount 单位是千元**（Tushare 源头），需要 ×1000/1e8 = ×0.0001 转成亿元。不要和 stock_daily 的元混用。
 5. **方向预测可能滞后 1-2 日**：market_direction_daily 最新 trade_date 通常比 stock_index_daily 滞后一日，写摘要时需明示"基于 06-17 最新方向预测"。
 6. **cron 投递通道**：trading-day-summary 配置 `delivery.channel=feishu, bestEffort=true`——即使飞书通道暂时不可达，本地 md 落盘也已发生，不算失败。
 7. **prompt 可能为空**：cron 框架有时不转发 payload.message 给 agent（已知问题，参考 2026-06-12/15/16/17 历史 output 全 SILENT）。如果收到的 prompt 只有"IMPORTANT cron header"而没有任务正文，**按 skill 步骤自主执行**，不要 SILENT 逃避。

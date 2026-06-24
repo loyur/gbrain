@@ -80,6 +80,8 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 **docx 提取参考**：见 `references/docx-extraction.md`。
 
+**段子群群聊情报三阶入编流程**（raw → compiled brief → industry wiki）：见 `references/duanzi-group-compilation.md`。含 slug 命名约定、frontmatter 模板、CJK 路径段兼容 pitfall。
+
 ## ⚠️ Pitfall — 模板系统架构：`templates/` vs `prompts/`
 
 编译系统有两套模板文件，**更新错了地方等于没更新。**

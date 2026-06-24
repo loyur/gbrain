@@ -125,9 +125,34 @@ _load_prompt(domain, category)
 
 **判断标准**：只保留包含明确架构决策或可复用运维经验的（极少数），其余全部删除。不要逐个读取全文——看 frontmatter 的 topic 和 metadata_json 即可过滤 95%。
 
-### hermes-session 会话捕获文件特征
+### hermes-session 会话捕获文件由 Rainevo Memory Provider 写入，不由手动入库。对于用户投递的**群聊每日总结（段子群每日总结）**，有独立手动工作流：
 
-Hermes 主会话的逐 turn 捕获（`type: hermes-session`），由 Rainevo Memory Provider 通过 `gbrain capture` 持续写入。
+### 群聊总结（段子群每日总结）入库工作流
+
+当用户投递「段子群每日总结」DOCX（早间群聊市场总结，昨15点至今8点），按以下步骤入库：
+
+**步骤：**
+
+1. **提取文本** — 用 `python-docx` 从 DOCX 提取全文
+2. **保存原始资料到 macraw** — 创建 brain 页面 `macraw/段子群每日总结_YYYY-MM-DD`
+   - type: `source-summary`, domain: `finance`, status: `raw`, category: `raw`
+   - tags: `[daily-brief, duanzi-group, finance, raw]`
+   - provenance 记录原始 docx 路径
+3. **追加到每日信息汇总** — **不新建 wiki 页面**。将摘要追加到已有 `finance/每日信息汇总/YYYY-MM-DD.md`（在 `AUTO-GENERATED:WIKI-MANAGER END` 之后）
+4. **个股/行业信息（可选）** — 仅当主公明确要求时才做：
+   - 个股 → 更新已有 `finance/个股分析/<code>-<name>.md`
+   - 行业 → 更新已有 `finance/AI算力/<topic>.md` 等
+   - **不新建不存在的页面**
+
+**关键规则（主公 2026-06-24 纠正）：**
+
+| 用途 | 正确 | ~~错误（已弃用）~~ |
+|------|------|-------------------|
+| RAW 源 | `macraw/段子群每日总结_YYYY-MM-DD` | ~~`macclaw/finance/raw/finance/...`~~ |
+| 编译内容 | 追加到 `finance/每日信息汇总/YYYY-MM-DD.md` | ~~新 wiki 页、新行业页~~ |
+| 目录索引 | 参照 `finance/index` 已有板块划分 | ~~不新增目录~~ |
+
+**详细参考：** `wiki_manager` skill 的 `references/duanzi-group-compilation.md`（含 pitfall 和 CJK 路径兼容问题）。
 
 **落盘位置**：`ai/raw/hermes-session/<date>/<turn>.md`（slug 前缀由 `plugins/rainevo/__init__.py` 的 `_session_slug` 定义）。会话流水作为 ai 域的原始素材，会被 `wiki_compile` 扫描编译进 `ai/compiled/` 对应板块。
 
@@ -250,6 +275,12 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
+
+## Manual Compiled Page Write (when put_page isn't available)
+
+When an agent must write a compiled wiki page but lacks `put_page` MCP access (e.g. only `skill_manage`/`skill_view`/`skills_list` tools are available), the canonical path is the macwiki vault filesystem. The full procedure, frontmatter format, and fallback flow are documented in `references/manual-compiled-page-write.md`.
+
+**Key distinction:** `put_page` via gbrain writes to BOTH the DB index AND the disk file. Direct filesystem write only creates the `.md` file — gbrain embeddings won't update automatically until the next `gbrain sync` or cron cycle. This is acceptable for compiled pages; the DB index lag is bounded by the next sync window.
 
 ## Pitfalls
 

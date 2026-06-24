@@ -182,6 +182,21 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - 命中 `unified-upgrader-weekly` rc=2 → 已派青龙修复（PID 56516，session proc_48f1338b2bad）
 - 完整诊断 + 字节级取证 + 修复模板 + batch rollback 副作用分析详见 `references/cron-unified-upgrader-malformed-smoke-cmd.md`
 
+## 静默空输出模式：exit_code=0, errors=[] 但没干活（高频盲点）
+
+`last_status=ok`、`exit_code=0`、output 显示 `Status: silent (empty output)` 时，**不一定是正常状态**。脚本可能成功启动、健康检查通过、API 返回正常，但 `queued: 0, forwarded: 0` 持续多轮——**静默退化型故障**。
+
+**诊断三步**：
+1. 检查 output 文件大小（正常 ~KB 级，静默空 ~166 bytes 恒定）
+2. 读 run_log 提取业务 JSON，对比 `queued`/`forwarded`/`total_posts_today` 时间序列
+3. 关键是 `total_posts_today` 是否持续卡在同一个值（卡住 = 源端未被消费）
+
+**根因三分类**：A = 源端真无新帖（正常静默）、B = 拉取环节静默失败（需修复）、C = 游标/状态文件异常前移。
+
+**无法区分 A/B 时 → L4 派朱雀研究**（root cause 不明确 + 连续 N≥5 轮的概率递减）。
+
+完整诊断链、JSON 字段解读、时间序列对比表、手动诊断命令、派工判定矩阵详见 `references/cron-silent-empty-output.md`。
+
 ## 已知预期 error（不派工）：auto-evolution dispatcher BLOCKED + exit 1
 
 `8ab3eccd-36a3-4099-a0b6-f1c702e31039`（自动进化任务 dispatcher）在多 phase 都可能因阻断条件报 `last_status=error` + `Script exited with code 1` + `Outcome: BLOCKED`。**所有 BLOCKED 子型都是预期行为**——dispatcher 主动检测到阻断条件后写 wiki record + brief + exit 1，**非运行时错误**。
@@ -210,6 +225,27 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - **不派青龙、不派朱雀、不在异常表中列出**
 - 仅在自愈状态汇总中一笔带过"预期 BLOCKED + 子型"
 - 子型 B 需在汇总中标注"27B 服务不可用"——便于主公判断是否需重启 ollama / 调整 keep_alive
+
+### 子型 C：`scheduler_sigterm`（调度器超时 SIGTERM — 2026-06-24 新增）
+
+- `last_error` 含 `Script exited with code -15` + stderr 含 `status: baihu_spawned`（prewarm 成功 + baihu 已启动）
+- **不**含 `BLOCKED` / `Outcome: BLOCKED`（区别于子型 A/B）
+- 根因：dispatcher 成功 prewarm + spawn baihu，但 baihu 执行时间超过 `payload.timeoutSeconds`（默认 3600s），调度器 SIGTERM 杀掉父 launcher 进程
+- 次生风险：baihu 子进程成为 orphan（SIGTERM 杀的是 launcher bash 进程，不是 `hermes --profile baihu` 子进程），需检查是否有 stale PID / orphan hermes 进程占用资源
+
+**dedup 规则**：
+- 单次 SIGTERM + `consecutive_failures < 2` → 不派工，等下次窗口（baihu 任务可能因当日工作量大 / LLM 响应慢导致超时，属瞬态）
+- 同一 job 连续 ≥2 次 SIGTERM → 检查 `payload.timeoutSeconds` 是否需要调高，或 baihu profile 的 LLM 是否有卡住 / 死循环问题，考虑升级青龙调 timeout
+
+**与子型 A/B 的判别要点**：
+
+| 维度 | 子型 A (final_blocked) | 子型 B (prewarm_failed) | 子型 C (scheduler_sigterm) |
+|---|---|---|---|
+| exit code | 1 | 1 | **-15** |
+| stderr 末 | `status: final_blocked` | `status: prewarm_failed` | `status: baihu_spawned`（无后续） |
+| stdout | `BLOCKED` | `BLOCKED` | 无 `BLOCKED` |
+| 根因 | baihu 无执行证据 | 27B 不可用 | 调度器超时杀进程 |
+| 派工 | 不派 | cf≥2 升级朱雀 | 连续≥2 检查 timeout |
 
 ### 子型 B 升级朱雀触发条件
 
@@ -546,7 +582,8 @@ cron job 显示 `HERMES_CRON_FAILED ... script is not executable: run_all.sh`，
 
 - 诊断：`ls -l <sh-path>` 显示 `-rw-r--r--`（无 x）→ 修复不 git commit（路径在 `.gitignore`）
 - 自愈模式：1-2 调度周期内自动 `chmod +x` → `last_status` 变 `"ok"` → 不派工
-- 完整诊断流程、机制分析、mermaid 自愈时间线详见 `references/cron-crawl-script-permission-loss.md`
+- **`run_all_cron_launcher.sh` auto-repair 的 `set -euo pipefail` 交互 bug（2026-06-24 新增）**：launcher 的 auto-repair 块（lines 155-171）在检测到 `! -x "$SCRIPT"` 后会 `chmod +x "$SCRIPT" || true` 并尝试飞书告警，但 `set -euo pipefail` 导致脚本在 `HERMES_CRON_WARN` 之后、`HERMES_CRON_HEALED` 之前**提前退出**（exit 1），即使 `|| true` 已加在 chmod 和 curl 行。表现为日志只显示 WARN 不显示 HEALED、`duration_seconds=0`。但 `chmod +x` 通常已生效（下一次调度正常）。**判定**：`ls -la` 确认文件已恢复 `-rwx` → 不派工，等下轮验证；`ls -la` 仍无 x → 派青龙手动 `chmod +x`。
+- 完整诊断流程、机制分析、mermaid 自愈时间线详见 `references/cron-crawl-script-permission-loss.md`。
 
 ## 编码错误字节级诊断（bash 3.2 + 中文标点）
 

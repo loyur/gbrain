@@ -787,13 +787,13 @@
     {
       "id": "huben-forward-regular",
       "name": "虎贲发帖-常规轮",
-      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-21/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
+      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-23/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
-        "expr": "0 8-23 * * *",
+        "expr": "0 7-23/2 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",

@@ -1,4 +1,7 @@
-model: MiniMax-M3
+model:
+  provider: opencode-go
+  default: deepseek-v4-flash
+  max_tokens: 32768
 provider: minimax
 fallback_model:
   provider: zai
@@ -61,12 +64,13 @@ providers:
     default_model: bge-m3
     extra_body:
       keep_alive: 5m
+      reasoning_effort: none
     models:
       bge-m3:
         context_length: 8192
         max_output_tokens: 8192
       qwen27b:
-        context_length: 131072
+        context_length: 32768
         max_output_tokens: 32768
   opencode-go:
     name: opencode-go
@@ -672,6 +676,23 @@ mcp_servers:
       Authorization: Bearer ${GLM_API_KEY}
     connect_timeout: 30
     timeout: 180
+  codegraph:
+    command: codegraph
+    args:
+      - serve
+      - --mcp
+    timeout: 120
+    connect_timeout: 60
+    enabled: true
+  code-review-graph:
+    command: uvx
+    args:
+      - code-review-graph
+      - serve
+    cwd: /Users/loyuruan/.hermes
+    timeout: 120
+    connect_timeout: 60
+    enabled: true
 mcp_servers_disabled_for_performance:
   glm-vision:
     command: npx
@@ -687,3 +708,8 @@ agents:
   defaults:
     subagents:
       subagent_auto_approve: true
+
+platform_toolsets:
+  cli:
+    - hermes-cli
+    - mcp-codegraph
