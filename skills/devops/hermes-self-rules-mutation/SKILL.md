@@ -1,7 +1,7 @@
 ---
 name: hermes-self-rules-mutation
 description: 修改 Hermes 自己的元规则（rules/AGENTS/SOUL/SKILL/profile SOUL）时的工作流——跨文件同步清单 + review_gate 行为 + 手动 commit fallback + 验证。适用场景：主公修改派工规则、角色权限、流程红线、SOP 演化。**触发**：派工任务涉及修改 ~/.hermes/AGENTS.md / rules/*.md / profiles/<x>/SOUL.md / skills/devops/hermes-routing-brain 或 hermes-multi-role-system SKILL.md。
-version: 1.4.0
+version: 1.5.0
 author: 大象
 platforms: [linux, macos] 
 metadata:
@@ -23,6 +23,7 @@ metadata:
 - 修改 profile SOUL（profiles/<x>/SOUL.md）
 - 修改派工决策 skill（hermes-routing-brain/SKILL.md / hermes-multi-role-system/SKILL.md）
 - 修改 AGENTS.md / rules/*.md 路由索引
+- Daily Skill Regression Gate 报告发现规则漂移（自动检测 × 批量修复场景）
 
 ## 元规则的"跨文件"性质
 
@@ -124,6 +125,34 @@ git reflog | head -3          # 看到 "reset" 立即重 commit
 - ✅ <关键边界确认>（如"朱雀=不主动；触发条件=主公指派/2次失败升级"）
 - ⚠️ <遗留点>（如"memory 同步未完成，rules/SOUL 已是真相源"）
 ```
+
+### 变体：批量修复门禁回归（自动检测场景）
+
+Daily Skill Regression Gate 失败不是 exit != 0 故障，而是**内容漂移**——规则/AGENTS/config 中的应匹配文本与当前文件不匹配。修复本质是元规则增量同步，但触发和策略有差异：
+
+| 维度 | 主公主动改规则 | 门禁回归修复 |
+|---|---|---|
+| 触发 | 主公一句话指令 | 门禁 cron 失败报告 |
+| scope | 1-3 条规则变更 | 批量 N 个 case（各含 1-2 文件缺失模式） |
+| 第 0 步 confirm | **需要**（语义/边界/反转换） | **不需要**（报告已明确缺什么模式、在什么文件） |
+| 修复策略 | 逐条方案 → 逐处 patch | 读报告 → 读各文件 → **批量 patch** → **批量 verify** |
+| 验证重点 | 旧短语 0 匹配 + git 对账 | 所有缺失模式 + layout gate 同时通过 |
+
+**工作流**：
+
+1. **读报告**（`~/.hermes/reports/skill_regression_gate/latest.md` + `latest.json`）→ 列所有失败 case 的期望模式
+2. **读各文件**（一次性并发 read_file 所有命中文件——rules/*.md、AGENTS.md、config/*.json 等）
+3. **批量 patch**（同时发出多个独立 patch 调用；互不依赖的多个文件用同一回合并发 patch）
+4. **批量 verify**（一次性 grep 所有期望模式 + 跑 `scripts/check_hermes_layout.py --strict`）
+5. **走 review_gate**（同常规元规则变更，paths 限定到只改文件）
+6. **auto-commit**（或手动 + `git log -1` 验真）
+
+**注意**：
+- patch Markdown 表格 row 时注意 `|` 数量对齐；如 patch 导致 table 错位，需额外修复
+- 同一文件内多处 patch 时，patch 顺序无关，但每处 old_string 必须足够 unique
+- 汇报时先给结论（"8/9 已修复"）再列明细，不逐 case 轮询主公
+- review_gate 命令示例参见 Step 3（paths 相应调整）
+- 变体不需要 Step 0（无需主公确认，报告即需求）
 
 ## Pitfalls
 

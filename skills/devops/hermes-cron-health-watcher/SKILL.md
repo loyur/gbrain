@@ -61,6 +61,7 @@ for j in bk['jobs']:
 | cwd 陷阱 | `.../scripts/cron/no_agent/scripts/...` | wrapper 内 `python3 scripts/...` 相对路径，cwd 在 wrapper dir | wrapper 内 `cd "$HERMES_HOME"` |
 | jobs.json `script` 字段双 `scripts/` | `.../scripts/scripts/...` | jobs.json 字段以 `scripts/` 开头，scheduler 再拼一个 | jobs.json 字段去掉前导 `scripts/` |
 | **wrapper 桥接（本节）** | `.../scripts/skills/...` 或 `.../scripts/<其它非脚本树>/...` | real script 在 `~/.hermes/skills/<x>/scripts/...` 或 `~/.hermes/<其它树>/`，scheduler 强制加 `scripts/` 前缀，**无论 jobs.json 字段怎么改都解不开** | **创建薄 wrapper** at `~/.hermes/scripts/cron/no_agent/<id>.sh` exec 真实脚本的绝对路径 |
+| **zsh -lc PATH 不可靠** | `exit 127` + `command not found: <binary>`，但 binary 文件存在、wrapper 中 `export PATH=...` 已设置 | `zsh -lc` 登录 shell 在 cron 环境下可能不参与 PATH export，或 rc 文件覆盖 PATH | wrapper 内命令改用**绝对路径**；详见 `references/no-agent-zsh-lc-path-pitfall.md` |
 
 **症状诊断**：
 - `jobs.json last_error` 含 `Script not found: .../scripts/skills/<x>/...` 或 `.../scripts/<非脚本树>/...`
@@ -330,7 +331,15 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 
 对 crawl 类任务先按 schedule 判断是否应运行，跳过周末/未到触发窗口造成的假阳性。
 
-### 6. 识别 no_agent 相对路径陷阱
+### 6. 语义搜索排序陷阱：不要用 gbrain query 查"最近写入"（高频假阳性根源）
+
+Rainevo 健康检查中，使用 `gbrain query --query "hermes-session crystallization" --limit N` 查最近写入日期是**错误做法**。语义搜索按相关性排序，不按日期排序，top-N 会被旧页面占据，新页面排到后面看不见。
+
+**正确做法**：用 `gbrain list --type <type>` 按日期排序，第一行就是最新写入。
+
+全量诊断 + 根因 + 纠正命令见 `references/rainevo-memory-provider-health-check.md` 的「⚠️ 重要：排序陷阱」。**这是设计级别的盲点**，任何 cron 检查涉及"时间序列指标"时都应注意——必须用按时间排序的查询，永远不要用语义搜索推断时态。
+
+### 7. 识别 no_agent 相对路径陷阱
 
 症状：`exit_code=2`，error log 显示路径中重复 `scripts/cron/no_agent/`（例：`can't open file '.../scripts/cron/no_agent/scripts/crawlers/xxx.py'`）。
 
