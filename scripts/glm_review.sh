@@ -337,6 +337,15 @@ main() {
 [diff truncated by glm_review.sh at ${GLM_MAX_DIFF_CHARS} chars]"
   fi
 
+  # CRG 图谱证据增强（2026-06-24）：在 diff 前注入 code-review-graph 的
+  # 受影响函数/风险评分/测试缺口，让审查从"看 diff 文本"升级为"看 diff +
+  # 调用链影响"。CRG 不可用时 crg_review_context.sh 输出空串，向后兼容。
+  local crg_evidence
+  crg_evidence="$("$SCRIPT_DIR/crg_review_context.sh" --base HEAD~1 2>/dev/null || true)"
+  if [[ -n "$crg_evidence" ]]; then
+    diff_payload="${crg_evidence}${diff_payload}"
+  fi
+
   echo ">>> GLM-5.2 Review (high tier primary)..."
   echo "    Endpoint: $GLM_ENDPOINT"
   echo "    Model: $GLM_MODEL_NAME"
