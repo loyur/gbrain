@@ -22,6 +22,7 @@ import subprocess
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from agent.memory_provider import MemoryProvider
@@ -267,6 +268,97 @@ def _short_sid(session_id: str) -> str:
     """Return a short, filesystem-safe session id for slug construction."""
     sid = (session_id or "").replace("/", "-").replace(" ", "-")
     return sid[:12] if sid else "default"
+
+
+# ---------------------------------------------------------------------------
+# Macraw direct-write helpers (bypass gbrain write-through)
+#
+# Session captures are raw material. Writing them via ``gbrain capture`` makes
+# the engine's write-through land the file in the brain repo root (macwiki),
+# polluting the compiled-only vault. Instead, write session pages directly to
+# macraw/ai/raw/hermes-session/<date>/ as raw material for the standard
+# wiki_compile → macwiki → gbrain sync pipeline. Mirrors the conclusion fix
+# in fusion_write.py::_write_conclusion_to_macraw (commit 6244014d).
+# ---------------------------------------------------------------------------
+
+_SESSION_FRONTMATTER = """\
+---
+title: {title}
+domain: ai
+date: {date}
+sources: [hermes-session]
+type: hermes-session
+---
+
+"""
+
+
+def _macraw_session_root(hermes_home: str) -> Path:
+    """Return the macraw hermes-session root, computing it from hermes_home.
+
+    Falls back to discovery relative to this file when hermes_home is unset.
+    """
+    if hermes_home:
+        base = Path(hermes_home).expanduser()
+    else:
+        base = Path(__file__).resolve().parents[1]  # .../.hermes
+    return base / "skills" / "rainevo" / "memory" / "macraw" / "ai" / "raw" / "hermes-session"
+
+
+def _session_slug_to_macraw_path(slug: str, hermes_home: str) -> Path:
+    """Map a relative session slug to an absolute macraw .md path.
+
+    ``slug`` looks like ``ai/raw/hermes-session/<date>/<sid>``. The leading
+    ``ai/raw/hermes-session/`` maps onto the macraw session root; the remainder
+    becomes ``<date>/<name>.md``.
+    """
+    prefix = "ai/raw/hermes-session/"
+    rest = slug[len(prefix):] if slug.startswith(prefix) else slug
+    # rest = "<date>/<name>" or "<date>/<name>"; normalize to a .md file.
+    path = _macraw_session_root(hermes_home) / (rest + ".md" if not rest.endswith(".md") else rest)
+    return path
+
+
+def _write_session_file(path: Path, body: str, *, title: str, date_str: str = "") -> None:
+    """Write (or overwrite) a session page directly under macraw.
+
+    ``body`` is written verbatim under a YAML frontmatter block. The parent
+    directory is created on demand. Uses standard-library file IO only — no
+    gbrain subprocess, so no write-through pollution of macwiki.
+    """
+    date_str = date_str or _today_str()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frontmatter = _SESSION_FRONTMATTER.format(
+        title=json.dumps(str(title), ensure_ascii=False),
+        date=json.dumps(str(date_str), ensure_ascii=False),
+    )
+    path.write_text(frontmatter + body.rstrip() + "\n", encoding="utf-8")
+
+
+def _read_session_file(path: Path) -> str:
+    """Read an existing session page from macraw; return body without frontmatter.
+
+    Returns "" if the file is absent (fail-open, matching the old _gbrain_get
+    semantics so read-merge-write loops start from empty on first turn).
+    """
+    if not path.exists():
+        return ""
+    return _strip_frontmatter(path.read_text(encoding="utf-8"))
+
+
+def _session_file_title(slug: str) -> str:
+    """Derive a human-readable page title from a session slug.
+
+    ``ai/raw/hermes-session/<date>/<sid>``      → ``<sid> session``
+    ``ai/raw/hermes-session/<date>/crystallization-<sid>`` → ``crystallization <sid>``
+    Falls back to the trailing slug segment.
+    """
+    name = slug.rsplit("/", 1)[-1]
+    if name.startswith("crystallization-"):
+        return f"crystallization {name[len('crystallization-'):]}"
+    if name == "manual-save":
+        return "manual save"
+    return f"{name} session"
 
 
 def _condense_for_capture(text: str) -> str:
@@ -660,12 +752,12 @@ class RainevoMemoryProvider(MemoryProvider):
                 continue
             slug, turn_entry = item
             try:
-                # Read existing session page (fail-open -> empty body).
-                existing = _gbrain_get(slug)
-                body = existing if existing else ""
-                # Merge and write back.
+                # Read-merge-write directly to macraw (bypass gbrain
+                # write-through that would pollute the macwiki vault).
+                path = _session_slug_to_macraw_path(slug, self._hermes_home)
+                body = _read_session_file(path)
                 merged = _merge_session_page(body, turn_entry)
-                _gbrain_capture(slug, merged)
+                _write_session_file(path, merged, title=_session_file_title(slug))
                 # #3: Reset failure counter on success.
                 self._sync_fail_count = 0
             except Exception as exc:
@@ -694,10 +786,10 @@ class RainevoMemoryProvider(MemoryProvider):
                 return True
             slug, turn_entry = item
             try:
-                existing = _gbrain_get(slug)
-                body = existing if existing else ""
+                path = _session_slug_to_macraw_path(slug, self._hermes_home)
+                body = _read_session_file(path)
                 merged = _merge_session_page(body, turn_entry)
-                _gbrain_capture(slug, merged)
+                _write_session_file(path, merged, title=_session_file_title(slug))
                 self._sync_fail_count = 0
             except Exception as exc:
                 self._sync_fail_count += 1
@@ -730,17 +822,18 @@ class RainevoMemoryProvider(MemoryProvider):
                 f"ai/raw/hermes-session/{_today_str()}/"
                 f"crystallization-{_short_sid(self._session_id)}"
             )
+            path = _session_slug_to_macraw_path(slug, self._hermes_home)
             # #7: Check if slug already exists — append rather than overwrite.
-            existing = _gbrain_get(slug)
+            existing = _read_session_file(path)
             if existing:
                 # Append with a section separator.
                 merged = existing.rstrip() + "\n\n---\n\n" + summary
-                _gbrain_capture(slug, merged)
+                _write_session_file(path, merged, title=_session_file_title(slug))
                 logger.debug(
                     "Rainevo crystallized (appended) to %s", slug
                 )
             else:
-                _gbrain_capture(slug, summary)
+                _write_session_file(path, summary, title=_session_file_title(slug))
                 logger.debug("Rainevo crystallized session to %s", slug)
         except Exception as exc:
             logger.warning("Rainevo on_session_end failed: %s", exc)
@@ -787,12 +880,18 @@ class RainevoMemoryProvider(MemoryProvider):
                 f"ai/raw/hermes-session/{_today_str()}/manual-save"
             )
             try:
-                ok = _gbrain_capture(slug, content)
-                if ok:
-                    return json.dumps(
-                        {"result": "Saved.", "slug": slug}
-                    )
-                return tool_error("Capture failed (gbrain returned not-written).")
+                # Write directly to macraw as raw material (bypass gbrain
+                # write-through that pollutes the macwiki compiled vault).
+                path = _session_slug_to_macraw_path(slug, self._hermes_home)
+                body = _read_session_file(path)
+                if body:
+                    merged = body.rstrip() + "\n\n---\n\n" + content
+                else:
+                    merged = content
+                _write_session_file(path, merged, title=_session_file_title(slug))
+                return json.dumps(
+                    {"result": "Saved.", "slug": slug}
+                )
             except Exception as exc:
                 return tool_error(f"Save failed: {exc}")
 
@@ -821,10 +920,10 @@ class RainevoMemoryProvider(MemoryProvider):
                 break
             slug, turn_entry = item
             try:
-                existing = _gbrain_get(slug)
-                body = existing if existing else ""
+                path = _session_slug_to_macraw_path(slug, self._hermes_home)
+                body = _read_session_file(path)
                 merged = _merge_session_page(body, turn_entry)
-                _gbrain_capture(slug, merged)
+                _write_session_file(path, merged, title=_session_file_title(slug))
             except Exception as exc:
                 logger.warning("Rainevo shutdown drain failed: %s", exc)
                 break
