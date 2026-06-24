@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Phase 0: Scan macwiki finance/*.md and output JSON manifest.
+"""Phase 0: Scan macwiki finance/ and output JSON manifest.
 
-Scans ~/.hermes/skills/rainevo/memory/macwiki/finance/ for all .md files,
+Scans the macwiki finance directory for all .md files,
 parses YAML frontmatter, and writes state/rainevo_reading/finance_compiled_manifest.json.
+
+Path resolution (3-tier, 与 finance_industry_sweep.py 同型):
+  1. env var: RAINEVO_MACWIKI_FINANCE_DIR（首选） / FINANCE_COMPILED_DIR（向后兼容）
+  2. state file: state/rainevo_reading/finance_paths.json 里的 finance_dir key
+  3. default: WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"（不含 /compiled）
 
 Usage:
     python3 finance_manifest.py                 # write to state file
@@ -21,8 +26,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # ---------------------------------------------------------------------------
-# Path helpers
+# Path helpers — 3-tier resolution (MEMORY 红线：不写死硬编码路径)
 # ---------------------------------------------------------------------------
+# Tier 1: env var — RAINEVO_MACWIKI_FINANCE_DIR（首选）/ FINANCE_COMPILED_DIR（向后兼容）
+# Tier 2: state file — state/rainevo_reading/finance_paths.json 里的 finance_dir key
+# Tier 3: default — WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"（不含 /compiled 后缀；
+#         历史上 finance/compiled/ 子目录结构已被撤销，实际内容直接落在 finance/ 一级目录下）
+#
+# 参考：scripts/rainevo_reading/finance_industry_sweep.py 的 resolve_path() 实现风格。
+
 
 def _find_workspace_root(start: Path) -> Path:
     """Find the Hermes home root from script location."""
@@ -32,18 +44,40 @@ def _find_workspace_root(start: Path) -> Path:
     raise RuntimeError(f"无法定位 workspace root: {start}")
 
 
+def _resolve_finance_dir(default: Path) -> Path:
+    """三层 fallback 解析 finance 根目录。
+
+    顺序：env var (RAINEVO_MACWIKI_FINANCE_DIR / FINANCE_COMPILED_DIR) → state file → default。
+    向后兼容：env var 设成 finance/compiled 也接受（让旧配置不爆）；脚本按 env var 字面值扫描。
+    """
+    # Tier 1: env var
+    for env_var in ("RAINEVO_MACWIKI_FINANCE_DIR", "FINANCE_COMPILED_DIR"):
+        env_val = os.environ.get(env_var)
+        if env_val:
+            return Path(env_val).expanduser().resolve()
+
+    # Tier 2: state file (与 finance_industry_sweep.py 同型)
+    state_file = WORKSPACE_ROOT / "state" / "rainevo_reading" / "finance_paths.json"
+    if state_file.exists():
+        try:
+            data = json.loads(state_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("finance_dir"):
+                return Path(data["finance_dir"]).expanduser().resolve()
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    # Tier 3: default
+    return default
+
+
 WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
-COMPILED_DIR = (
-    WORKSPACE_ROOT
-    / "skills"
-    / "rainevo"
-    / "memory"
-    / "macwiki"
-    / "finance"
-    / "compiled"
+FINANCE_DIR = _resolve_finance_dir(
+    default=WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki" / "finance"
 )
 STATE_DIR = WORKSPACE_ROOT / "state" / "rainevo_reading"
 MANIFEST_PATH = STATE_DIR / "finance_compiled_manifest.json"
+# 保留别名供老调用方/调试使用（指向同一解析结果，零行为差异）
+COMPILED_DIR = FINANCE_DIR
 
 # ---------------------------------------------------------------------------
 # Frontmatter parser
@@ -113,19 +147,23 @@ def extract_stock_info(category: str, filename: str) -> tuple[Optional[str], Opt
 
 
 def build_manifest() -> List[Dict[str, Any]]:
-    """Scan compiled directory and build manifest entries."""
+    """Scan finance directory and build manifest entries.
+
+    扫描 FINANCE_DIR（默认 skills/rainevo/memory/macwiki/finance）下所有 .md 文件；
+    跳过 index/log/hot/README 类元文件；类别取相对路径首段（如 个股分析/000001.SZ-...）。
+    """
     entries: List[Dict[str, Any]] = []
 
-    if not COMPILED_DIR.exists():
-        print(f"WARNING: compiled dir not found: {COMPILED_DIR}", file=sys.stderr)
+    if not FINANCE_DIR.exists():
+        print(f"WARNING: finance dir not found: {FINANCE_DIR}", file=sys.stderr)
         return entries
 
-    for md_path in sorted(COMPILED_DIR.rglob("*.md")):
+    for md_path in sorted(FINANCE_DIR.rglob("*.md")):
         # Skip index.md, log.md, hot.md, README files
         if md_path.name in ("index.md", "log.md", "hot.md", "README.md"):
             continue
         # Skip files in directories that are purely meta
-        rel = md_path.relative_to(COMPILED_DIR)
+        rel = md_path.relative_to(FINANCE_DIR)
         parts = rel.parts
 
         # Determine category from parent dir name
