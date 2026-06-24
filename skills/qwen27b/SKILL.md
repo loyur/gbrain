@@ -16,7 +16,7 @@ Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14. 20
 ## 运行时
 
 - `runtime`: Ollama（Apple Silicon 走 MLX 后端，GGUF-on-MLX）
-- `ollama_model`: qwen27b（别名，与 hermes-baihu-qwen36-27b-mtp 同源 GGUF，但不挂 baihu 角色 SYSTEM）
+- `ollama_model`: qwen27b（工作区统一的本地 27B 主模型名，白虎主模型候选 + 本 skill 通用 helper + SmallCode + crawler 预处理共用；131072 ctx / 32768 output，白虎角色 SYSTEM 作裸调用 fallback）
 - `model_path`: ~/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
 - `modelfile`: scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
 - `endpoint`: http://127.0.0.1:11434/v1（provider: ollama）

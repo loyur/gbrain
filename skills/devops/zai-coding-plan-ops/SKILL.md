@@ -46,55 +46,52 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider 配置管理。包括:
 | minimax | MiniMax-M3 | 1,000,000 | 32,768 | 保守(无 max_output spec) |
 | xunfei | astron-code-latest | 131,072 | 32,768 | xunfei Coding Plan |
 | ollama | bge-m3 | 8,192 | (无) | embedding,只设 context_length |
-| ollama | hermes-baihu-qwen36-27b-mtp | 131,072 | 32,768 | 本地显存约束 |
+| ollama | qwen27b | 131,072 | 32,768 | 本地显存约束 |
 | opencode-go | kimi-k2.7-code | 262,144 | 131,072 | 需新增 |
 | opencode-go | deepseek-v4-flash | 1,048,576 | 384,000 | 需新增 |
 
 详细官方来源见 `references/glm-model-specs.md`。
 
-## OLLAMA 派生 model 同步工作流(local num_ctx 跟 config 一致)
+## OLLAMA 本地 model 同步工作流(local num_ctx 跟 config 一致)
 
 改 config.yaml 的 ollama model `context_length` 后,**ollama 端 num_ctx 不会自动同步**(ollama 默认 num_ctx=2048)。改完 config 必须同步 ollama,否则实测还是旧窗口。
 
+**当前架构**(2026-06-24 起统一):本地 27B 统一用 `qwen27b` 单一 tag,Modelfile 进 repo(`scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`),不再派生 `:131k` 后缀 tag。
+
 **流程**:
 
-1. **创建 Modelfile**(用户家目录 `$HOME/.ollama/`,不进 git):
+1. **改 Modelfile**(`scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`,进 git):
    ```
-   FROM <model>:latest
+   FROM /Users/loyuruan/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
    PARAMETER num_ctx <新 context_length>
    PARAMETER num_predict <新 max_output_tokens>
    ```
 
-2. **创建派生 model**(tag 后缀,语义清晰):
+2. **重建 ollama model**(复用现有 blob 层,**无重下**):
    ```bash
-   ollama create <model>:<新 tag> -f $HOME/.ollama/Modelfile_<model>_<新 tag>
+   ollama create qwen27b -f scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
    ```
-   - 例:`ollama create hermes-baihu-qwen36-27b-mtp:131k -f ~/.ollama/Modelfile_hermes_baihu_131k`
-   - 复用现有 blob 层,**无重下**
 
-3. **杀旧 llama-server 子进程**(`kill -TERM <PID>`),**不杀 ollama serve 主进程**;ollama lazy 重 spawn 用新 model
-   - 找 PID:`ps aux | grep llama-server | grep <model>`(注意 PID 会变,因为 ollama 每次重新 spawn)
+3. **改 config.yaml + profiles/<role>/config.yaml**:把 ollama block 下 model 名(默认已是 `qwen27b`)的 `context_length` / `max_output_tokens` 对齐 Modelfile。
 
-4. **改 config.yaml**:把 ollama block 下 model 名从 `<model>:latest` 改成 `<model>:<新 tag>`(default_model 同步)
-
-5. **验证不 OOM**:
+4. **验证不 OOM**:
    ```bash
    # 触发一次实际请求(首次 load 8-10s 正常)
    curl -sS -m 90 -X POST http://127.0.0.1:11434/api/generate \
-     -d '{"model":"<model>:<新 tag>","prompt":"PONG","stream":false,"options":{"num_ctx":<新 context>,"num_predict":32}}'
-   
+     -d '{"model":"qwen27b","prompt":"PONG","stream":false,"options":{"num_predict":32}}'
+
    # 查 ollama ps / 系统内存压力
    ollama ps  # size_vram 应 ~22GB(Q4_K_M 27B)+ KV cache
    memory_pressure  # swap 不应飙升
    ```
 
 **实测**(2026-06-23,Apple M4 Max 64GB 统一内存):
-- hermes-baihu-qwen36-27b-mtp Q4_K_M + num_ctx=131072 → 总占 ~26GB(模型 22GB + KV cache ~5GB)
+- qwen27b Q4_K_M + num_ctx=131072 → 总占 ~26GB(模型 22GB + KV cache ~5GB)
 - memory_pressure swap 无变化(没 OOM)
 - Apple Silicon 用 `system_profiler SPDisplaysDataType | grep "Chipset Model"` 查 GPU
 - `ps -o pid,rss,command -p <PID>` 看进程 RSS(粗估 VRAM)
 
-**注意**:`$HOME/.ollama/Modelfile_*` 是用户配置,**不进** .hermes 工作树(不属于 hermes);改 default_model 等会进 commit。
+**角色 SYSTEM 说明**:`qwen27b.Modelfile` 带 `SYSTEM`(白虎角色),但 hermes 框架调用时通过请求的 system message 注入各自角色(实测覆盖 Modelfile SYSTEM);Modelfile 的 SYSTEM 仅作 `ollama run qwen27b` 裸调用 fallback。
 
 ## 连通性诊断
 

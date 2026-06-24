@@ -15,24 +15,6 @@
     "crawler-8b": {
       "placement": "localmodel_module",
       "owner_agent": null
-    },
-    "crawler-8b-llama": {
-      "placement": "localmodel_module",
-      "owner_agent": null
-    },
-    "image-vlm": {
-      "placement": "localmodel_module",
-      "owner_agent": null
-    },
-    "gemma4-e4b-vlm": {
-      "placement": "localmodel_module",
-      "owner_agent": null
-    }
-  },
-  "external_modules": {
-    "llama-embedding": {
-      "placement": "localmodel_module",
-      "owner_agent": null
     }
   }
 }

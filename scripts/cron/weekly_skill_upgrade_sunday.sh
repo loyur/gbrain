@@ -10,7 +10,7 @@
 #   - hermes-lark         → 第 1 块 npm（已存在）
 #   - smallcode             → 第 1 块 npm（已存在）
 #   - codegraph             → 第 1 块 npm（v2 错放在第 3 块；18:11 纠正为 npm 全局 @colbymchenry/codegraph）
-#   - omlx (bundled)        → 第 5 块 bundled（已存在；版本同 Hermes；runtime 已迁移到 llama.cpp）
+#   - omlx (bundled)        → 第 5 块 bundled（已存在；版本同 Hermes；runtime 已迁移到 Ollama）
 #   - Understand-Anything   → 第 3 块 git-based（v2 对：candidate + active；独立 cron 0417dad0 负责 fetch+merge）
 #   - CloakBrowser          → 第 6 块 vendored（v2 错放在第 3 块；18:11 纠正为本地 $HOME/.cloakbrowser/ 状态探测）
 #   - Hermes 核心         → 第 7 块（原第 6 块；只报告不更新）

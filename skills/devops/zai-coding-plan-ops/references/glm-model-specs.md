@@ -62,11 +62,11 @@
 - **官方来源**: https://huggingface.co/BAAI/bge-m3
 - **建议**: 删除 max_output_tokens 字段(或设为占位 0)
 
-### ollama / hermes-baihu-qwen36-27b-mtp
+### ollama / qwen27b
 - **context_length**: 原生 262,144;本机显存约束推荐 131,072
 - **max_output_tokens**: 推荐 32,768(社区 havenoammo 跑过 81K)
 - **官方来源**: https://huggingface.co/unsloth/Qwen3.6-27B-MTP-GGUF
-- **当前 config**: context=65536, max_output=8192 → **需改**(调显存跑前在 llama-server `-c 131072` 试跑)
+- **当前 config**(2026-06-24 起): context=131072, max_output=32768,Modelfile=`scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`
 
 ### opencode-go / kimi-k2.7-code (待新增)
 - **context_length**: 262,144 (256K)

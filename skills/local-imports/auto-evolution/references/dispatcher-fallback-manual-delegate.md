@@ -7,16 +7,16 @@
 | 条件 | 说明 | 是否适合 fallback |
 |---|---|---|
 | dispatch 报 `[Errno 32] Broken pipe` | SDK aiohttp 死连接，LLM 后端可能健康 | ✅ |
-| 27B 模型服务不在运行 | `curl :18085/health` 失败 | ✅ 先修 27B |
+| 27B 模型服务不在运行 | `curl :11434/v1/models` 失败 | ✅ 先修 27B |
 | dispatcher 超时（600s） | qingshe 子进程跑满超时 | ✅ |
 | 主公直接要求手动跑 | "跑三遍"、"手动跑一次" | ✅ |
 | cron 自然触发成功 | 无需 fallback | ❌ |
 
 ## 前置条件
 
-1. **27B 模型服务在运行**（`curl -sf --max-time 3 http://127.0.0.1:18085/health` 返回 `{"status":"ok"}`）
-   - 启动命令：`bash ~/.hermes/scripts/localmodel_start_llama.sh chat`
-   - 加载时间：60-120s（17GB MTP 模型）
+1. **27B 模型服务在运行**（`curl -sf --max-time 3 http://127.0.0.1:11434/v1/models` 返回模型列表）
+   - 启动：Ollama.app 开机自启（常驻），模型按需加载/卸载
+   - 首次加载时间：60-120s（17GB MTP 模型，Ollama 懒加载到内存）
 2. **当前会话有 `delegate_task` 工具**（本会话模式都有）
 3. **工作目录在 `~/.hermes/`**
 
@@ -25,11 +25,11 @@
 ```python
 delegate_task(
     context="Today is YYYY-MM-DD HH:MM Asia/Shanghai (...day/optimization/bugfix).\n"
-            "27B model at http://127.0.0.1:18085/v1 is running (verified).\n"
+            "27B model at http://127.0.0.1:11434/v1 is running (verified).\n"
             "Working dir: ~/.hermes/\n"
             "Previous rounds: <list prior commits/targets if multi-round>\n"
-            "IMPORTANT: 27B server has --sleep-idle-seconds 300. "
-            "Send warmup ping before each major API call to avoid Broken pipe.",
+            "IMPORTANT: Ollama lazy-loads the qwen27b model on first request. "
+            "The first API call after idle may take 60-120s to load; budget for it.",
     goal="按 auto-evolution 合约执行本轮手动优化（manual_single/multi_round 模式），\n"
          "日期 YYYY-MM-DD。\n"
          "## 任务\n"

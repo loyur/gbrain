@@ -4,8 +4,8 @@ model:
   provider: opencode-go
 fallback_model:
   provider: ollama
-  model: hermes-baihu-qwen36-27b-mtp
-  max_output_tokens: 8192
+  model: qwen27b
+  max_output_tokens: 32768
 agent:
   reasoning_effort: high
   coding_context: focus

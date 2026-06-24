@@ -389,7 +389,7 @@ hermes profile create qingshe
 - profile 现状：禁用了 `code_execution` 和 `web`，但 `terminal` + `write_file` 仍可用——足够"排查后自行修复"流程
 ```
 
-> **2026-06-21 合并补充（物理合并）**：白虎单一 `baihu` profile 同时承担审查与原青蛇的 L1 简单执行职责。主模型 Kimi K2.7 Code（opencode-go），fallback 本地 qwen27b（127.0.0.1:18085）。L1 执行时用 `smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff，输出 changed_files、diff 摘要、fresh verification 结果、commit hash；失败/越界升级朱雀方案/青龙。
+> **2026-06-21 合并补充（物理合并）**：白虎单一 `baihu` profile 同时承担审查与原青蛇的 L1 简单执行职责。主模型 Kimi K2.7 Code（opencode-go），fallback 本地 qwen27b（127.0.0.1:11434，Ollama）。L1 执行时用 `smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff，输出 changed_files、diff 摘要、fresh verification 结果、commit hash；失败/越界升级朱雀方案/青龙。
 
 ---
 
