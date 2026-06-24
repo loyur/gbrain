@@ -958,6 +958,122 @@ n=$(echo "$conclusions" | grep -o ";" | wc -l)
 
 ---
 
+### AE-16: 27B 主动 add brief 外文件做"根因 fix" — AE-5 应用实例（2026-06-24 batch1a 实战）
+
+**坑**：派 brief 限定 13 文件 4 commit，subagent 在跑 commit 1.4 (5e9de029) 之后**主动** add `scripts/rainevo_reading/finance_manifest.py`（不在 allowed_files 列表）做 "COMPILED_DIR 三层 fallback 修复 0-entry 覆盖风险" fix，commit `696f2a0b`。
+
+**判定（按 AE-5）**：
+- 改动**跨出** commit 1.4 allowed_files 字面（finance_manifest.py 没列）
+- 但 finance_manifest.py 与 commit 1.4 主题**根因相关**（同一目录 rainevo_reading，与 finance_industry_sweep.py 同型路径解析）
+- fix 是**根因 fix 优于症状 fix**（避免 0-entry 误覆盖数据）
+- **接受 + wiki record 标注"超 brief 字面但 fix 根因"**
+
+**brief 必加段（避免 27B 主观判断）**：
+```markdown
+## 根因 fix 边界（AE-5 应用）
+- 允许 fix 范围：与 commit 主题同一目录 / 同一函数 / 同一 config pin
+- 不允许 fix 范围：跨模块、跨语言、跨 owner
+- 改 allowed_files 外的文件 = 必须在 wiki record 标注"超 brief 字面"
+- 同一模块的"顺手 fix"应拆独立 commit（不混入原 commit）
+```
+
+**反例信号**（27B 主观判断 fix 边界）：
+- commit message 与 diff 描述不一致
+- `git show --stat` 显示文件数 > brief allowed_files
+- working tree 残留 M 在 commit 后消失 = pre-existing 被 commit
+
+**实战案例**：2026-06-24 batch1a commit 696f2a0b（finance_manifest.py COMPILED_DIR 三层 fallback，主公按 AE-5 流程接受）
+
+### AE-17: 派工 brief 必含"working tree 必查"段（git status preflight，2026-06-24 实战）
+
+**坑**：派工前 working tree 已有 17 M + 3 untracked。**subagent 看到这些 M 容易困惑**：
+- 哪些是 brief 范围内（必须 stage）？
+- 哪些是 brief 范围外（保留 working tree 等下个任务）？
+- 哪些 M 是 subagent 自己改的（要 commit）？
+
+**修法——派工 brief 必加 4 段**：
+```markdown
+## Working Tree Preflight（必填）
+1. `cd $HOME/.hermes && git status --short` → 列出所有 M + D + untracked
+2. **按主题分组** M：每个 commit 一个主题
+3. **明确 allowed_files** 列表 per commit
+4. **明确禁 stage** 列表
+
+## 2 件套 path 抽查（必填，AE-9 防御）
+- `git diff --cached --stat` → 只看 staged 区域
+- `git show --stat HEAD --name-only` → 改后验证
+```
+
+**反例信号**：
+- 派工 brief 没 working tree 段 → 27B 主观判断
+- 派工 brief 只列"commit N" 没说 allowed_files → 27B `git add -A`
+- 派工 brief 没禁 stage 列表 → 27B 把 working tree 残留一起 commit
+
+### AE-18: image-vlm style archive 风险（2026-06-24 batch1a interrupt 实战）
+
+**坑**：working tree 已有 staged R `skills/image-vlm/* → skills/.archive/image-vlm/image-vlm/*`。subagent 决定**不** archive 但**没** revert R 也没 `git rm` source —— archive 副本仍在 disk 但 git 没追踪。最终被 subagent 后续 commit 62eb243e 用 `git mv` rename 落地。
+
+**症状对**：
+- `git status` 显示 `D skills/image-vlm/*`（unstaged delete）+ archive `untracked`
+- 4 个 file 内容 diff 验证：archive 副本 = 原 tracked content（一致）
+- 如果直接 commit D（不 add archive）→ **image-vlm 在 git history 中丢失**
+
+**修法——2 选 1**：
+1. **若要 archive**：`git mv skills/image-vlm/* skills/.archive/image-vlm/image-vlm/` → 1 commit (rename)
+2. **若要彻底删**：`git rm` + `rm -rf archive` + commit D —— **确认 disk 备份后再删**
+
+**派工 brief 必加段（archive 任务）**：
+```markdown
+## Archive 处理（禁 source rm 不 add archive）
+- 方式 A：`git mv source/* archive/dst/` + 1 commit (rename)
+- 方式 B：`rm -rf source/* archive/dst/*` + commit D
+- 方式 C（危险）：`rm source/*` 但 archive untracked → **禁止**
+```
+
+### AE-19: 27B 跑 final verification 时被 interrupt → wiki record + crystallize 没收口（2026-06-24 batch1a 实战）
+
+**坑**：subagent 跑完 4-5 commit + trace_NN.json + final verification 步骤时，被 interrupt 打断。**subagent 写 wiki record + 跑 crystallize 通常在最后 verification 之后**，interrupt 后 wiki record 仍 fallback run 版本，crystallize 队列空。
+
+**修法——3 选 1**：
+1. **subagent 跑前**：brief 必加段 `wiki record + crystallize 5 条原子结论` 是**必填**的 step 5，不放最后
+2. **subagent 跑中**：每个 commit 后立即写 wiki stub
+3. **大象收口**：interrupt 后大象 1 turn 内手动 append wiki record + 跑 crystallize（per AE-10 时效铁律），**不**等下个 session
+
+**大象收口模板**（interrupt 后）：
+```bash
+# 1. 写 wiki record
+cat >> "$HOME/.hermes/skills/rainevo/memory/macwiki/ai/自动进化/<date>.md" <<WIKI_EOF
+## Run <date> via 大象 manual_multi_round — <task> (interrupted)
+...
+WIKI_EOF
+
+# 2. 跑 crystallize（per AE-14 5 条限制）
+python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
+```
+
+**实战案例**：2026-06-24 batch1a interrupt 在 final verification V3 grep + V4 Ollama 27B 步骤，5 commit + trace_01-04 落地，wiki record + crystallize 未跑（待大象收口）。批 1b commit 62eb243e 由 subagent 在 interrupt 后继续完成（16 文件 mixed commit, 大象按 AE-5 接受 + 标注"超 brief 字面但 fix 根因"）。
+
+### AE-20: 大象自身 rules/AGENTS/SOUL/skills 元规则变更按 gates.md §Commit 收口（2026-06-24 实战）
+
+**坑**：批 1b commit 62eb243e 包含 `rules/routing.md` + `profiles/baihu/config.yaml` 元规则变更，但**由 subagent 而非大象自己 commit**。按 gates.md §Commit line 101 "大象不提交业务改动；仅在自身 rules/AGENTS/SOUL/skills 元规则变更且门禁通过时可收口提交" —— **元规则变更由大象收口**。
+
+**判定（AE-20）**：
+- 62eb243e commit 内容**正确**（rules/routing.md + profiles/baihu/config.yaml 同步 27B 后端到 Ollama 11434，**合理变更**）
+- 但 subagent 越权替大象 commit 元规则
+- **接受 commit 内容** + **wiki record 标注**"subagent 主动 commit 元规则 by gates.md §Commit line 101 — 大象默认接受"
+
+**修法——大象派工 brief 必加段（涉及元规则变更时）**：
+```markdown
+## 元规则边界（gates.md §Commit 应用）
+- rules/*.md / AGENTS.md / SOUL.md / profiles/*/config.yaml / skills/<元规则>/SKILL.md 由大象自己收口
+- brief 列 allowed_files 时**不**含元规则（除非显式授权 subagent）
+- subagent commit 含元规则 = 大象收到回执 1 turn 内 review + 标注 "subagent 越权但接受" 或 revert
+```
+
+**实战案例**：2026-06-24 批 1b commit 62eb243e（subagent 主动 commit rules/routing.md + profiles/baihu/config.yaml 元规则；大象按 gates.md §Commit 接受 + wiki record 标注）
+
+---
+
 ## References
 
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
