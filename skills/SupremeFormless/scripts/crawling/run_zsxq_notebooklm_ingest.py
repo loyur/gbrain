@@ -742,7 +742,7 @@ def parse_args() -> argparse.Namespace:
         help="逗号分隔 group_id:name；默认基业长青+金斧头",
     )
     parser.add_argument("--scan-limit", type=int, default=int(os.environ.get("ZSXQ_NOTEBOOKLM_SCAN_LIMIT", "80")))
-    parser.add_argument("--limit", type=int, default=int(os.environ.get("ZSXQ_NOTEBOOKLM_LIMIT", "6")))
+    parser.add_argument("--limit", type=int, default=int(os.environ.get("ZSXQ_NOTEBOOKLM_LIMIT", "999")))
     parser.add_argument("--no-wiki-raw", action="store_true", help="只更新 DB，不写 Wiki raw")
     parser.add_argument("--compile", action="store_true", help="ingest 后运行 finance Wiki 编译路由")
     parser.add_argument("--pretty", action="store_true")
