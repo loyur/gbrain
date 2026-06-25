@@ -175,6 +175,7 @@ def ingest_one(*, url, title, content, pub_date, author, source_label, category,
 - 批量 / 定时抓取 → 走 `crawlers/run_all.sh` + 各爬虫模块
 - 修改已有记录的 sentiment / score → 走 SQL UPDATE，不重跑入库
 - 写持仓账务 / 评分 / 股票池 → 走对应模块（portfolio / scoring / stock-pool），不要绕道 `news_data`
+- **个股深度研报/研究文章/调研纪要**（用户直接分享的文章，不是批量爬虫）→ 走 **macraw + macwiki 个股 wiki** 路线：先保存原始稿到 gbrain（macraw），再提炼核心逻辑更新对应个股 wiki。不走 `news_data` DB 入库。详见 `references/stock-research-to-brain-wiki.md`。
 - **群聊汇总 / 盘后复盘 / 情绪观察类公众号**（叙事平权「25个炒股群围观记录」系列、盘后半小时、群聊精华、龙虎榜复盘等）→ **走玄武 wiki 化**（派 `xuanwu` profile，目标 `macwiki/finance/compiled/散户情绪/` 编译 insight 页），**不走** `news_data` 入库。理由（2026-06-23 主公纠正）：此类内容知识沉淀价值 > 事实归档价值；5 大板块 ~90 标的群聊精华入库后 `stock_codes` 只能覆盖 8-15 个（27B 抽不全，参考 Pitfall #6 群聊汇总错配），wiki 化提炼情绪 / 分歧 / 机会前瞻 / 灵魂标的才发挥内容价值。玄武有 0520/0602 多次同类范式沉淀（产物形式：1 总览 + N 板块 insight，frontmatter 严格 `provenance.workflow = wiki_manager.compile_batch`）。**触发条件**：标题或正文含「群聊围观记录」「群聊精华」「盘后复盘」「龙虎榜」「情绪观察」等关键词 → **默认派玄武，不要派青龙入库**。兜底流程（防大象误判仍走了入库）见 `references/group-chat-aggregate-ingest.md` 内的 `manual_stock_codes` 防呆 + verify_codes 校验 + SQL 修复脚本，但**首选路径已不是入库**。
 
 ## 验证

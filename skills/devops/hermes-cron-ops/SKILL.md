@@ -26,6 +26,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 |---|---|---|---|
 | Browser Bridge 断连 | opencli 爬虫全空，`no_usable_data: true` | 3 | `references/cron-browser-bridge-disconnected.md` |
 | bash 3.2 `set -euo pipefail` × `grep` 命令替换 | exit 1, duration=0，日志只有 WARN 无 HEALED | 1 | `references/cron-no_agent-bash-grep-exit-pattern.md` |
+| **Venv 瞬态 ModuleNotFoundError** | 模块已安装但 Python 瞬态找不到（stale pycache / 并发 venv 操作） | 1 | `references/venv-transient-import-failure.md` |
 
 完整诊断流程见各 reference 文件。
 
