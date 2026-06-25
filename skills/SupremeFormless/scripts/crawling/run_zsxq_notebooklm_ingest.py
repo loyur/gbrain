@@ -403,13 +403,20 @@ def _load_manifest(job_dir: Path) -> dict[str, Any]:
 
 
 def _transcribe_mp3_mlx(path: Path) -> str:
-    """Transcribe audio locally via mlx-whisper (Apple Silicon optimized)."""
-    script = r"""
+    """Transcribe audio locally. Tries mlx-whisper (Apple Silicon) if model is
+    fully cached; falls back to faster-whisper (tiny model cached locally).
+    """
+    # Check if mlx-whisper model is fully cached (weights.safetensors exists)
+    import huggingface_hub.constants as hf_const
+    mlx_model = "mlx-community/whisper-large-v3-turbo"
+    mlx_cache = Path(hf_const.default_cache_path) / "models--mlx-community--whisper-large-v3-turbo"
+    mlx_weights = list(mlx_cache.rglob("weights.safetensors"))
+    if mlx_weights:
+        print(f"[transcribe] mlx-whisper model cached, trying for {path.name}", file=sys.stderr)
+        script = r"""
 import os
 import sys
-
 from mlx_whisper.transcribe import transcribe
-
 path = sys.argv[1]
 model = os.environ.get("ZSXQ_MLX_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 language = os.environ.get("ZSXQ_AUDIO_LANGUAGE") or None
@@ -419,22 +426,54 @@ texts = [str(seg.get("text") or "").strip() for seg in segments if str(seg.get("
 out = "\n".join(texts)
 print(out)
 """
-    env = os.environ.copy()
-    env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
-    env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
-    proc = subprocess.run(
-        [sys.executable, "-c", script, str(path)],
+        env = os.environ.copy()
+        env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
+        env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
+        proc = subprocess.run(
+            [sys.executable, "-c", script, str(path)],
+            capture_output=True,
+            text=True,
+            timeout=MLX_TRANSCRIBE_TIMEOUT,
+            env=env,
+            check=False,
+        )
+        if proc.returncode == 0:
+            out = (proc.stdout or "").strip()
+            if out:
+                return out
+        print(f"[transcribe] mlx-whisper failed, falling back", file=sys.stderr)
+    else:
+        print(f"[transcribe] mlx-whisper model not cached, using faster-whisper", file=sys.stderr)
+
+    # Fallback: faster-whisper with locally cached tiny model (75MB)
+    fw_script = r"""
+import os, sys
+from faster_whisper import WhisperModel
+model_name = os.environ.get("ZSXQ_FASTER_WHISPER_MODEL", "tiny")
+language = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh") or None
+model = WhisperModel(model_name, device="auto", compute_type="int8")
+segments, info = model.transcribe(sys.argv[1], language=language, vad_filter=True)
+print("\n".join(segment.text.strip() for segment in segments if segment.text and segment.text.strip()))
+"""
+    fw_env = os.environ.copy()
+    fw_env["ZSXQ_FASTER_WHISPER_MODEL"] = "tiny"
+    fw_env["ZSXQ_AUDIO_LANGUAGE"] = "zh"
+    fw_proc = subprocess.run(
+        [sys.executable, "-c", fw_script, str(path)],
         capture_output=True,
         text=True,
-        timeout=MLX_TRANSCRIBE_TIMEOUT,
-        env=env,
+        timeout=1800,
+        env=fw_env,
         check=False,
     )
-    if proc.returncode != 0:
+    if fw_proc.returncode != 0:
         raise RuntimeError(
-            f"mlx-whisper transcribe failed rc={proc.returncode} stderr={proc.stderr[-1500:]}"
+            f"faster-whisper also failed rc={fw_proc.returncode} stderr={fw_proc.stderr[-1500:]}"
         )
-    return (proc.stdout or "").strip()
+    out = (fw_proc.stdout or "").strip()
+    if not out:
+        raise RuntimeError("faster-whisper returned empty transcription")
+    return out
 
 
 def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> str:
@@ -442,6 +481,7 @@ def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> s
 
     PDF/DOCX/DOC/TXT reuse the shared extractor; audio prefers mlx-whisper and
     falls back to the extractor's SenseVoice/faster-whisper path.
+    PDFs that fail pymupdf extraction (scanned/image-only) fall back to OCR.
     """
     ext = ext.lower()
     if ext in AUDIO_EXTENSIONS:
@@ -455,8 +495,32 @@ def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> s
         text = extractor._extract_text(path, ext) or ""
         return text
 
-    text = extractor._extract_text(path, ext)
-    return text or ""
+    text = extractor._extract_text(path, ext) or ""
+    # PDF: if pymupdf returned empty or gibberish (<100 chars), try OCR
+    if ext == ".pdf" and len(text.strip()) < 100:
+        try:
+            import pytesseract
+            pytesseract.pytesseract.tesseract_cmd = "/opt/homebrew/bin/tesseract"
+            import fitz  # pymupdf — render pages to images for OCR
+            doc = fitz.open(path)
+            ocr_parts: list[str] = []
+            for page_num, page in enumerate(doc):
+                # Render at 300 DPI for decent OCR quality
+                pix = page.get_pixmap(dpi=300)
+                img = pix.tobytes("png")
+                import PIL.Image, io
+                pil_img = PIL.Image.open(io.BytesIO(img))
+                page_text = pytesseract.image_to_string(pil_img, lang="chi_sim+eng")
+                if page_text.strip():
+                    ocr_parts.append(f"--- 第{page_num + 1}页 ---\n{page_text.strip()}")
+            doc.close()
+            ocr_text = "\n\n".join(ocr_parts)
+            if ocr_text.strip() and len(ocr_text.strip()) > len(text.strip()):
+                print(f"[extract] OCR recovered {len(ocr_text)} chars from {path.name}", file=sys.stderr)
+                return ocr_text
+        except Exception as exc:
+            print(f"[extract] OCR fallback failed for {path.name}: {exc}", file=sys.stderr)
+    return text
 
 
 # ── LLM summarization ─────────────────────────────────────────────────────────
