@@ -178,15 +178,143 @@ def get_optimization_report(results: dict[str, Any]) -> str:
             "## 执行边界",
             "",
             "- 本报告只读验证，不自动修改评分阈值、仓位比例或实盘策略参数。",
-            "- `apply_suggestions()` 为占位接口，应用任何参数建议前需主公确认。",
         ]
     )
     return "\n".join(lines).rstrip() + "\n"
 
 
-def apply_suggestions(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
-    """应用优化建议占位；参数修改属于敏感动作，必须先确认。"""
-    return {
-        "status": "blocked",
-        "reason": "回望建议只生成报告，不自动应用；修改评分/策略参数需主公确认。",
-    }
+# ---------------------------------------------------------------------------
+# 新功能：PnL 校准闭环、评分优化建议、调参建议落地
+# ---------------------------------------------------------------------------
+
+
+def run_pnl_calibration(conn=None, dry_run=False):
+    """执行 PnL 校准回填闭环。
+
+    从 calibration_feedback 模块调用主入口，回填 stock_pnl_score_calibration
+    表的 actual_pnl_pct。
+
+    Args:
+        conn: 数据库连接（psycopg2），None 时自动从 pnl_factor.get_conn 获取。
+        dry_run: 为 True 时不写入数据库，仅返回待处理记录统计。
+
+    Returns:
+        {"status": "ok", "calibration": {...}} 或 {"status": "error", "error": "..."}
+    """
+    try:
+        from skills.SupremeFormless.scoring.pnl.calibration_feedback import (
+            run_calibration_feedback,
+        )
+        from skills.SupremeFormless.scoring.pnl.pnl_factor import get_conn, put_conn
+
+        should_close = conn is None
+        if should_close:
+            conn = get_conn()
+
+        try:
+            stats = run_calibration_feedback(conn, dry_run=dry_run)
+        finally:
+            if should_close:
+                put_conn(conn)
+
+        return {"status": "ok", "calibration": stats}
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+
+
+def run_scoring_feedback(modules=None):
+    """执行评分 IC/分档验证 + 优化建议闭环。
+
+    先调用现有 run_full_feedback 跑各模块验证结果，
+    再对三个核心评分模块（scoring_four、scoring_trending、scoring_pnl）
+    调用 get_score_optimization_suggestions 获取详尽调参建议。
+
+    Args:
+        modules: 指定验证模块列表，None 则验证全部。
+
+    Returns:
+        {"status": "ok", "full_feedback": {...}, "suggestions": {...}}
+        或 {"status": "error", "error": "..."}
+    """
+    try:
+        from skills.SupremeFormless.scoring.backtest_feedback import (
+            get_score_optimization_suggestions,
+        )
+
+        # 第一步：跑各模块验证结果
+        full_feedback = run_full_feedback(modules)
+
+        # 第二步：对评分模块生成调优建议
+        SCORING_MODULE_CONFIGS = {
+            "scoring_four": {"table": "public.stock_score", "col": "total_score", "days": 20},
+            "scoring_trending": {"table": "public.stock_score", "col": "trending_score", "days": 10},
+            "scoring_pnl": {"table": "public.stock_pnl_score_daily", "col": "score", "days": 20},
+        }
+
+        suggestions = {}
+        for module_key, cfg in SCORING_MODULE_CONFIGS.items():
+            try:
+                sug = get_score_optimization_suggestions(
+                    score_table=cfg["table"],
+                    score_col=cfg["col"],
+                    days=cfg["days"],
+                )
+                suggestions[module_key] = sug
+            except Exception as exc:
+                suggestions[module_key] = [f"生成调参建议失败: {exc}"]
+
+        return {
+            "status": "ok",
+            "full_feedback": full_feedback,
+            "suggestions": suggestions,
+        }
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+
+
+def apply_suggestions(results, conn=None):
+    """将评分调参建议写入 hindsight.hindsight_validation 表。
+
+    不再返回 blocked 占位；真实写入数据库。
+
+    Args:
+        results: run_scoring_feedback 的返回值。
+        conn: 数据库连接（psycopg2），None 时自动获取。
+
+    Returns:
+        {"status": "ok", "written": int} 或 {"status": "error", "error": "..."}
+    """
+    try:
+        from skills.SupremeFormless.scoring.pnl.pnl_factor import get_conn, put_conn
+
+        should_close = conn is None
+        if should_close:
+            conn = get_conn()
+
+        try:
+            suggestions = (results or {}).get("suggestions") or {}
+            written = 0
+            with conn.cursor() as cur:
+                for module_key, sug_list in suggestions.items():
+                    hindsight_id = f"score_suggestion_{module_key}"
+                    metrics = {
+                        "suggestions": [str(item) for item in sug_list],
+                        "source": "feedback_loop",
+                    }
+                    cur.execute(
+                        """
+                        INSERT INTO hindsight.hindsight_validation
+                            (hindsight_id, validation_type, result_status, metrics)
+                        VALUES (%s, %s, %s, %s)
+                        """,
+                        (hindsight_id, "score_suggestion", "suggestion", metrics),
+                    )
+                    written += 1
+            conn.commit()
+        finally:
+            if should_close:
+                put_conn(conn)
+
+        return {"status": "ok", "written": written}
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
