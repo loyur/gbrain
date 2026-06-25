@@ -7,29 +7,35 @@ description: SupremeFormless 爬虫架构速查——各数据源的爬取方式
 
 本文档记录 crawler 实际实现状态，弥补 `supremeformless-data` skill 中过期/缺失的信息（该 skill 因目录嵌套无法通过 skill_manage 直接编辑）。
 
-## 预处理模型现状（2026-06-16）
+## 预处理模型现状（2026-06-25）
 
-**已验证的实际状态：**
+**当前有两个 backend 路径，使用中容易混淆：**
 
-| 项目 | 实际值 |
-|------|--------|
-| 模型名 | `qwen27b`（`llama.cpp` llama-server） |
-| 端口 | 18085 |
-| 启动配置 | `~/.hermes/config/launch_agents/com.hermes.localmodel.llama-27b.plist` |
-| 默认 backend | `llama`（`SF_CRAWLER_PREPROCESS_BACKEND`） |
-| GGUF 文件 | `Qwen3.6-27B-Q4_K_M.gguf`（`--spec-type draft-mtp`） |
-| 锁文件路径 | `/tmp/hermes-crawler-8b-preprocess.lock`（**命名历史遗留**，实际锁 27B） |
-| DB 字段名 | `llm_preprocess_8b`（同上，历史遗留不改 schema） |
+| 项目 | llama backend（默认） | xunfei backend（推荐/批量用） |
+|------|----------------------|------------------------------|
+| 环境变量 | `SF_CRAWLER_PREPROCESS_BACKEND=llama`（默认） | `SF_CRAWLER_PREPROCESS_BACKEND=xunfei` |
+| API 端点 | Ollama `http://127.0.0.1:11434/v1` | Xunfei API（`.env` 中 `XUNFEI_API_KEY`） |
+| 模型 | `qwen27b` | xunfei 云端模型 |
+| 状态 | **🔴 返回空非 JSON 响应**（`reason=non_json output=''`，~45s/timeout） | ✅ 正常可用 |
+| 锁文件 | `/tmp/hermes-crawler-8b-preprocess.lock`（历史命名遗留） | 无锁 |
+| DB 字段名 | `llm_preprocess_8b`（同上，历史遗留不改 schema） | 同字段 |
+
+**llama backend 故障特征（2026-06-25 确认）：**
+- Ollama 服务运行中（port 11434），qwen27b 模型存在
+- 但每次调用返回**空输出**：`[WARNING] crawler preprocess llama failed for 知识星球 reason=non_json elapsed=44.xxs output=''`
+- 每次调用等到 ~45s timeout 才判定失败
+- 脚本**仍然写库**（标记 item 已处理），但 `llm_preprocess` 字段为空
 
 **`supremeformless-data` skill 中过期的描述（需修正）：**
-- "入库前 8B 预处理" → 实为 27B
-- "默认 `loyu-qwen3-8b`" → 实为 `qwen27b`
+- "入库前 8B 预处理" → 实际已切换为 27B/xunfei
+- "默认 `loyu-qwen3-8b`" → 实为 `qwen27b`（llama backend）或 xunfei（推荐）
 - "默认后端为 `mlx`" → 实为 `llama`
-- "内容入库前统一走 8B 轻量预处理" → 实为 27B
+- "内容入库前统一走 8B 轻量预处理" → 实为 27B/xunfei，不再锁竞争
 
-**常见故障排查：**
-- 预处理失败日志 `Connection refused (Errno 61)` → 27B 服务未启动。检查 `launchctl list | grep llama-27b`，或用 `launchctl start com.hermes.localmodel.llama-27b` 启动
-- 锁等待 10-42s → 多爬虫并行时锁排队，正常行为，不阻断入库
+**常见故障排查（更新）：**
+- `[WARNING] crawler preprocess llama failed for 知识星球 reason=non_json` → **llama backend 不可用**，应切 `SF_CRAWLER_PREPROCESS_BACKEND=xunfei`
+- `Connection refused (Errno 61)` → 旧 18085 llama-server 已退役，当前仅用 Ollama 11434
+- 锁等待 10-42s → 仅历史问题（2026-06-22 已修复，ENABLED gate 兜底）
 - `skip_preprocess=True` → 跳过预处理，不影响入库
 
 ### 2026-06-22 新发现：5 次串行 preprocess_lock + env var gate 失效
@@ -72,6 +78,49 @@ grep -rn "SF_CRAWLER_PREPROCESS_ENABLED" ~/.hermes/skills/SupremeFormless/data/c
 - 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `macraw/finance/raw/jych/` 路径
 
 **详细证据与 fix brief**：`references/preprocess-lock-deadlock-2026-06-22.md`
+
+### 2026-06-25 新发现：backfill 与 batch 两条预处理管线的 env var 不统一
+
+**预处理器 (llm_preprocess.py) 有两个调用入口，环境变量名不同，是常见陷阱：**
+
+| 调用方式 | 脚本路径 | 读取的 env var | 默认值 | 当前状态 |
+|----------|---------|---------------|--------|---------|
+| **batch preprocess 兜底** | `cron/no_agent/983573625640.sh` → `run_preprocess_batch.sh` → `preprocess_batch.py` | `SF_CRAWLER_PREPROCESS_BATCH_BACKEND`（`preprocess_batch.py:253` 读取，映射到 `SF_CRAWLER_PREPROCESS_BACKEND`） | `xunfei` | ✅ 正确 |
+| **金斧头离峰补预处理** | `cron/no_agent/aa0a51e3-*.sh` → `zsxq_jinfutou_browser_crawler.py --backfill-preprocess` | **`SF_CRAWLER_PREPROCESS_BACKEND`**（`llm_preprocess.py:122` 全局读取） | `llama`（**但 llama 不可用**） | 🔴 每次调用等待 ~45s timeout，返回空输出 |
+
+**根因分析：**
+- `preprocess_batch.py` 在 `run()` 函数入口将 `SF_CRAWLER_PREPROCESS_BATCH_BACKEND` → `SF_CRAWLER_PREPROCESS_BACKEND`（L258），所以正确使用 xunfei
+- 但 `zsxq_jinfutou_browser_crawler.py` 的 `_backfill_preprocess()` 直接调用 `preprocess_news_item(item)`，后者读取**全局** `SF_CRAWLER_PREPROCESS_BACKEND`，默认 `llama`
+- `run_preprocess_batch.sh` 默认设了 `SF_CRAWLER_PREPROCESS_BATCH_BACKEND=xunfei`，但 **未设 `SF_CRAWLER_PREPROCESS_BACKEND`**——好在 `preprocess_batch.py` 做了映射
+- **金斧头离峰补预处理 wrapper 没设任何 backend env var**，走默认 llama → 每次 ~45s 等 timeout
+
+**解决方案（已验证）：**
+在 `aa0a51e3-*.sh` 的命令行前添加 `SF_CRAWLER_PREPROCESS_BACKEND=xunfei`：
+```bash
+JINFUTOU_AUTO_BACKFILL_PREPROCESS=1 JINFUTOU_AUTO_BACKFILL_LIMIT=500 \
+  SF_CRAWLER_PREPROCESS_ENABLED=1 \
+  SF_CRAWLER_PREPROCESS_BACKEND=xunfei \
+  /path/to/python ... --backfill-preprocess --limit 500
+```
+
+**副作用：已写入的 330 条空预处理记录需要重置才能被重新处理：**
+```sql
+-- 查询已标记但预处理为空的值
+SELECT COUNT(*) FROM news_data
+WHERE source='知识星球' AND group_name = '金斧头'
+  AND extended_fields ? 'llm_preprocess'
+  AND (extended_fields->>'llm_preprocess' IS NULL OR extended_fields->>'llm_preprocess' = '{}' OR extended_fields->>'llm_preprocess' = '');
+
+-- 重置（需主公确认后执行）
+UPDATE news_data SET extended_fields = extended_fields - 'llm_preprocess'
+WHERE source='知识星球' AND group_name = '金斧头'
+  AND extended_fields ? 'llm_preprocess'
+  AND (extended_fields->>'llm_preprocess' IS NULL OR extended_fields->>'llm_preprocess' = '{}' OR extended_fields->>'llm_preprocess' = '');
+```
+
+**相关 cron job：**
+- `aa0a51e3-39e9-4772-9cdc-a6d77441a163` — 爬虫-金斧头离峰补预处理，调度 `30 3 * * *`
+- `983573625640` — 爬虫-preprocess-batch-兜底，调度 `30 3 * * *`（同时间，用 xunfei 正常）
 
 ## 爬虫来源速查
 
