@@ -114,6 +114,36 @@ def _cache_is_valid_v2(path: Path) -> bool:
     )
 
 
+def _load_partial_cache(path: Path) -> dict | None:
+    """读取中断的 v2 部分缓存 (completed:false)，返回其 data 用于断点续传。
+
+    completed:true 的成功缓存返回 None（强制 refresh 时应全量重拉）；
+    v1 无 envelope，返回 None。
+    """
+    meta = _load_cache_with_meta(path)
+    if meta is None:
+        return None
+    if meta.get("completed") is True:
+        return None
+    return meta.get("data") or {}
+
+
+def _cache_age_days(path: Path) -> float | None:
+    """返回缓存年龄(天)。v2 优先用 created_at，否则兜底文件 mtime。"""
+    meta = _load_cache_with_meta(path)
+    if meta and meta.get("created_at"):
+        try:
+            created = datetime.fromisoformat(meta["created_at"])
+            now = datetime.now(created.tzinfo)
+            return (now - created).total_seconds() / 86400
+        except (ValueError, TypeError):
+            pass
+    try:
+        return (time.time() - os.path.getmtime(path)) / 86400
+    except OSError:
+        return None
+
+
 # ── tushare 拉取 ──────────────────────────────────────────────────────────
 
 def _load_token() -> str:
@@ -151,11 +181,14 @@ def fetch_concept_members(refresh_cache: bool) -> dict:
     result: dict[str, dict] = {}
     errors: list[dict] = []
 
-    # 断点续传：非 refresh 时复用已有缓存，只拉缺失的
-    if CACHE_FILE.exists() and not refresh_cache:
-        existing = _load_cache(CACHE_FILE)
-        if existing:
-            result = existing
+    # 断点续传：refresh 时复用上次中断的部分缓存（completed:false），
+    # 只重拉尚未成功的概念。completed:true 的成功缓存不作为续传基础，
+    # 因为本函数被调用即代表强制 refresh（见上方非 refresh 分支已提前 return）。
+    partial = _load_partial_cache(CACHE_FILE)
+    if partial:
+        result = partial
+        print(f"[cache] 续传: 复用 {len(result)} 个已完成概念，重拉剩余",
+              file=sys.stderr)
 
     todo = [(r["ts_code"], r["name"]) for _, r in concept.iterrows() if r["ts_code"] not in result]
 
@@ -406,6 +439,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="only refresh cache, do not process wiki")
     parser.add_argument("--no-refresh", action="store_true",
                         help="refuse to access tushare; fail if cache missing/incomplete")
+    parser.add_argument("--cache-max-age-days", type=float, default=8.0, metavar="N",
+                        help="apply warns if cache older than N days (default: 8)")
     parser.add_argument("--only", nargs="+", metavar="FILE", help="only process these files (debug)")
     parser.add_argument("--json", action="store_true", help="output report as JSON")
     args = parser.parse_args(argv)
@@ -419,6 +454,19 @@ def main(argv: list[str] | None = None) -> int:
             return 75  # TEMPFAIL — 可重试语义
         # 有 v1 缓存但没升级到 v2，仍然允许用（shell 已前置说明兼容）
         print("[--no-refresh] 警告: 缓存为 v1 格式，未升级到 v2 envelope", file=sys.stderr)
+
+    # ── cache age 告警（apply 复用旧缓存时的可观测性）──
+    if args.no_refresh and CACHE_FILE.exists():
+        age = _cache_age_days(CACHE_FILE)
+        if age is not None:
+            if age > args.cache_max_age_days:
+                # 超阈值不阻断 apply（仍可幂等写入），但输出明确 warning 供 cron 告警捕获
+                print(f"[--no-refresh] 警告: 缓存已过期 {age:.1f} 天 "
+                      f"(> {args.cache_max_age_days} 天阈值)，请检查 refresh job 是否正常",
+                      file=sys.stderr)
+            else:
+                print(f"[--no-refresh] 缓存年龄 {age:.1f} 天 (阈值 {args.cache_max_age_days} 天)",
+                      file=sys.stderr)
 
     # ── --cache-only ──
     if args.cache_only:

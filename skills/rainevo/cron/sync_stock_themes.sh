@@ -118,7 +118,6 @@ _cleanup() {
     CLEANUP_DONE=true
     _clean_lock
 }
-trap '_cleanup' EXIT
 
 # ── TERM/INT trap ───────────────────────────────────────────────────────
 _trap_signal() {
@@ -147,7 +146,7 @@ _clean_tmp() {
     # 清理本次 tmp（pid 后缀）
     find "$STATE_DIR" -name "tushare_ths_members.json.tmp.${MY_PID}" -type f -delete 2>/dev/null || true
 }
-# 在正常 EXIT 路径上也清理 tmp（_cleanup 在 _trap_signal 中调用，这里额外挂到 EXIT）
+# EXIT trap 唯一设置：先清 tmp 再清锁
 trap '_clean_tmp; _cleanup' EXIT
 
 # ── 模式处理 ─────────────────────────────────────────────────────────────

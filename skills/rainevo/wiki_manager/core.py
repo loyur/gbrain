@@ -341,6 +341,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="only refresh cache, do not process wiki")
     p_sync.add_argument("--no-refresh", action="store_true",
                         help="refuse to access tushare; fail if cache missing/incomplete")
+    p_sync.add_argument("--cache-max-age-days", type=float, default=8.0, metavar="N",
+                        help="apply warns if cache older than N days (default: 8)")
     p_sync.add_argument("--only", nargs="+", metavar="FILE", help="only process these files (debug)")
     p_sync.add_argument("--json", action="store_true", help="output report as JSON")
 
@@ -450,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
             cli.append("--cache-only")
         if args.no_refresh:
             cli.append("--no-refresh")
+        if args.cache_max_age_days is not None:
+            cli.extend(["--cache-max-age-days", str(args.cache_max_age_days)])
         if args.only:
             cli.extend(["--only", *args.only])
         if args.json:
