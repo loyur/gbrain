@@ -482,13 +482,9 @@ CRON_PREFLIGHT_EXIT=0
 run_cron_preflight "$PRE_REVIEW_STATUS_FILE" > "$CRON_PREFLIGHT_FILE" 2>&1 || CRON_PREFLIGHT_EXIT=$?
 REVIEW_SIDE_EFFECTS_DETECTED=0
 
-UNDERSTAND_ANYTHING_NOTICE=""
-if [[ -d "$WORKSPACE/.understand-anything" ]]; then
-  UNDERSTAND_ANYTHING_STATE="$(git status --short --ignored -- .understand-anything 2>/dev/null || true)"
-  if [[ -n "$UNDERSTAND_ANYTHING_STATE" ]]; then
-    UNDERSTAND_ANYTHING_NOTICE="ℹ️ .understand-anything/ runtime graph files are present or changed; keep them out of commits and verify source files for authoritative review."
-  fi
-fi
+# codebase-memory-mcp section removed — Understand-Anything has been cleaned up
+# and replaced by codebase-memory-mcp (MCP server, static binary, 0 LLM deps)
+# See: skills/.disabled/codebase-memory-mcp-vs-understand-anything/SKILL.md
 PRE_SCAN_TEXT=""
 if [[ -f "$REVIEW_PRESCAN_PATH" ]]; then
   PRE_SCAN_TEXT="$(extract_prescan_text "$REVIEW_PRESCAN_PATH")"
@@ -513,9 +509,6 @@ FINDINGS:
 
 PRESCAN NOTES:
 ${PRE_SCAN_TEXT}
-
-UNDERSTAND-ANYTHING NOTICE:
-${UNDERSTAND_ANYTHING_NOTICE:-none}
 
 LOCAL PREFLIGHT:
 $(cat "$CRON_PREFLIGHT_FILE")

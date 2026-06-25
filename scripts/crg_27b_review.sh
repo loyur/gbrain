@@ -225,7 +225,7 @@ main() {
   local full_payload="${crg_evidence}${diff_payload}"
 
   # 检查 27B 端点可达
-  if ! curl -sf --max-time 5 "$OLLAMA_ENDPOINT/models" -H "Authorization: Bearer *** >/dev/null 2>&1; then
+  if ! curl -sf --max-time 5 "$OLLAMA_ENDPOINT/models" >/dev/null 2>&1; then
     echo "CRG+27B Review: FAILED (27B endpoint unavailable at $OLLAMA_ENDPOINT)" >&2
     echo '{"verdict":"FAIL","reasons":["27B endpoint unavailable"],"risks":["review unavailable"]}'
     return 1
