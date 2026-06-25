@@ -86,7 +86,6 @@ AUTO_EVOLUTION_WIKI_PATH_MARKERS = [
 
 AUTO_EVOLUTION_LEGACY_GATE_SCRIPTS = [
     "scripts/codex_review_gate.sh",
-    "scripts/opencode_review_gate.sh",
 ]
 
 AUTO_EVOLUTION_NEGATION_MARKERS = [
