@@ -39,6 +39,7 @@ import { computeContentHash } from '../core/ingestion/types.ts';
 import { operations } from '../core/operations.ts';
 import type { OperationContext } from '../core/operations.ts';
 import { resolveSourceWithTier } from '../core/source-resolver.ts';
+import { classifyCapture } from '../core/ai/gateway.ts';
 
 interface RunOpts {
   content?: string;
@@ -138,6 +139,41 @@ function defaultSlug(content: string, now: Date = new Date()): string {
   const d = String(now.getUTCDate()).padStart(2, '0');
   const hashPrefix = computeContentHash(content).slice(0, 8);
   return `inbox/${y}-${m}-${d}-${hashPrefix}`;
+}
+
+/**
+ * Resolve the capture slug, preferring an LLM-routed domain/board path over
+ * the generic inbox/ bucket. Mirrors the capture SKILL.md slug-prefix
+ * convention (ai/raw/, finance/raw/, reading/raw/, inbox/ for general).
+ *
+ *   - Explicit --slug wins outright (hermes-session, crystallization, and
+ *     other caller-supplied slugs bypass classification entirely).
+ *   - Otherwise classifyCapture() is consulted; on success the slug lands
+ *     under `<domain>/raw/<board>/<date>-<hash8>` so the page enters the
+ *     macraw source-tree at the right board without a manual triage step.
+ *   - On any classifier miss / unavailability / timeout, degrades to
+ *     defaultSlug() (inbox/). A capture must NEVER fail because the
+ *     classifier was down.
+ *
+ * `classifyFn` is injected so tests can stub the LLM call without touching
+ * the gateway transport.
+ */
+async function resolveSlug(
+  content: string,
+  opts: { slug?: string },
+  now: Date = new Date(),
+  classifyFn: (text: string) => Promise<{ domain: string; category: string } | null> = classifyCapture,
+): Promise<string> {
+  if (opts.slug && opts.slug.length > 0) return opts.slug;
+  const classification = await classifyFn(content).catch(() => null);
+  if (classification && classification.domain !== 'inbox' && classification.category) {
+    const y = now.getUTCFullYear();
+    const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(now.getUTCDate()).padStart(2, '0');
+    const hashPrefix = computeContentHash(content).slice(0, 8);
+    return `${classification.domain}/raw/${classification.category}/${y}-${m}-${d}-${hashPrefix}`;
+  }
+  return defaultSlug(content, now);
 }
 
 /**
@@ -439,7 +475,7 @@ export async function runCapture(engine: BrainEngine | null, args: string[]): Pr
   // The daemon's 24h LRU dedup keys on this hash; identical captures must
   // produce identical hashes. The DB content_hash (importFromContent at
   // src/core/import-file.ts) gets the same treatment in Phase 3d.
-  const slug = parsed.slug ?? defaultSlug(normalizedBody);
+  const slug = await resolveSlug(normalizedBody, { slug: parsed.slug });
   const fullContent = buildContent(rawBody, parsed);
   const capturedAt = new Date().toISOString();
   const contentHash = computeContentHash(normalizedBody);
@@ -584,6 +620,7 @@ export async function runCapture(engine: BrainEngine | null, args: string[]): Pr
 /** Test seam. */
 export const __testing = {
   defaultSlug,
+  resolveSlug,
   buildContent,
   mergeCaptureFrontmatter,
   deriveTitle,

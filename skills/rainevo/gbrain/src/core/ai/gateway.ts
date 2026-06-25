@@ -2212,6 +2212,97 @@ export async function expand(query: string): Promise<string[]> {
   }
 }
 
+// ---- Capture classification (v0.42.x) ----
+
+/**
+ * Whitelisted wiki boards per domain. Sourced from
+ * skills/rainevo/memory/macraw/{ai,finance,reading}/index.md (the directory
+ * freeze list). classifyCapture() constrains the LLM to these boards so it
+ * can never invent a category — if it can't match, it returns domain='inbox'.
+ * Mirrors the capture SKILL.md slug-prefix convention (ai/raw/, finance/raw/,
+ * reading/raw/, inbox/).
+ */
+const CAPTURE_BOARDS: Record<Exclude<CaptureClassification['domain'], 'inbox'>, string[]> = {
+  ai: [
+    'AI技术与模型', 'Agent与自动化系统', 'AI工程与工具链', '记忆系统',
+    'AI产品与应用', 'AI基础设施', '治理安全与评测', 'Agent运行经验',
+    'AI热点与信息', '自动进化', '工作流程',
+  ],
+  finance: [
+    'AI算力', '个股分析', '交易规则', '周期行业', '宏观研究', '政策',
+    '散户情绪', '新能源', '方法论', '每日信息汇总', '每日简报',
+    '消费医药', '金融地产', '高端制造',
+  ],
+  reading: [
+    '个人成长', '人文历史', '商业管理', '投资理财', '科技前沿', '跨分类随机',
+  ],
+};
+
+const CaptureClassificationSchema = z.object({
+  domain: z.enum(['ai', 'finance', 'reading', 'inbox']),
+  category: z.string(),
+});
+
+interface CaptureClassification {
+  domain: 'ai' | 'finance' | 'reading' | 'inbox';
+  category: string;
+}
+
+/**
+ * Classify captured content into a wiki domain + board for slug routing.
+ * Returns null when classification is unavailable or the model can't match
+ * a whitelisted board — callers MUST fall back to the default inbox/ slug.
+ *
+ * Best-effort by design: a capture must NEVER fail because the classifier
+ * was unavailable. Mirrors expand()'s posture (LLM call + graceful degrade).
+ * Uses the expansion model (default Haiku/cheap) with a short 8s timeout so
+ * the interactive capture path isn't blocked on a stalled socket.
+ *
+ * Prompt-injection boundary: the returned category is validated against the
+ * CAPTURE_BOARDS whitelist before use — an injected category string that
+ * isn't in the whitelist is discarded (domain forced to 'inbox').
+ */
+export async function classifyCapture(text: string): Promise<CaptureClassification | null> {
+  if (!text || !text.trim()) return null;
+  if (!isAvailable('expansion')) return null;
+
+  try {
+    const { model } = await resolveExpansionProvider(getExpansionModel());
+    const boardsList = (Object.keys(CAPTURE_BOARDS) as Array<keyof typeof CAPTURE_BOARDS>)
+      .map((d) => `${d}: ${CAPTURE_BOARDS[d].join('、')}`)
+      .join('\n');
+    const result = await generateObject({
+      model,
+      schema: CaptureClassificationSchema,
+      abortSignal: withDefaultTimeout(undefined, 8_000),
+      prompt: [
+        '把下面的内容归类到一个 wiki 域和板块。只能从白名单里选；若无法确定，domain 返回 "inbox"，category 返回空字符串。',
+        '域和板块白名单（category 必须精确等于某个白名单板块名）：',
+        boardsList,
+        '',
+        '内容（截断前 2000 字符）：',
+        text.slice(0, 2000),
+      ].join('\n'),
+    });
+
+    const cls = result.object;
+    if (!cls || cls.domain === 'inbox' || !cls.category?.trim()) return null;
+
+    // Hard whitelist: an out-of-list category (prompt injection or model
+    // drift) forces the page into the generic inbox bucket instead of
+    // creating a rogue directory.
+    const allowed = CAPTURE_BOARDS[cls.domain];
+    if (!allowed || !allowed.includes(cls.category.trim())) return null;
+    return { domain: cls.domain, category: cls.category.trim() };
+  } catch (err) {
+    const normalized = normalizeAIError(err, 'classifyCapture');
+    if (normalized instanceof AIConfigError) {
+      console.warn(`[ai.gateway] classifyCapture disabled: ${normalized.message}`);
+    }
+    return null;
+  }
+}
+
 // ---- OCR (v0.27.1, cherry-1) ----
 
 /**

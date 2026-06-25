@@ -61,6 +61,65 @@ describe('capture — defaultSlug helper', () => {
   });
 });
 
+describe('capture — resolveSlug', () => {
+  const fixedDate = new Date('2026-05-20T12:00:00Z');
+
+  test('explicit --slug passes through untouched (no LLM call)', async () => {
+    let called = false;
+    const slug = await __testing.resolveSlug(
+      'body',
+      { slug: 'hermes-session/2026-05-20/abcdef12' },
+      fixedDate,
+      async () => { called = true; return null; },
+    );
+    expect(slug).toBe('hermes-session/2026-05-20/abcdef12');
+    expect(called).toBe(false);
+  });
+
+  test('classification hit -> <domain>/raw/<board>/<date>-<hash8>', async () => {
+    const slug = await __testing.resolveSlug(
+      '英伟达 GPU 算力需求',
+      {},
+      fixedDate,
+      async () => ({ domain: 'finance', category: 'AI算力' }),
+    );
+    expect(slug).toMatch(/^finance\/raw\/AI算力\/2026-05-20-[a-f0-9]{8}$/);
+  });
+
+  test('classification miss (null) -> defaultSlug inbox/ fallback', async () => {
+    const slug = await __testing.resolveSlug('random thought', {}, fixedDate, async () => null);
+    expect(slug).toMatch(/^inbox\/2026-05-20-[a-f0-9]{8}$/);
+  });
+
+  test('classifier throws -> caught, degrades to inbox/', async () => {
+    const slug = await __testing.resolveSlug(
+      'x',
+      {},
+      fixedDate,
+      async () => { throw new Error('LLM down'); },
+    );
+    expect(slug).toMatch(/^inbox\/2026-05-20-[a-f0-9]{8}$/);
+  });
+
+  test('classification returns domain=inbox -> treated as miss', async () => {
+    const slug = await __testing.resolveSlug(
+      'x',
+      {},
+      fixedDate,
+      async () => ({ domain: 'inbox', category: '' }),
+    );
+    expect(slug).toMatch(/^inbox\/2026-05-20-[a-f0-9]{8}$/);
+  });
+
+  test('deterministic for same content + same classification', async () => {
+    const cls = async () => ({ domain: 'ai', category: '工作流程' }) as const;
+    const a = await __testing.resolveSlug('same body', {}, fixedDate, cls);
+    const b = await __testing.resolveSlug('same body', {}, fixedDate, cls);
+    expect(a).toBe(b);
+    expect(a).toMatch(/^ai\/raw\/工作流程\/2026-05-20-[a-f0-9]{8}$/);
+  });
+});
+
 describe('capture — parseArgs', () => {
   test('inline content goes into opts.content', () => {
     const r = __testing.parseArgs(['hello world']);
