@@ -4,14 +4,10 @@
 # 白虎审查引擎统一（2026-06-24）：替代原 opencode_review_gate.sh 的纯静态检查。
 # 用 code-review-graph 的 detect-changes 拿图谱证据（受影响函数/风险评分/测试缺口），
 # 加上改动 diff，喂给本地 27B（qwen27b @ Ollama 11434，关思考）做审查。
-# 不再保留 opencode 回退路径（2026-06-25 清理）。
-#
 # 输出契约（和 glm_review.sh 一致，review_gate.sh 解析最后一行 verdict JSON）：
 #   {"verdict":"PASS|PASS_WITH_NOTE|FAIL","reasons":["..."],"risks":["..."]}
 #
 # 退出码：0 = 审查完成（verdict 可能 PASS 或 FAIL）；非 0 = 审查本身失败（模型不可用等）。
-#
-# 向后兼容：27B 不可用时，fallback 到 opencode_review_gate.sh 纯静态检查（不阻断门禁）。
 #
 # 用法：
 #   scripts/crg_27b_review.sh [--paths file1,file2] [--base HEAD~1]
