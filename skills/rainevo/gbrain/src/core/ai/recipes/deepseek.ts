@@ -27,6 +27,16 @@ export const deepseek: Recipe = {
       cost_per_1m_output_usd: 0.28,
       price_last_verified: '2026-04-20',
     },
+    // Expansion reuses the same /v1/chat/completions endpoint (deepseek-chat).
+    // Enables capture classification + query expansion without an Anthropic
+    // key — the cheapest path for hermes installs that already hold a
+    // DEEPSEEK_API_KEY in .env. deepseek-reasoner omitted: its reasoning
+    // trace is wasted overhead for structured-output classification.
+    expansion: {
+      models: ['deepseek-chat'],
+      cost_per_1m_tokens_usd: 0.14,
+      price_last_verified: '2026-04-20',
+    },
   },
   setup_hint: 'Get an API key at https://platform.deepseek.com/api_keys, then `export DEEPSEEK_API_KEY=...`',
 };

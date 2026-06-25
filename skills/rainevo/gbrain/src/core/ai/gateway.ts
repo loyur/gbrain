@@ -2276,7 +2276,7 @@ export async function classifyCapture(text: string): Promise<CaptureClassificati
       schema: CaptureClassificationSchema,
       abortSignal: withDefaultTimeout(undefined, 8_000),
       prompt: [
-        '把下面的内容归类到一个 wiki 域和板块。只能从白名单里选；若无法确定，domain 返回 "inbox"，category 返回空字符串。',
+        '把下面的内容归类到一个 wiki 域和板块，以 json 输出 {domain, category}。只能从白名单里选；若无法确定，domain 返回 "inbox"，category 返回空字符串。',
         '域和板块白名单（category 必须精确等于某个白名单板块名）：',
         boardsList,
         '',
