@@ -10,14 +10,18 @@ Sync stock concept theme tags from tushare into individual stock wiki frontmatte
    - 有 frontmatter：题材追加到现有 tags，去重保序（已有的在前，新增的在后）
 4. 输出结构化 JSON 报告到 stdout（供 cron 投递）
 
-缓存：state/rainevo/tushare_ths_members.json —— 加速断点续传，不参与正确性
-（无缓存或 --refresh-cache 时全量重拉；有缓存时直接复用）。
+缓存：state/rainevo/tushare_ths_members.json —— 缓存格式 v2 (envelope)
+  --refresh-cache: 全量重拉 tushare，写 tmp，校验后 os.replace
+  --cache-only: 只刷新缓存，不 process wiki
+  --no-refresh: 禁止访问 tushare；缓存不存在/不完整直接失败
 
 用法：
-    python3 sync_stock_themes.py                  # dry-run，只打印将改动
-    python3 sync_stock_themes.py --apply          # 实际写入
-    python3 sync_stock_themes.py --apply --refresh-cache   # 强制重拉 tushare
-    python3 sync_stock_themes.py --only 000001.SZ-平安银行.md  # 调试：只处理指定文件
+    python3 sync_stock_themes.py                      # dry-run
+    python3 sync_stock_themes.py --apply              # 实际写入
+    python3 sync_stock_themes.py --apply --refresh-cache  # 强制重拉 + 写入
+    python3 sync_stock_themes.py --cache-only          # 只刷新缓存
+    python3 sync_stock_themes.py --apply --no-refresh  # 只读缓存进行 apply
+    python3 sync_stock_themes.py --only 000001.SZ-平安银行.md  # 调试
 """
 from __future__ import annotations
 
@@ -28,7 +32,7 @@ import re
 import sys
 import time
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 # ── Config ────────────────────────────────────────────────────────────────
@@ -40,18 +44,79 @@ CACHE_FILE = STATE_DIR / "tushare_ths_members.json"
 ENV_FILE = Path.home() / ".hermes" / ".env"
 
 TODAY = date.today().isoformat()
-# 限频：每调用间隔 0.12s；超时重试 3 次，间隔 2s
 CALL_INTERVAL = 0.12
 MAX_RETRIES = 3
 RETRY_SLEEP = 2
 
 CODE_RE = re.compile(r"(\d{6}\.(?:SZ|SH|BJ))")
 
+# ── Cache schema v2 ──────────────────────────────────────────────────────
+
+CACHE_SCHEMA_VERSION = 2
+
+
+def _make_cache_envelope(data: dict, concept_total: int, errors: list[dict]) -> dict:
+    """Build v2 envelope around raw concept data."""
+    tz = datetime.now(timezone.utc).astimezone().tzinfo
+    return {
+        "schema_version": CACHE_SCHEMA_VERSION,
+        "created_at": datetime.now(timezone.utc).astimezone().isoformat(),
+        "concept_total": concept_total,
+        "fetched_count": len(data),
+        "completed": True,
+        "errors": errors,
+        "data": data,
+    }
+
+
+def _load_cache(path: Path) -> dict | None:
+    """Load cache, auto-upgrade v1 → v2 internal repr. Returns {ts_code: {name, members}} or None."""
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+    # v1: flat {ts_code: {name, members}}
+    if "schema_version" not in raw:
+        # v1 → wrap internally but keep as-is on disk
+        return raw
+
+    # v2 envelope
+    if not raw.get("completed", False):
+        return None
+    return raw.get("data")
+
+
+def _load_cache_with_meta(path: Path) -> dict | None:
+    """Load full v2 envelope. Returns None for v1 or missing/incomplete."""
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    if "schema_version" not in raw:
+        return None  # v1, no envelope
+    return raw
+
+
+def _cache_is_valid_v2(path: Path) -> bool:
+    """Check if cache exists, is v2, and marked complete."""
+    meta = _load_cache_with_meta(path)
+    if meta is None:
+        return False
+    return (
+        meta.get("completed") is True
+        and meta.get("fetched_count", 0) == meta.get("concept_total", 0)
+        and meta.get("schema_version") == CACHE_SCHEMA_VERSION
+    )
+
 
 # ── tushare 拉取 ──────────────────────────────────────────────────────────
 
 def _load_token() -> str:
-    """从 ~/.hermes/.env 读 TUSHARE_TOKEN（cron 环境可靠，对齐 concept-page-workflow.md）。"""
     with open(ENV_FILE, encoding="utf-8") as f:
         for line in f:
             if line.startswith("TUSHARE_TOKEN"):
@@ -64,10 +129,12 @@ def fetch_concept_members(refresh_cache: bool) -> dict:
     refresh_cache=False 时优先用缓存；否则全量重拉。"""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
 
-    if not refresh_cache and CACHE_FILE.exists():
-        cached = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-        print(f"[cache] 复用缓存: {len(cached)} 个概念题材 ({CACHE_FILE})", file=sys.stderr)
-        return cached
+    if not refresh_cache:
+        cached = _load_cache(CACHE_FILE)
+        if cached is not None:
+            print(f"[cache] 复用缓存: {len(cached)} 个概念题材 ({CACHE_FILE})", file=sys.stderr)
+            return cached
+        print("[cache] 缓存不存在或不完整，需 refresh", file=sys.stderr)
 
     import tushare as ts
 
@@ -75,23 +142,26 @@ def fetch_concept_members(refresh_cache: bool) -> dict:
     ts.set_token(token)
     pro = ts.pro_api()
 
-    # 概念题材列表：885xxx 开头（排除 8833 宽基指数、行业/地域分类）
+    # 概念题材列表：885xxx 开头
     df = pro.ths_index()
     concept = df[df["ts_code"].str.startswith("885")].reset_index(drop=True)
     total = len(concept)
     print(f"[fetch] 待拉取概念题材: {total}（--refresh-cache={refresh_cache}）", file=sys.stderr)
 
     result: dict[str, dict] = {}
-    errors: list[tuple] = []
+    errors: list[dict] = []
+
     # 断点续传：非 refresh 时复用已有缓存，只拉缺失的
     if CACHE_FILE.exists() and not refresh_cache:
-        result = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        existing = _load_cache(CACHE_FILE)
+        if existing:
+            result = existing
 
     todo = [(r["ts_code"], r["name"]) for _, r in concept.iterrows() if r["ts_code"] not in result]
-    # 原子写入：refresh 时先写临时文件，全部成功后再替换，避免中途失败污染缓存
-    write_target = CACHE_FILE
-    if refresh_cache:
-        write_target = CACHE_FILE.with_suffix(".json.tmp")
+
+    # 写入临时文件：pid 后缀避免冲突
+    tmp_path = CACHE_FILE.with_suffix(f".json.tmp.{os.getpid()}")
+
     for i, (tc, nm) in enumerate(todo):
         ok = False
         for attempt in range(MAX_RETRIES):
@@ -105,24 +175,56 @@ def fetch_concept_members(refresh_cache: bool) -> dict:
                 if "timeout" in str(e).lower() or "timed out" in str(e).lower():
                     time.sleep(RETRY_SLEEP)
                     continue
-                errors.append((tc, nm, str(e)[:50]))
+                errors.append({"ts_code": tc, "name": nm, "error": str(e)[:80]})
                 ok = True  # 非超时错误跳过不重试
                 break
         if not ok:
-            errors.append((tc, nm, "3次超时"))
-        # 进度落盘（refresh 写临时文件，断点续传写正式文件）
+            errors.append({"ts_code": tc, "name": nm, "error": "3次超时"})
+        # 进度落盘（写 tmp 文件）
         if (i + 1) % 50 == 0 or i + 1 == len(todo):
-            write_target.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            envelope = _make_cache_envelope(result, total, errors)
+            envelope["completed"] = False  # 中间状态
+            tmp_path.write_text(json.dumps(envelope, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"[fetch] 进度 {i + 1}/{len(todo)} | 已缓存 {len(result)} | 错误 {len(errors)}",
                   file=sys.stderr, flush=True)
         time.sleep(CALL_INTERVAL)
 
-    # refresh 模式：全部拉完后原子替换正式缓存
-    if refresh_cache and write_target.exists():
-        write_target.replace(CACHE_FILE)
     print(f"[fetch] 完成: 概念 {len(result)} | 错误 {len(errors)}", file=sys.stderr)
     if errors:
         print(f"[fetch] 错误样本: {errors[:3]}", file=sys.stderr)
+
+    # ---- 最终校验与原子替换 ----
+    # 有错误则拒绝替换正式缓存
+    if errors:
+        # 保存为 .tmp 但不 replace
+        envelope = _make_cache_envelope(result, total, errors)
+        envelope["completed"] = False
+        tmp_path.write_text(json.dumps(envelope, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"[fetch] 存在错误 ({len(errors)})，不替换正式缓存。tmp 保留于 {tmp_path}", file=sys.stderr)
+    else:
+        envelope = _make_cache_envelope(result, total, errors)
+        envelope["completed"] = True
+        # 写入最终 tmp
+        tmp_path.write_text(json.dumps(envelope, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 校验：completed && fetched_count == concept_total && len(data) == concept_total
+        if (envelope["completed"]
+                and envelope["fetched_count"] == envelope["concept_total"]
+                and len(envelope["data"]) == envelope["concept_total"]):
+            tmp_path.replace(CACHE_FILE)
+            print(f"[fetch] 缓存校验通过，已原子替换 {CACHE_FILE}", file=sys.stderr)
+        else:
+            print(f"[fetch] 缓存校验失败: completed={envelope['completed']}, "
+                  f"fetched={envelope['fetched_count']}, total={envelope['concept_total']}, "
+                  f"data_len={len(envelope['data'])}", file=sys.stderr)
+            # 不 replace，保留 tmp 用于排查
+
+    # 清理本次 tmp（若成功 replace 则 tmp 已不存在或 rename 了）
+    if tmp_path.exists():
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+
     return result
 
 
@@ -300,11 +402,53 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="write changes (default: dry-run)")
     parser.add_argument("--refresh-cache", action="store_true",
                         help="force re-fetch tushare (default: reuse cache if present)")
+    parser.add_argument("--cache-only", action="store_true",
+                        help="only refresh cache, do not process wiki")
+    parser.add_argument("--no-refresh", action="store_true",
+                        help="refuse to access tushare; fail if cache missing/incomplete")
     parser.add_argument("--only", nargs="+", metavar="FILE", help="only process these files (debug)")
     parser.add_argument("--json", action="store_true", help="output report as JSON")
     args = parser.parse_args(argv)
 
-    concepts = fetch_concept_members(refresh_cache=args.refresh_cache)
+    # ── --no-refresh 校验 ──
+    if args.no_refresh and not _cache_is_valid_v2(CACHE_FILE):
+        # 尝试兼容 v1
+        v1_data = _load_cache(CACHE_FILE)
+        if v1_data is None:
+            print("[--no-refresh] 缓存不存在或不完整 (exit=75 TEMPFAIL)", file=sys.stderr)
+            return 75  # TEMPFAIL — 可重试语义
+        # 有 v1 缓存但没升级到 v2，仍然允许用（shell 已前置说明兼容）
+        print("[--no-refresh] 警告: 缓存为 v1 格式，未升级到 v2 envelope", file=sys.stderr)
+
+    # ── --cache-only ──
+    if args.cache_only:
+        if not args.refresh_cache:
+            print("[--cache-only] 需要 --refresh-cache 一起使用才能刷新缓存", file=sys.stderr)
+            return 1
+        concepts = fetch_concept_members(refresh_cache=True)
+        meta = _load_cache_with_meta(CACHE_FILE)
+        report = {
+            "date": TODAY,
+            "action": "cache-only",
+            "schema_version": CACHE_SCHEMA_VERSION,
+            "concept_total": meta.get("concept_total", 0) if meta else 0,
+            "fetched_count": meta.get("fetched_count", 0) if meta else len(concepts),
+            "completed": meta.get("completed", False) if meta else True,
+            "errors": meta.get("errors", []) if meta else [],
+        }
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(f"[cache-only] 完成: concept_total={report['concept_total']}, "
+              f"fetched={report['fetched_count']}, completed={report['completed']}, "
+              f"errors={len(report['errors'])}", file=sys.stderr)
+        return 0 if not report["errors"] else 1
+
+    # ── 正常流程 ──
+    refresh = args.refresh_cache
+    if args.no_refresh:
+        refresh = False
+
+    concepts = fetch_concept_members(refresh_cache=refresh)
     mapping = build_code_to_themes(concepts)
     only = set(args.only) if args.only else None
     report = process(mapping, dry_run=not args.apply, only=only)

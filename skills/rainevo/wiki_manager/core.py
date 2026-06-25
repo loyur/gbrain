@@ -337,6 +337,10 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--apply", action="store_true", help="write changes (default: dry-run)")
     p_sync.add_argument("--refresh-cache", action="store_true",
                         help="force re-fetch tushare (default: reuse cache)")
+    p_sync.add_argument("--cache-only", action="store_true",
+                        help="only refresh cache, do not process wiki")
+    p_sync.add_argument("--no-refresh", action="store_true",
+                        help="refuse to access tushare; fail if cache missing/incomplete")
     p_sync.add_argument("--only", nargs="+", metavar="FILE", help="only process these files (debug)")
     p_sync.add_argument("--json", action="store_true", help="output report as JSON")
 
@@ -442,6 +446,10 @@ def main(argv: list[str] | None = None) -> int:
             cli.append("--apply")
         if args.refresh_cache:
             cli.append("--refresh-cache")
+        if args.cache_only:
+            cli.append("--cache-only")
+        if args.no_refresh:
+            cli.append("--no-refresh")
         if args.only:
             cli.extend(["--only", *args.only])
         if args.json:
