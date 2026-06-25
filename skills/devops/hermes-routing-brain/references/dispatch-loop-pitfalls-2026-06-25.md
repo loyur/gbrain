@@ -1,0 +1,289 @@
+# 派工闭环 Pitfall 集合（Pitfall 41~52，2026-06-25 从 SKILL.md 外迁）
+
+> 派工后验收、越界 commit、crystallize、白虎自驱 commit 等派工闭环类教训。
+> 主文件保留这些 Pitfall 的摘要 stub；完整内容在此。
+
+---
+
+## Pitfall 41：派工后 fresh verification 2 件套（主公 2026-06-15 授权 + 2026-06-16 精简）
+
+- **坑**：`hermes --profile <p> --cli --yolo -z <brief>` 返回 `exit_code=0` ≠ 实际完成。dispatcher 的一行 takeaway 是 LLM 生成的摘要，可能漏 brief 范围外 commit。
+- **症状**：以为派工成功，git 实际有 brief 范围外 commit；或 commit message 跟 brief 不一致。
+- **修法**——派工后必跑 2 件套（2026-06-16 主公精简）：
+  1. **件套 1：角色汇报**（执行角色回传，0 秒）—— commit hash + 主题 + 文件数 + tier + verdict
+  2. **件套 2：path 抽查**（大象跑，~10 秒，**唯一不能砍**）—— `git show <sha> --name-only --format=` × N commits + 对账 brief 允许/禁止路径，列 `actual_changed_files` / `outside_allowed` / `hit_forbidden`；任一 commit 差集/交集非空 → 标记 `DONE_WITH_CONCERNS` 或 `BLOCKED`
+- **精简背景**（2026-06-16）：原 4 件套的 a/b/c/d 项（git log / show / status / 读报告）由"角色汇报"覆盖——执行角色回传时已包含这些信息；只保留 path 抽查作为越界 commit 防御
+- **已知模式**：(a) jobs.json runtime 字段被 commit (`24403ef`) (b) SKILL.md / references 越界 commit (`0f269e2`) (c) dispatcher 路径 / rules 改动挂靠无关派工 (`201fe10`) (d) 大筐 commit (`b961908`)
+
+
+## Pitfall 42：wiki 任务误派青龙（2026-06-15 教训）
+
+- **坑**：daily-info 中午 12:25 编译失败（`import psycopg` ModuleNotFoundError，旧 venv 路径问题）→ 大象建议\"派青龙补跑中午窗口\"。主公纠正：\"这个属于wiki不是应该玄武补跑并按模板编译吗\"。
+- **纠正**：**任务语义是 Wiki 编译 → 直派玄武**。\"立刻修复并补跑\"是动作，**不**构成改派理由。
+- **修法**——大象派工时顺序：
+  1. **先判语义**：看 AGENTS.md 角色表（Wiki 编译/索引/健康度 → 玄武；中等执行 → 青龙）
+  2. **再判动作**：立刻 / 补跑 / 异步 不改变语义归属
+  3. **不颠倒顺序**：不要因为\"青龙平时负责修复\"就默认派青龙；要问\"这次任务本身是什么范畴\"
+- **反例信号**（命中其中任一就要警觉语义）：
+  - 任务涉及\"macwiki\" 路径下任何读写 → 玄武
+  - 任务涉及 `wiki_manager/` 编译产物 → 玄武
+  - 任务涉及 `finance/compiled/` 或 `ai/compiled/` 写入 → 玄武
+  - 任务涉及 `scripts/daily_info_*.py` / `scripts/wiki_*.py` 修复 → 玄武
+- **附加**（2026-06-15 同期）：daily-info 编译除了 venv 修复外，**模板也漂移了**（06-07 干净模板 → 06-15 16 章节 + code fence + 板块归类/免责声明/小作文/段子群/当日编译记录）。模板回退方案见 `/tmp/zhuque_daily_info_template_revert_plan.md`（朱雀出方案）+ `wiki-content-management` skill 的 `references/daily-info-template-drift-2026-06-15.md`（案例研究）。
+
+
+## Pitfall 47：cron 失败通知 → 不分析 → 立即派工 + 修完必须补跑验证（2026-06-15 + 2026-06-16 强化）
+
+- **坑**：cron job 在对话中报失败（output 含 exit_code、日志路径）→ 大象开始详细分析脚本内容、配置、日志→堆长篇分析。主公纠正：\"你不应该自己处理，应该派青龙或朱雀\"。此外，主公 2026-06-16 明确："每日信息汇总和虎贲发帖 2 个任务修复完都要补跑一次"——**只修不验不算完成**。
+- **纠正**：**收到 cron 失败通知时，大象不做根因分析**。直接按语义路由立即派工：
+  - Wiki 编译/cron 失败 → 玄武（补跑）
+  - 代码执行/配置/脚本失败 → 青龙（排查+修复+补跑）
+  - 方案/根因不清/2次失败 → 朱雀（出方案）→ 青龙（执行）
+  - 审查/排查需求 → 白虎
+- **修法**——cron 失败通知的处理流程：
+  1. 看一眼错误码和日志概要（确认不是基础设施问题）
+  2. 立即按语义路由派工（不分析堆栈、不读完整日志、不给诊断结论）
+  3. 派工 Brief 中给执行角色指向日志路径（`log=<path>`），让执行角色自己排查
+  4. 摘要汇报主公：`⚠️ <cron名>失败 → 已派<角色>排查+补跑`
+  5. **执行角色修完后必须补跑验证**（青龙 v2 实战：daily_info + huben-forward 修完各补跑 1 次，回传产出路径/帖子统计）。**修法必须包含"修复 + 补跑 + 回传证据"三步缺一不可，只修不验不算完成**
+- **不分派的分析**：大象不输出\"失败原因是...\"、\"根因是...\"、\"建议修复...\"。这些是朱雀/青龙的任务。
+- **例外**：明显的基础设施问题（provider 401、磁盘满、git 仓库损坏）→ 大象直接报主公\"基础设施问题，非业务逻辑，需人工处理\"，**不**派执行角色。
+
+
+## Pitfall 43：review_gate/codex 不可用时的收口（2026-06-15 教训）
+
+- **坑**：review_gate/codex 后端可能 401、超时或不返回；这类失败是基础设施问题，不等价于任务失败。
+- **修法**：在 Codex 会话内直接做 diff review + targeted tests；必要时显式说明"未跑外部 reviewer，已用 Codex 内部 review 收口"，但不要把任务无限卡住。
+- **边界**：高风险路径仍要人工看 staged diff、`git diff --check`、相关测试和 `git show --stat` 对账；不能用"review 工具坏了"当作跳过 review 的理由。
+- **当前约定**：主公已明确要求 Codex 操作不再跑外部 review；后续以 Codex 自身 review 功能和本地验证收口。
+
+
+## Pitfall 44：jobs.json 提交卫生：禁用 `json.dumps` 重写（2026-06-15 教训）
+
+- **坑**：对 `cron/jobs.json` 用 `json.loads -> json.dumps` 重写，会把原本 escaped unicode 改成直接 UTF-8，制造大量伪 diff。
+- **正确工作流**：先还原 runtime 噪声，再用文本级 patch 做最小变更；用 `grep`/`json.loads` 验证目标 job 和 JSON 格式；用 `git diff --stat` 确认 diff 只有真实配置变更。
+- **提交前对账**：`git diff --cached -- cron/jobs.json` 必须只包含目标字段或目标 job 块；`next_run_at`/`last_run_at`/`updated_at` 这类 runtime 字段默认不进配置 commit，除非主公明确要求同步运行态。
+- **配套脚本**：`skills/devops/hermes-routing-brain/scripts/safe_jobs_json_patch.py` 是文本级 patch 模板；复制后改 `JOB_IDS_TO_DELETE`，不要直接把它当通用库 import。
+
+
+## Pitfall 45：profile primary provider 失败但 fallback 不触发（2026-06-15 教训）
+
+- **坑**：profile default provider 在启动阶段就不可用时，fallback 可能还没进入 LLM 调用链就失效，表现为 `Unknown provider`、`401 Unauthorized`、`403 Forbidden` 或 `Model not found`。
+- **修法**：派工失败先判断是不是 provider/model 基础设施；是则跨 profile 选择可用 provider，或由大象直接跑非 LLM 的 CLI/脚本任务。
+- **配置约束**：不要在业务 brief 里顺手改 profile config；provider 调整应独立 review、独立验证。
+- **本次落地**：玄武 wiki 编译链路从旧不稳定 provider 移到 `zai/glm-4.7`，并保留 `deepseek/deepseek-v4-flash` 兜底。
+
+
+## Pitfall 46：Background process `notify_on_complete` 通知不可靠，必须自驱 2 件套（2026-06-15 教训）
+
+- **坑**：`notify_on_complete=true` 是最佳努力通知，可能延迟或丢失；等待通知会导致误判"任务还在跑"。
+- **修法**：派工后记录 session/pid 和预期 commit 数，等待一小段时间后主动查进程、`git log`、`git show --stat --name-only`、`git status --short` 和完整报告。
+- **完成判据**：以新 commit、进程退出、报告内容和工作区状态组合判断；不信 dispatcher takeaway 的单行摘要。
+- **汇报约束**：未自驱 verify 前，不声称已完成；发现 commit 已落盘但通知未到时，直接按 2 件套结果汇报。
+
+
+## Pitfall 48：仓库遗留 M + runtime 噪声 → 白虎一并审查 + 白虎自驱按主题拆 commit（2026-06-16 实战）
+
+- **坑**：日常操作中仓库经常累积 N 个主题的遗留 modified + 1 个 `cron/jobs.json` runtime 噪声 + 一些 untracked。一次性大筐 commit 会让 commit message 模糊、review 范围失控；按主题逐个 patch 又会发现每个主题需要独立的 review_gate pathspec + 独立的 review 跑批。
+- **症状**——派工前的 git status 长这样：
+
+  ```
+   M cron/jobs.json                              ← runtime 噪声，不 commit
+   M skills/X/SKILL.md                          ← 主题 A
+   M skills/X/references/foo.md                 ← 主题 A
+   M skills/Y/SKILL.md                          ← 主题 B
+   M skills/Y/references/bar.md                 ← 主题 B
+   M skills/Z/SKILL.md                          ← 主题 C
+  ?? skills/X/references/baz.md                 ← 主题 A 新增
+  ?? skills/X/references/qux.md                 ← 主题 A 新增
+  ```
+
+- **实战背景**（2026-06-16 四级路由落地后）：git status 6 处 M + 2 个 ??，分 3 主题（cron-health-watcher / wiki-content-management / hermes-self-rules-mutation）+ 1 个 cron/jobs.json runtime 噪声（diff 仅 `next_run_at`/`last_run_at` 时间戳）。主公指令"让白虎一并审查，pass 就补提交"。
+- **修法——按顺序 5 步**（**白虎自驱闭环，不转大象**）：
+  1. **预分类**（大象派工前）：用 `git diff --stat <dir>` 看每个 M 的主题归属；用 `git diff cron/jobs.json | head -50` 确认是否只是 runtime 字段（`next_run_at` / `last_run_at` / `last_status` / `last_error` / `state`），按 memory 铁律排除——**不 commit**
+  2. **派白虎一并审查**（大象派工）：1 个 Brief 涵盖 N 主题（不是 N 个 Brief），白虎给 N 主题各独立 verdict（PASS / FAIL / WARN）。白虎审查 = 内容质量人工审查（是否安全可提交、潜在风险、是否符合 skill 规范）；review_gate = 语法/安全自动审查；两者**不**重复，是互补
+  3. **白虎自驱按主题拆 N commit + 白虎跑 review_gate + 白虎 commit**（**关键：白虎审查范围内白虎自己 commit，**不**转大象**——见 `rules/gates.md` 第 80+95+96 行）：每个 commit 独立 `git add <files>` + 独立 `CODEX_REVIEW_PATHS` 限定 + 独立 `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 + 独立 review_gate 跑批 + 独立 2 件套 path 对账
+  4. **runtime 噪声永远不 commit**：让它保持 M 状态（每次 cron runner 写入会自动刷新），下次再遇到同状态是已知现象
+  5. **白虎向大象汇报**（白虎→大象→主公）：每 commit 一行 emoji（hash + 主题 + 文件数 + 风险 tier），白虎 WARN 不阻塞但要明确列出（白虎在 §"白虎越界"段也写过类似教训）；大象收到汇报后**只做 2 件套 + path 对账验证 + 状态行汇报主公**，**不**重新跑 review_gate（已由白虎跑过）
+- **关键纪律**：
+  - **白虎审查 ≠ review_gate**：前者人审内容质量，后者机审语法/质量/安全
+  - **白虎审查范围内白虎自驱 commit 闭环**（gates.md 第 80+95 行）；**大象不提交业务改动**（gates.md 第 96 行铁律）——**不**转大象 commit
+  - 大象元规则变更（AGENTS.md / rules/*.md / skills/devops/hermes-routing-brain SKILL.md）→ 大象按 gates.md 第 96 行可收口 commit
+  - 每个主题的 pathspec 必须显式指定（**禁止 `git add -A`**——会顺手把 cron/jobs.json runtime 噪声 commit）
+  - review_gate 必须用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` **同时**限定（缺一不可）
+  - **每个 commit 后必跑 2 件套 + path 对账**（声明文件 = `git show --name-only` 实际清单，零漂移）
+  - tier 选择：A/B 主题大多 low（纯文档增量），C 类 meta-rule 用 medium
+
+  #### 变体：subagent (delegate_task) 多文件工作区 overshoot（2026-06-16 实战）
+
+  当**派任何角色的 delegate_task** 时，如果 Hermes 工作区有多余的 unstaged/untracked 文件（如 `profiles/*/skills/` runtime 产物、`cron/jobs.json` 时间戳噪声），subagent 可能**擅自 `git add -A` 或 `git add .`**，把所有文件一起 commit。症状：
+
+  - subagent 报告的 commit 显示改了几百个文件（包括 runtime 产物）
+  - `git show --name-only` 显示大量 `profiles/baihu/`、`profiles/zhuque/` 等越界路径
+  - brief 只要求改 1 个文件，但 commit 包了全部工作区
+
+  **根因**：subagent (青龙/青蛇) 的工具面无显式 `CODEX_REVIEW_PATHS` 或 `CODEX_REVIEW_AUTO_COMMIT_PATHS` 约束 → 按默认行为 `git add -A` → 操作系统级 `git add` 也包含未显式排除的 runtime 文件。
+
+  **修法**——**不在 subagent 侧修**（不能依赖 subagent 自我约束），而是**在派工侧防御**：
+
+  1. **首选：大象直接 patch 目标文件**（当改动 ≤ 3 处、同一文件时）—— 绕过 subagent 的 git 操作。然后用精确 pathspec 跑 review_gate + auto-commit。
+  2. **如果必须派 subagent**：brief 必须写 `git add <only-target-file>`（**绝不** `-A` / `.`），以及 `CODEX_REVIEW_PATHS=<target>` + `CODEX_REVIEW_AUTO_COMMIT_PATHS=<target>`，并警告\"工作区有 runtime 文件，commit 时务必只添加 target 文件。\"
+  3. **大象接手后必 revert 越界 commit**（`git revert <sha>`），重新只 add target 文件
+  4. **防止同一 subagent 第二次 overshoot**：revert 后直接由大象 patch + review_gate，不再派 subagent（低风险的 3 处以下小改）
+
+  **实战**（2026-06-16 daily_info_compile.py 审计 fix）：delegate_task 给青龙的 brief 只要求改 1 文件，subagent commit 6a3721c 包了所有 profiles/ runtime 文件（数百文件）。大象 revert → 直接 patch → review_gate → 5aa063f 干净 commit（1 文件）。
+
+  **反例信号**（命中其中任一就要警觉）：
+  - subagent 报告 \"6 files committed\" 但 brief 只要求改 1 文件
+  - `git show --name-only` 出现 `profiles/*/` paths
+  - subagent 汇报的 `git add` 含 `-A` / `--all` / `.`
+- **反例信号**（命中其中任一就要警觉）：
+  - 主公说"一并审查"或"pass 就补提交"——隐含 N 主题拆 commit
+  - `cron/jobs.json` 在 M 列表——先 diff 确认只是 runtime 字段
+  - untracked 文件 > 0——白虎审查时确认每个 ?? 是哪个主题的
+  - 多主题共用同一文件——必须先拆文件归属再派白虎（罕见但可能）
+- **实战 commit 链**（2026-06-16 收口，**违规示范**）：`7c228f6` cron-health-watcher / `155a9b8` wiki-content-management / `751f770` hermes-self-rules-mutation——3 commit **由大象违规跑 review_gate + commit**（违反 gates.md 第 96 行"大象不提交业务改动"）。**正确流程**：白虎审查完白虎自己跑 review_gate + commit；大象只验证 2 件套 + 状态行汇报主公。**主公 2026-06-16 16:05 明确纠错**。
+
+
+## Pitfall 49：白虎审查范围内白虎自驱 commit 闭环，大象不转 commit 业务改动（2026-06-16 实战）
+
+- **坑**：`rules/gates.md` 第 80+95 行已经写明白虎在审查范围内可 commit；第 96 行明确"大象不提交业务改动；仅在自身 rules/AGENTS/SOUL/skills 元规则变更且门禁通过时可收口提交"。但实操惯性让大象在"白虎审查 PASS → 大象跑 review_gate → 大象 commit"模式里多转一道——既违反 gates.md 第 96 行（业务改动不应大象 commit），也浪费一道派工。
+- **症状**：
+  - 大象在白虎审查完后再跑一遍 `git add` + `scripts/review_gate.sh` + `git log` 2 件套
+  - 大象 commit message 是其他角色 skill 改动（如 `feat(skills): cron-health-watcher ...`），但 author=大象 profile
+  - 主公追问"白虎不是可以自行直接补 commit 吗"
+- **修法**：
+  - **白虎审查范围内低风险改动 → 白虎自驱**：白虎跑 review_gate（CODEX_REVIEW_PATHS + CODEX_REVIEW_AUTO_COMMIT_PATHS 限定）→ 白虎 commit → 白虎跑 2 件套 → 白虎向大象回传
+  - **大象元规则变更（AGENTS.md / rules/*.md / skills/devops/hermes-routing-brain SKILL.md / SOUL.md）→ 大象按 gates.md 第 96 行可收口 commit**
+  - **大象收到白虎 commit 回传后**：2 件套 + path 对账验证（防御性）+ 状态行汇报主公；**不**重跑 review_gate（已由白虎跑过）、**不** amend / reword 白虎 commit
+- **反例信号**（命中任一就要警觉）：
+  - 白虎 verdict=pass 后大象自己跑 `git add` + `scripts/review_gate.sh` + commit —— 业务改动违规
+  - commit message 用 `feat(skills):` / `fix(skills):` 等非大象自身 skill 前缀，但 author 仍是大象 —— 应改派白虎 commit
+  - "白虎审查+大象 commit"作为默认模式——必须改派白虎自驱
+- **实战背景**（2026-06-16 16:05）：主公在白虎一并审查 3 主题遗留改动 PASS 后，纠正"白虎不是可以自行直接补 commit 吗，不需要再转回大象"。当时大象已违规 commit 了 `7c228f6` / `155a9b8` / `751f770` 三个 commit，未 revert（已落盘）；但更新 Pitfall 48 + 本 Pitfall 49 强化规则，避免后续重复违规。
+- **与 Pitfall 42 的对比**：Pitfall 42（wiki 任务误派青龙）是**改派方向**；本 Pitfall 是**commit 主体归属**——两者都是大象违反 gates.md 的不同切面。
+
+
+## Pitfall 50：白虎调研 + 主公拍板 + 白虎全链路自驱实施（2026-06-16 17:00 实战）
+
+- **坑**：主公提功能增强要求（如"auto_evolution 编入 Wiki 时加中文翻译"），走默认流程"白虎调研 → 大象派青龙/青蛇实施"会让白虎成果被"重做"——白虎已经做了 90% 工作（调研 + 推荐路径 + 最小 diff 草案），派新角色实施意味着白虎 diff 草案被弃用、多转一道派工。
+- **症状**：
+  - 白虎给完整调研报告 + diff 草案 + 推荐路径
+  - 大象派青龙按 diff 草案实施（青龙可能再问"按白虎哪条建议改"，即使 brief 已写明）
+  - 整条链路多 1-2 道派工
+  - 白虎报告里 model 推荐 vs 实际派单时 model 不一致（细节漂移）
+- **修法——白虎 = 调研者 + 实施者 + 自驱 commit 主体全链路**：
+  1. **大象派白虎调研**（澄清后的精确指令——避免主公澄清前重派）→ 白虎给报告 + 推荐路径 + 最小 diff 草案
+  2. **主公拍板**（按白虎建议或改方向）
+  3. **白虎自驱实施**：白虎作为实施者，按 diff 草案 patch → 跑 review_gate（CODEX_REVIEW_PATHS + CODEX_REVIEW_AUTO_COMMIT_PATHS 限定 pathspec）→ commit
+  - "白虎调研 + 主公拍板 + 白虎全链路自驱实施"（**首次实战**：auto_evolution 中文翻译 2a2115b 主 commit + 4e9932e 自检自修 follow-up）——白虎实施 + 自检发现笔误 + 自驱修复，体现白虎"自检自修"能力
+  - **白虎现场决策权**：白虎可在报告推荐范围内现场决策（model / 路径细节），不需再问大象或主公（白虎报告"推荐 deepseek"实际 commit 用 `--profile baihu` → 不算违规，profile 委托比指定 model 更稳）
+  - **大象只做**：2 件套 + path 对账（防御性）+ 状态行汇报主公；**不**重跑 review_gate、**不**amend 白虎 commit、**不**commit 业务改动
+  - **反例信号**（命中其中任一就要警觉）：
+  - 白虎给 diff 草案后大象派青龙/青蛇重做 → 应白虎自驱实施（节省派工 + 保留白虎现场判断）
+  - 白虎实施 commit 后大象重跑 review_gate → 浪费（白虎已跑过）
+  - 白虎报告"用 model X"实际 commit 用 model Y → 不算违规，白虎现场决策权（profile 委托 / fallback 切换）
+  - 大象看到白虎实施后还想"再确认一下" → 多余，直接状态行汇报主公
+  - **实战背景**（2026-06-16 17:00）：主公指令"auto_evolution 编入 Wiki 时加中文翻译"。白虎调研 12KB / 248 行报告推荐路径 A（dispatcher 写 Wiki 前加 LLM 翻译步骤，low tier，1 文件 +15-20 行）。主公拍板"可以，按白虎建议落地"。白虎自驱实施 commit 链：
+    - `2a2115b` feat(cron): dispatcher 加中文翻译步骤（主 commit +12/-1）
+    - `4e9932e` fix(cron): 白虎自检发现 wiki 模板多余管道符（line 160 `|- follow_up_risks` 笔误），自驱修复（-1/-1）——**白虎"自检 + 自修"首次完整实战**
+  - **白虎 = 完整闭环执行角色**（边界扩展）：调研者 + 实施者 + 自检自修 + commit 主体（全链路自驱）——vs Pitfall 49 白虎只"审查 + commit"（白虎可能不是改动作者）
+  - **与 Pitfall 49 的对比**：
+    - Pitfall 49 = "白虎审查 + 自驱 commit"（白虎可能是改动作者也可能不是，主公未直接派白虎）
+    - Pitfall 50 = "白虎调研 + 主公拍板 + 白虎全链路自驱实施"（白虎必是改动作者，主公明确派白虎）
+    - Pitfall 50 是 Pitfall 49 的扩展（白虎边界从"审查+commit"扩展到"调研+实施+commit+自检自修"）
+  - **派工前澄清**：Pitfall 50 触发前，主公指令可能模糊（如"补一遍中文"——是中文审查？中文翻译？中文 prompt？）。**大象派白虎 v1 时应明确"先调研，列出 3 种可能解读 + 推荐 + 待主公拍板决策点"**，让主公澄清后白虎再执行 v2——避免"白虎 v1 调研错方向 → 重派"的成本。
+  - **派工前澄清**：Pitfall 50 触发前，主公指令可能模糊（如"补一遍中文"——是中文审查？中文翻译？中文 prompt？）。**大象派白虎 v1 时应明确"先调研，列出 3 种可能解读 + 推荐 + 待主公拍板决策点"**，让主公澄清后白虎再执行 v2——避免"白虎 v1 调研错方向 → 重派"的成本。
+
+
+## Pitfall 51a：派工后 2 件套发现越界 commit 的 5 步诊断（2026-06-16 实战）
+
+- **坑**：派工后大象跑 2 件套发现 brief 范围外 commit（"越界"），但 dispatcher 自报"Forbidden path audit: CLEAN"。大象无法判断：是 dispatcher 越界（要 revert）？是并行 dispatcher 合法派工（要接受）？是其它大象 session 派的？
+- **真实案例**（2026-06-16 huben-forward 软硬超时治理）：
+  - 大象派青龙（profile `qinglong`）跑 huben-forward 8 步方案
+  - 青龙 7 commit 全部命中 brief allowed paths；self-audit 自报"Forbidden path audit: CLEAN"
+  - 大象 2 件套 `git log --oneline -10` + `git show --stat --name-only` 实际发现 3 个越界 commit：
+    - `409347f` "Pitfall 48 强化白虎自驱 commit + 新增 Pitfall 49（gates 96 大象不提交业务改动铁律）" → 改 `skills/devops/hermes-routing-brain/SKILL.md` → OUTSIDE ALLOWED
+    - `230c13c` "Pitfall 49 配套 reference 落地（白虎自驱补全）" → 改 `routing-brain/SKILL.md` + `references/baihu-commit-autonomous-2026-06-16.md` → OUTSIDE ALLOWED
+    - `1b33724` "hermes-self-rules-mutation v1.2.0 加 P11/P12" → 改 `skills/devops/hermes-self-rules-mutation/SKILL.md` → **HIT FORBIDDEN**
+  - 3 commit 时间窗在青龙任务同一时段（08:35-08:42），commit message 字面提"白虎自驱补全"
+  - **结论**：3 越界 commit = 白虎在并行做 Pitfall 48/49/50 自驱实施（已有 Pitfall 50 实战背景验证）——不是 dispatcher 越界，是合法派工。`1b33724` 命中大象 brief forbidden path 也不构成 dispatcher 越界（白虎不知道大象 brief 写了什么）
+- **5 步诊断**（派工后 2 件套发现越界 commit 时必跑）：
+  1. **全量对账**：`git log --oneline -N` + 每个 commit `git show --stat --name-only`（**不**信 dispatcher self-audit）
+  2. **看 commit message 角色线索**：是否提"白虎"/"玄武"/"青龙 B"/"自驱补全"/"玄武补跑"/"reference 落地"等
+  3. **看 commit 时间窗**：是否和当前派工时间重叠（同一时段 → 可能是并行 dispatcher）
+  4. **判断归属**：(a) **同 dispatcher 越界**（派工 brief 没禁，但同 profile 顺手改） → revert + 派朱雀复盘；(b) **并行 dispatcher 各自派工**（commit message 自报其它角色） → 接受 + 留线索；(c) **其它大象 session**（commit message 不明） → 接受 + 看 author/profile 推断
+  5. **关键**：是否命中 forbidden path？命中 → **必须 flag 主公 + 决定是否 revert**——即使归属是并行 dispatcher，forbidden path 是大象层面的纪律要求
+- **修法——大象必做**：
+  - **不**信 dispatcher self-audit 的"CLEAN"——必须全量 git log 对账
+  - 越界 commit 大多是合法派工（白虎/青龙/玄武在并行执行各自任务），**不**默认 flag 越界 = 违规
+  - flag 主公时给"3 事实 + 1 选项"：越界 commit 列表（SHA / 路径 / 时间）/ 归属判断 / 是否命中 forbidden / 接受 vs revert
+- **反例信号**（命中其中任一就要警觉）：
+
+
+## Pitfall 51b：派工完成后发现阻塞项 → 先派朱雀后给 A/B/C（2026-06-16 实战）
+
+- **坑**：派工完成后大象发现阻塞项（如 CDP 9223 未监听），直接给主公 A/B/C/D 选项处理。**违反主公 2026-06-15 偏好"给选项前必先派朱雀给建议"**。
+- **真实案例**（2026-06-16 huben-forward 实战）：派青龙完成后发现 CDP 9223 阻塞 6-17 09:00 → 大象直接给 A/B/C/D 4 选项（启动 CDP / 加 env / 改代码 / 暂不收口）→ 违反"先朱雀后选项"。
+- **后续解决**（2026-06-16 13:08）：主公直接打开浏览器（--remote-debugging-port=9230），指令"做持久化"→ 改 `run_forward_zsjx.sh` 设 `FORWARD_BROWSER_CDP_URL=http://127.0.0.1:9230`。**主公已决策时不派朱雀**，详见 `references/huben-cdp-browser-channel-2026-06-16.md`。
+- **纠正**：**任何阻塞项需要主公选 A/B/C 时，先派朱雀给推荐方案**。即使是"运维动作"（启动端口 / 加 env var / 改代码 / 加 wrapper）也派朱雀——因为：
+  - 朱雀可以判断"这是运维还是治理"（CDP 9223 是外部启还是 forward 脚本自启？）
+  - 避免大象越界（不知道 CDP 是谁启的、forward 脚本是否自启就给选项 = 不专业）
+  - 朱雀方案回来后默认按 `rules/routing.md` 落地（主公 2026-06-15 选 A）
+- **修法——派工完成后发现阻塞项**：
+  - **先派朱雀调研（不要直接给 A/B/C）**
+  - 朱雀 brief 模板（精简）：
+    ```
+    ## 派工 — 朱雀
+    ### 任务：阻塞项 — <X>
+    ### 角色与通道：朱雀 zhuque / 方案 / delegate_task
+    ### 边界：只给建议不执行 / 不动业务文件
+    ### 验证：推荐方案 + A/B/C 选项 + 推荐执行 Brief
+    ### 回传：推荐方案 + 推荐执行 Brief
+    ```
+  - 朱雀方案回来后再给主公（朱雀建议 = 默认选项，不接受主公再选）
+- **例外**（不需要派朱雀）：
+  - 主公已经显式给指令（"用 X 方法修"/"直接做 Y"）
+  - 明显的基础设施问题（磁盘满 / 进程僵死 / 网络断）→ 大象直接报主公
+  - 选项已经在原派工 brief 里（朱雀已给）
+- **Brief 模板必加段**（朱雀派工）：派工 brief 必须显式问"前置条件假设与处置"，让朱雀给出处置（不仅是诊断）：
+  ```
+  ### 前置条件假设与处置（朱雀派工必填）
+  - 凭证/CDP/进程等外部依赖不在监听/过期时怎么办？
+  - 环境变量缺失时 fallback 是什么？
+  - 阻塞项出现时（基础设施/凭证/前置失败）怎么 abort 不污染？
+  ```
+- **反例**（huben-forward）：派朱雀 brief 只问"根因+方案"，没问"CDP 9223 不在听怎么办 / 凭证过期怎么办 / 进程不在怎么办"等**前置条件假设处置**。导致派青龙后才发现 → 大象直接给 A/B/C → 违反"先朱雀后选项"。
+- **修法（补救）**：发现阻塞项后立即派朱雀补 brief，brief 包含"前置条件 + 主公偏好背景 + 已有方案选项"。朱雀 5-10 分钟出推荐 → 大象再给主公。
+- **例外**：主公直接指令（"用 X"/"做持久化"）→ 直做，不派朱雀。
+
+
+## Pitfall 52：白虎 dispatcher 默认 repo 错配 → commit 落到 NousResearch 上游（2026-06-16 实战）
+
+- **坑**：`hermes_dispatch_brief.py` 用 subprocess 跑 `hermes --profile <p> --cli --yolo -z <brief>`，dispatcher 进程**没有强制 cwd**——白虎的 LLM 接收 brief 后，如果 brief 没显式写 `cd /Users/loyuran/.hermes`，白虎会按**默认 cwd** 操作，而默认 cwd 可能是 `/Users/loyuran/hermes-agent`（NousResearch 上游仓库，**绝对不能 commit**）。
+- **症状**：
+  - 白虎报告"任务完成 + commit hash `abc123`"
+  - 大象 2 件套 path 抽查：`git show <sha> --name-only` 在 `~/.hermes` 仓库**找不到**这个 hash
+  - 白虎报告里写 "repo=/Users/loyuran/hermes-agent"
+  - 实际改动落到了 NousResearch 上游仓库（**高风险**：污染上游）
+- **真实案例**（2026-06-16 17:50 加 .gitignore 行）：
+  - 白虎 v3.1 dispatcher 跑完报告 commit `24e9caa` ✅
+  - 大象 2 件套 `git show 24e9caa` 报 "fatal: bad object"
+  - 实际 `~/.hermes/.gitignore` 完全没改
+  - commit 落到了 `~/hermes-agent/`（白虎 dispatcher 默认 cwd）
+- **修法**——派白虎到 `~/.hermes` 时 brief **必须**显式写 `cd ~/.hermes`（**不要 hard-code `/Users/loyuran/.hermes`**——home path 拼写易错，2026-06-17 实战写 `/Users/loyuran` 但实际是 `/Users/loyuruan`）：
+  ```markdown
+  1. **cd ~/.hermes**（**强制**，不是默认 home；用 `~` 别用绝对路径防 home 拼写错）
+  2. ...
+  ```
+- **大象 2 件套 path 抽查是这道防御的唯一保险**：
+  - 件套 1：白虎角色汇报（commit hash + 主题 + tier + verdict）
+  - 件套 2：`git show <sha> --name-only --format=` 在 `~/.hermes` 仓库**实际验证**——bad object 立即 flag
+- **反例信号**（命中其中任一就要警觉 dispatcher 错配）：
+  - 白虎报告里出现 "repo=/Users/loyuran/hermes-agent" 或 "/Users/loyuran" 之外的路径
+  - `git show <sha>` 报 "fatal: bad object"
+  - 白虎报告的 hash 在 `~/.hermes` git log 找不到
+  - 实际 `.gitignore` / SKILL.md 等文件**没改动**但白虎报"已 commit"
+- **可推广到所有 profile**：派**任何 profile**（青龙/玄武/朱雀）跑 `~/.hermes` 仓库改动时，brief 都应显式 `cd /Users/loyuran/.hermes`——dispatcher 默认 cwd 不可信。
+
+
