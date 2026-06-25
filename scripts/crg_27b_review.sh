@@ -4,6 +4,7 @@
 # 白虎审查引擎统一（2026-06-24）：替代原 opencode_review_gate.sh 的纯静态检查。
 # 用 code-review-graph 的 detect-changes 拿图谱证据（受影响函数/风险评分/测试缺口），
 # 加上改动 diff，喂给本地 27B（qwen27b @ Ollama 11434，关思考）做审查。
+# 不再保留 opencode 回退路径（2026-06-25 清理）。
 #
 # 输出契约（和 glm_review.sh 一致，review_gate.sh 解析最后一行 verdict JSON）：
 #   {"verdict":"PASS|PASS_WITH_NOTE|FAIL","reasons":["..."],"risks":["..."]}
@@ -204,25 +205,6 @@ except Exception:
   printf '%s' "$json_line"
 }
 
-# === Fallback：27B 不可用时退回静态检查 ===
-
-fallback_static_review() {
-  if [[ ! -x "$SCRIPT_DIR/opencode_review_gate.sh" ]]; then
-    echo '{"verdict":"FAIL","reasons":["27B unavailable and static reviewer missing"],"risks":["review unavailable"]}'
-    return 1
-  fi
-  echo ">>> 27B unavailable, falling back to static checks (opencode_review_gate.sh)..." >&2
-  local out result=0
-  out="$("$SCRIPT_DIR/opencode_review_gate.sh" 2>&1)" || result=$?
-  echo "$out" >&2
-  if [[ "$result" -eq 0 ]]; then
-    echo '{"verdict":"PASS","reasons":["static checks passed (27B fallback)"],"risks":[]}'
-  else
-    echo '{"verdict":"FAIL","reasons":["static checks failed (27B fallback)"],"risks":["see opencode_review_gate output"]}'
-  fi
-  return "$result"
-}
-
 # === Main ===
 
 main() {
@@ -247,10 +229,10 @@ main() {
   local full_payload="${crg_evidence}${diff_payload}"
 
   # 检查 27B 端点可达
-  if ! curl -sf --max-time 5 "$OLLAMA_ENDPOINT/models" -H "Authorization: Bearer $OLLAMA_KEY" >/dev/null 2>&1; then
-    echo ">>> 27B endpoint unavailable ($OLLAMA_ENDPOINT), using static fallback..." >&2
-    fallback_static_review
-    return $?
+  if ! curl -sf --max-time 5 "$OLLAMA_ENDPOINT/models" -H "Authorization: Bearer *** >/dev/null 2>&1; then
+    echo "CRG+27B Review: FAILED (27B endpoint unavailable at $OLLAMA_ENDPOINT)" >&2
+    echo '{"verdict":"FAIL","reasons":["27B endpoint unavailable"],"risks":["review unavailable"]}'
+    return 1
   fi
 
   echo ">>> CRG + 27B Review (low/medium tier)..."

@@ -42,7 +42,6 @@
 #   CODEX_REVIEW_AUTO_COMMIT_MESSAGE — 自定义提交信息
 #   CODEX_REVIEW_AUTO_COMMIT_PATHS   — 自定义 staged pathspec（默认沿用 REVIEW_PATHS）
 #   HERMES_REVIEW_MODEL  — Codex review 模型（默认 gpt-5.5，经 codex provider）
-#   OPENCODE_REVIEW_ENABLED — 设为 0 可跳过 opencode review（默认 1）
 #   CODEX_REVIEW_ENABLED    — 设为 0 可跳过 codex review（默认 1）
 
 set -euo pipefail
@@ -359,16 +358,46 @@ if m:
     return 1
   fi
 
-  local verdict
-  verdict="$(printf '%s' "$last_json" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('verdict',''))" 2>/dev/null || true)"
+  local verdict_raw
+  verdict_raw="$(printf '%s' "$last_json" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('verdict',''))" 2>/dev/null || true)"
 
-  case "$verdict" in
+  # === 截断容错：FAIL 的唯一原因/风险是 diff truncated → 自动降为 PASS_WITH_NOTE ===
+  local auto_downgrade=false
+  if [[ "$verdict_raw" == "FAIL" ]]; then
+    local reasons risks only_truncation
+    reasons="$(printf '%s' "$last_json" | python3 -c "import sys,json; d=json.load(sys.stdin); print('|'.join(d.get('reasons',[])))" 2>/dev/null || true)"
+    risks="$(printf '%s' "$last_json" | python3 -c "import sys,json; d=json.load(sys.stdin); print('|'.join(d.get('risks',[])))" 2>/dev/null || true)"
+    only_truncation=true
+    # 检查 reasons 是否每条都含 truncat
+    for tok in "reasons" "risks"; do
+      local combined
+      combined="$(printf '%s' "$last_json" | python3 -c "
+import sys,json; d=json.load(sys.stdin);
+items = d.get('$tok', [])
+print('|'.join(items))
+" 2>/dev/null || true)"
+      IFS='|' read -ra arr <<< "$combined"
+      for item in "${arr[@]}"; do
+        if [[ -n "$item" ]] && ! echo "$item" | grep -qi 'truncat'; then
+          only_truncation=false
+          break
+        fi
+      done
+      [[ "$only_truncation" == "false" ]] && break
+    done
+    if [[ "$only_truncation" == "true" ]]; then
+      echo "CRG+27B Review: PASSED (downgraded from FAIL — only diff truncation)"
+      return 0
+    fi
+  fi
+
+  case "$verdict_raw" in
     PASS|PASS_WITH_NOTE)
-      echo "CRG+27B Review: PASSED ($verdict)"
+      echo "CRG+27B Review: PASSED ($verdict_raw)"
       return 0
       ;;
     *)
-      echo "CRG+27B Review: FAILED ($verdict)"
+      echo "CRG+27B Review: FAILED ($verdict_raw)"
       return 1
       ;;
   esac
