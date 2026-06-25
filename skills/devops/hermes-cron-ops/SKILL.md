@@ -316,7 +316,7 @@ python3 -m skills.rainevo.cli crystallize \
   --conclusions "1.<关键认知 1>;2.<关键认知 2>;3.<关键认知 3>;4.<关键认知 4>;5.<关键认知 5>" \
   --domain infra
 
-# 步 2 + 3: auto_confirm + retry_pending（routing-brain Pitfall 54 三步管道）
+# 步 2 + 3: auto_confirm + retry_pending（routing-brain Pitfall 54 三步管道，详见 hermes-routing-brain/references/dispatch-error-pitfalls-2026-06-25.md）
 python3 -m skills.rainevo.cli auto_confirm
 python3 -m skills.rainevo.cli retry_pending
 ```
