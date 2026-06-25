@@ -332,6 +332,14 @@ def main(argv: list[str] | None = None) -> int:
     p_clean_stock.add_argument("--compiled-root", type=Path)
     p_clean_stock.add_argument("--dry-run", action="store_true")
 
+    p_sync = sub.add_parser("sync-themes",
+                            help="sync stock concept theme tags from tushare into 个股分析 frontmatter")
+    p_sync.add_argument("--apply", action="store_true", help="write changes (default: dry-run)")
+    p_sync.add_argument("--refresh-cache", action="store_true",
+                        help="force re-fetch tushare (default: reuse cache)")
+    p_sync.add_argument("--only", nargs="+", metavar="FILE", help="only process these files (debug)")
+    p_sync.add_argument("--json", action="store_true", help="output report as JSON")
+
     args, unknown_args = parser.parse_known_args(argv)
 
     if args.command == "collect":
@@ -423,6 +431,22 @@ def main(argv: list[str] | None = None) -> int:
         )
         _print_json(result)
         return 0
+
+    if args.command == "sync-themes":
+        if unknown_args:
+            parser.error(f"unrecognized arguments for sync-themes: {' '.join(unknown_args)}")
+        from .sync_stock_themes import main as sync_themes_main
+
+        cli = []
+        if args.apply:
+            cli.append("--apply")
+        if args.refresh_cache:
+            cli.append("--refresh-cache")
+        if args.only:
+            cli.extend(["--only", *args.only])
+        if args.json:
+            cli.append("--json")
+        return sync_themes_main(cli)
 
     if args.command in LEGACY_BACKED_COMMANDS:
         return _call_python(_rainevo_script_path(LEGACY_BACKED_COMMANDS[args.command]), unknown_args)
