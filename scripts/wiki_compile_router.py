@@ -24,6 +24,12 @@ VALID_TIERS = ("parallel", "high")
 TIER_RANK = {"parallel": 0, "high": 1}
 # Top N% hardest jobs go to 玄武 (DeepSeek); rest goes to Xunfei+OpenRouter parallel
 HIGH_TIER_PERCENT = 10
+# Absolute score floor for high tier: a job in the top N% is only routed to the
+# (slower, costlier) 玄武 tier when its difficulty score is at least this high.
+# Without it, a batch of uniformly-easy jobs still forces ~10% onto 玄武.
+# Calibrated against score_job_difficulty: 50 ≈ a mid-size raw + one risk marker
+# or a moderately large existing compiled page; below this, parallel is enough.
+HIGH_TIER_MIN_SCORE = 50
 PLAN_VERSION = 1
 LOCK_STALE_SECONDS = 6 * 60 * 60
 
@@ -54,7 +60,18 @@ TIERS: dict[str, TierConfig] = {
         model_chain="xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash",
         max_jobs=6,
         timeout_seconds=2400,
-        # Xunfei thinking OFF (~2.6s/job), handles 90% of workload
+        # Race all three models in parallel and take the first successful result.
+        # Why: the chain is normally serial (call_with_fallback), so a slow
+        # primary blocks every job. Observed 2026-06-25: xunfei avg 34s/job vs
+        # deepseek 8s/job, both 100% success — racing avoids waiting on the
+        # slow one. Same model set as the serial chain, so quality is
+        # equivalent (any successful result is accepted); only latency improves.
+        parallel_models=(
+            "xunfei/astron-code-latest",
+            "zai/glm-4.7",
+            "deepseek/deepseek-v4-flash",
+        ),
+        parallel_timeout_seconds=240,
     ),
     "high": TierConfig(
         label="xuanwu-deepseek",
@@ -316,35 +333,24 @@ def classify_jobs_batch_with_xunfei(
     # Sort by difficulty descending
     scored.sort(key=lambda x: x[1], reverse=True)
 
-    # Top HIGH_TIER_PERCENT% → high, rest → parallel
+    # Top HIGH_TIER_PERCENT% are *candidates* for high tier, but only those that
+    # also clear HIGH_TIER_MIN_SCORE actually go to 玄武. This prevents routing
+    # easy jobs to the slower/costlier tier just to fill a percentile quota.
     high_count = max(1, int(len(scored) * HIGH_TIER_PERCENT / 100))
     tiers = ["parallel"] * len(job_groups)
-    for idx, _score in scored[:high_count]:
-        tiers[idx] = "high"
+    high_actual = 0
+    for idx, score in scored[:high_count]:
+        if score >= HIGH_TIER_MIN_SCORE:
+            tiers[idx] = "high"
+            high_actual += 1
 
     print(f"[wiki_compile_router] scored {len(scored)} groups: "
           f"parallel={tiers.count('parallel')} high={tiers.count('high')} "
-          f"(top {HIGH_TIER_PERCENT}% → 玄武)",
+          f"(top {HIGH_TIER_PERCENT}% candidates, {high_actual} cleared "
+          f"min_score={HIGH_TIER_MIN_SCORE} → 玄武)",
           file=sys.stderr)
 
     return tiers
-
-
-def _classify_group_with_score(
-    group: list[dict[str, Any]],
-    domain: str,
-    source: SourceConfig,
-    top_n_percent: int = HIGH_TIER_PERCENT,
-) -> str:
-    """Score-based: top N% hardest → high, rest → parallel."""
-    scored: list[tuple[int, float]] = []
-    for idx, job in enumerate(group):
-        s = score_job_difficulty(job, domain=domain, source=source)
-        scored.append((idx, s))
-    scored.sort(key=lambda x: x[1], reverse=True)
-    # For a single group, always return parallel unless it has high-risk markers
-    # Batch routing handles percentile across ALL groups
-    return "parallel"
 
 
 def route_jobs_by_difficulty(
@@ -352,7 +358,6 @@ def route_jobs_by_difficulty(
     *,
     domain: str,
     source: SourceConfig,
-    use_xunfei_classifier: bool = True,
 ) -> dict[str, list[dict[str, Any]]]:
     grouped: dict[str, list[dict[str, Any]]] = {}
     for job in jobs:
@@ -570,7 +575,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-note", dest="include_note", action="store_false")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--plan-only", action="store_true")
-    parser.add_argument("--no-xunfei", action="store_true", help="Skip Xunfei classifier, use heuristic only")
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -603,9 +607,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 jobs = scan.pop("jobs")
                 scans.append({**scan, "job_count": len(jobs)})
-                use_xunfei = not args.no_xunfei
                 for tier, routed_jobs in route_jobs_by_difficulty(
-                    jobs, domain=domain, source=source, use_xunfei_classifier=use_xunfei
+                    jobs, domain=domain, source=source
                 ).items():
                     if routed_jobs:
                         routed[tier].setdefault((domain, source.label), []).extend(routed_jobs)
