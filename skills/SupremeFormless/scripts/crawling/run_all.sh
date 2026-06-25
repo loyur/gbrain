@@ -721,10 +721,12 @@ if ((enricher_rc != 0)); then
     echo "⚠️ report_fulltext_enricher (cached) exit=$enricher_rc (non-blocking, 16:30 cron will retry)" | tee -a "$enricher_logfile"
 fi
 
-# ── Post-crawl: batch preprocess (non-blocking, xunfei backend) ──
-# 仅当 SF_CRAWLER_PREPROCESS_ENABLED=0（即采集阶段跳过了 preprocess）时才触发
-# timeout 600s（10 分钟，讯飞远比 27B 快，100 条足够）
-if [[ "${SF_CRAWLER_PREPROCESS_ENABLED:-1}" == "0" ]]; then
+# ── Post-crawl: batch preprocess (DISABLED 2026-06-25) ──
+# 主公决定取消入库前 LLM 预处理，改由 Wiki 编译任务直接处理。
+# 分类路由改为依赖关键词规则 + stock_codes 兜底（classify_finance_category fallback）。
+# 恢复预处理设环境变量 SF_RESUME_PREPROCESS=1，并取消下方 guard 注释。
+# 原逻辑：仅当 SF_CRAWLER_PREPROCESS_ENABLED=0 时跑 preprocess_batch.py（xunfei，100条/10分钟）
+if [[ "${SF_RESUME_PREPROCESS:-0}" == "1" && "${SF_CRAWLER_PREPROCESS_ENABLED:-1}" == "0" ]]; then
     preprocess_logfile="$LOG_DIR/preprocess_batch_${TS}.log"
     echo ""
     echo "🧠 preprocess_batch $(date)" | tee "$preprocess_logfile"

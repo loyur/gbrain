@@ -787,13 +787,13 @@
     {
       "id": "huben-forward-regular",
       "name": "虎贲发帖-常规轮",
-      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-23/2 * * *`，时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
+      "description": "【中文注释】虎贲发帖-常规轮：知识星球采集/转发；启用；执行角色 青龙(qinglong)；调度 cron `0 7-23 * * *`（每小时整点），时区 Asia/Shanghai；payload 类型 `agentTurn`（确定性 exec）。",
       "enabled": true,
       "createdAtMs": 1780533668881,
       "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
-        "expr": "0 7-23/2 * * *",
+        "expr": "0 7-23 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1080,8 +1080,8 @@
     {
       "id": "aa0a51e3-39e9-4772-9cdc-a6d77441a163",
       "name": "爬虫-金斧头离峰补预处理",
-      "description": "爬虫-金斧头离峰补预处理：只补未预处理记录，不触发常规全源爬取。",
-      "enabled": true,
+      "description": "爬虫-金斧头离峰补预处理：只补未预处理记录，不触发常规全源爬取。【已停用 2026-06-25：取消入库前 LLM 预处理，改由 Wiki 编译直接处理。恢复用 hermes cron resume】",
+      "enabled": false,
       "createdAtMs": 1780966152721,
       "agentId": "qinglong",
       "schedule": {
