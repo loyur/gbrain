@@ -618,6 +618,41 @@ def get_volume_profile(
     return "温和放量"
 
 
+def save_position_cycle(conn: psycopg2.extensions.connection, cycle: dict[str, Any]) -> None:
+    """将分析完成的闭仓周期 upsert 到 stock_position_cycles"""
+    with conn.cursor() as cur:
+        cur.execute("""
+            INSERT INTO public.stock_position_cycles
+                (ts_code, name, open_date, close_date, lot_seq,
+                 hold_days, buy_quantity, sell_quantity,
+                 buy_amount, sell_amount, pnl_pct, pnl_category,
+                 market_label, sector_heat, pattern, volume_profile,
+                 source_buy_id, source_sell_id, uncertain_match)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (ts_code, open_date, close_date, lot_seq)
+            DO UPDATE SET
+                name = EXCLUDED.name, hold_days = EXCLUDED.hold_days,
+                buy_quantity = EXCLUDED.buy_quantity, sell_quantity = EXCLUDED.sell_quantity,
+                buy_amount = EXCLUDED.buy_amount, sell_amount = EXCLUDED.sell_amount,
+                pnl_pct = EXCLUDED.pnl_pct, pnl_category = EXCLUDED.pnl_category,
+                market_label = EXCLUDED.market_label, sector_heat = EXCLUDED.sector_heat,
+                pattern = EXCLUDED.pattern, volume_profile = EXCLUDED.volume_profile,
+                source_buy_id = EXCLUDED.source_buy_id, source_sell_id = EXCLUDED.source_sell_id,
+                uncertain_match = EXCLUDED.uncertain_match
+        """, (
+            cycle["ts_code"], cycle.get("name", ""), cycle["open_date"], cycle["close_date"],
+            cycle.get("lot_seq", 1), cycle.get("hold_days"),
+            cycle.get("buy_quantity"), cycle.get("sell_quantity"),
+            cycle.get("buy_amount"), cycle.get("sell_amount"),
+            cycle.get("pnl_pct"), cycle.get("pnl_category"),
+            cycle.get("market_label"), cycle.get("sector_heat"),
+            cycle.get("pattern"), cycle.get("volume_profile"),
+            cycle.get("source_buy_id"), cycle.get("source_sell_id"),
+            cycle.get("uncertain_match", False),
+        ))
+    conn.commit()
+
+
 def analyze_cycle(
     conn: psycopg2.extensions.connection, cycle_info: dict[str, Any]
 ) -> dict[str, Any]:
@@ -640,4 +675,6 @@ def analyze_cycle(
     enriched["volume_profile"] = get_volume_profile(
         conn, enriched["ts_code"], enriched["open_date"], enriched["close_date"]
     )
+    # Phase 1: 自动持久化到 stock_position_cycles
+    save_position_cycle(conn, enriched)
     return enriched

@@ -101,8 +101,59 @@ CONTINUOUS_FEATURE_NAMES = [
     "quality_bonus",
     "sector_heat",
     *TECHNICAL_FEATURE_NAMES,
+    "hold_days",          # 新增：持仓天数
+    "buy_amount_ratio",   # 新增：买入量/20日均量
 ]
 CONTINUOUS_FEATURE_COUNT = len(CONTINUOUS_FEATURE_NAMES)
+
+# Phase 4: 校准表 SQL
+CALIBRATION_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS public.stock_pnl_score_calibration (
+    id SERIAL PRIMARY KEY,
+    ts_code VARCHAR(20) NOT NULL,
+    trade_date VARCHAR(8) NOT NULL,
+    predicted_score NUMERIC(6,2) NOT NULL,
+    predicted_level VARCHAR(10) NOT NULL,
+    predicted_prototype VARCHAR(10) NOT NULL,
+    actual_pnl_pct NUMERIC(8,4),
+    actual_category VARCHAR(10),
+    close_date VARCHAR(8),
+    hold_days INT,
+    created_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE (ts_code, trade_date)
+);
+"""
+
+
+def _ensure_calibration_table(conn: psycopg2.extensions.connection) -> None:
+    """确保校准表存在。"""
+    with conn.cursor() as cur:
+        cur.execute(CALIBRATION_TABLE_SQL)
+    conn.commit()
+
+
+def query_calibration_report(conn: psycopg2.extensions.connection) -> list[dict[str, Any]]:
+    """统计校准表中预测 vs 实盘的偏差率与准确率分组报表。"""
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT
+                COUNT(*) AS total_samples,
+                COUNT(actual_pnl_pct) AS matched_samples,
+                ROUND(AVG(ABS(predicted_score - COALESCE(actual_pnl_pct, 0)))::numeric, 4) AS avg_abs_deviation,
+                ROUND(
+                    AVG(CASE
+                        WHEN actual_pnl_pct IS NOT NULL
+                         AND ((predicted_prototype = 'profit' AND actual_pnl_pct > 10)
+                           OR (predicted_prototype = 'swing' AND actual_pnl_pct BETWEEN -10 AND 10)
+                           OR (predicted_prototype = 'loss' AND actual_pnl_pct < -10))
+                        THEN 1.0 ELSE 0.0
+                    END)::numeric, 4
+                ) AS category_accuracy
+            FROM public.stock_pnl_score_calibration
+        """)
+        columns = [desc[0] for desc in cur.description]
+        return [dict(zip(columns, row)) for row in cur.fetchall()]
+
 
 _CODE_CACHE: dict[str, str] = {}
 _LATEST_TRADE_DATE_CACHE: dict[str, str] = {}
@@ -111,7 +162,7 @@ _PNL_FACTOR_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 _WINDOW_FACTOR_CACHE: dict[tuple[str, str, str], dict[str, Any]] = {}
 _TECHNICAL_FEATURE_CACHE: dict[tuple[str, str], dict[str, Optional[float]]] = {}
 _PROTOTYPE_MODEL_CACHE: Optional[dict[str, Any]] = None
-_PROTOTYPE_MODEL_CACHE_VERSION = 2
+_PROTOTYPE_MODEL_CACHE_VERSION = 3
 _PROTOTYPE_MODEL_CACHE_PATH = Path(__file__).resolve().parent / ".cache" / "prototype_model.json"
 
 
@@ -433,6 +484,8 @@ def _build_feature_vector(
     pattern: str,
     volume_profile: str,
     technical_features: Optional[dict[str, Optional[float]]] = None,
+    hold_days: Optional[float] = 20.0,
+    buy_amount_ratio: Optional[float] = 0.5,
 ) -> list[float]:
     technical_features = technical_features or {}
     continuous = [
@@ -445,6 +498,8 @@ def _build_feature_vector(
             _safe_float(technical_features.get(name), 0.0)
             for name in TECHNICAL_FEATURE_NAMES
         ],
+        float(hold_days if hold_days is not None else 20.0),
+        float(buy_amount_ratio if buy_amount_ratio is not None else 0.5),
     ]
     return [
         *continuous,
@@ -468,6 +523,8 @@ def _feature_vector_payload(
     pattern: str,
     volume_profile: str,
     technical_features: Optional[dict[str, Optional[float]]] = None,
+    hold_days: Optional[float] = 20.0,
+    buy_amount_ratio: Optional[float] = 0.5,
 ) -> dict[str, Any]:
     technical_features = technical_features or {}
     return {
@@ -481,6 +538,8 @@ def _feature_vector_payload(
                 name: _round_optional(technical_features.get(name))
                 for name in TECHNICAL_FEATURE_NAMES
             },
+            "hold_days": None if hold_days is None else round(float(hold_days), 2),
+            "buy_amount_ratio": None if buy_amount_ratio is None else round(float(buy_amount_ratio), 6),
         },
         "categorical": {
             "pattern": str(pattern),
@@ -547,6 +606,30 @@ def _apply_zscore(
     return normalized
 
 
+def _fetch_avg_volume_20d(
+    conn: psycopg2.extensions.connection, ts_code: str, trade_date: str
+) -> float:
+    """查询指定日期前 20 个交易日的平均成交量。"""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT AVG(vol)
+            FROM (
+                SELECT vol
+                FROM public.stock_daily
+                WHERE ts_code = %s
+                  AND trade_date <= %s
+                  AND vol IS NOT NULL
+                ORDER BY trade_date DESC
+                LIMIT 20
+            ) t
+            """,
+            (ts_code, trade_date),
+        )
+        row = cur.fetchone()
+    return float(row[0]) if row and row[0] is not None else 0.0
+
+
 def _historical_row_to_feature_row(
     conn: psycopg2.extensions.connection,
     cycle: dict[str, Any],
@@ -567,6 +650,13 @@ def _historical_row_to_feature_row(
     volume_profile = str(cycle.get("volume_profile") or "温和放量")
     technical_features = _fetch_buy_point_technical_features(conn, ts_code, signal_date)
 
+    # Phase 3: 计算新增特征 hold_days 和 buy_amount_ratio
+    hold_days = float(cycle.get("hold_days") or 20)
+    buy_amount = float(cycle.get("buy_amount") or 0)
+    # 从 stock_daily 算 20 日均量作为分母
+    avg_volume_20d = _fetch_avg_volume_20d(conn, ts_code, signal_date)
+    buy_amount_ratio = buy_amount / (avg_volume_20d * 20) if avg_volume_20d > 0 else 0.5
+
     vector = _build_feature_vector(
         trend_score=trend_score,
         crowding_penalty=crowding_penalty,
@@ -576,6 +666,8 @@ def _historical_row_to_feature_row(
         pattern=pattern,
         volume_profile=volume_profile,
         technical_features=technical_features,
+        hold_days=hold_days,
+        buy_amount_ratio=buy_amount_ratio,
     )
     return {
         "ts_code": ts_code,
@@ -606,6 +698,27 @@ def _prototype_model_cache_key(conn: psycopg2.extensions.connection) -> dict[str
         "sell_trade_count": int(row[0] or 0),
         "max_sell_trade_date": str(row[1] or ""),
     }
+
+
+def _count_persisted_cycles(conn: psycopg2.extensions.connection) -> int:
+    """统计 stock_position_cycles 表中的记录数（表不存在则返回 0）。"""
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM public.stock_position_cycles")
+            row = cur.fetchone()
+        return int(row[0]) if row else 0
+    except Exception:
+        # 表尚未创建时容错返回 0
+        return 0
+
+
+def _count_prototype_cycles(conn: psycopg2.extensions.connection) -> int:
+    """从缓存模型读取 increment_count，fallback 到 sample_size。"""
+    cache_key = _prototype_model_cache_key(conn)
+    cached = _load_prototype_model_from_disk(cache_key)
+    if cached:
+        return int(cached.get("increment_count", cached.get("sample_size", 0)))
+    return 0
 
 
 def _load_prototype_model_from_disk(cache_key: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -639,18 +752,110 @@ def _save_prototype_model_to_disk(cache_key: dict[str, Any], model: dict[str, An
     tmp_path.replace(_PROTOTYPE_MODEL_CACHE_PATH)
 
 
-def _build_prototype_model(conn: psycopg2.extensions.connection) -> dict[str, Any]:
+def _welford_update(
+    existing_mean: float, existing_var: float, existing_count: int, new_value: float
+) -> tuple[float, float, int]:
+    """Welford 在线均值/方差更新。返回 (new_mean, new_var, new_count)"""
+    count = existing_count + 1
+    delta = new_value - existing_mean
+    new_mean = existing_mean + delta / count
+    delta2 = new_value - new_mean
+    new_var = existing_var + delta * delta2
+    return new_mean, new_var, count
+
+
+def _fetch_unprocessed_cycles(
+    conn: psycopg2.extensions.connection, processed_count: int
+) -> list[dict[str, Any]]:
+    """获取已持久化但尚未增量吸收的 cycle。"""
+    all_cycles = _iter_persisted_cycles(conn)
+    if len(all_cycles) <= processed_count:
+        return []
+    return all_cycles[processed_count:]
+
+
+def _incremental_update_prototype(
+    conn: psycopg2.extensions.connection,
+    new_cycle: dict[str, Any],
+    model: dict[str, Any],
+) -> None:
+    """用一条新 cycle 增量更新原型模型（Welford 在线算法）。"""
+    import traceback
+    try:
+        # 1. 计算新 cycle 的 feature vector
+        feature_row = _historical_row_to_feature_row(conn, new_cycle)
+        if feature_row.get("factor_error"):
+            return  # 因子缺失的数据跳过
+
+        vector = feature_row["vector"]
+        group = feature_row["group"]
+
+        # 2. 应用 zscore 参数
+        normalized_vector = _apply_zscore(vector, model.get("zscore_params", {}))
+
+        # 3. 检查分组是否存在
+        if group not in model["centroids"]:
+            return
+
+        # 4. Welford 更新 centroid
+        existing_centroid = model["centroids"][group]
+        existing_count = model["group_counts"][group]
+
+        for i in range(len(existing_centroid)):
+            new_mean, _, _ = _welford_update(
+                existing_centroid[i],
+                0,  # var 不追踪
+                existing_count,
+                normalized_vector[i],
+            )
+            model["centroids"][group][i] = new_mean
+
+        # 5. 更新 max_distance（取 max(现有, 新距离)）
+        dist = _euclidean_distance(normalized_vector, model["centroids"][group])
+        model["max_distances"][group] = max(model["max_distances"][group], dist)
+
+        # 6. 更新 group_counts + increment_count
+        model["group_counts"][group] = existing_count + 1
+        model["sample_size"] = model.get("sample_size", 0) + 1
+        model["increment_count"] = model.get("increment_count", 0) + 1
+
+    except Exception:
+        # 容错：增量更新失败不影响评分主流程
+        warnings.warn(f"[incremental_update] failed for {new_cycle.get('ts_code')}: {traceback.format_exc()}")
+
+
+def _full_rebuild_prototype(
+    conn: psycopg2.extensions.connection, cache_key: dict[str, Any]
+) -> dict[str, Any]:
+    """全量重建原型模型。
+
+    优先从 stock_position_cycles 读取持久化周期；若资料不足 10 笔或分组不完整，
+    回退到 FIFO 遍历 stock_trades 以兼容到全量迁移中间的过渡期。
+    """
     global _PROTOTYPE_MODEL_CACHE
-    if _PROTOTYPE_MODEL_CACHE is not None:
-        return _PROTOTYPE_MODEL_CACHE
 
-    cache_key = _prototype_model_cache_key(conn)
-    cached_model = _load_prototype_model_from_disk(cache_key)
-    if cached_model is not None:
-        _PROTOTYPE_MODEL_CACHE = cached_model
-        return _PROTOTYPE_MODEL_CACHE
+    cycles = _iter_persisted_cycles(conn)
+    # 检查分组完整性：至少需要 profit / swing / loss 三个组各有数据
+    pnl_pcts = [float(c.get("pnl_pct") or 0) for c in cycles]
+    has_profit = any(p > 10 for p in pnl_pcts)
+    has_loss = any(p < -10 for p in pnl_pcts)
+    has_swing = any(-10 <= p <= 10 for p in pnl_pcts)
 
-    cycles = _iter_historical_cycles(conn)
+    if len(cycles) < 10 or not (has_profit and has_loss and has_swing):
+        # 过渡期：持久化表数据不足，回退到 FIFO 遍历
+        old_cycles = _iter_historical_cycles(conn)
+        if old_cycles:
+            cycles = old_cycles
+            # 同时在持久化表中补齐尚未写入的数据（幂等 upsert）
+            for cycle in old_cycles:
+                try:
+                    from skills.SupremeFormless.modules.operations.position_cycle_analyzer import (
+                        save_position_cycle as _save_cycle,
+                    )
+                    _save_cycle(conn, cycle)
+                except Exception:
+                    pass
+
     feature_rows = [_historical_row_to_feature_row(conn, cycle) for cycle in cycles]
 
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -678,8 +883,12 @@ def _build_prototype_model(conn: psycopg2.extensions.connection) -> dict[str, An
         centroids[group_name] = centroid
         max_distances[group_name] = _max_distance(vectors, centroid)
 
+    from datetime import datetime
     _PROTOTYPE_MODEL_CACHE = {
         "sample_size": len(feature_rows),
+        # 全量重建后 increment_count = sample_size，后续增量更新从实际已处理量继续
+        "increment_count": len(feature_rows),
+        "last_full_rebuild_date": datetime.now().strftime("%Y%m%d"),
         "group_counts": {group: len(rows) for group, rows in grouped.items()},
         "centroids": centroids,
         "max_distances": max_distances,
@@ -692,9 +901,46 @@ def _build_prototype_model(conn: psycopg2.extensions.connection) -> dict[str, An
             "pattern_categories": list(PATTERN_CATEGORIES),
             "volume_profile_categories": list(VOLUME_PROFILE_CATEGORIES),
         },
-        "note": "centroid 与 max_distances 均基于 13 个连续特征 z-score 标准化后的特征空间计算，避免 sector_heat、RSI 等量纲差异主导距离。",
+        "note": "centroid 与 max_distances 均基于连续特征 z-score 标准化后的特征空间计算；支持 Welford 增量更新，满 20 笔自动全量重建。",
     }
     _save_prototype_model_to_disk(cache_key, _PROTOTYPE_MODEL_CACHE)
+    return _PROTOTYPE_MODEL_CACHE
+
+
+def _build_prototype_model(conn: psycopg2.extensions.connection) -> dict[str, Any]:
+    """构建/加载原型模型，支持增量更新与全量重建阈值触发。"""
+    global _PROTOTYPE_MODEL_CACHE
+    if _PROTOTYPE_MODEL_CACHE is not None:
+        return _PROTOTYPE_MODEL_CACHE
+
+    cache_key = _prototype_model_cache_key(conn)
+
+    # 检查是否需要全量重建（version 升级或增量达阈值）
+    persistence_cycle_count = _count_persisted_cycles(conn)
+    cached_model = _load_prototype_model_from_disk(cache_key)
+
+    if cached_model is not None:
+        model_cycle_count = int(cached_model.get("increment_count", cached_model.get("sample_size", 0)))
+        # 增量达 20 笔阈值触发全量重建
+        if persistence_cycle_count - model_cycle_count >= 20:
+            print(f"[prototype] 增量达 {persistence_cycle_count - model_cycle_count} 笔，触发全量重建")
+            _PROTOTYPE_MODEL_CACHE = _full_rebuild_prototype(conn, cache_key)
+            return _PROTOTYPE_MODEL_CACHE
+
+        # 增量吸收新 cycle
+        new_cycles = _fetch_unprocessed_cycles(conn, model_cycle_count)
+        if new_cycles:
+            print(f"[prototype] 增量吸收 {len(new_cycles)} 笔新 cycle")
+            for cycle in new_cycles:
+                _incremental_update_prototype(conn, cycle, cached_model)
+            # 更新缓存时使用修正后的 cache_key（increment_count 已变）
+            _save_prototype_model_to_disk(cache_key, cached_model)
+
+        _PROTOTYPE_MODEL_CACHE = cached_model
+        return _PROTOTYPE_MODEL_CACHE
+
+    # 无缓存 → 全量重建
+    _PROTOTYPE_MODEL_CACHE = _full_rebuild_prototype(conn, cache_key)
     return _PROTOTYPE_MODEL_CACHE
 
 
@@ -878,6 +1124,9 @@ def calc_pnl_score_detail(
             pattern=pattern,
             volume_profile=volume_profile,
             technical_features=technical_features,
+            # 实时评分没有历史 cycle，hold_days 和 buy_amount_ratio 使用默认值
+            hold_days=20.0,
+            buy_amount_ratio=0.5,
         )
         normalized_vector = _apply_zscore(vector, prototype_model.get("zscore_params", {}))
         feature_payload = _feature_vector_payload(
@@ -889,6 +1138,8 @@ def calc_pnl_score_detail(
             pattern=pattern,
             volume_profile=volume_profile,
             technical_features=technical_features,
+            hold_days=20.0,
+            buy_amount_ratio=0.5,
         )
 
         interval_scores = _prototype_interval_scores(normalized_vector, prototype_model)
@@ -907,6 +1158,17 @@ def calc_pnl_score_detail(
         final_score = round(max(0.0, min(100.0, final_score)), 1)
         level = _score_level(final_score)
         final_group = "loss" if forced_loss else best_group
+
+        # Phase 4: 写入校准记录
+        _ensure_calibration_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO public.stock_pnl_score_calibration
+                    (ts_code, trade_date, predicted_score, predicted_level, predicted_prototype)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (ts_code, trade_date) DO NOTHING
+            """, (full_ts_code, effective_trade_date, final_score, level, final_group))
+        conn.commit()
 
         return {
             "ts_code": full_ts_code,
@@ -1010,6 +1272,22 @@ def calc_pnl_score(
     if detail.get("score") is None:
         return None, None, detail
     return float(detail["score"]), str(detail["level"]), detail
+
+
+def _iter_persisted_cycles(conn: psycopg2.extensions.connection) -> list[dict[str, Any]]:
+    """直接从 stock_position_cycles 读出所有闭仓周期，代替 FIFO 遍历。"""
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT ts_code, name, open_date, close_date, lot_seq,
+                   hold_days, buy_quantity, sell_quantity,
+                   buy_amount, sell_amount, pnl_pct, pnl_category,
+                   market_label, sector_heat, pattern, volume_profile,
+                   source_buy_id, source_sell_id, uncertain_match
+            FROM public.stock_position_cycles
+            ORDER BY ts_code, open_date, close_date, lot_seq
+        """)
+        columns = [desc[0] for desc in cur.description]
+        return [dict(zip(columns, row)) for row in cur.fetchall()]
 
 
 def _iter_historical_cycles(

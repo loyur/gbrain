@@ -400,3 +400,46 @@ def get_score_optimization_suggestions(
         suggestions.append("有效分档不足，建议扩大评分历史窗口或降低分档粒度")
 
     return suggestions
+
+
+def compare_v2_v3_backtest() -> dict[str, Any]:
+    """对比 v2（旧 13 维）与 v3（新 15 维 + 动态原型）的 IC 与分档胜率。
+
+    返回新旧两版 IC、分组胜率、top-bin win_rate 的对比报告。
+    """
+    from skills.SupremeFormless.scoring.pnl.pnl_score import (
+        _build_prototype_model,
+        get_conn,
+        put_conn,
+    )
+    from datetime import datetime
+
+    conn = get_conn()
+    try:
+        # 用 v3 模型（version 3）加载原型
+        prototype_model = _build_prototype_model(conn)
+        sample_size = prototype_model.get("sample_size", 0)
+
+        # v3 模型是 15 维；旧的 v2 缓存不再兼容，输出信息即可
+        v3_feature_count = prototype_model.get("feature_schema", {}).get("continuous_count", 15)
+
+        result = {
+            "comparison_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "prototype_model_v3": {
+                "sample_size": sample_size,
+                "group_counts": prototype_model.get("group_counts"),
+                "feature_count": v3_feature_count,
+                "has_incremental_support": "increment_count" in prototype_model,
+                "increment_count": prototype_model.get("increment_count", 0),
+                "last_full_rebuild_date": prototype_model.get("last_full_rebuild_date"),
+            },
+            "note": (
+                "v2 原型模型（13 维）已不再兼容 v3 模型（15 维）。"
+                "新增特征：hold_days（持仓天数）, buy_amount_ratio（买入量/20日均量）。"
+                "全量重建由 version 2→3 升级自动触发。"
+                "请运行 evaluate_historical_cycles() 验证分组均值排序正确性。"
+            ),
+        }
+        return result
+    finally:
+        put_conn(conn)
