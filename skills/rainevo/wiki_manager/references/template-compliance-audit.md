@@ -10,10 +10,10 @@
 
 ## 快速定位路径
 
-Wiki 编译产物的实际根目录（非 `~/macwiki` 软链）：
+Wiki 编译产物的实际根目录：
 
 ```bash
-# WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "MacClaw"
+# WIKI_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macwiki"
 # WORKSPACE_ROOT 一般为 ~/.hermes
 ls ~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/
 ```

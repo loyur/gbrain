@@ -56,11 +56,11 @@ def extract_docx_text(path: str) -> str:
 | 资讯分析（光模块/AI 算力/半导体） | `macwiki/finance/AI算力/<概念>.md` | 增量合并 |
 | 资讯分析（医药/消费/金融） | `macwiki/finance/<对应大类>/<概念>.md` | 增量合并 |
 | AI 相关通用 | `macwiki/ai/` 对应主题 | 按主题分 |
-| 通用资料/读后感 | `macwiki/ai/` 或 `MacClaw/reading/` | 按主题分 |
+| 通用资料/读后感 | `macraw/reading/raw/` | 按主题分 |
 
 ## 格式模板（参考现有 raw 文件）
 
-参考：`macraw/finance/raw/市场热点/wechat-stock-group-25-0518-optical-communication.md`
+参考：`macraw/finance/raw/散户情绪/wechat-stock-group-25-0518-optical-communication.md`
 
 ```markdown
 ---
@@ -139,30 +139,34 @@ category: "<分类>"
 | 涉及高后果/外发/自动化 | 青龙 (qinglong) | 复杂 + 高后果执行 |
 | 研究/方案/根因 | 朱雀 (zhuque) | 只出方案不执行 |
 
-## MacClaw 目录铁律（2026-06-21 主公明确）
+## macraw / macwiki 目录铁律（2026-06-21 主公明确，2026-06-25 更新为 macraw/macwiki 分离）
 
-1. **MacClaw 目录内禁止新建目录/文件夹**，除非主公明确允许
-2. 所有文件必须归入已有目录（如 `ai/raw/工作流程/`、`finance/raw/AI算力/`、`reading/raw/` 等）
-3. 知识库共三个：`ai/`（AI/Agent/工具链）、`finance/`（股票/产业链/个股）、`reading/`（书籍/阅读笔记）——按内容主题选对知识库
-4. **子目录归位委派玄武**：`gbrain capture` 后，立即 `delegate_task` 派玄武判断并移动到正确的已有子目录。玄武是 wiki 全权负责人，子目录分类由他决定
+1. **源文档只进 macraw**：未经 LLM 编译的原始文档落 `macraw/<domain>/raw/<板块>/`，不得直写 macwiki
+2. **macwiki 只放 LLM 编译成品**：进 macwiki 必须经 wiki compile 主流程编译，直接落到 `macwiki/<domain>/<板块>/`（无 compiled/ 中间层）
+3. **目录冻结**：板块目录严格按各 domain `index.md` 白名单，不得额外新增/删除/改名
+4. 所有文件必须归入已有板块（如 `macraw/ai/raw/工作流程/`、`macraw/finance/raw/AI算力/`、`macraw/reading/raw/` 等）
+5. 知识库共三个 domain：`ai/`（AI/Agent/工具链）、`finance/`（股票/产业链/个股）、`reading/`（书籍/阅读笔记）——按内容主题选对知识库
+6. **子目录归位委派玄武**：`gbrain capture` 后，立即 `delegate_task` 派玄武判断并移动到正确的已有板块。玄武是 wiki 全权负责人，子目录分类由他决定
 
-### 端到端入库流程（2026-06-21 更新）
+### 端到端入库流程（2026-06-25 更新）
 
 ```
 1. web_extract / Chrome-headless 抓取内容
 2. 写入 /tmp/<slug>.md（含 YAML frontmatter + 正文）
-3. gbrain capture --slug "<kb>/raw/<slug>" --file /tmp/<slug>.md
-4. delegate_task 派玄武：读文件 → 判断已有子目录 → mv 移动 → 确认最终路径
-5. 回报主公最终路径
+3. gbrain capture --slug "<kb>/raw/<slug>" --file /tmp/<slug>.md   # 落 macraw
+4. delegate_task 派玄武：读文件 → 判断已有板块 → mv 移动到 macraw/<domain>/raw/<板块>/ → 确认最终路径
+5. 由 wiki compile 主流程 LLM 编译进 macwiki/<domain>/<板块>/
+6. 回报主公最终路径
 ```
 
 ## Pitfall
 
 - ❌ **不要直接 `WechatArticleCrawler.run()`** —— 类非脚本，需外部数据流
 - ❌ **不要假设 `wechat_article_to_wiki_raw.py` 存在**（2026-06-15 调研：仓库/Trash/profiles 均无）
-- ❌ **微信文章不要无脑入 `市场热点/`** —— 按主题分类
-- ❌ **不要自建目录（如 `articles/`）** —— MacClaw 内禁止新建目录，只能用已有子目录
-- ❌ **不要跳过玄武子目录归位** —— capture 后必须委派玄武判断子目录
+- ❌ **微信文章不要无脑入 `散户情绪/`** —— 按主题分类
+- ❌ **不要自建目录（如 `articles/`）** —— macraw/macwiki 内禁止新建板块，只能用白名单已有子目录
+- ❌ **不要跳过玄武子目录归位** —— capture 后必须委派玄武判断板块
+- ❌ **不要把 raw 直写 macwiki** —— 源文档只进 macraw，进 macwiki 必须经 LLM 编译
 - ⚠️ **SPA 页面 web_extract 拿不到正文** —— 腾讯 IMA、飞书分享链接等 SPA 用 Chrome headless `--virtual-time-budget=15000 --dump-dom` 抓取（见下方 SPA 抓取技巧）
 - ⚠️ **macOS provenance** 可能阻断 vault 写入，先 `xattr -d` 清理
 - ⚠️ **wiki 范畴 vs git 范畴** —— wiki 产物（compiled/raw/prompts）不走 git；wiki_manager 工具代码（.py）走 git

@@ -1,6 +1,6 @@
 # 知识库读取端状态（2026-06-18 朱雀审计 → 2026-06-18 全量落地）
 
-## MacClaw Vault 规模
+## macwiki Vault 规模
 
 | 指标 | 数量 |
 |------|-----:|
@@ -64,8 +64,8 @@ lsof -nP -iTCP:3133 -sTCP:LISTEN
 
 | 路径 | 用途 |
 |------|------|
-| `MacClaw/finance/hot.md` | 最近更新页面 + 目录统计 |
-| `MacClaw/finance/index.md` | 最近编译 run 记录 |
+| `macwiki/finance/hot.md` | 最近更新页面 + 目录统计 |
+| `macwiki/finance/index.md` | 最近编译 run 记录 |
 | `macwiki/finance/每日信息汇总/YYYY-MM-DD.md` | 每日总览 |
 | `macwiki/finance/个股分析/*.md` | 个股分析（stock_code 过滤） |
 | `macwiki/finance/<赛道>/*.md` | 赛道/概念页面（category 过滤） |
@@ -112,7 +112,7 @@ A股/finance 类问题自动走 3 步协议：FS manifest → gbrain 补召回 �
 ## 推荐读取架构（已按此实施）
 
 ```
-MacClaw vault compiled pages
+macwiki vault compiled pages
         │
 [Layer 0] FS Fresh Reader      ← freshness authority
         │

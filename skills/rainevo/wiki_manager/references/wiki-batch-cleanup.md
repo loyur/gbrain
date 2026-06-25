@@ -86,7 +86,7 @@ return result  # None if no match
 result = re.sub(pattern, replacement, text) or text
 ```
 
-### 4. MacClaw wiki 数据在 .gitignore 内
+### 4. macraw/macwiki 数据在 .gitignore 内
 
 `skills/rainevo/memory/macwiki/` 下的 `finance/`、`ai/`、`reading/` 目录全部被 `.gitignore` 排除。修改这些文件后**不走 git commit**，由坚果云同步。
 

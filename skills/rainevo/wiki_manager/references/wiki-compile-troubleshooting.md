@@ -21,8 +21,8 @@
 
 **诊断命令：**
 ```bash
-ls -l@ ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md  # 看扩展属性
-xattr ~/.hermes/skills/rainevo/memory/MacClaw/finance/index.md   # 列出所有 xattr
+ls -l@ ~/.hermes/skills/rainevo/memory/macwiki/finance/index.md  # 看扩展属性
+xattr ~/.hermes/skills/rainevo/memory/macwiki/finance/index.md   # 列出所有 xattr
 ```
 
 **修复：** 三级 fallback — (1) 重试 xattr 3 轮 (2) tmp 文件写入 + os.rename

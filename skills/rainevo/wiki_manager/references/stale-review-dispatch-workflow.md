@@ -22,7 +22,7 @@
 
 ## Git 边界
 
-- `MacClaw/` 下的所有数据（`finance/compiled/`、`finance/raw/`、`ai/`、`reading/`）→ **不走 git**（按 memory + AGENTS.md）
+- `memory/macwiki/` 和 `memory/macraw/` 下的所有数据（`finance/`、`ai/`、`reading/`）→ **不走 git**（按 memory + AGENTS.md）
 - `wiki_manager/SKILL.md` / `references/` / `scripts/*.py` → **走 git**（按 `gates.md`）
 - `wiki_manager/prompts/` → **不走 git**（编译流水线只读它，不进版本）
 - 编译后改 5 篇 compiled 文件 → **不 commit**；如顺手改 `wiki_manager/scripts/*.py` → 走 review_gate + auto commit
@@ -84,7 +84,7 @@
 
 ## 用户约束
 - 优先派玄武（Wiki 类）做审 + 编译
-- MacClaw 数据**不走 git**
+- macraw/macwiki 数据**不走 git**
 - 不写死硬代码（路径、端口）
 
 ## 两步流程
@@ -120,7 +120,7 @@
 
 ### Review gate
 - **仅在改了 wiki_manager 内部**时才跑 `bash scripts/review_gate.sh --tier low --single-review`
-- 只改 MacClaw 内文件 → **不跑**（没东西可 review）
+- 只改 macraw/macwiki 内文件 → **不跑**（没东西可 review）
 
 ### 结晶（按 gates.md 第 102 行）
 - 触发条件：发现新"过期判定"模式 / "raw 缺失"边界 / 流程缺陷
@@ -129,7 +129,7 @@
 
 ### commit
 - 仅 wiki_manager 内部改动 → `git add <精确 pathspec>` + review_gate 通过后 auto commit
-- MacClaw 内文件 → **不 commit**
+- macraw/macwiki 内文件 → **不 commit**
 
 ## 回传（玄武必报 6 段）
 1. N 行 review notes
@@ -167,7 +167,7 @@ cd /Users/loyuruan/.hermes && hermes --profile xuanwu chat -q "$(cat /tmp/xuanwu
 
 ## 常见 Pitfall（玄武派工必避）
 
-1. **MacClaw 数据不走 git** — 改了 5 篇 compiled 文件不要 commit
+1. **macraw/macwiki 数据不走 git** — 改了 5 篇 compiled 文件不要 commit
 2. **`wiki_manager compile` 不自动重编译存量**（`wiki_manager/SKILL.md` §模板/代码更新不自动触发存量重编译）— 重编必须显式触发
 3. **JSON 字段 `title` / `days_since_review` 不存在** — 必须读 `path` + `stale_days`（按 `notify-review-contract.md`）
 4. **Vault 根在 `.hermes/skills/rainevo/memory/macwiki/`**，不是 `~/macwiki/`

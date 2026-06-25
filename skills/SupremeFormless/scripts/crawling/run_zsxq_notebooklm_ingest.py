@@ -58,30 +58,29 @@ DEFAULT_GROUPS = [
     ("28851184124151", "金斧头"),
 ]
 JOB_ROOT = Path(os.environ.get("ZSXQ_NOTEBOOKLM_JOB_ROOT", CACHE_DIR.parent / "zsxq_notebooklm_jobs"))
+# 铁律：源文档只进 macraw。raw 根对齐 rainevo wiki_manager 的 RAW_ROOT（memory/macraw）。
 WIKI_RAW_BASE = (
     WORKSPACE_ROOT
     / "skills"
     / "rainevo"
     / "memory"
-    / "macwiki"
+    / "macraw"
     / "finance"
     / "raw"
 )
+# 板块白名单权威基准：macraw/finance/index.md。不得额外新增。
 FINANCE_RAW_CATEGORIES = {
     "AI算力",
     "个股分析",
     "交易规则",
     "周期行业",
-    "宏观分析",
     "宏观研究",
-    "小作文",
-    "市场热点",
-    "投资复盘",
     "政策",
+    "散户情绪",
     "新能源",
     "方法论",
-    "方法论_知识",
     "每日信息汇总",
+    "每日简报",
     "消费医药",
     "金融地产",
     "高端制造",
@@ -640,10 +639,9 @@ def _classify_finance_raw_category(manifest: dict[str, Any], markdown: str) -> s
     text = f"{manifest.get('title') or ''}\n{markdown}".lower()
     rules: list[tuple[str, list[str]]] = [
         ("交易规则", ["交易规则", "买入规则", "卖出规则", "止损", "仓位", "回撤控制", "风控"]),
-        ("投资复盘", ["复盘", "交易复盘", "投资复盘", "错因", "反思"]),
-        ("方法论", ["方法论", "框架", "体系", "原则", "选股方法", "研究方法"]),
+        ("方法论", ["方法论", "框架", "体系", "原则", "选股方法", "研究方法", "复盘", "交易复盘", "投资复盘", "错因", "反思"]),
         ("政策", ["政策", "监管", "国常会", "发改委", "财政部", "央行", "证监会"]),
-        ("宏观分析", ["宏观", "经济", "通胀", "利率", "汇率", "社融", "pmi", "gdp", "美联储"]),
+        ("宏观研究", ["宏观", "经济", "通胀", "利率", "汇率", "社融", "pmi", "gdp", "美联储"]),
         ("AI算力", ["ai算力", "算力", "gpu", "hbm", "服务器", "数据中心", "光模块", "液冷", "英伟达", "英伟达", "nvidia"]),
         ("新能源", ["新能源", "光伏", "风电", "储能", "锂电", "电池", "逆变器", "充电桩", "新能源车"]),
         ("金融地产", ["银行", "保险", "券商", "地产", "房地产", "央企红利", "红利", "高股息", "中特估"]),
@@ -651,7 +649,7 @@ def _classify_finance_raw_category(manifest: dict[str, Any], markdown: str) -> s
         ("周期行业", ["煤炭", "钢铁", "有色", "铜", "铝", "化工", "原油", "航运", "周期"]),
         ("高端制造", ["机器人", "军工", "航天", "航空", "半导体设备", "工业母机", "智能制造", "工程机械"]),
         ("个股分析", ["股票代码", "公司", "估值", "业绩", "营收", "利润", "pe", "pb", ".sh", ".sz", ".bj"]),
-        ("市场热点", ["市场热点", "热点", "板块", "主题", "行情", "指数", "风格", "避风港"]),
+        ("散户情绪", ["市场热点", "热点", "板块", "主题", "行情", "指数", "风格", "避风港", "情绪", "游资", "打板"]),
         ("每日信息汇总", ["每日信息", "早报", "日报", "资讯汇总", "新闻汇总"]),
     ]
     scored: list[tuple[int, str]] = []
@@ -662,8 +660,8 @@ def _classify_finance_raw_category(manifest: dict[str, Any], markdown: str) -> s
     if scored:
         scored.sort(key=lambda item: (-item[0], item[1]))
         return scored[0][1]
-    fallback = os.environ.get("ZSXQ_NOTEBOOKLM_FALLBACK_CATEGORY", "市场热点").strip()
-    return fallback if fallback in FINANCE_RAW_CATEGORIES else "市场热点"
+    fallback = os.environ.get("ZSXQ_NOTEBOOKLM_FALLBACK_CATEGORY", "散户情绪").strip()
+    return fallback if fallback in FINANCE_RAW_CATEGORIES else "散户情绪"
 
 
 def _mark_news_row_ingested(manifest: dict[str, Any], markdown: str, wiki_raw_path: Path | None) -> None:

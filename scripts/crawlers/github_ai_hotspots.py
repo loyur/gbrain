@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Daily GitHub AI hotspot crawler for Rainevo Wiki."""
+"""Daily GitHub AI hotspot crawler for Rainevo Wiki.
+
+原始 GitHub 搜索结果以 raw json 落盘到 macraw/ai/raw/AI热点与信息/。
+铁律：源文档只进 macraw；进 macwiki 必须经 wiki compile 主流程的 LLM 编译。
+脚本模板拼出的 compiled md 已停发（不经 LLM 编译不得进 macwiki）。
+"""
 
 from __future__ import annotations
 
@@ -8,7 +13,6 @@ import json
 import os
 import subprocess
 import sys
-from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -16,9 +20,8 @@ from typing import Any
 
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/ai"
-RAW_ROOT = WIKI_ROOT / "raw/09-AI热点与信息"
-COMPILED_ROOT = WIKI_ROOT / "compiled/AI热点与信息"
+# raw 落 macraw（源文档仓）；compiled 不再由本脚本生成，须经 wiki compile 主流程编译进 macwiki。
+RAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/ai/raw/AI热点与信息"
 
 
 @dataclass(frozen=True)
@@ -122,104 +125,20 @@ def collect_repos(target_date: date, limit_per_query: int) -> tuple[list[RepoIte
     return repos, raw
 
 
-def keyword_clusters(repos: list[RepoItem]) -> list[tuple[str, int]]:
-    keywords = [
-        "agent",
-        "mcp",
-        "llm",
-        "rag",
-        "inference",
-        "model",
-        "workflow",
-        "evaluation",
-        "coding",
-        "multimodal",
-        "voice",
-        "robot",
-    ]
-    counts: Counter[str] = Counter()
-    for repo in repos:
-        haystack = f"{repo.full_name} {repo.description}".lower()
-        for keyword in keywords:
-            if keyword in haystack:
-                counts[keyword] += 1
-    return counts.most_common()
-
-
-def render_markdown(target_date: date, repos: list[RepoItem], raw: dict[str, Any]) -> str:
-    day = target_date.isoformat()
-    generated_at = str(raw.get("generated_at") or "")
-    language_counts = Counter(repo.language for repo in repos)
-    clusters = keyword_clusters(repos)
-    failed_queries = [q for q, payload in raw.get("queries", {}).items() if not payload.get("ok")]
-
-    lines: list[str] = [
-        f"# {day} AI 热点与信息",
-        "",
-        f"> 自动生成：{generated_at}；来源：GitHub CLI 搜索；范围：今日创建或今日更新的 AI/LLM/Agent/MCP 相关仓库。",
-        "",
-        "## 快速结论",
-        "",
-        f"- 去重后样本数：{len(repos)}。",
-    ]
-    if repos:
-        lines.append(f"- 最高热度仓库：[{repos[0].full_name}]({repos[0].url})，stars={repos[0].stars}。")
-    if clusters:
-        lines.append("- 高频主题：" + "、".join(f"{name}({count})" for name, count in clusters[:8]) + "。")
-    if language_counts:
-        lines.append("- 主要语言：" + "、".join(f"{name}({count})" for name, count in language_counts.most_common(8)) + "。")
-    if failed_queries:
-        lines.append("- 部分查询失败：" + "；".join(failed_queries[:3]) + "。")
-
-    lines.extend(["", "## 今日仓库样本", ""])
-    if not repos:
-        lines.append("- 未采集到可用仓库。")
-    for idx, repo in enumerate(repos[:30], start=1):
-        desc = repo.description or "无描述"
-        lines.extend(
-            [
-                f"### {idx}. [{repo.full_name}]({repo.url})",
-                "",
-                f"- stars：{repo.stars}",
-                f"- language：{repo.language}",
-                f"- updated_at：{repo.updated_at}",
-                f"- match_query：`{repo.query}`",
-                f"- description：{desc}",
-                "",
-            ]
-        )
-
-    lines.extend(
-        [
-            "## 运行元信息",
-            "",
-            f"- raw_count：{sum(len(v.get('items', [])) for v in raw.get('queries', {}).values())}",
-            f"- dedup_count：{len(repos)}",
-            f"- raw_path：`{RAW_ROOT / f'{day}.json'}`",
-            "",
-        ]
-    )
-    return "\n".join(lines)
-
-
 def main() -> int:
     args = parse_args()
     target = resolve_date(args.target_date)
     repos, raw = collect_repos(target, args.limit_per_query)
     raw_text = json.dumps(raw, ensure_ascii=False, indent=2)
-    md_text = render_markdown(target, repos, raw)
 
     if args.dry_run:
         print(json.dumps({"date": target.isoformat(), "items": len(repos)}, ensure_ascii=False))
         return 0
 
     RAW_ROOT.mkdir(parents=True, exist_ok=True)
-    COMPILED_ROOT.mkdir(parents=True, exist_ok=True)
     raw_path = RAW_ROOT / f"{target.isoformat()}.json"
-    compiled_path = COMPILED_ROOT / f"{target.isoformat()}.md"
     raw_path.write_text(raw_text + "\n", encoding="utf-8")
-    compiled_path.write_text(md_text + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "raw_path": str(raw_path), "compiled_path": str(compiled_path), "items": len(repos)}, ensure_ascii=False))
+    print(json.dumps({"ok": True, "raw_path": str(raw_path), "items": len(repos)}, ensure_ascii=False))
     return 0
 
 

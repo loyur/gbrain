@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="${WORKSPACE:-$(cd "$SCRIPT_DIR/../../.." && pwd)}"
-COMPILED_ROOT="$WORKSPACE/skills/rainevo/memory/MacClaw/finance/compiled"
+COMPILED_ROOT="$WORKSPACE/skills/rainevo/memory/macwiki/finance/每日信息汇总"
 RETENTION_DAYS="30"
 DRY_RUN=0
 
@@ -11,7 +11,7 @@ usage() {
   cat <<'EOF'
 Usage: wiki_daily_info_essay_retention_cleanup_saturday.sh [--apply|--dry-run] [--days N]
 
-清理 finance/compiled/每日信息汇总 中超过保留窗口的 compiled md：
+清理 macwiki/finance/每日信息汇总 中超过保留窗口的 compiled md：
 - 每日信息汇总/YYYY-MM-DD.md
 - 每日信息汇总/YYYY-WN.md（ISO 周）
 
