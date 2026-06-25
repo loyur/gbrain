@@ -100,7 +100,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--raw-page-path", default=None)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--no-routing", action="store_true", help="Skip difficulty routing, use default model")
-    p.add_argument("--no-xunfei", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--no-difficulty-routing", dest="no_difficulty_routing", action="store_true",
+                   help="Skip score-based shard difficulty routing (all shards use default chain)")
+    p.add_argument("--no-xunfei", dest="no_difficulty_routing", action="store_true",
+                   help=argparse.SUPPRESS)  # legacy alias for --no-difficulty-routing
     p.add_argument("--simple-model", default=None, help="Model for simple shards (default: xunfei/astron-code-latest)")
     p.add_argument("--medium-model", default=None, help="Model for medium shards (default: zai/glm-4.7)")
     p.add_argument("--hard-model", default="deepseek/deepseek-v4-flash", help="Model for hard shards")
@@ -871,7 +874,7 @@ def main_batched(args: argparse.Namespace) -> int:
     # 3a. Score-based routing: top 10% hardest → 玄武, 90% → Xunfei+OpenRouter parallel
     all_shards = [s for b in batches for s in b.shards]
     shard_assignments: list[dict] | None = None
-    if not args.no_xunfei and all_shards:
+    if not args.no_difficulty_routing and all_shards:
         shard_assignments = classify_shards_difficulty(
             all_shards, target_date,
             simple_model=args.simple_model,
@@ -1406,7 +1409,6 @@ def main(argv: list[str] | None = None) -> int:
     state_root = Path(args.state_root)
     page_root = Path(args.page_root)
     page_path = page_root / f"{target_date}.md"
-    final_page = preserve_append_sections(page_path, final_page)
     raw_page_path = raw_page_path_for(args, target_date)
 
     if not raw_page_path.exists():
@@ -1450,6 +1452,7 @@ def main(argv: list[str] | None = None) -> int:
             _deduped_tags.append(t)
     frontmatter = page_frontmatter(target_date, src_line, tags=_deduped_tags)
     final_page = frontmatter + "\n" + compiled_body + "\n"
+    final_page = preserve_append_sections(page_path, final_page)
 
     if args.dry_run:
         out_path = write_dry_run_page(state_root, target_date, final_page)

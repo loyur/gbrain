@@ -105,12 +105,11 @@ is the canonical source and curation layer.
 - Prefer the canonical Rainevo index route after compilation: `python3 -m skills.rainevo.cli index --domain <domain> --incremental`.
 - For a single target article compile, create a bounded compile plan with `wiki compile --plan-only --run-id <id> --since <ISO8601>`, verify the plan contains only the intended raw file, then resume with `--max-jobs 1`.
 
-## Understand-Anything Context
+## codebase-memory-mcp Context
 
-Rainevo recall may reference `.understand-anything/knowledge-graph.json` as
-candidate architecture context when a repository has already been mapped by the
-Understand-Anything skill. Treat that graph as an auxiliary index only: cite the
-graph path in the recall seed, then verify important claims against source files
+Rainevo recall may reference `codebase-memory-mcp` indexed knowledge graph as
+candidate architecture context when a repository has been mapped. Treat that
+graph as an auxiliary index only: verify important claims against source files
 or compiled Wiki pages before crystallizing knowledge.
 
 ## Write Policy

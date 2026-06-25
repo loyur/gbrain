@@ -261,6 +261,125 @@ grep -oE '入库 [[:digit:]]+' <logfile> | grep -oE '[0-9]+' | sort -u | paste -
 **安全边界不变**：玄武只改 frontmatter 时间戳，N>10 走 Kanban 分批。
 **排队状态**：待 skill-index 落地后单独派青龙执行。
 
+## 工作流: 诊断 + 派朱雀研究（主公说"研究/优化/根因"但未达 Incident 阈值）
+
+当主公对 cron 故障说"研究如何优化"、"分析根因"、"让朱雀看看"——但**不满足 Incident 升级条件**（非 ≥3 次连续失败、非主公明示"立项"），走轻量研究路径，不走完整的 Incident 生命周期。
+
+### 信号识别
+
+| 主公信号 | 走研究路径 | 走 Incident | 走补跑 |
+|---|---|---|---|
+| "研究如何优化"、"分析根因"、"让朱雀看看" | ✅ | — | — |
+| "立项"、"搞个 incident" | — | ✅ | — |
+| "补跑一下"、"再跑一次" | — | — | ✅ |
+| 连续失败 ≥3 次 | — | ✅ | — |
+| "看看为什么失败" + 单次故障 | ✅ | — | — |
+
+### 步骤
+
+#### 1. 证据采集（4 层必读）
+
+在写 Brief 前，先采集全链路证据：
+
+```bash
+# 层 1: cron job 定义
+cronjob action=list  # 定位 job_id, schedule, 脚本路径
+
+# 层 2: cron output（每次运行的结果）
+ls -lt ~/.hermes/cron/output/<job_id>/  # 看运行次数
+
+# 层 3: 脚本自身 redirect 日志（真实错误所在）
+cat ~/.hermes/logs/<script_specific_log>.log
+
+# 层 4: 业务代码（如果故障点在 Python 内部）
+# 读入口脚本 + 核心 .py
+```
+
+**2026-06-25 sync_stock_themes 案例**（实战模式）：
+- 读了 3 层：shell wrapper → cron output × 3 次 → 业务日志 → Python 源码
+- 发现第 1 次 ModuleNotFoundError、第 2 次 SIGTERM (8min)、第 3 次成功
+- 追加查了 macOS unified log、cron timeout 配置、venv 依赖状态
+
+#### 2. 编写研究 Brief（标准模板）
+
+按此结构写 Brief：
+
+```markdown
+## Brief: 研究 <job-name> cron 优化方案
+
+### 现状
+<job 概述，schedule，职责>
+
+### 失败完整链路
+<时间线：每次运行的时间、模式、结果>
+
+### 已知故障点
+1. <故障 1 描述 + 证据行>
+2. <故障 2 描述 + 证据行>
+3. ...
+4. 锁冲突/缓存/环境依赖等问题
+
+### 待研究问题
+#### A. <第一类问题>（如：依赖与执行环境）
+- <具体问题 1>
+- <具体问题 2>
+
+#### B. <第二类问题>（如：SIGTERM 根因）
+- ...
+
+#### C. <性能瓶颈>
+- ...
+
+### 你需要做的
+产出优化方案，包括：
+1. 根因评估
+2. 优化选项 A/B/C（含利弊）
+3. 推荐方案（含修改清单）
+4. 验证方式
+5. 风险与回滚
+
+### 关键文件
+- <路径> — <说明>
+- ...
+
+### 边界
+- 语言：中文
+- 只输出方案，不改代码、不跑脚本
+- 写方案到 `.hermes/plans/` 或直接在回复中汇报
+```
+
+#### 3. 派工到朱雀
+
+使用 `write_file` + `cat` 模式（避免 bash heredoc 坑，见 pitfall 12a）：
+
+```bash
+# Brief 已写好到 /tmp/<brief_name>.md
+hermes --profile zhuque chat -q "$(cat /tmp/<brief_name>.md)" --yolo 2>&1
+```
+
+> **注意 timeout**：zhuque 是研究型模型（openai-codex 或同类大模型），研究任务常超过 600s。`hermes --profile` 前端 timeout=600s 可能导致输出截断，但 plan 文件通常在 timeout 前已写完。截断后不重派——读 plan 文件即可。
+
+#### 4. 读方案 + 汇总
+
+```bash
+cat ~/.hermes/plans/<plan_filename>.md
+```
+
+汇总给主公的格式：
+- 根因评估（每类故障一句话）
+- 推荐方案
+- 关键发现（意外结论、排除项）
+- 执行路径（派谁落地的建议）
+
+### 与 Incident 生命周期的区别
+
+| 维度 | 研究路径（本工作流） | Incident（全生命周期） |
+|---|---|---|
+| 触发 | 主公说"研究/优化/根因"，单次故障分析 | 主公说"立项"，或 ≥3 次连续失败 |
+| 输出 | 方案 .md（朱雀产出） | 立项文档 + 方案 + commit + Crystallize |
+| 收口 | 方案反馈主公，等指令 | Crystallize 硬步骤 |
+| 典型耗时 | 朱雀 5-15min（可能超 600s timeout） | 朱雀~30min → 青龙~1h 串行 |
+
 ## 工作流: Incident 完整生命周期（立项 → 派朱雀 → 派青龙 → 验收 → Crystallize 收口）
 
 当单次 cron 故障升级为需要结构化治理的事件（连续失败 / OOM / 不可恢复 / 主公明示立项），按"大象立项 → 朱雀方案 → 青龙执行 → 大象验收 → Crystallize 收口"链式治理。完整模板见 `references/incident-lifecycle-2026-06-17.md`。
@@ -359,6 +478,7 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## Reference
 - **cronjob(action='run') 立即返回**：不等任务跑完，用 log 大小轮询 + output 目录变化判断，不盲 sleep。
 - **补跑不要同时起多个同类型长任务**：会冲突。
 - **SIGKILL 三件套（A1+A2+A3）**：launchd/运行期 OOM/commit 末端三类，通用修法模式可复用，详见 reference 陷阱 14/18/19/24。
+- **新建 no_agent cron 后验证 `no_agent` flag**：`cronjob action=create` 传 `script` 参数不会自动设 `no_agent=true`，默认为 LLM-driven 模式。创建/更新后必须在 job 字段确认 `\"no_agent\": true`。错误模式表现为 job 用 LLM agent 跑 wrapper 脚本而非直接 no_agent 执行，浪费 token 且行为不同。
 - **同一角色连续失败 ≥3 次 → 升级朱雀复盘**（AGENTS.md 红线 9）。
 
 **完整陷阱清单**：

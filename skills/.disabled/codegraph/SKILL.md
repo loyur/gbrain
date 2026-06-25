@@ -10,7 +10,12 @@ metadata:
 
 # CodeGraph
 
-> Code intelligence and knowledge graph for any codebase. Provides symbol search, call/callee analysis, impact analysis, and MCP server integration.
+> ⚠️ **已退役。** 功能完全被 **codebase-memory-mcp** 覆盖。codebase-memory-mcp 提供更快的
+> 性能、更多语言（158 vs 有限）、更丰富的查询（架构/死代码/ADR/跨服务）、且是
+> Hermes 原生 MCP 协议。路由决策见 `software-development/code-intelligence`。
+> 本 skill 保留供参考，不建议在新任务中使用。
+
+Code intelligence and knowledge graph for any codebase. Provides symbol search, call/callee analysis, impact analysis, and MCP server integration. (Legacy tool — no longer recommended.)
 
 ## Overview
 
@@ -79,9 +84,11 @@ npm install -g @colbymchenry/codegraph
 
 ## Relationship to Other Tools
 
-| Dimension | CodeGraph | Understand-Anything |
-|-----------|-----------|-------------------|
-| Form | npm global + local graph.db | pnpm plugin + slash skills + JSON graph |
-| Use | SmallCode execution-chain impact retrieval | Zhuque/Xuanwu codebase understanding |
-| Data | `~/.hermes/state/smallcode-codegraph/graph.db` | `.understand-anything/knowledge-graph.json` |
-| Role | Execution-time read-only backend | Research-time candidate context |
+| Dimension | codebase-memory-mcp (recommended) | CRG | CodeGraph | Understand-Anything |
+|-----------|-----------------------------------|-----|-----------|-------------------|
+| Form | C binary MCP server (14 tools) | Python MCP server (22+ tools) | npm global + local graph.db | pnpm plugin + slash skills + JSON graph |
+| Use | General code understanding: architecture, call chains, dead code, cross-service | Code review gate (review_gate.sh) | Legacy execution-chain retrieval (retired) | Warehouse understanding / architecture (paused) |
+| Data | `.codebase-memory/graph.db.zst` | `.code-review-graph/` | `~/.hermes/state/smallcode-codegraph/graph.db` | `.understand-anything/knowledge-graph.json` |
+| Role | Primary exploration/research tool | Review phase main tool | Retired (functionality covered) | Exclusive scenarios only (onboarding/domain) |
+
+> Full routing decision: `software-development/code-intelligence`.

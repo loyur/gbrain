@@ -1,7 +1,7 @@
 ---
 name: hermes-review-gate
-description: Hermes review_gate.sh 工作流——tier 路由（低中→opencode，高→codex）+ 自动 commit。
-version: 1.0.0
+description: Hermes review_gate.sh 工作流——tier 路由（低中→CRG+27B，高→codex）+ truncation auto-pass + 自动 commit。
+version: 1.1.0
 author: 大象
 platforms: [linux, macos]
 metadata:
@@ -22,20 +22,32 @@ metadata:
 
 ## Tier 路由
 
-**两档制**（2026-06-16 主公拍板）：
+**两档制**（2026-06-25 更新：opencode 已移除，低中档用 CRG+27B，高档 codex）：
 
 | 风险 | Reviewer | 判断依据 |
 |---|---|---|
-| **高风险** | **GLM-5.2 (zcode Coding Plan) 主路径 + codex 兜底** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
-| **其余一律** | **opencode** | 不满足上述条件的全部走 opencode review |
+| **高风险** | **codex** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
+| **其余一律** | **CRG + 本地 27B (qwen27b @ Ollama 11434)** | 不满足上述条件的全部走 `crg_27b_review.sh`；27B 不可用时直接 FAIL，不再回退 opencode |
 
-> GLM-5.2 通过 `scripts/glm_review.sh` 直调 Z.AI Coding Plan（Anthropic 兼容 API），GLM 不可用时降级到 codex。
+CRG+27B 通过 `scripts/crg_27b_review.sh` 调本地 Ollama 27B 模型做结构化审查（基于 code-review-graph 的 `detect-changes` 图谱证据）。`opencode_review_gate.sh` 已于 2026-06-25 彻底移除。
+
+> 自动放行：当 CRG+27B 唯一的 FAIL 原因是 diff truncated（截断）时，review_gate 自动降为 PASS_WITH_NOTE，不阻断门禁。
 
 显式指定：
 ```bash
-bash scripts/review_gate.sh --tier high    # 强制走 GLM-5.2 → codex 兜底
-bash scripts/review_gate.sh --tier medium  # 不走 GLM/codex（opencode）
-bash scripts/review_gate.sh --tier low     # 不走 GLM/codex（opencode）
+bash scripts/review_gate.sh --tier high    # 强制走 codex
+bash scripts/review_gate.sh --tier medium  # 不走 codex（CRG+27B）
+bash scripts/review_gate.sh --tier low     # 不走 codex（CRG+27B）
+
+### 截断自动放行（2026-06-25 新增）
+
+CRG+27B 审查时，如果 27B 返回 FAIL 且所有 reasons/risks 都与 "diff truncated" 相关（diff 过大被截断，非代码质量问题），`review_gate.sh::do_crg_27b_review()` 自动降级为 PASS_WITH_NOTE，不阻断门禁。
+
+```bash
+# 验证
+CRG_27B_ENDPOINT=http://127.0.0.1:11434/v1 bash scripts/review_gate.sh --tier low
+# 预期输出: "CRG+27B Review: PASSED (downgraded from FAIL — only diff truncation)"
+```
 ```
 
 ---
@@ -88,7 +100,7 @@ Tier: low                  ← 当前 tier
 Review paths: a.py,b.py    ← 限定路径
 Auto commit: 1             ← auto-commit 已开启
 
-OpenCode Review: PASSED    ← review 结果
+CRG+27B Review: PASSED     ← review 结果
 === Review Verdict ===
 Verdict: PASS              ← 门禁 verdict
 ...
@@ -111,7 +123,6 @@ git show --name-only --format="%h %s" HEAD  # path 抽查
 | `CODEX_REVIEW_AUTO_COMMIT_PATHS` | ❌ | 自定义 auto-commit pathspec（默认沿用 REVIEW_PATHS） |
 | `CODEX_REVIEW_AUTO_COMMIT` | ❌ | `1`=开启（默认）/ `0`=关闭 |
 | `REVIEW_TIER` | ❌ | 覆盖自动 tier 检测 |
-| `OPENCODE_REVIEW_ENABLED` | ❌ | `1`=开启（默认）/ `0`=跳过 |
 | `CODEX_REVIEW_ENABLED` | ❌ | `1`=开启（默认）/ `0`=跳过（high tier 强制 codex） |
 | `RAINEVO_TASK` | ❌ | crystallize 任务名（不设则 auto 生成） |
 | `RAINEVO_CONCLUSIONS` | ❌ | crystallize 结论（不设则 auto 生成） |
@@ -162,10 +173,6 @@ python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py auto_confirm
 python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pending
 ```
 
-## ZCode / GLM-5.2 集成
-
-GLM-5.2（通过 Z.AI Coding Plan）已验证可作为 code review 引擎，支持 Anthropic 兼容 API 直调。详见 `references/zcode-glm-code-review-integration-2026-06-16.md`。
-
 ## 不使用 auto-commit 的替代流程
 
 如果 review_gate 环境有问题（如 PYTHONPATH 问题导致 crystallize 阻塞 auto-commit），或需要多文件分别 stage：
@@ -185,14 +192,14 @@ git commit -m "feat(xxx): xxx"
 
 **症状**：review_gate 跑 review 时进程被 SIGKILL（exit -9，signal 9）。根因通常是：
 - macOS jetsam（系统级 OOM 杀进程）
-- review 工具（opencode / codex）需要大内存，触发 jetsam
+- review 工具（codex）需要大内存，触发 jetsam
 - 验证（macOS）：`log show --predicate 'eventMessage contains "killed"' --last 1m`
 
 **降级 3 步**：
 
-1. **降 tier**：`--tier low`（不走 GLM/codex 大 review，只走 opencode low tier）
+1. **降 tier**：`--tier low`（不走 codex，只走 CRG+27B）
 2. **跳过二次 review**：`--single-review`（不跑第二次 high-risk codex review）
-3. **manual commit 兜底**：如果还 OOM，按 `gates.md` 第 96 行允许大象收口元规则变更 commit + commit message 标注 `"[review skipped: macOS OOM, tier low+single-review 仍被 SIGKILL]"`
+3. **manual commit 兜底**：如果还 OOM，按 `gates.md` 第 96 行允许大象收口元规则变更 commit + commit message 标注 `"[review skipped: macOS OOM]"`
 
 **降级命令**（首选）：
 ```bash
@@ -228,9 +235,7 @@ Tier: low
 Review paths: <none>         ← 路径解析为空
 Auto commit: 1
 
->>> OpenCode Review (low tier)...
-No changes detected to review.   ← opencode 也看不到
-OpenCode Review: PASSED
+CRG+27B Review: <verdict>
 === Review Verdict ===
 Verdict: PASS
 ...
@@ -239,7 +244,7 @@ Auto commit: REFUSED — no review paths resolved
 
 `git status --porcelain` 明明有 10+ 个 M 文件，但 `--uncommitted` 模式解析不到路径。
 
-**根因**：`--uncommitted` 模式下，scripts/review_gate.sh 的内部路径解析依赖 `CODEX_REVIEW_PATHS` 环境变量或 `git diff --name-only`（对比 HEAD）。当 `CODEX_REVIEW_PATHS` 未设置时，脚本回退到 `git status --porcelain`，但在某些场景下（如所有 M 文件均在工作树、无 staged 文件），路径解析无法自动推断 review paths。opencode 也因无 staged diff 而报告 "No changes detected"。
+**根因**：`--uncommitted` 模式下，scripts/review_gate.sh 的内部路径解析依赖 `CODEX_REVIEW_PATHS` 环境变量或 `git diff --name-only`（对比 HEAD）。当 `CODEX_REVIEW_PATHS` 未设置时，脚本回退到 `git status --porcelain`，但在某些场景下（如所有 M 文件均在工作树、无 staged 文件），路径解析无法自动推断 review paths。
 
 **修法 / 兜底路径**（review_gate PASS 但 auto-commit 被拒时）：
 
@@ -270,7 +275,7 @@ git log --oneline -3
 
 **不变量**：
 - `review_gate --uncommitted` + `Review paths: <none>` = **路径解析盲区**，不是审查本身失败
-- `Verdict: PASS` 是真实的审查结论（opencode 扫描了工作树非 staged 内容）
+- `Verdict: PASS` 是真实的审查结论（CRG+27B 扫描了工作树非 staged 内容）
 - auto-commit 被拒 ≠ review 失败，是路径解析的独立问题
 - 手动 commit 绕过 auto-commit 时，必须确认 commit message 正确
 

@@ -14,7 +14,7 @@
 {"id":"crossref-index","query":"crossref source_to_pages page_to_refs compiled 页面关系","must_hit":["crossref"],"precision_terms":["source_to_pages","page_to_refs","compiled"]}
 {"id":"quality-gate","query":"codex_review_gate Rainevo fresh verification pytest py_compile","must_hit":["review"],"precision_terms":["codex_review_gate","pytest","py_compile"]}
 {"id":"crystallize-loop","query":"Rainevo crystallize auto_crystallize 经验结晶 反哺","must_hit":["crystallize"],"precision_terms":["auto_crystallize","经验结晶","反哺"]}
-{"id":"architecture-graph","query":"knowledge-graph understand-anything architecture graph active recall","must_hit":["graph"],"precision_terms":["knowledge-graph","architecture","active recall"]}
+{"id":"architecture-graph","query":"codebase-memory-mcp architecture graph","must_hit":["graph"],"precision_terms":["codebase-memory","architecture"]}
 {"id":"wiki-health","query":"wiki_health_check compiled_quality orphan outdated category","must_hit":["health"],"precision_terms":["compiled_quality","orphan","outdated"]}
 {"id":"source-provenance","query":"provenance raw_file sources frontmatter source anchors","must_hit":["provenance"],"precision_terms":["raw_file","sources","frontmatter"]}
 {"id":"rainevo-dispatch-loop","query":"派工前主动拉上下文 recall eval 保证不退化","must_hit":["召回"],"precision_terms":["派工","上下文","退化"]}

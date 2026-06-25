@@ -83,8 +83,8 @@ python3 -m skills.unified_upgrader.cli dry-run
 
 | risk | 策略 | auto_update | 示例 |
 |---|---|---|---|
-| low | snapshot → update → smoke → rollback | true | hermes-lark, smallcode, codegraph, opencode, understand-anything-candidate |
-| medium | 只检测不更新 | false | openai-codex-cli, understand-anything-active, cloakbrowser |
+| low | snapshot → update → smoke → rollback | true | hermes-lark, smallcode, codegraph, opencode |
+| medium | 只检测不更新 | false | openai-codex-cli, cloakbrowser |
 | high | 只检测不更新 | false | Hermes core, llama.cpp, Python, Node, Bun, Rainevo/gbrain, venvs, GGUF |
 | artifact | 只检测不更新 | false | GGUF 模型 |
 | credential | 只健康检查 | false | zsxq/lark/jiuyan MCP |
@@ -135,3 +135,26 @@ unified-upgrader 在 `run --all` 时自动读取 `reports/skill-index/latest.jso
 - 不在报告/输出里写明文 key/token
 - 不碰常驻进程（pid 3887 / 4466 / 20313 / dashboard 等）
 - 不在 unified-upgrader 里做凭证轮换（Red 项；如发现报告给大象）
+
+## 移除组件
+
+移除一个组件需要**原子性修改 3 个文件**，否则统一升级器会在下次运行时报错：
+
+| 文件 | 修改内容 |
+|------|---------|
+| `registry.yaml` | 删除整个组件条目（含注释头） |
+| `high-risk-policy.yaml` | 如果组件在清单中，删除对应条目 |
+| `SKILL.md` | 如果组件在风险等级表/示例中出现，删除引用 |
+
+### ⚠️ Pitfall: patch 工具修改 YAML 可能破坏结构
+
+删除 YAML 数组元素时，如果 `old_string` 包含的内容跨多个数组项，patch 可能留下不完整的 YAML 结构（缩进错位、键名缺失、条目合并到上一个对象中）。
+
+**修复后的安全流程（2026-06-25 实战验证）：**
+
+1. 先确认 3 个文件的精确 old_string 都是**唯一的**（含前后注释头提高唯一性）
+2. 每次 patch 后**立即 `lint` 验证**（YAML 文件用 `python3 -c "import yaml; yaml.safe_load(open('path'))"`）
+3. 如果 YAML 结构断裂，**不要追加 patch**——用 `read_file` 确认当前结构后，一次性的完整修复 patch（恢复被删除的同级条目 + 修正错误的键归属）
+4. patch 完成后用 `git diff` 确认只有目标变更
+
+**案例（2026-06-25 understand-anything-active 清理）：** 删除 high-risk-policy.yaml 中的组件条目后，`cloakbrowser` 获取了 `codex-cli-launchd-autoupdate` 的 `update_policy: report_conflict_only`（缩进错位），需要第二次 patch 恢复正确结构。

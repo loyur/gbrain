@@ -1298,7 +1298,23 @@ git stash && hermes config set model glm-5-turbo && git diff
 
 **改完必须 `git diff config.yaml` 复核**，确认只有目标行变更。
 
-**注意：** `patch` 工具和 `write_file` 拒写 config.yaml（安全保护），只能通过 terminal 中的命令操作。
+**注意：** `patch` 工具和 `write_file` 拒写 `config.yaml`（安全保护），只能通过 terminal 中的命令操作。
+
+### MCP Server 注册（hermes config set 的正确用例）
+
+当需要注册新的 MCP 服务器时，`hermes config set` 的 dot-notation 支持逐字段设置嵌套值：
+
+```bash
+hermes config set mcp_servers.<name>.command "<binary>"
+hermes config set mcp_servers.<name>.args '["serve"]'
+hermes config set mcp_servers.<name>.timeout 120
+hermes config set mcp_servers.<name>.connect_timeout 60
+hermes config set mcp_servers.<name>.enabled true
+```
+
+⚠️ 每个字段会**独立覆写 YAML**——如果已有的 `mcp_servers` 段不存在，会新建。改后必须 `git diff config.yaml` 确认结构正确。已存在的 `mcp_servers` 条目不受影响。
+
+**适用场景：** 当 `patch` 工具因安全保护拒写 config.yaml 时（如本例）。
 - **迁移后 review gate 会对比新旧 provider** — 可能误报「配置文件变化」，人工确认即可。
 
 ## 4. 记忆系统边界（Hermes vs Rainevo）

@@ -116,33 +116,6 @@ components:
     notes: "未确认使用；默认不自动更新"
 
   # =========================================================================
-  # 11-12: Understand-Anything (git-based)
-  # =========================================================================
-  - name: understand-anything-candidate
-    type: git
-    source: github
-    risk: low
-    auto_update: true
-    version_cmd: "git -C ~/.understand-anything/candidate/repo rev-parse HEAD"
-    latest_cmd: "git -C ~/.understand-anything/candidate/repo fetch origin && git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD"
-    update_cmd: "git -C ~/.understand-anything/candidate/repo merge --ff-only origin/HEAD"
-    smoke_cmd: 'test -d ~/.understand-anything/candidate/repo/.git && [ "$(git -C ~/.understand-anything/candidate/repo rev-parse HEAD)" = "$(git -C ~/.understand-anything/candidate/repo rev-parse origin/HEAD)" ] && [ "$(git -C ~/.understand-anything/repo rev-parse --show-toplevel)" != "$(git -C ~/.understand-anything/candidate/repo rev-parse --show-toplevel)" ]'
-    rollback_cmd: "git -C ~/.understand-anything/candidate/repo checkout <old_commit>"
-    notes: "只更新 candidate；独立 cron 0417dad0 周日 01:20 写入"
-
-  - name: understand-anything-active
-    type: git
-    source: local-symlink
-    risk: medium
-    auto_update: false
-    version_cmd: "git -C ~/.understand-anything/repo rev-parse HEAD"
-    latest_cmd: "git -C ~/.understand-anything/repo rev-parse HEAD"
-    update_cmd: "manual activation after review"
-    smoke_cmd: "/understand smoke on small repo"
-    rollback_cmd: "git -C ~/.understand-anything/repo checkout <old_commit> or symlink restore"
-    notes: "Active repo；不自动切换；人工审核后手动激活"
-
-  # =========================================================================
   # 13-14: Rainevo / GBrain (git + bun package)
   # =========================================================================
   - name: rainevo-workspace

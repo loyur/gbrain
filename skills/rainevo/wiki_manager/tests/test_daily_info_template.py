@@ -516,3 +516,51 @@ def test_daily_cron_returns_failure_when_deepseek_audit_blocks(tmp_path, monkeyp
     assert payload["ok"] is False
     assert payload["audit_blocked"] is True
     assert payload["audit"]["pass"] is False
+
+
+# ── Test 8: non-batch main() does not crash on UnboundLocalError ──────────────
+# Regression for daily_info_compile.py main(): preserve_append_sections was
+# called with `final_page` before it was assigned (line ~1409 pre-fix),
+# raising UnboundLocalError on the non-batch path. Cron only runs batch mode
+# and the scripts/ legacy shim masked this, so the bug was silent. This test
+# drives the real wiki_manager main() non-batch path end-to-end.
+
+def test_non_batch_main_does_not_crash_on_preserve_append(tmp_path, monkeypatch):
+    import sys
+
+    from skills.rainevo.wiki_manager import daily_info_compile as mod
+
+    target_date = "2026-06-04"
+    page_root = tmp_path / "pages"
+    state_root = tmp_path / "state"
+    day_dir = state_root / target_date
+    page_root.mkdir()
+    (day_dir / "raw_page").mkdir(parents=True)
+    (day_dir / "raw_page" / "daily_raw.md").write_text("# raw\n\n原始内容\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        mod,
+        "compile_with_llm",
+        lambda raw_content, target_date, sources_line: (
+            "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+            "# 每日信息汇总 2026-06-04\n"
+            "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+        ),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "daily_info_compile.py",
+            "--date", target_date,
+            "--page-root", str(page_root),
+            "--state-root", str(state_root),
+        ],
+    )
+
+    # Pre-fix: this raised UnboundLocalError. Post-fix: returns 0 and writes page.
+    assert mod.main() == 0
+    compiled = (page_root / f"{target_date}.md").read_text(encoding="utf-8")
+    assert "AUTO-GENERATED:WIKI-MANAGER START" in compiled
+    assert "AUTO-GENERATED:WIKI-MANAGER END" in compiled
+

@@ -115,8 +115,7 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 | 工具 | 角色 | 配置 | 实测 |
 |---|---|---|---|
 | **SmallCode** | AI coding agent（27B 执行器）| `.env` 里 `SMALLCODE_*`（provider=openai, model=qwen27b, base_url=11434/v1, thinking_disable=true）| ✅ read_file/search + 27B 分析代码跑通 |
-| **CodeGraph** | 代码符号索引/查询/影响分析（MCP server）| `config.yaml` mcp_servers.codegraph + `codegraph init`（.codegraph/，3349 文件/45086 节点）| ✅ callers/impact/query 跑通 |
-| **understand-anything** | 代码库→知识图谱（plugin 形态）| repo 保留在 `~/.understand-anything/`，**未装进 Hermes**（plugin.json 无 Hermes 适配，与 CodeGraph 功能重叠）| 备用 |
+|| **CodeGraph** | 代码符号索引/查询/影响分析（MCP server）| `config.yaml` mcp_servers.codegraph + `codegraph init`（.codegraph/，3349 文件/45086 节点）| ✅ callers/impact/query 跑通 |
 
 ### SmallCode 关键坑
 

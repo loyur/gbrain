@@ -854,8 +854,8 @@
     {
       "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
       "name": "understand-anything-update-weekly",
-      "description": "每周日更新 Understand-Anything 候选 checkout；不自动切换运行时 symlink，审核后再激活。",
-      "enabled": true,
+      "description": "每周日更新 Understand-Anything 候选 checkout；不自动切换运行时 symlink，审核后再激活。[已禁用: Understand-Anything 已被 codebase-memory-mcp 替代]",
+      "enabled": false,
       "createdAtMs": 1780305432694,
       "agentId": "baihu",
       "schedule": {
@@ -887,8 +887,8 @@
     {
       "id": "understand-anything-suggestions-weekly",
       "name": "understand-anything-suggestions-weekly",
-      "description": "每周日扫描待建图或图过期仓库，只输出 Understand-Anything 候选清单，不自动建图。",
-      "enabled": true,
+      "description": "每周日扫描待建图或图过期仓库，只输出 Understand-Anything 候选清单，不自动建图。[已禁用: Understand-Anything 已被 codebase-memory-mcp 替代]",
+      "enabled": false,
       "createdAtMs": 1780319400000,
       "agentId": "baihu",
       "schedule": {

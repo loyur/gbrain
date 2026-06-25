@@ -18,7 +18,11 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.rainevo.scripts.engine import engine_bin
 
-ARCH_GRAPH = WORKSPACE_ROOT / ".understand-anything" / "knowledge-graph.json"
+# codebase-memory-mcp section — ARCH_GRAPH path removed, Understand-Anything
+# has been replaced by codebase-memory-mcp (MCP server, static binary)
+# Set to a path that doesn't exist so .exists() returns False rather than
+# raising AttributeError (callers guard with .exists()).
+ARCH_GRAPH = Path("/dev/null/ARCH_GRAPH_REMOVED")
 DEFAULT_LIMIT = 5
 DEFAULT_TIMEOUT = 12
 

@@ -189,12 +189,6 @@ components:
       - "确认无双重更新"
     notes: "已有 com.openai.codex-cli.autoupdate.plist；需先去重再纳入 auto-update"
 
-  - name: understand-anything-active
-    risk: medium
-    update_policy: manual_activation
-    requires: ["人工审核 candidate", "手动切换 symlink"]
-    notes: "Active repo；不自动切换；人工审核后手动激活"
-
   - name: cloakbrowser
     risk: medium
     update_policy: approve_required
@@ -208,5 +202,5 @@ components:
     notes: "报告冲突，不自动修改"
 
 # 低风险组件（auto_update=true，不在此文件中列出）
-# hermes-lark, smallcode, codegraph, opencode, understand-anything-candidate
+# hermes-lark, smallcode, codegraph, opencode
 # 这些组件在 registry.yaml 中 auto_update=true，unified-upgrader 可自动更新。
