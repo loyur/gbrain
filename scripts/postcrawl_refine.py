@@ -48,9 +48,7 @@ ROUTING_MATRIX: list[tuple[set[str], set[str], str]] = [
     ({"zsxq"}, {"宏观经济", "市场热点", "行业资讯", "政策宏观", "金融"}, "宏观分析"),
     ({"zsxq"}, {"个股分析"}, "个股分析"),
     ({"zsxq"}, set(), "知识星球"),          # 其他/空 fallback for zsxq
-    ({"jiuyan"}, set(), "韭研公社"),
     ({"eastmoney_news"}, set(), "宏观分析"),
-    ({"jinfutou_zsxq"}, set(), "金斧头"),
     ({"xueqiu"}, set(), "雪球"),
 ]
 
@@ -82,31 +80,105 @@ def save_marker(path: Path, marker: dict) -> None:
 
 # ── Lock Helpers ───────────────────────────────────────────────────────────────
 
-def acquire_lock() -> bool:
-    """Try to acquire an exclusive lock file. Returns True if acquired."""
+LOCK_HEARTBEAT_INTERVAL = 50  # update heartbeat every N items
+
+
+def _pid_alive(pid: int) -> bool:
+    """Check if a process with the given PID is running (signal-0 probe)."""
+    if pid <= 0:
+        return False
     try:
-        fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        now = datetime.now(timezone.utc).isoformat()
-        os.write(fd, f"locked at {now}\n".encode())
-        os.close(fd)
+        os.kill(pid, 0)
         return True
-    except FileExistsError:
-        # Check if lock is stale (older than 2 hours)
-        try:
-            mtime = os.path.getmtime(LOCK_FILE)
-            if time.time() - mtime > 7200:
-                os.unlink(LOCK_FILE)
-                return acquire_lock()
-        except OSError:
-            pass
+    except (OSError, ProcessLookupError):
         return False
 
 
-def release_lock() -> None:
+def _read_lock_owner() -> dict | None:
+    """Read lock file and return parsed owner dict, or None if old/unreadable format."""
     try:
-        os.unlink(LOCK_FILE)
-    except OSError:
-        pass
+        raw = LOCK_FILE.read_text(encoding="utf-8").strip()
+        return json.loads(raw)
+    except (json.JSONDecodeError, OSError, ValueError):
+        return None
+
+
+def _write_lock(window: str) -> None:
+    """Write JSON lock file with owner metadata."""
+    now = datetime.now(timezone.utc).isoformat()
+    owner = {
+        "pid": os.getpid(),
+        "started_at": now,
+        "heartbeat_at": now,
+        "window": window,
+        "cmdline": " ".join(sys.argv[:8]),
+    }
+    LOCK_FILE.write_text(json.dumps(owner, ensure_ascii=False), encoding="utf-8")
+
+
+def update_lock_heartbeat() -> None:
+    """Update heartbeat_at in the lock file if we own it."""
+    owner = _read_lock_owner()
+    if owner and owner.get("pid") == os.getpid():
+        owner["heartbeat_at"] = datetime.now(timezone.utc).isoformat()
+        try:
+            LOCK_FILE.write_text(json.dumps(owner, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+
+
+def acquire_lock(window: str = "") -> tuple[bool, dict | None]:
+    """Try to acquire an exclusive lock file.
+
+    Returns ``(acquired, owner_info)``.  When *acquired* is False,
+    *owner_info* carries the current holder's metadata for diagnostics.
+    Stale locks (dead PID or old-format >2h) are reclaimed; **live** PID
+    locks are never force-removed.
+    """
+    try:
+        fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+        _write_lock(window)
+        return True, None
+    except FileExistsError:
+        owner = _read_lock_owner()
+        if owner is None:
+            # Old text format or corrupt — reclaim only if mtime > 2h
+            try:
+                mtime = os.path.getmtime(LOCK_FILE)
+                if time.time() - mtime > 7200:
+                    logger.warning("Reclaiming stale old-format lock (mtime >2h)")
+                    os.unlink(LOCK_FILE)
+                    return acquire_lock(window)
+            except OSError:
+                pass
+            return False, {"lock_status": "stale_unknown_format"}
+        # JSON format — check PID liveness
+        pid = owner.get("pid", 0)
+        if _pid_alive(pid):
+            return False, owner  # live lock — do NOT steal
+        # PID is dead — safe to reclaim
+        logger.warning("Lock held by dead PID %s, reclaiming", pid)
+        try:
+            os.unlink(LOCK_FILE)
+        except OSError:
+            pass
+        return acquire_lock(window)
+
+
+def release_lock() -> None:
+    """Release lock **only** if we own it (prevents clobbering a stolen lock)."""
+    owner = _read_lock_owner()
+    if owner and owner.get("pid") == os.getpid():
+        try:
+            os.unlink(LOCK_FILE)
+        except OSError:
+            pass
+    elif owner is None:
+        try:
+            os.unlink(LOCK_FILE)
+        except OSError:
+            pass
 
 
 # ── Database ───────────────────────────────────────────────────────────────────
@@ -185,22 +257,193 @@ def route_category(source: str | None, category: str | None) -> str:
     # If source has "zsxq" but category fell through all zsxq entries
     if "zsxq" in source or "知识星球" in source:
         return "知识星球"
-    if "jiuyan" in source or "韭研" in source:
-        return "韭研公社"
     if "eastmoney" in source or "东方财富" in source:
         return "宏观分析"
-    if "jinfutou" in source or "金斧头" in source:
-        return "金斧头"
     if "xueqiu" in source or "雪球" in source:
         return "雪球"
+
+    # jiuyan/韭研公社: 根据 llm_preprocess category 路由到已有目录
+    if "jiuyan" in source or "韭研" in source or "韭研公社" in source:
+        if category:
+            # 尝试精确匹配已有目录
+            existing_dirs = {
+                "AI板块", "AI算力", "QMT实盘", "archive", "auto_investing_learning",
+                "finance", "learnings", "procedures", "stock", "个股分析", "交易规则",
+                "其他新闻", "半导体板块", "参考杂项", "宏观分析", "宏观研究", "市场热点",
+                "投资复盘", "散户情绪", "新能源", "新能源板块", "方法论", "材料",
+                "消费医药", "知识星球", "研报政策", "系统运维", "群围观记录", "行业研究", "雪球",
+            }
+            if category in existing_dirs:
+                return category
+        return "其他新闻"
+
+    # jinfutou/金斧头: 没有对应目录，fallback 到其他新闻
+    if "jinfutou" in source or "金斧头" in source:
+        return "其他新闻"
 
     return DEFAULT_FALLBACK_SUBDIR
 
 
-# ── LLM Summary ────────────────────────────────────────────────────────────────
+# ── Difficulty Classification ──────────────────────────────────────────────────
 
-def call_llm_summary(item: dict) -> str | None:
-    """Call SupremeFormless call_llm() with fallback to deepseek.
+def classify_difficulty(item: dict) -> str:
+    """Classify item difficulty by content length and pre-summary presence.
+
+    Returns one of: "skip_llm", "easy", "medium", "hard".
+    """
+    lp = item.get("_preprocess") or {}
+    # 已有预摘要 → 简单（跳过 LLM）
+    if lp.get("summary"):
+        return "skip_llm"
+    content = (item.get("content") or "")
+    content_len = len(content)
+    if content_len < 200:
+        return "easy"      # 讯飞
+    elif content_len < 1000:
+        return "medium"    # glm-4.7
+    else:
+        return "hard"      # deepseek
+
+
+def _load_env_var(name: str) -> str | None:
+    """Load an environment variable from env or .env files (check multiple locations)."""
+    val = os.environ.get(name)
+    if val:
+        return val
+    # Check SupremeFormless .env first, then workspace root .env
+    for candidate in [
+        WORKSPACE_ROOT / "skills" / "SupremeFormless" / ".env",
+        WORKSPACE_ROOT / ".env",
+    ]:
+        if candidate.exists():
+            for line in candidate.read_text().splitlines():
+                line = line.strip()
+                if line.startswith(f"{name}="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return None
+
+
+def _urllib_chat_completion(
+    base_url: str,
+    api_key: str,
+    model: str,
+    prompt: str,
+    system_prompt: str,
+    max_tokens: int = 200,
+    temperature: float = 0.3,
+    timeout: int = 30,
+    disable_reasoning: bool = False,
+) -> str | None:
+    """Low-level urllib-based chat completion call.
+
+    Returns content string or None on failure.
+    """
+    import urllib.request
+
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ],
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    if disable_reasoning:
+        payload["reasoning_effort"] = "none"
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    choices = body.get("choices", [])
+    if choices:
+        msg = choices[0].get("message", {})
+        text_out = (msg.get("content") or "").strip()
+        if text_out:
+            return text_out
+    logger.warning("model=%s returned no content: %s", model, json.dumps(body)[:200])
+    return None
+
+
+# ── LLM Stats & Circuit Breaker ─────────────────────────────────────────────────
+
+CIRCUIT_BREAKER_THRESHOLD = 20  # consecutive empty/error → disable provider
+
+
+class LLMStats:
+    """Track per-provider and aggregate LLM health."""
+
+    def __init__(self) -> None:
+        self.attempted: int = 0
+        self.success: int = 0
+        self.empty: int = 0
+        self.timeout: int = 0
+        self.http_error: int = 0
+        self._provider_consecutive_empty: dict[str, int] = {}
+
+    def record_success(self, provider: str = "unknown") -> None:
+        self.attempted += 1
+        self.success += 1
+        # 重置该 provider 的连续失败计数：熔断只在持续失败时生效，
+        # 一次成功即可恢复（否则熔断打开后 _try_provider 直接跳过，
+        # 该 provider 永无机会被重新调用 → 本 run 内永久死锁）。
+        self._provider_consecutive_empty.pop(provider, None)
+
+    def record_empty(self, provider: str = "unknown") -> None:
+        self.attempted += 1
+        self.empty += 1
+        self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
+
+    def record_timeout(self, provider: str = "unknown") -> None:
+        self.attempted += 1
+        self.timeout += 1
+        self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
+
+    def record_http_error(self, provider: str = "unknown") -> None:
+        self.attempted += 1
+        self.http_error += 1
+        self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
+
+    def circuit_broken(self, provider: str) -> bool:
+        """Return True if *provider* should be skipped this run."""
+        return self._provider_consecutive_empty.get(provider, 0) >= CIRCUIT_BREAKER_THRESHOLD
+
+    @property
+    def all_down(self) -> bool:
+        """True when every LLM attempt failed (success == 0 and attempted > 0)."""
+        return self.attempted > 0 and self.success == 0
+
+    def to_dict(self) -> dict:
+        return {
+            "llm_attempted": self.attempted,
+            "llm_success": self.success,
+            "llm_empty": self.empty,
+            "llm_timeout": self.timeout,
+            "llm_http_error": self.http_error,
+        }
+
+
+# ── LLM Summary (多模型路由) ────────────────────────────────────────────────────
+
+_SUMMARY_PROMPT = "为以下新闻写一段20-80字的中文摘要，简洁专业，直接输出摘要文本，不要额外解释。"
+_SUMMARY_SYSTEM = "你是一个金融新闻摘要助手。输出简洁、信息密集的中文摘要。"
+
+
+def call_llm_summary(item: dict, difficulty: str, llm_stats: LLMStats | None = None) -> str | None:
+    """Call LLM summary with model routing based on difficulty.
+
+    - "skip_llm": 从 llm_preprocess 取 summary，不调 API
+    - "easy":     调 讯飞 astron-code-latest
+    - "medium":   调 glm-4.7（zai provider: open.bigmodel.cn）
+    - "hard":     调 deepseek-v4-flash（现有逻辑）
+    - fallback:   任意模型失败 → deepseek
+
+    Reports outcomes to *llm_stats* if provided.
 
     Returns summary text or None on failure.
     """
@@ -208,76 +451,116 @@ def call_llm_summary(item: dict) -> str | None:
     content = item.get("content") or ""
     text = (title + " " + content)[:2000]
 
-    prompt = (
-        f"为以下新闻写一段20-80字的中文摘要，简洁专业，直接输出摘要文本，不要额外解释。\n\n"
-        f"标题：{title}\n内容：{text[:1500]}"
-    )
-    system_prompt = "你是一个金融新闻摘要助手。输出简洁、信息密集的中文摘要。"
+    # ── skip_llm: 已有预摘要，直接返回 ──
+    if difficulty == "skip_llm":
+        lp = item.get("_preprocess") or {}
+        summary = lp.get("summary")
+        if summary:
+            return summary
+        logger.debug("skip_llm but no summary found, falling back to easy")
+        difficulty = "easy"
 
-    # Priority 1: SupremeFormless call_llm()
-    try:
-        from skills.SupremeFormless.core.llm.caller import call_llm
-        result = call_llm(prompt=prompt, system_prompt=system_prompt, max_tokens=200, temperature=0.3)
-        if result.get("ok"):
-            text_out = str(result.get("content") or "").strip()
-            if text_out:
-                return text_out
-        logger.warning("SF call_llm failed: %s", result.get("error"))
-    except ImportError as e:
-        logger.warning("SF call_llm import error: %s", e)
-    except Exception as e:
-        logger.warning("SF call_llm exception: %s", e)
+    prompt = f"{_SUMMARY_PROMPT}\n\n标题：{title}\n内容：{text[:1500]}"
+    system_prompt = _SUMMARY_SYSTEM
 
-    # Priority 2: Fallback to deepseek/deepseek-v4-flash
-    try:
-        api_key = os.environ.get("DEEPSEEK_API_KEY", "")
-        base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
-        if not api_key:
-            # Try to load from .env
-            env_path = WORKSPACE_ROOT / "skills" / "SupremeFormless" / ".env"
-            if env_path.exists():
-                for line in env_path.read_text().splitlines():
-                    line = line.strip()
-                    if line.startswith("DEEPSEEK_API_KEY="):
-                        api_key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    if line.startswith("DEEPSEEK_BASE_URL="):
-                        base_url = line.split("=", 1)[1].strip().strip('"').strip("'")
-
-        if not api_key:
-            logger.error("DEEPSEEK_API_KEY not set in env or .env")
+    def _try_provider(
+        llm_stats: LLMStats | None, provider: str,
+        base_url: str, api_key: str, model: str,
+        timeout: int = 30,
+        disable_reasoning: bool = False,
+    ) -> str | None:
+        """Attempt one provider; return content or None."""
+        if llm_stats and llm_stats.circuit_broken(provider):
+            logger.warning("Circuit breaker open for %s, skipping", provider)
+            return None
+        try:
+            result = _urllib_chat_completion(
+                base_url=base_url, api_key=api_key, model=model,
+                prompt=prompt, system_prompt=system_prompt,
+                max_tokens=200, temperature=0.3,
+                timeout=timeout, disable_reasoning=disable_reasoning,
+            )
+            if result:
+                if llm_stats:
+                    llm_stats.record_success(provider=provider)
+                return result
+            # Empty content
+            if llm_stats:
+                llm_stats.record_empty(provider=provider)
+            logger.warning("model=%s returned no content, falling back", model)
+            return None
+        except urllib.error.HTTPError:
+            if llm_stats:
+                llm_stats.record_http_error(provider=provider)
+            logger.warning("model=%s HTTP error, falling back", model)
+            return None
+        except urllib.error.URLError as e:
+            if "timed out" in str(e).lower():
+                if llm_stats:
+                    llm_stats.record_timeout(provider=provider)
+                logger.warning("model=%s timeout, falling back", model)
+            else:
+                if llm_stats:
+                    llm_stats.record_empty(provider=provider)
+                logger.warning("model=%s URL error: %s, falling back", model, e)
+            return None
+        except Exception as e:
+            if llm_stats:
+                llm_stats.record_empty(provider=provider)
+            logger.warning("model=%s failed: %s, falling back", model, e)
             return None
 
-        import urllib.request
+    import urllib.error
 
-        url = f"{base_url.rstrip('/')}/chat/completions"
-        payload = {
-            "model": "deepseek-v4-flash",
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": prompt},
-            ],
-            "max_tokens": 200,
-            "temperature": 0.3,
-        }
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        }
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        choices = body.get("choices", [])
-        if choices:
-            msg = choices[0].get("message", {})
-            text_out = (msg.get("content") or "").strip()
-            if text_out:
-                return text_out
-        logger.warning("deepseek fallback returned no content: %s", json.dumps(body)[:200])
-    except Exception as e:
-        logger.warning("deepseek fallback failed: %s", e)
+    # ── medium: glm-4.7 via zai coding plan ──
+    if difficulty == "medium":
+        auth_path = WORKSPACE_ROOT / "auth.json"
+        if auth_path.exists():
+            auth_data = json.loads(auth_path.read_text())
+            for cred in auth_data.get("credential_pool", {}).get("zai", []):
+                token = cred.get("access_token")
+                base = cred.get("base_url", "")
+                if token and "open.bigmodel.cn" in base:
+                    result = _try_provider(
+                        llm_stats, "glm47",
+                        base_url=base, api_key=token,
+                        model="glm-4.7", timeout=60,
+                        disable_reasoning=True,
+                    )
+                    if result:
+                        return result
+                    break
 
-    return None
+    # ── easy: 讯飞 astron-code-latest ──
+    if difficulty == "easy":
+        api_key = _load_env_var("XUNFEI_API_KEY")
+        if api_key:
+            result = _try_provider(
+                llm_stats, "xunfei",
+                base_url="https://maas-coding-api.cn-huabei-1.xf-yun.com/v2",
+                api_key=api_key, model="astron-code-latest",
+                timeout=30, disable_reasoning=True,
+            )
+            if result:
+                return result
+        else:
+            logger.warning("XUNFEI_API_KEY not found, falling back to deepseek")
+
+    # ── hard/fallback: deepseek-v4-flash ──
+    api_key = _load_env_var("DEEPSEEK_API_KEY")
+    base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+    if not api_key:
+        logger.error("DEEPSEEK_API_KEY not set, cannot produce summary")
+        if llm_stats:
+            llm_stats.record_empty(provider="deepseek")
+        return None
+
+    result = _try_provider(
+        llm_stats, "deepseek",
+        base_url=base_url, api_key=api_key,
+        model="deepseek-v4-flash", timeout=30,
+    )
+    return result
 
 
 # ── Macraw Writing ─────────────────────────────────────────────────────────────
@@ -289,18 +572,13 @@ def _clean_filename(s: str, max_len: int = 60) -> str:
     return s[:max_len]
 
 
-def write_macraw_file(
-    item: dict,
-    macraw_root: Path,
-    subdir: str,
-    crawl_window: str,
-    llm_summary: str | None,
-) -> Path | None:
-    """Write a single news item to macraw as a markdown file.
+def _compute_macraw_filepath(
+    item: dict, macraw_root: Path, subdir: str,
+) -> Path:
+    """Compute the target macraw filepath for *item* without creating it.
 
-    Returns the Path of the written file, or None if skipped (duplicate).
+    Uses the exact same path rules as ``write_macraw_file`` (shared logic).
     """
-    # Build filename
     dt_str = item.get("created_at")
     if dt_str:
         try:
@@ -316,16 +594,31 @@ def write_macraw_file(
     title_clean = _clean_filename(item.get("title") or f"item-{item_id}", 40)
     filename = f"{date_str}-{source}-{title_clean}-{item_id}.md"
     if len(filename) > 200:
-        # Truncate from middle
         mid = len(filename) // 2
         filename = filename[:90] + "..." + filename[-105:]
 
     subdir_path = macraw_root / "finance" / "raw" / subdir
-    subdir_path.mkdir(parents=True, exist_ok=True)
-    filepath = subdir_path / filename
+    return subdir_path / filename
+
+
+def write_macraw_file(
+    item: dict,
+    macraw_root: Path,
+    subdir: str,
+    crawl_window: str,
+    llm_summary: str | None,
+) -> Path | None:
+    """Write a single news item to macraw as a markdown file.
+
+    Returns the Path of the written file, or None if skipped (duplicate).
+    """
+    filepath = _compute_macraw_filepath(item, macraw_root, subdir)
 
     if filepath.exists():
         return None  # Skip duplicate
+
+    # 确保目录存在（函数自洽：调用方可能未预先创建）
+    filepath.parent.mkdir(parents=True, exist_ok=True)
 
     # Extract llm_preprocess fields
     lp = item.get("_preprocess") or {}
@@ -335,6 +628,19 @@ def write_macraw_file(
     if isinstance(stock_codes, str):
         stock_codes = [s.strip() for s in stock_codes.split(",") if s.strip()]
     stock_codes_str = ", ".join(str(c) for c in stock_codes[:8])
+
+    # Re-derive path display vars (also computed in _compute_macraw_filepath, needed here for markdown)
+    dt_str = item.get("created_at")
+    if dt_str:
+        try:
+            dt_obj = dt_str if isinstance(dt_str, datetime) else datetime.fromisoformat(str(dt_str).replace("Z", "+00:00"))
+            date_str = dt_obj.strftime("%Y%m%d_%H%M%S")
+        except (ValueError, TypeError):
+            date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+    else:
+        date_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+    source = (item.get("source") or "unknown").strip()
+    item_id = item.get("id") or 0
 
     title_display = item.get("title") or "(无标题)"
     content_display = (item.get("content") or "")[:500]
@@ -426,6 +732,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=500, help="最大处理条数，默认 500")
     parser.add_argument("--dry-run", action="store_true", help="仅预览，不写入、不触发编译")
     parser.add_argument("--since", help="覆盖 marker，从指定时间戳开始处理 (ISO8601)")
+    parser.add_argument("--fallback-summary", default=None, const="content-prefix",
+                        nargs="?", metavar="MODE",
+                        help="LLM 全失败时用本地摘要（如 content-prefix），可推进 marker")
     return parser.parse_args()
 
 
@@ -438,28 +747,54 @@ def main() -> int:
     )
 
     result: dict[str, Any] = {
+        "status": "ok",
         "window": args.window,
         "fetched": 0,
         "written_files": 0,
-        "skipped": 0,
+        "duplicate_skipped": 0,
         "errors": 0,
         "error_details": [],
         "compile_triggered": {},
         "dry_run": args.dry_run,
+        "marker_from": 0,
+        "marker_to": 0,
+        "marker_stalled": False,
     }
+
+    llm_stats = LLMStats()
 
     # ── Lock ──
     if not args.dry_run:
-        if not acquire_lock():
-            logger.warning("Another instance is running (lock held)")
+        acquired, lock_owner = acquire_lock(window=args.window)
+        if not acquired:
+            owner_info = lock_owner or {}
+            logger.warning(
+                "Another instance is running (lock held): pid=%s window=%s started=%s cmdline=%s",
+                owner_info.get("pid", "?"), owner_info.get("window", "?"),
+                owner_info.get("started_at", "?"), owner_info.get("cmdline", "?"),
+            )
+            result["lock_status"] = "skipped_lock_held"
+            result["lock_owner"] = {
+                "pid": owner_info.get("pid"),
+                "window": owner_info.get("window"),
+                "started_at": owner_info.get("started_at"),
+                "heartbeat_at": owner_info.get("heartbeat_at"),
+                "cmdline": owner_info.get("cmdline"),
+            }
+            result["status"] = "failed" if owner_info.get("pid") else "partial"
             result["error_details"].append("lock_held")
             print(json.dumps(result, ensure_ascii=False))
             return 0
+    else:
+        acquired = True  # dry-run: pretend locked
+
+    result["lock_status"] = "acquired" if acquired else "skipped_lock_held"
 
     try:
         # ── Marker ──
         marker = load_marker(MARKER_FILE)
         last_id = marker.get("last_processed_id", 0)
+        result["marker_from"] = last_id
 
         if args.since:
             # Override: find id from timestamp
@@ -488,7 +823,10 @@ def main() -> int:
 
         if not items:
             logger.info("No new items to process")
+            result["marker_to"] = last_id
             result["compile_triggered"] = {"skipped": "no_items"}
+            result.update(llm_stats.to_dict())
+            result["llm_all_down"] = False
             print(json.dumps(result, ensure_ascii=False))
             return 0
 
@@ -497,6 +835,7 @@ def main() -> int:
         # ── Process each item ──
         written_files: list[Path] = []
         max_processed_id = last_id
+        any_llm_failure_on_new: bool = False  # non-duplicate item where LLM failed w/o fallback
 
         for idx, item in enumerate(items):
             item_id = item.get("id") or 0
@@ -512,39 +851,105 @@ def main() -> int:
             logger.debug("[%d/%d] id=%d source=%s category=%s -> %s",
                          idx + 1, len(items), item_id, source, category, subdir)
 
+            # Classify difficulty
+            difficulty = classify_difficulty(item)
+            logger.debug("  difficulty=%s", difficulty)
+
             if args.dry_run:
-                result["written_files"] += 1
                 continue
 
-            # LLM summary
-            llm_summary = call_llm_summary(item)
+            # ── Duplicate check BEFORE LLM ──
+            target_dir = MACRAW_ROOT / "finance" / "raw" / subdir
+            filepath = _compute_macraw_filepath(item, MACRAW_ROOT, subdir)
+
+            if filepath.exists():
+                logger.debug("[%d/%d] Duplicate (file exists): %s", idx + 1, len(items), filepath.name)
+                result["duplicate_skipped"] += 1
+                continue  # skip LLM + write, but allow marker to advance (file already exists)
+
+            # ── LLM summary (multi-model routing with circuit breaker) ──
+            llm_summary = call_llm_summary(item, difficulty, llm_stats=llm_stats)
             if llm_summary:
                 logger.debug("  LLM summary: %s", llm_summary[:80])
+                fallback_mode = None
             else:
                 logger.debug("  No LLM summary (using preprocess or empty)")
 
-            # Write macraw file
-            filepath = write_macraw_file(
+                # ── Fallback summary modes ──
+                if args.fallback_summary == "content-prefix":
+                    prefix = (item.get("title") or "")[:80]
+                    content_prefix = (item.get("content") or "")[:120]
+                    if prefix and content_prefix:
+                        llm_summary = f"{prefix} {content_prefix}"
+                    elif prefix:
+                        llm_summary = prefix
+                    elif content_prefix:
+                        llm_summary = content_prefix
+                    else:
+                        llm_summary = "(无可用的 content-prefix 摘要)"
+                    fallback_mode = "content_prefix"
+                    logger.debug("  Fallback summary (content-prefix): %s", llm_summary[:80])
+                else:
+                    fallback_mode = None
+                    any_llm_failure_on_new = True  # new item, LLM failed, no fallback
+
+            # ── Write macraw file ──
+            # 当 LLM 全失败且无 fallback 时，不写出带"(无摘要)"的文件：
+            # 否则下次 run 因文件已存在被 duplicate_skipped，marker 虽能恢复推进，
+            # 但该条目被永久写成无摘要、永远不会被重新摘要。stall marker + 不写入，
+            # 二者语义一致，下次 run 会重新尝试 LLM。
+            if llm_summary is None and any_llm_failure_on_new and not args.fallback_summary:
+                logger.info("[%d/%d] id=%d LLM failed w/o fallback — skip write, stall for retry",
+                            idx + 1, len(items), item_id)
+                continue
+
+            os.makedirs(str(target_dir), exist_ok=True)
+            written_path = write_macraw_file(
                 item=item,
                 macraw_root=MACRAW_ROOT,
                 subdir=subdir,
                 crawl_window=args.window,
                 llm_summary=llm_summary,
             )
-            if filepath:
-                written_files.append(filepath)
+            if written_path:
+                written_files.append(written_path)
                 result["written_files"] += 1
-                logger.info("  Written: %s", filepath.name)
+                logger.info("  Written: %s", written_path.name)
             else:
-                result["skipped"] += 1
-                logger.debug("  Skipped (duplicate): id=%d", item_id)
+                result["duplicate_skipped"] += 1
+                logger.debug("  Skipped (duplicate on race): id=%d", item_id)
 
-        # ── Update marker ──
+            # ── Heartbeat every N items ──
+            if (idx + 1) % LOCK_HEARTBEAT_INTERVAL == 0:
+                update_lock_heartbeat()
+
+        # ── Determine marker advancement ──
+        # Rules:
+        #  - duplicate_existing_file: ALWAYS advance (file already exists)
+        #  - written with LLM success: advance
+        #  - written with content-prefix fallback: advance (user opted in via --fallback-summary)
+        #  - LLM all-down on new items without fallback: STALL (don't advance past those items)
+        marker_all_down = llm_stats.all_down and any_llm_failure_on_new
+        result["llm_all_down"] = marker_all_down
+
         if not args.dry_run:
-            marker["last_processed_id"] = max_processed_id
-            marker["last_processed_at"] = datetime.now(timezone.utc).isoformat()
-            save_marker(MARKER_FILE, marker)
-            logger.info("Updated marker: last_processed_id=%s", max_processed_id)
+            if marker_all_down and not args.fallback_summary:
+                # Do NOT advance marker — stall on non-duplicate items with LLM failures
+                # max_processed_id still reflects the last seen id, but we don't save it
+                # Instead we keep marker where it was (last_id)
+                logger.warning(
+                    "All LLM providers down and no --fallback-summary — stalling marker at %d",
+                    last_id,
+                )
+                result["marker_stalled"] = True
+                result["marker_to"] = last_id
+            else:
+                # Advance marker normally
+                marker["last_processed_id"] = max_processed_id
+                marker["last_processed_at"] = datetime.now(timezone.utc).isoformat()
+                save_marker(MARKER_FILE, marker)
+                result["marker_to"] = max_processed_id
+                logger.info("Updated marker: last_processed_id=%s", max_processed_id)
 
         # ── Trigger compile ──
         if not args.dry_run and written_files:
@@ -554,20 +959,38 @@ def main() -> int:
         else:
             result["compile_triggered"] = {"skipped": "no_new_files" if not written_files else "dry_run"}
 
+        # ── Determine status ──
+        if result.get("lock_status") == "skipped_lock_held":
+            result["status"] = "failed"
+        elif marker_all_down and not args.fallback_summary and result["written_files"] == 0:
+            result["status"] = "failed"
+        elif result["errors"] > 0:
+            result["status"] = "partial"
+        else:
+            result["status"] = "ok"
+
+        # ── Merge LLM stats ──
+        result.update(llm_stats.to_dict())
+
         # ── Output JSON result ──
         print(json.dumps(result, ensure_ascii=False))
 
     except Exception as e:
         logger.exception("Pipeline failed")
-        result["errors"] = 1
+        result["status"] = "failed"
+        result["errors"] += 1
         result["error_details"].append(str(e))
+        result.update(llm_stats.to_dict())
+        if "llm_all_down" not in result:
+            result["llm_all_down"] = llm_stats.all_down
         print(json.dumps(result, ensure_ascii=False))
         return 1
     finally:
-        if not args.dry_run:
+        if not args.dry_run and result.get("lock_status") == "acquired":
             release_lock()
 
-    return 0 if result["errors"] == 0 else 1
+    # Success/partial
+    return 0 if result["status"] in ("ok", "partial") else 1
 
 
 if __name__ == "__main__":
