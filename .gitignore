@@ -71,6 +71,7 @@ profiles/*/skills/.usage.json
 profiles/*/skills/.usage.json.lock
 /run/
 /state/
+state/refine/
 /sessions/
 /tmp/
 /weixin/
