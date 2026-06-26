@@ -1257,7 +1257,7 @@ def record_trade(
         is_pending_close = remaining_shares == 0 and _is_before_t0_deadline(trade_time)
 
         if remaining_shares > 0:
-            remaining_cost = old_total_cost - net_proceeds
+            remaining_cost = old_total_cost - removed_cost
             new_avg = (remaining_cost / Decimal(str(remaining_shares))).quantize(
                 Decimal("0.0001"), rounding=ROUND_HALF_UP
             )
