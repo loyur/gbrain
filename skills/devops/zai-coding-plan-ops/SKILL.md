@@ -7,11 +7,14 @@ description: 运维 z.ai (Z.AI / 智谱) Coding Plan 订阅的 LLM provider 配�
 
 ## 适用范围
 
-z.ai (智谱) Coding Plan 订阅下的 LLM provider 配置管理。包括:
+z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**相关的运维。包括:
 - endpoint 路由(`/coding/paas/v4` vs `/paas/v4`)
 - `~/.hermes/profiles/*/auth.json` 里 zai credential_pool 一致性
 - `~/.hermes/config.yaml` 里 zai/deepseek/xunfei/MiniMax/ollama/opencode-go 各 provider 的 model context_length / max_output_tokens 调优
 - 连通性诊断(curl 探活、错误码解读)
+- ZCode 桌面应用版本查询 / 升级检查（见 `references/zcode-desktop-ops.md`）
+
+**触发场景补充**：用户说"升级 zcode"时——先用 `references/zcode-desktop-ops.md` 判断是桌面应用版本升级还是 provider 配置升级，两者路径完全不同。
 
 ## 核心铁律
 
@@ -130,5 +133,6 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider 配置管理。包括:
 
 - `references/zai-endpoint-cheatsheet.md`:完整 endpoint 矩阵 + 错误码解读
 - `references/glm-model-specs.md`:GLM 系列官方 context/output 规格摘要(2026-06-23 朱雀研究)
+- `references/zcode-desktop-ops.md`:ZCode 桌面应用版本查询、升级检查、核心进程与数据位置
 - `scripts/zai_health_check.py`:连通性诊断脚本(可独立跑,无依赖)
 - `templates/zai-credential-entry.json`:auth.json credential_pool 标准模板

@@ -335,6 +335,79 @@ cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-rev
 
 **实战背景**（2026-06-17 technical_forecast v2 + stock_report fetcher 港美股升级 4 次派工 commit `f141034d` / `035cce5d` / `65cf9153` / `bf9f3f80` 全部 crystallize 失败 + manual commit 标注）：原 `review_gate.sh` 直接调 `python3 -m skills.rainevo.cli` 不 cd → ModuleNotFoundError → blocker。大象 patch 加 `cd "$WORKSPACE" &&` 前缀 → crystallize 跑通 → 后续 5 个 commit 都能正常 crystallize。
 
+### 27B false positive：将标准 `HERMES_HOME` fallback 模式误报为硬编码绝对路径（2026-06-26）
+
+**症状**：
+```json
+{"verdict": "FAIL", "reasons": ["...", "Hardcoded absolute path '/Users/loyuruan/.hermes' in shell scripts reduces portability..."], "risks": ["Hardcoded paths in cron scripts pose a maintenance risk..."]}
+```
+
+**实际代码**：
+```bash
+HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+cd "$HERMES_HOME"
+exec "$HERMES_HOME/venvs/no-agent-runtime/bin/python" ...
+```
+
+**根因**：本地 27B 模型将 `VAR=${VAR:-/default/path}` 标准 shell fallback 模式误判为"硬编码绝对路径"。这个模式是所有已有 cron 包装器（crawl-01-midnight.sh 等）的统一写法，不是缺陷。
+
+**判断树**（review FAIL 但疑似假阳性时）：
+
+1. **确认模式是否真是代码库标准**：检查 3-5 个已有同类脚本是否使用相同 fallback 模式
+   ```bash
+   grep -l 'HERMES_HOME=${HERMES_HOME:-' scripts/cron/no_agent/*.sh | head -5
+   ```
+2. **如果符合标准**（所有脚本都用相同 fallback 写法）→ **假阳性**，走 manual override
+3. **如果不符合标准**（只有新脚本硬编码了路径）→ **真缺陷**，修了再跑 review
+
+**处理假阳性**：
+
+```bash
+# 1. 验证确实是假阳性（检查已有脚本的一致写法）
+cd ~/.hermes
+head -5 scripts/cron/no_agent/crawl-01-midnight.sh  # 确认同样有 HERMES_HOME fallback
+
+# 2. 手动 commit 并标注 review 原因
+git commit -m "feat(xxx): xxx
+
+[review: CRG+27B FAIL, false positive — standard fallback pattern
+used in all existing cron wrappers]"
+```
+
+**警示**：
+- 如果 diff 截断 + 假阳性理由同时出现（如本例），**truncation auto-pass 不会触发**（因为不满足"唯一的 FAIL 原因"条件），需要人工判断
+- **不得**在假阳性时跳过 review 直接 commit 高风险文件（SQL/ .env / secrets / provider / cron/jobs.json）
+- 低风险文件（shell 包装器、Python 脚本、文档）可以手动 commit + 标注；高风险文件必须修复问题或换 tier（`--tier high` 走 codex）重跑
+
+### CRG+27B 假阳性 FAIL：27B 对标准模式的误判 + 非截断原因阻断自动放行（2026-06-26）
+
+**症状**：CRG+27B 返回 FAIL，含 2 个原因：① diff 截断（20553 chars）② 标准模式被误判为问题。因原因② 非截断，`truncation auto-pass` 逻辑不触发 → 门禁被假阳性阻断。
+
+**实战**（2026-06-26 postcrawl_refine.py 574 行 + cron 包装器）：
+- 27B 抱怨 cron 包装器"硬编码绝对路径 `/Users/loyuruan/.hermes`"
+- 但实际是所有 cron 包装器的标准模式：`HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"`（crawl-01-midnight.sh 等 50+ 个脚本同样写法）
+- 27B 误判了标准运维模式，auto-pass 不适用
+
+**处理路径**：
+
+```bash
+# 1. 确认 27B 的 FAIL reason 是否真问题（不是截断+c标准模式误判）
+#    标准模式对照：grep -r 'HERMES_HOME=\"\${HERMES_HOME:-' scripts/cron/no_agent/ | head -5
+
+# 2. 确认是假阳性后，手动 git commit + commit message 标注
+git add <files>
+git commit -m "feat(xxx): xxx
+[review: CRG+27B FAIL, false positive — <原因说明>]"
+
+# 3. 确认提交后核查 git log
+git log --oneline -3
+```
+
+**判断标准**（是否可手动 override）：
+- ✅ 27B 的 FAIL reason 明显不成立（如把系统内 50+ 脚本的标准模式判为"硬编码问题"）→ 可手动 commit + 标注
+- ❌ 代码本身有质量缺陷（未处理异常、SQL 注入风险、凭据泄露、逻辑错误）→ 必须修复后重跑 review
+- ❌ 涉及高风险路径（`.env` / `secrets` / `provider` / `SQL` / 实盘）→ 即使假阳性也要重跑高 tier review 确认
+
 ### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
 
 **症状**：`git status --short` 出现 delegate_task brief scope 之外的文件。

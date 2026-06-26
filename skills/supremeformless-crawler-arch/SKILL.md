@@ -191,7 +191,137 @@ WHERE source='知识星球' AND group_name = '金斧头'
 3. **多步副作用流程**（外部 POST + DB mark）— mark 失败时**先**排查"已发未 mark 孤儿"再派青龙修，否则下次 regular 会重复发。诊断 + SQL 模板见 `hermes-cron-ops/references/huben-disconnect-recovery-2026-06-17.md`。
 4. **psycopg import 风格** — `forward_zsjx_to_huben.py` 等脚本里 `import psycopg` 是**各函数内部局部** import（1686/2017/2068/2186/2207 行），不是全局。新加函数如果用 psycopg 符号必须**先**局部 `import psycopg`，否则 NameError。改派 SF 脚本派工 brief 前必 `grep -nE "^import psycopg|^from psycopg" <target>.py` 确认。
 
-### 未来重构方向（非本次范围，仅记录）
+## 爬虫→Wiki 自动提炼管道（2026-06-26 已落地）
+
+> 本次会话核心产出。从"数据不会自动流入 Wiki"升级为"每次 crawl 后自动提炼到 macraw + 触发 Wiki 编译"。
+
+### 架构总览
+
+```
+crawl-XX 完成
+    │
+    ▼
+postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
+    │
+    ├─ 1. 读 marker → 查 news_data 增量 (id > last_processed_id)
+    │
+    ├─ 2. 按 source + category 路由到 macraw 对应子目录
+    │
+    ├─ 3. 调用 SupremeFormless call_llm() 做摘要
+    │   └─ fallback: deepseek/deepseek-v4-flash 直接调用
+    │
+    ├─ 4. 写 frontmatter+body raw markdown（原子写入 .tmp→rename）
+    │
+    ├─ 5. 更新 marker 文件（state/refine/marker.json）
+    │
+    └─ 6. 触发 wiki_compile_router.py 增量编译
+```
+
+### 核心脚本
+
+**`scripts/postcrawl_refine.py`**（574 行，2026-06-26 新建）：
+- 增量读取：marker 文件记录 `last_processed_id`，POLL 模式
+- LLM 提炼：调用 `skills.SupremeFormless.core.llm.caller.call_llm()` 做单条摘要
+- Fallback：LLM 不可用时调用 deepseek-v4-flash（OpenAI 兼容 API，key 在 `.env`）
+- 路由：按 source + category 映射 macraw 子目录（见路由矩阵）
+- 写入：标准 frontmatter + body markdown，原子写入
+- 编译触发：subprocess 调用 `wiki_compile_router.py --domain finance --tiers parallel --max-jobs 20`
+- 锁保护：`/tmp/hermes-postcrawl-refine.lock` 防重入
+- CLI：`--window <crawl-XX>` / `--dry-run` / `--limit N` / `--since <datetime>`
+
+### 路由矩阵
+
+| source | category | macraw 子目录 |
+|---|---|---|
+| `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/raw/宏观分析/` |
+| `zsxq` | 个股分析 | `finance/raw/个股分析/` |
+| `zsxq` | 其他/空 | `finance/raw/知识星球/` |
+| `jiuyan` | 任何 | `finance/raw/韭研公社/` |
+| `eastmoney_news` | 任何 | `finance/raw/宏观分析/` |
+| `jinfutou_zsxq` | 任何 | `finance/raw/金斧头/` |
+| `xueqiu` | 任何 | `finance/raw/雪球/` |
+| 情绪/retail | — | `finance/raw/散户情绪/` |
+| 其他/未知 | — | `finance/raw/其他新闻/` |
+
+### Cron 调度（5 个 refine job）
+
+| job_id | 名称 | 调度 | 对应的 crawl |
+|---|---|---|---|
+| `refine-crawl-01-midnight` | 提炼-午夜-03:35 | `35 3 * * *` | crawl-01 (等 preprocess-batch 03:30 完成) |
+| `refine-crawl-02-morning` | 提炼-早晨-08:20 | `20 8 * * *` | crawl-02 (08:00) |
+| `refine-crawl-03-noon` | 提炼-中午-12:00 | `0 12 * * *` | crawl-03 (11:40) |
+| `refine-crawl-04-post-market` | 提炼-收盘-16:20 | `20 16 * * *` | crawl-04 (16:00) |
+| `refine-crawl-05-evening` | 提炼-晚间-20:25 | `25 20 * * *` | crawl-05 (20:04) |
+
+所有 refine job 均为 `no_agent=true`，脚本在 `scripts/cron/no_agent/postcrawl-refine-crawl-0X.sh`。
+
+### Wiki 编译窗口时间调整
+
+因 refine 触发编译后立即调用 wiki_compile_router.py，原 01:20 和 05:20 改为兜底窗口：
+
+| 原时间 | 新时间 | 原因 |
+|---|---|---|
+| 01:20 | **02:00** | 午夜轮 refine 03:35 前仍有兜底 |
+| 05:20 | **06:00** | 午夜轮 refine 触发编译后留验证窗口 |
+| 09:20/13:20/17:20/21:20/22:20 | 不变 | 作为 refine 触发编译的兜底 |
+
+### 延迟对比
+
+| 爬虫轮 | 改造前→Wiki | 改造后→Wiki | 改善 |
+|---|---|---|---|
+| 午夜 00:00 | 09:20（**9h20m**，等桥接） | **05:20**（5h20m，等 preprocess） | -4h |
+| 早晨 08:00 | 09:20（1h20m） | **09:20**（稳定 1h） | — |
+| 中午 11:40 | 13:20（1h40m） | **13:20**（~1h） | 稳定 |
+| 收盘 16:00 | 17:20（1h20m） | **17:20**（~1h） | 稳定 |
+| 晚间 20:04 | 21:20（1h16m） | **21:20**（~1h） | 稳定 |
+
+### LLM 调用优先级
+
+1. **首选**：`skills.SupremeFormless.core.llm.caller.call_llm()`（SupremeFormless 自有模型链）
+2. **Fallback**：`deepseek/deepseek-v4-flash`（OpenAI 兼容 API，key 在 `.env` `DEEPSEEK_API_KEY`）
+
+### 降级策略（四级）
+
+| 级别 | 条件 | 行为 |
+|---|---|---|
+| **GREEN** | LLM 可用，preprocess 字段齐全 | 全量提炼 + 分类路由 + 写入 + 触发编译 |
+| **YELLOW** | LLM 暂不可用 | 跳过 LLM，用已有 `llm_preprocess` 字段写 raw，标记 `llm_skip: true` |
+| **ORANGE** | `llm_preprocess` 字段全空 | 按 source 路由写入（无 category 细分），不触发编译 |
+| **RED** | DB 连接失败/磁盘写满 | 记录错误到 `state/refine/errors/`，跳过本轮（下次自动重补） |
+
+### 首次部署
+
+- Marker 不存在时默认 24h 窗口
+- 状态目录 `state/refine/` 已排除 `.gitignore`
+- 5 个 cron job 已 enabled，等待下次调度窗口触发
+
+### 验收方式
+
+```bash
+# dry-run
+cd /Users/loyuruan/.hermes
+python scripts/postcrawl_refine.py --window crawl-03-noon --dry-run
+
+# 实际跑
+python scripts/postcrawl_refine.py --window crawl-02-morning --limit 100
+
+# 验证
+ls -la skills/rainevo/memory/macraw/finance/raw/*/
+cat state/refine/marker.json
+
+# 去重验证（连续两次，第二次 fetched=0）
+python scripts/postcrawl_refine.py --window crawl-03-noon
+```
+
+**详见 `references/postcrawl-refine-pipeline-2026-06-26.md`** — 实现细节、会话 trace、路由映射表。
+
+### DB 连接设计反模式与硬要求
+
+（与数据流无关的 DB 连接要求保持不变，详见下方独立章节。）
+
+---
+
+### 未来重构方向
 
 - 短连接 + 池化（每条 mark 用独立 `with psycopg.connect()`）
 - 或 connection pool（`psycopg_pool.ConnectionPool`）配 keepalive + `options=-c statement_timeout=...`
