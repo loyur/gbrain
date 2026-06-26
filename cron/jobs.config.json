@@ -2088,6 +2088,41 @@
       "script": "cron/no_agent/wiki-backup-weekly-sat-0100.sh",
       "prompt": "no-agent script: scripts/cron/no_agent/wiki-backup-weekly-sat-0100.sh",
       "schedule_display": "0 1 * * 6"
+    },
+    {
+      "id": "e7e1e18353e5",
+      "name": "评分反馈闭环(统一评分验证)",
+      "description": "PnL校准回填 + 评分IC/分档验证 + verified_score批量计算",
+      "enabled": true,
+      "createdAtMs": 1781357262005,
+      "agentId": "baihu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 17 * * 1-5",
+        "display": "0 17 * * 1-5",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/scoring-feedback-loop.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 300
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/scoring-feedback-loop.sh",
+      "prompt": "no-agent script: 评分反馈闭环 — PnL校准回填 + 评分IC/分档验证 + verified_score批量计算",
+      "fire_claim": null
     }
-  ]
+  ],
+  "updated_at": "2026-06-26T22:00:00+08:00"
 }
