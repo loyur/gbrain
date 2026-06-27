@@ -70,6 +70,12 @@ score = frequency_score + quality_score × 0.3 - (10 if qual_error_count > 0 els
 
 > 前 3 档基于**使用频率**；**cleanup 在内部 unused 基础上叠加质量维度 override**，是唯一会单独成档的"可清理"建议。
 
+### 新 skill 豁免
+
+新建 skill（SKILL.md 创建 ≤ `NEW_SKILL_GRACE_DAYS`（默认 30 天））即使零调用也不判 `unused`，直接归 `standby`。
+
+**原因**：新 skill 尚未产生 `skill_view` 历史记录，`use365==0` 属正常，不应被当作长期闲置。否则新 skill 会在连续 3 期（≈3 周）后被 auto-disable 误杀。判定逻辑在 `classify()` 的 `unused` 分支之前，只豁免 active skill（已 disabled 的老 skill 不受影响）。
+
 ### Cleanup 闲置度判定
 
 ```

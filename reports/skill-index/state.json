@@ -1,874 +1,886 @@
 {
-  "last_run": "2026-06-23T01:14:50+00:00",
+  "last_run": "2026-06-27T02:33:34+00:00",
   "skills": {
     "finance-stock-sweep": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "nano-pdf": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "himalaya": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-mail": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "maps": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "agent-to-agent-network": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "teams-meeting-pipeline": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
-    "youtube-content": {
+    "zsxq-group": {
       "consecutive_unused": 0,
       "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "github-auth": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-minutes": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "audiocraft-audio-generation": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "zsxq-user": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "blogwatcher": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "test-driven-development": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "perplexity-search": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "evaluating-llms-harness": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-openapi-explorer": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "github-repo-management": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-skill-maker": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-calendar": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "systematic-debugging": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-workflow-standup-report": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "openhue": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
-    "heartmula": {
+    "lark-wiki": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "github-pr-workflow": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "huggingface-hub": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "segment-anything-model": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "comfyui": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "yuanbao": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "baoyu-infographic": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "jupyter-live-kernel": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "songwriting-and-ai-music": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-markdown": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "ascii-video": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
-    "xurl": {
+    "ponytail-lazy-dev": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-okr": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "touchdesigner-mcp": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "serving-llms-vllm": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "autoskill": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "excalidraw": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "claude-design": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-doc": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "ascii-art": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "macos-cleanup-external-tool": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "zsxq-note": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "polymarket": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-contact": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "notion": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "design-md": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "skillopt-workflow": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "apple-reminders": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "rainevo-eval": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "glm-mcp": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "macos-computer-use": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-vc-agent": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "airtable": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "hermes-memory-provider-authoring": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-vc": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "openrouter-wiki": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "credential-management": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-drive": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-workflow-meeting-summary": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "powerpoint": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "debugging-tools": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-event": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-attendance": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-shared": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "google-workspace": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "llm-wiki": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "github-issues": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "popular-web-designs": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-base": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "manim-video": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "pretext": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "spike": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-slides": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-im": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "arxiv": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "codebase-memory-mcp-vs-understand-anything": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "imessage": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "findmy": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "songsee": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "apple-notes": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "llama-cpp": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "gif-search": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "humanizer": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "p5js": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "architecture-diagram": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "notebooklm": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-sheets": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-task": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-whiteboard": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "sketch": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": true
+    },
+    "lark-approval": {
+      "consecutive_unused": 0,
+      "last_class": "unused",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "dogfood": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "research-paper-writing": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "reports": {
       "consecutive_unused": 0,
       "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "weights-and-biases": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": true
     },
     "supremeformless-crawler-arch": {
       "consecutive_unused": 0,
+      "last_class": "core",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": false
+    },
+    "youtube-content": {
+      "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "supremeformless": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "supremeformless-modules-operations": {
-      "consecutive_unused": 0,
-      "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "supremeformless-xingxuan": {
-      "consecutive_unused": 0,
-      "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "skill-index": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
+      "disabled": false
+    },
+    "codebase-memory-mcp": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "macos-chrome-cdp": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-multi-role-system": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "kanban-worker": {
       "consecutive_unused": 0,
       "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "macos-cleanup-external-tool": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "zai-coding-plan-ops": {
+      "consecutive_unused": 0,
+      "last_class": "core",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-cron-ops": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "skillopt-workflow": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "rainevo-eval": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "hermes-memory-provider-authoring": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "kanban-orchestrator": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "credential-management": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-routing-brain": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-self-rules-mutation": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "gbrain-embeddings": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "pending-tree-rollup": {
-      "consecutive_unused": 6,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-cron-health-watcher": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "yuanbao": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "test-driven-development": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "heartmula": {
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-review-gate": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "systematic-debugging": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-config-mgmt": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "plan": {
       "consecutive_unused": 0,
-      "last_class": "standby",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "ponytail-lazy-dev": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "codegraph": {
-      "consecutive_unused": 7,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "debugging-tools": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "code-intelligence": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-agent-skill-authoring": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "spike": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "requesting-code-review": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "smallcode": {
-      "consecutive_unused": 7,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-memory-provider": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "huggingface-hub": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "audiocraft-audio-generation": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "segment-anything-model": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "serving-llms-vllm": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "evaluating-llms-harness": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-mail": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "zsxq-group": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-minutes": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "zsxq-user": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "understand-anything": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "perplexity-search": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-openapi-explorer": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-skill-maker": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-calendar": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "xurl": {
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "coding-agent": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-workflow-standup-report": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-wiki": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "zsxq-topic": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "zsxq-shared": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "lark-markdown": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-okr": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "autoskill": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-doc": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "zsxq-note": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-contact": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "news-data-refine": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "understand-anything-candidate": {
-      "consecutive_unused": 7,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "lark-vc-agent": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-vc": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+    "zsxq-attachment-ingestion": {
+      "consecutive_unused": 0,
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "auto-evolution": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-drive": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-workflow-meeting-summary": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-event": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-attendance": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-shared": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-base": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-slides": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-im": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "news-data-ingest": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-sheets": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-task": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-whiteboard": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "lark-approval": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "subagent-failure-recovery": {
-      "consecutive_unused": 3,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "glm-mcp": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "consecutive_unused": 0,
+      "last_class": "occasional",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "xunfei": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "openrouter-wiki": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "github-auth": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "github-repo-management": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "github-pr-workflow": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "github-code-review": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "github-issues": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "obsidian": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "unified-upgrader": {
       "consecutive_unused": 0,
-      "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_class": "core",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "rainevo": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "training": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "fxbaogao-research": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
-    "excalidraw": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "claude-design": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "design-md": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "architecture-diagram": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "sketch": {
-      "consecutive_unused": 9,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "notebooklm": {
-      "consecutive_unused": 4,
-      "last_class": "unused",
-      "last_run": "2026-06-23T01:14:50+00:00",
-      "disabled": false
-    },
-    "image-vlm": {
+    "portfolio-accounting-rules": {
       "consecutive_unused": 0,
-      "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_class": "standby",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "codex": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "hermes-agent": {
       "consecutive_unused": 0,
       "last_class": "core",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "opencode": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "qwen27b": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "ocr-and-documents": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     },
     "routing-dispatch-preflight": {
       "consecutive_unused": 0,
       "last_class": "occasional",
-      "last_run": "2026-06-23T01:14:50+00:00",
+      "last_run": "2026-06-27T02:33:34+00:00",
       "disabled": false
     }
   },
@@ -877,21 +889,16 @@
     "segment-anything-model": ".hermes/skills/mlops/models/segment-anything",
     "serving-llms-vllm": ".hermes/skills/mlops/inference/vllm",
     "evaluating-llms-harness": ".hermes/skills/mlops/evaluation/lm-evaluation-harness",
-    "macos-chrome-cdp": ".hermes/skills/devops/macos-chrome-cdp",
     "macos-cleanup-external-tool": ".hermes/skills/devops/macos-cleanup-external-tool",
     "skillopt-workflow": ".hermes/skills/devops/skillopt-workflow",
     "rainevo-eval": ".hermes/skills/devops/rainevo-eval",
     "hermes-memory-provider-authoring": ".hermes/skills/devops/hermes-memory-provider-authoring",
     "credential-management": ".hermes/skills/devops/credential-management",
-    "pending-tree-rollup": ".hermes/skills/devops/pending-tree-rollup",
     "test-driven-development": ".hermes/skills/software-development/test-driven-development",
     "systematic-debugging": ".hermes/skills/software-development/systematic-debugging",
     "ponytail-lazy-dev": ".hermes/skills/software-development/ponytail-lazy-dev",
-    "codegraph": ".hermes/skills/software-development/codegraph",
     "debugging-tools": ".hermes/skills/software-development/debugging-tools",
     "spike": ".hermes/skills/software-development/spike",
-    "smallcode": ".hermes/skills/software-development/smallcode",
-    "hermes-memory-provider": ".hermes/skills/software-development/hermes-memory-provider",
     "huggingface-hub": ".hermes/skills/mlops/huggingface-hub",
     "lark-mail": ".hermes/skills/local-imports/lark-mail",
     "zsxq-group": ".hermes/skills/local-imports/zsxq-group",
@@ -910,7 +917,6 @@
     "lark-doc": ".hermes/skills/local-imports/lark-doc",
     "zsxq-note": ".hermes/skills/local-imports/zsxq-note",
     "lark-contact": ".hermes/skills/local-imports/lark-contact",
-    "understand-anything-candidate": ".hermes/skills/local-imports/understand-anything-candidate",
     "lark-vc-agent": ".hermes/skills/local-imports/lark-vc-agent",
     "lark-vc": ".hermes/skills/local-imports/lark-vc",
     "lark-drive": ".hermes/skills/local-imports/lark-drive",
@@ -935,9 +941,7 @@
     "design-md": ".hermes/skills/creative/design-md",
     "architecture-diagram": ".hermes/skills/creative/architecture-diagram",
     "sketch": ".hermes/skills/creative/sketch",
-    "finance-stock-sweep": ".hermes/skills/finance-stock-sweep",
     "yuanbao": ".hermes/skills/yuanbao",
-    "subagent-failure-recovery": ".hermes/skills/subagent-failure-recovery",
     "glm-mcp": ".hermes/skills/glm-mcp",
     "openrouter-wiki": ".hermes/skills/openrouter-wiki",
     "notebooklm": ".hermes/skills/data"

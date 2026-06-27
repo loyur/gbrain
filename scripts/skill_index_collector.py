@@ -79,6 +79,9 @@ SKIP_PATH_TOKENS = (
 CLEANUP_UNUSED_THRESH = 6
 # cleanup 候选的质量门槛: quality_score < 此值 或有 lint error 视为低质量
 CLEANUP_QUALITY_THRESH = 40
+# 新 skill 豁免阈值: 创建 <= 此天数的新 skill 即使零调用也不判 unused (归 standby)
+# 避免 06-25 那批新建 skill 在尚未产生 skill_view 记录前被误判 unused → 3 期后被自动 disable
+NEW_SKILL_GRACE_DAYS = 30
 
 # 质量分扣分权重 (quality_score 公式, base=100)
 QUALITY_PENALTY = {
@@ -321,6 +324,7 @@ def scan_skills(skills_dir):
             "category": category,
             "path": os.path.relpath(root, HOME),
             "abs_path": root,
+            "created_epoch": get_created_epoch(path),
         })
     return out
 
@@ -463,6 +467,17 @@ def load_session_usage(db_path, now):
 # ============================================================
 # 5) 分类与评分
 # ============================================================
+def get_created_epoch(path):
+    """取 skill 的创建时间 (SKILL.md 的 birth time)
+    macOS 支持 st_birthtime; 不支持的平台回退 st_mtime (保守起见用修改时间)"""
+    try:
+        st = os.stat(path)
+        bt = getattr(st, "st_birthtime", None)
+        return bt if bt else st.st_mtime
+    except OSError:
+        return None
+
+
 def recency_bonus(last_epoch, now):
     """近期加分: <=7d:+8 / <=30d:+4 / <=90d:+1 / >180d:-2 / 其余 0"""
     if not last_epoch:
@@ -518,6 +533,10 @@ def classify(s):
     if s["use90"] == 0 and s["use365"] >= 1:
         return "standby"
     if s["disabled"] and (s["unique_capability"] or s["referenced_by_core"]):
+        return "standby"
+    # 新 skill 豁免: 创建 <= 阈值的 active skill 即使零调用也不判 unused (归 standby)
+    # 新 skill 尚无 skill_view 历史, use365==0 属正常, 不应被当作长期闲置
+    if s.get("is_new_skill") and not s["disabled"]:
         return "standby"
     if s["use365"] == 0 and not s["pinned"] and not s["referenced_by_core"]:
         return "unused"
@@ -579,6 +598,9 @@ def enrich(skills, usage_map, session_map, now):
             if e:
                 cand.append(e)
         s["last_activity_epoch"] = max(cand) if cand else None
+        # 新 skill 判定: 创建 <= 阈值即视为新 skill (供 classify 豁免 unused)
+        ce = s.get("created_epoch")
+        s["is_new_skill"] = bool(ce) and (now - ce) / DAY <= NEW_SKILL_GRACE_DAYS
         if not s["disabled"]:
             for t in s["tags"]:
                 active_tag_union.add(t.lower())

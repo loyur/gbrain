@@ -1,180 +1,179 @@
 # Skill 索引报告
 
-- 生成时间: 2026-06-23T01:14:50+00:00
-- 模式: **apply**
-- skill 总数: 145 (active 36 / disabled 109)
-- 分类分布: core=12  occasional=22  standby=41  unused=70
-- 数据源: usage_file=True / state_db=ok (rows=313 ok=268 fail=45)
+- 生成时间: 2026-06-27T02:33:34+00:00
+- 模式: **dry-run**
+- skill 总数: 147 (active 50 / disabled 97)
+- 分类分布: core=14  occasional=30  standby=103  cleanup=0
+- 数据源: usage_file=True / state_db=ok (rows=447 ok=384 fail=63) / skill_lint=True
 
 ## 自动动作
 
-- **已执行 disable**: audiocraft-audio-generation, segment-anything-model, serving-llms-vllm, evaluating-llms-harness, macos-chrome-cdp, macos-cleanup-external-tool, skillopt-workflow, rainevo-eval, hermes-memory-provider-authoring, credential-management, pending-tree-rollup, test-driven-development, systematic-debugging, ponytail-lazy-dev, codegraph, debugging-tools, spike, smallcode, hermes-memory-provider, huggingface-hub, lark-mail, zsxq-group, lark-minutes, zsxq-user, understand-anything, perplexity-search, lark-openapi-explorer, lark-skill-maker, lark-calendar, lark-workflow-standup-report, lark-wiki, lark-markdown, lark-okr, autoskill, lark-doc, zsxq-note, lark-contact, understand-anything-candidate, lark-vc-agent, lark-vc, lark-drive, lark-workflow-meeting-summary, lark-event, lark-attendance, lark-shared, lark-base, lark-slides, lark-im, lark-sheets, lark-task, lark-whiteboard, lark-approval, github-auth, github-repo-management, github-pr-workflow, github-issues, training, excalidraw, claude-design, design-md, architecture-diagram, sketch, finance-stock-sweep, yuanbao, subagent-failure-recovery, glm-mcp, openrouter-wiki, notebooklm
-- **已执行 enable**: 无
-
 - 建议 disable (active + 连续 3 期 unused + 非 pinned): 无
 - 建议 enable (disabled + 90d 内有命中): 无
+- 🗑️ 建议卸载清理 cleanup (unused + 闲置≥6期 + 低质量 + 无依赖; **只标记不执行**): 无
 
-## 🟢 Core 核心高频 (12)
+## 🟢 Core 常用 (14)
 
-| skill | score | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
-|---|---:|---:|---:|---:|---:|---|---|
-| `hermes-routing-brain` | 323 | 45 | 45 | 45 | 0 | 2026-06-23 | active |
-| `auto-evolution` | 169 | 23 | 23 | 23 | 0 | 2026-06-21 | active |
-| `hermes-cron-ops` | 155 | 21 | 21 | 21 | 0 | 2026-06-23 | active |
-| `hermes-cron-health-watcher` | 120 | 16 | 16 | 16 | 0 | 2026-06-23 | active |
-| `hermes-agent` | 113 | 15 | 15 | 15 | 0 | 2026-06-20 | active |
-| `hermes-multi-role-system` | 113 | 15 | 15 | 15 | 0 | 2026-06-23 | active |
-| `news-data-ingest` | 57 | 7 | 7 | 7 | 0 | 2026-06-22 | active |
-| `hermes-config-mgmt` | 43 | 5 | 5 | 5 | 0 | 2026-06-23 | active |
-| `supremeformless-modules-operations` | 36 | 4 | 4 | 4 | 0 | 2026-06-22 | active |
-| `hermes-agent-skill-authoring` | 29 | 3 | 3 | 3 | 0 | 2026-06-18 | active |
-| `hermes-review-gate` | 29 | 3 | 3 | 3 | 0 | 2026-06-22 | active |
-| `rainevo` | 29 | 3 | 3 | 3 | 0 | 2026-06-19 | active |
+| skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `hermes-routing-brain` | 392 | 372 | 66 | 52 | 52 | 52 | 0 | 2026-06-27 | active |
+| `auto-evolution` | 246 | 218 | 95 | 30 | 30 | 30 | 0 | 2026-06-27 | active |
+| `hermes-cron-ops` | 222 | 197 | 82 | 27 | 27 | 27 | 0 | 2026-06-27 | active |
+| `hermes-agent` | 165 | 141 | 79 | 19 | 19 | 19 | 0 | 2026-06-25 | active |
+| `hermes-cron-health-watcher` | 161 | 134 | 90 | 18 | 18 | 18 | 0 | 2026-06-27 | active |
+| `hermes-multi-role-system` | 142 | 120 | 72 | 16 | 16 | 16 | 0 | 2026-06-27 | active |
+| `rainevo` | 108 | 85 | 76 | 11 | 11 | 11 | 0 | 2026-06-26 | active |
+| `news-data-ingest` | 106 | 78 | 95 | 10 | 10 | 10 | 0 | 2026-06-26 | active |
+| `hermes-review-gate` | 92 | 64 | 92 | 8 | 8 | 8 | 0 | 2026-06-27 | active |
+| `supremeformless-crawler-arch` | 75 | 50 | 84 | 6 | 6 | 6 | 0 | 2026-06-26 | active |
+| `hermes-config-mgmt` | 65 | 43 | 72 | 5 | 5 | 5 | 0 | 2026-06-26 | active |
+| `zai-coding-plan-ops` | 59 | 29 | 100 | 3 | 3 | 3 | 0 | 2026-06-26 | active |
+| `unified-upgrader` | 58 | 29 | 95 | 3 | 3 | 3 | 0 | 2026-06-26 | active |
+| `hermes-agent-skill-authoring` | 54 | 25 | 95 | 3 | 3 | 3 | 0 | 2026-06-18 | active |
 
-## 🟡 Occasional 偶尔使用 (22)
+## 🟡 Occasional 偶尔用 (30)
 
-| skill | score | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
-|---|---:|---:|---:|---:|---:|---|---|
-| `coding-agent` | 22 | 2 | 2 | 2 | 0 | 2026-06-18 | active |
-| `fxbaogao-research` | 22 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
-| `github-code-review` | 22 | 2 | 2 | 2 | 0 | 2026-06-20 | active |
-| `skill-index` | 22 | 2 | 2 | 2 | 0 | 2026-06-23 | active |
-| `supremeformless` | 22 | 2 | 2 | 2 | 0 | 2026-06-17 | active |
-| `supremeformless-crawler-arch` | 22 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
-| `unified-upgrader` | 22 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
-| `xunfei` | 22 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
-| `zsxq-shared` | 22 | 2 | 2 | 2 | 0 | 2026-06-18 | active |
-| `gbrain-embeddings` | 15 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
-| `hermes-self-rules-mutation` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `image-vlm` | 15 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
-| `kanban-orchestrator` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `obsidian` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `ocr-and-documents` | 15 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
-| `opencode` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `qwen27b` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `requesting-code-review` | 15 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
-| `routing-dispatch-preflight` | 15 | 1 | 1 | 1 | 0 | 2026-06-23 | active |
-| `codex` | 11 | 1 | 1 | 1 | 0 | 2026-06-12 | active |
-| `supremeformless-xingxuan` | 11 | 1 | 1 | 1 | 0 | 2026-06-12 | active |
-| `zsxq-topic` | 11 | 1 | 1 | 1 | 0 | 2026-06-12 | active |
+| skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `coding-agent` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-25 | active |
+| `fxbaogao-research` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
+| `xunfei` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
+| `zsxq-topic` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-26 | active |
+| `skill-index` | 50 | 22 | 92 | 2 | 2 | 2 | 0 | 2026-06-23 | active |
+| `github-code-review` | 49 | 22 | 90 | 2 | 2 | 2 | 0 | 2026-06-20 | active |
+| `gbrain-embeddings` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
+| `heartmula` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `ocr-and-documents` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
+| `plan` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `smallcode` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `subagent-failure-recovery` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-23 | active |
+| `understand-anything-candidate` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-25 | active |
+| `xurl` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `youtube-content` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `codegraph` | 44 | 15 | 95 | 1 | 1 | 1 | 0 | 2026-06-25 | active |
+| `macos-chrome-cdp` | 44 | 15 | 95 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `zsxq-shared` | 43 | 18 | 84 | 2 | 2 | 2 | 0 | 2026-06-18 | active |
+| `hermes-memory-provider` | 42 | 15 | 90 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `pending-tree-rollup` | 42 | 15 | 90 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `routing-dispatch-preflight` | 42 | 15 | 90 | 1 | 1 | 1 | 0 | 2026-06-23 | active |
+| `supremeformless` | 42 | 18 | 80 | 2 | 2 | 2 | 0 | 2026-06-17 | active |
+| `hermes-self-rules-mutation` | 41 | 15 | 87 | 1 | 1 | 1 | 0 | 2026-06-27 | active |
+| `codex` | 41 | 11 | 100 | 1 | 1 | 1 | 0 | 2026-06-12 | active |
+| `obsidian` | 41 | 11 | 100 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
+| `opencode` | 41 | 11 | 100 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
+| `finance-stock-sweep` | 40 | 15 | 82 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
+| `qwen27b` | 40 | 11 | 95 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
+| `requesting-code-review` | 40 | 11 | 95 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
+| `kanban-orchestrator` | 38 | 11 | 90 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 
-## ⚪ Standby 待命保留 (41)
+## ⚪ Standby 备用（含长期未用） (103)
 
-| skill | score | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
-|---|---:|---:|---:|---:|---:|---|---|
-| `kanban-worker` | 8 | 0 | 0 | 0 | 0 | 2026-06-18 | active |
-| `nano-pdf` | 3 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
-| `powerpoint` | 3 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
-| `plan` | 0 | 0 | 0 | 0 | 0 | - | active |
-| `agent-to-agent-network` | -1 | 0 | 0 | 0 | 0 | 2026-06-11 | disabled |
-| `dogfood` | -1 | 0 | 0 | 0 | 0 | 2026-06-11 | disabled |
-| `airtable` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `apple-notes` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `apple-reminders` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `arxiv` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `ascii-art` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `ascii-video` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `baoyu-infographic` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `blogwatcher` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `comfyui` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `findmy` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `gif-search` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `google-workspace` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `heartmula` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `himalaya` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `humanizer` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `imessage` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `jupyter-live-kernel` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `llama-cpp` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `llm-wiki` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `macos-computer-use` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `manim-video` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `maps` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `notion` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `openhue` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `p5js` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `polymarket` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `popular-web-designs` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `pretext` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `research-paper-writing` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `songsee` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `songwriting-and-ai-music` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `teams-meeting-pipeline` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `touchdesigner-mcp` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `weights-and-biases` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `xurl` | -5 | 0 | 0 | 0 | 0 | - | disabled |
+| skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `code-intelligence` | 38 | 8 | 100 | 0 | 0 | 0 | 0 | 2026-06-25 | active |
+| `codebase-memory-mcp` | 38 | 8 | 100 | 0 | 0 | 0 | 0 | 2026-06-25 | active |
+| `news-data-refine` | 38 | 8 | 100 | 0 | 0 | 0 | 0 | 2026-06-27 | active |
+| `portfolio-accounting-rules` | 38 | 8 | 100 | 0 | 0 | 0 | 0 | 2026-06-25 | active |
+| `zsxq-attachment-ingestion` | 38 | 8 | 100 | 0 | 0 | 0 | 0 | 2026-06-25 | active |
+| `kanban-worker` | 34 | 4 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | active |
+| `skillopt-workflow` | 32 | 3 | 95 | 0 | 0 | 0 | 0 | 2026-06-21 | disabled |
+| `systematic-debugging` | 31 | 3 | 92 | 0 | 0 | 0 | 0 | 2026-06-23 | disabled |
+| `agent-to-agent-network` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-11 | disabled |
+| `architecture-diagram` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `autoskill` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-12 | disabled |
+| `claude-design` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `dogfood` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-11 | disabled |
+| `excalidraw` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `github-auth` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `nano-pdf` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `ponytail-lazy-dev` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `sketch` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `spike` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `test-driven-development` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `hermes-memory-provider-authoring` | 28 | 3 | 85 | 0 | 0 | 0 | 0 | 2026-06-20 | disabled |
+| `credential-management` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `design-md` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `github-issues` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `powerpoint` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `debugging-tools` | 27 | -1 | 92 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `github-pr-workflow` | 26 | -1 | 90 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `macos-cleanup-external-tool` | 26 | -1 | 90 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `airtable` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `apple-notes` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `apple-reminders` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `ascii-art` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `ascii-video` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `baoyu-infographic` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `blogwatcher` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `codebase-memory-mcp-vs-understand-anything` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `findmy` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `gif-search` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `glm-mcp` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `huggingface-hub` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `imessage` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `jupyter-live-kernel` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-approval` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-attendance` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-calendar` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-contact` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-drive` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-event` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-im` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-markdown` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-okr` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-openapi-explorer` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-shared` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-sheets` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-task` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-vc` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-wiki` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-workflow-meeting-summary` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-workflow-standup-report` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `llama-cpp` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `macos-computer-use` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `manim-video` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `maps` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `notion` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `openhue` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `openrouter-wiki` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `perplexity-search` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `polymarket` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `pretext` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `rainevo-eval` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `reports` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `songsee` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `songwriting-and-ai-music` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `teams-meeting-pipeline` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `touchdesigner-mcp` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `yuanbao` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `zsxq-group` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `zsxq-note` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `zsxq-user` | 25 | -5 | 100 | 0 | 0 | 0 | 0 | - | disabled |
+| `arxiv` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `himalaya` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `humanizer` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-skill-maker` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-slides` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-vc-agent` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `llm-wiki` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `popular-web-designs` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `serving-llms-vllm` | 24 | -5 | 95 | 0 | 0 | 0 | 0 | - | disabled |
+| `github-repo-management` | 23 | -1 | 80 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
+| `lark-whiteboard` | 23 | -5 | 92 | 0 | 0 | 0 | 0 | - | disabled |
+| `google-workspace` | 22 | -5 | 90 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-mail` | 22 | -5 | 90 | 0 | 0 | 0 | 0 | - | disabled |
+| `p5js` | 22 | -5 | 90 | 0 | 0 | 0 | 0 | - | disabled |
+| `segment-anything-model` | 22 | -5 | 90 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-doc` | 21 | -5 | 87 | 0 | 0 | 0 | 0 | - | disabled |
+| `notebooklm` | 21 | -5 | 87 | 0 | 0 | 0 | 0 | - | disabled |
+| `comfyui` | 20 | -5 | 85 | 0 | 0 | 0 | 0 | - | disabled |
+| `evaluating-llms-harness` | 20 | -5 | 85 | 0 | 0 | 0 | 0 | - | disabled |
+| `audiocraft-audio-generation` | 19 | -5 | 80 | 0 | 0 | 0 | 0 | - | disabled |
+| `research-paper-writing` | 19 | -5 | 80 | 0 | 0 | 0 | 0 | - | disabled |
+| `weights-and-biases` | 19 | -5 | 80 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-minutes` | 13 | -5 | 60 | 0 | 0 | 0 | 0 | - | disabled |
+| `lark-base` | 12 | -5 | 55 | 0 | 0 | 0 | 0 | - | disabled |
 
-## 🔴 Unused 长期未用 (70)
+## 🗑️ Cleanup 建议卸载清理 (0)
 
-| skill | score | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
-|---|---:|---:|---:|---:|---:|---|---|
-| `architecture-diagram` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `claude-design` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `credential-management` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `debugging-tools` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `design-md` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `excalidraw` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `finance-stock-sweep` | 8 | 0 | 0 | 0 | 9 | 2026-06-19 | disabled ⟶ disabled |
-| `github-auth` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `github-issues` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `github-pr-workflow` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `github-repo-management` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `hermes-memory-provider` | 8 | 0 | 0 | 0 | 9 | 2026-06-20 | disabled ⟶ disabled |
-| `hermes-memory-provider-authoring` | 8 | 0 | 0 | 0 | 9 | 2026-06-20 | disabled ⟶ disabled |
-| `macos-chrome-cdp` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `macos-cleanup-external-tool` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `pending-tree-rollup` | 8 | 0 | 0 | 0 | 6 | 2026-06-23 | disabled ⟶ disabled |
-| `ponytail-lazy-dev` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `sketch` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `skillopt-workflow` | 8 | 0 | 0 | 0 | 9 | 2026-06-21 | disabled ⟶ disabled |
-| `spike` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `systematic-debugging` | 8 | 0 | 0 | 0 | 9 | 2026-06-23 | disabled ⟶ disabled |
-| `test-driven-development` | 8 | 0 | 0 | 0 | 9 | 2026-06-18 | disabled ⟶ disabled |
-| `autoskill` | 4 | 0 | 0 | 0 | 9 | 2026-06-12 | disabled ⟶ disabled |
-| `audiocraft-audio-generation` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `codegraph` | 0 | 0 | 0 | 0 | 7 | - | disabled ⟶ disabled |
-| `evaluating-llms-harness` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `glm-mcp` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `huggingface-hub` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-approval` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-attendance` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-base` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-calendar` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-contact` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-doc` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-drive` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-event` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-im` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-mail` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-markdown` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-minutes` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-okr` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-openapi-explorer` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-shared` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-sheets` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-skill-maker` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-slides` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-task` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-vc` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-vc-agent` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-whiteboard` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-wiki` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-workflow-meeting-summary` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `lark-workflow-standup-report` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `notebooklm` | 0 | 0 | 0 | 0 | 4 | - | disabled ⟶ disabled |
-| `openrouter-wiki` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `perplexity-search` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `rainevo-eval` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `segment-anything-model` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `serving-llms-vllm` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `smallcode` | 0 | 0 | 0 | 0 | 7 | - | disabled ⟶ disabled |
-| `subagent-failure-recovery` | 0 | 0 | 0 | 0 | 3 | - | disabled ⟶ disabled |
-| `training` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `understand-anything` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `understand-anything-candidate` | 0 | 0 | 0 | 0 | 7 | - | disabled ⟶ disabled |
-| `yuanbao` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `zsxq-group` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `zsxq-note` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `zsxq-user` | 0 | 0 | 0 | 0 | 9 | - | disabled ⟶ disabled |
-| `reports` | -5 | 0 | 0 | 0 | 0 | - | disabled |
-| `youtube-content` | -5 | 0 | 0 | 0 | 0 | - | disabled |
+_(无)_
