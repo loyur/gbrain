@@ -700,14 +700,6 @@ mcp_servers:
       Authorization: Bearer ${GLM_API_KEY}
     connect_timeout: 30
     timeout: 180
-  codegraph:
-    command: codegraph
-    args:
-    - serve
-    - --mcp
-    timeout: 120
-    connect_timeout: 60
-    enabled: true
   code-review-graph:
     command: uvx
     args:
@@ -725,6 +717,14 @@ mcp_servers:
     connect_timeout: 60
     enabled: true
 mcp_servers_disabled_for_performance:
+  codegraph:
+    command: codegraph
+    args:
+    - serve
+    - --mcp
+    timeout: 120
+    connect_timeout: 60
+    enabled: false
   glm-vision:
     command: npx
     args:
@@ -742,4 +742,3 @@ agents:
 platform_toolsets:
   cli:
   - hermes-cli
-  - mcp-codegraph

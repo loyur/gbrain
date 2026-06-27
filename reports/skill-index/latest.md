@@ -1,10 +1,10 @@
 # Skill 索引报告
 
-- 生成时间: 2026-06-27T02:33:34+00:00
+- 生成时间: 2026-06-27T02:53:27+00:00
 - 模式: **dry-run**
-- skill 总数: 147 (active 50 / disabled 97)
-- 分类分布: core=14  occasional=30  standby=103  cleanup=0
-- 数据源: usage_file=True / state_db=ok (rows=447 ok=384 fail=63) / skill_lint=True
+- skill 总数: 142 (active 46 / disabled 96)
+- 分类分布: core=15  occasional=25  standby=102  cleanup=0
+- 数据源: usage_file=True / state_db=ok (rows=455 ok=391 fail=64) / skill_lint=True
 
 ## 自动动作
 
@@ -12,26 +12,27 @@
 - 建议 enable (disabled + 90d 内有命中): 无
 - 🗑️ 建议卸载清理 cleanup (unused + 闲置≥6期 + 低质量 + 无依赖; **只标记不执行**): 无
 
-## 🟢 Core 常用 (14)
+## 🟢 Core 常用 (15)
 
 | skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| `hermes-routing-brain` | 392 | 372 | 66 | 52 | 52 | 52 | 0 | 2026-06-27 | active |
+| `hermes-routing-brain` | 399 | 379 | 66 | 53 | 53 | 53 | 0 | 2026-06-27 | active |
 | `auto-evolution` | 246 | 218 | 95 | 30 | 30 | 30 | 0 | 2026-06-27 | active |
 | `hermes-cron-ops` | 222 | 197 | 82 | 27 | 27 | 27 | 0 | 2026-06-27 | active |
-| `hermes-agent` | 165 | 141 | 79 | 19 | 19 | 19 | 0 | 2026-06-25 | active |
+| `hermes-agent` | 172 | 148 | 79 | 20 | 20 | 20 | 0 | 2026-06-27 | active |
 | `hermes-cron-health-watcher` | 161 | 134 | 90 | 18 | 18 | 18 | 0 | 2026-06-27 | active |
-| `hermes-multi-role-system` | 142 | 120 | 72 | 16 | 16 | 16 | 0 | 2026-06-27 | active |
+| `hermes-multi-role-system` | 149 | 127 | 72 | 17 | 17 | 17 | 0 | 2026-06-27 | active |
 | `rainevo` | 108 | 85 | 76 | 11 | 11 | 11 | 0 | 2026-06-26 | active |
 | `news-data-ingest` | 106 | 78 | 95 | 10 | 10 | 10 | 0 | 2026-06-26 | active |
 | `hermes-review-gate` | 92 | 64 | 92 | 8 | 8 | 8 | 0 | 2026-06-27 | active |
 | `supremeformless-crawler-arch` | 75 | 50 | 84 | 6 | 6 | 6 | 0 | 2026-06-26 | active |
-| `hermes-config-mgmt` | 65 | 43 | 72 | 5 | 5 | 5 | 0 | 2026-06-26 | active |
+| `hermes-config-mgmt` | 72 | 50 | 72 | 6 | 6 | 6 | 0 | 2026-06-27 | active |
+| `smallcode` | 59 | 29 | 100 | 3 | 3 | 3 | 0 | 2026-06-27 | active |
 | `zai-coding-plan-ops` | 59 | 29 | 100 | 3 | 3 | 3 | 0 | 2026-06-26 | active |
 | `unified-upgrader` | 58 | 29 | 95 | 3 | 3 | 3 | 0 | 2026-06-26 | active |
 | `hermes-agent-skill-authoring` | 54 | 25 | 95 | 3 | 3 | 3 | 0 | 2026-06-18 | active |
 
-## 🟡 Occasional 偶尔用 (30)
+## 🟡 Occasional 偶尔用 (25)
 
 | skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -39,19 +40,15 @@
 | `fxbaogao-research` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
 | `xunfei` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-22 | active |
 | `zsxq-topic` | 52 | 22 | 100 | 2 | 2 | 2 | 0 | 2026-06-26 | active |
+| `qwen27b` | 50 | 22 | 95 | 2 | 2 | 2 | 0 | 2026-06-27 | active |
 | `skill-index` | 50 | 22 | 92 | 2 | 2 | 2 | 0 | 2026-06-23 | active |
 | `github-code-review` | 49 | 22 | 90 | 2 | 2 | 2 | 0 | 2026-06-20 | active |
 | `gbrain-embeddings` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
-| `heartmula` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
 | `ocr-and-documents` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-22 | active |
 | `plan` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
-| `smallcode` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
 | `subagent-failure-recovery` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-23 | active |
-| `understand-anything-candidate` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-25 | active |
 | `xurl` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
 | `youtube-content` | 45 | 15 | 100 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
-| `codegraph` | 44 | 15 | 95 | 1 | 1 | 1 | 0 | 2026-06-25 | active |
-| `macos-chrome-cdp` | 44 | 15 | 95 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
 | `zsxq-shared` | 43 | 18 | 84 | 2 | 2 | 2 | 0 | 2026-06-18 | active |
 | `hermes-memory-provider` | 42 | 15 | 90 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
 | `pending-tree-rollup` | 42 | 15 | 90 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
@@ -62,11 +59,10 @@
 | `obsidian` | 41 | 11 | 100 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 | `opencode` | 41 | 11 | 100 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 | `finance-stock-sweep` | 40 | 15 | 82 | 1 | 1 | 1 | 0 | 2026-06-24 | active |
-| `qwen27b` | 40 | 11 | 95 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 | `requesting-code-review` | 40 | 11 | 95 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 | `kanban-orchestrator` | 38 | 11 | 90 | 1 | 1 | 1 | 0 | 2026-06-18 | active |
 
-## ⚪ Standby 备用（含长期未用） (103)
+## ⚪ Standby 备用（含长期未用） (102)
 
 | skill | 综合 | 频率 | 质量 | 30d | 90d | 365d | 连续unused | 最近活动 | 状态 |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
@@ -90,7 +86,6 @@
 | `sketch` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
 | `spike` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
 | `test-driven-development` | 29 | -1 | 100 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
-| `hermes-memory-provider-authoring` | 28 | 3 | 85 | 0 | 0 | 0 | 0 | 2026-06-20 | disabled |
 | `credential-management` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
 | `design-md` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
 | `github-issues` | 28 | -1 | 95 | 0 | 0 | 0 | 0 | 2026-06-18 | disabled |
