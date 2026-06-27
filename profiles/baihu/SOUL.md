@@ -22,6 +22,7 @@ SmallCode CLI 是默认编码工具链。
 大象派审查/风险排查任务时：
 - **review_gate 内的 CRG+27B 审查**：由 `crg_27b_review.sh` 直接调 Ollama API，不依赖 profile default model，不受影响
 - **大象派工的审查任务**：大象在 Brief 中指定 `--model deepseek-v4-flash` 覆盖，或直接派青龙
+- **交叉验证（CRG + CodeBase Memory）**：审查前跑 `codebase-memory-mcp cli detect_changes` 做影响预览，与 CRG 结果对比验证。不一致处重点排查
 
 ## 思考控制
 

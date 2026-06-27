@@ -23,6 +23,17 @@ metadata:
 - **研究 brief**（派 朱雀 做根因研究 / 跨模块方案设计 / 技术取舍）→ `templates/zhuque_research_brief.md`（**2026-06-20 新增**）
 - **9 字段结构化 brief**（执行类任务，scope 清晰、路径可枚举）→ `templates/brief.md` + `scripts/render_brief.py`（**2026-06-20 新增**）
 
+派工前推荐使用 CodeBase Memory MCP 快速了解目标模块结构，降低派工失误：
+
+```bash
+# 可选：派工前代码理解（1s 内完成，不阻塞）
+codebase-memory-mcp cli get_architecture '{"project":"Users-loyuruan-.hermes"}'
+codebase-memory-mcp cli trace_path '{"project":"Users-loyuruan-.hermes","function_name":"target_fn","depth":3}'
+codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","pattern":"search_term"}'
+```
+
+派工前非必选步骤。仅在 brief 边界不清 / 跨模块 / 目标模块大象不熟悉时使用。
+
 派工命令固定模式（避免 auto-evolution skill Pitfall 6-19 反复踩）：
 
 ```bash
