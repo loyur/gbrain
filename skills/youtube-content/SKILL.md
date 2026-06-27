@@ -1,5 +1,6 @@
 ---
 name: youtube-content
+automation_role: on-demand-tool
 description: "YouTube transcripts to summaries, threads, blogs."
 platforms: [linux, macos, windows]
 ---

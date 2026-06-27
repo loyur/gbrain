@@ -1,5 +1,6 @@
 ---
 name: codex
+automation_role: on-demand-tool
 description: "Delegate coding to OpenAI Codex CLI (features, PRs)."
 version: 1.0.0
 author: Hermes Agent

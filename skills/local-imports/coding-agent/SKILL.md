@@ -1,5 +1,6 @@
 ---
 name: coding-agent
+automation_role: on-demand-tool
 version: 1.0.0
 author: openclaw
 compatibility: openclaw >= 1.0

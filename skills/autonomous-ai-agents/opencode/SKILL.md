@@ -1,5 +1,6 @@
 ---
 name: opencode
+automation_role: on-demand-tool
 description: "Delegate coding to OpenCode CLI (features, PR review)."
 version: 1.2.0
 author: Hermes Agent

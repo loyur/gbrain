@@ -1,5 +1,6 @@
 ---
 name: obsidian
+automation_role: on-demand-tool
 description: Read, search, create, and edit notes in the Obsidian vault.
 platforms: [linux, macos, windows]
 ---

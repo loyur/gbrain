@@ -83,6 +83,16 @@ CLEANUP_QUALITY_THRESH = 40
 # 避免 06-25 那批新建 skill 在尚未产生 skill_view 记录前被误判 unused → 3 期后被自动 disable
 NEW_SKILL_GRACE_DAYS = 30
 
+# cron 自动闭环识别: no_agent 脚本目录 (cron job 的 script 字段实际落点)
+CRON_NO_AGENT_DIR = os.path.join(HOME, ".hermes", "scripts", "cron", "no_agent")
+# 顶层脚本 → skill 的强关联映射 (cron 脚本调用顶层 scripts/*.py 时, 按此映射回填 skill 引用)
+TOPLEVEL_SCRIPT_SKILL = {
+    "postcrawl_refine.py": "news-data-refine",
+    "wiki_compile_router.py": "rainevo",
+    "github_ai_hotspots.py": "rainevo",
+    "review_gate.sh": "hermes-review-gate",
+}
+
 # 质量分扣分权重 (quality_score 公式, base=100)
 QUALITY_PENALTY = {
     "lint_error": 25,       # 每个 lint error 扣分
@@ -158,12 +168,12 @@ _FM_RE = re.compile(r"^---[ \t]*\n(.*?)\n---[ \t]*\n?", re.DOTALL | re.MULTILINE
 
 
 def parse_frontmatter(path):
-    """解析 SKILL.md frontmatter, 返回 (name, description, tags, related_skills)"""
+    """解析 SKILL.md frontmatter, 返回 (name, description, tags, related_skills, automation_role)"""
     try:
         with open(path, "r", encoding="utf-8") as f:
             text = f.read()
     except Exception:
-        return None, None, [], []
+        return None, None, [], [], None
 
     # 优先用 yaml 解析 frontmatter 块
     m = _FM_RE.search(text)
@@ -181,18 +191,20 @@ def parse_frontmatter(path):
                     tags = [tags] if tags else []
                 if not isinstance(related, list):
                     related = [related] if related else []
-                return name, desc, [str(t) for t in tags], [str(r) for r in related]
+                role = data.get("automation_role") or hermes.get("automation_role")
+                return name, desc, [str(t) for t in tags], [str(r) for r in related], role
         except Exception:
             pass  # 解析失败则走正则兜底
 
-    # 正则兜底 (无 yaml 或 yaml 解析失败时, 至少抽出 name / description)
+    # 正则兜底 (无 yaml 或 yaml 解析失败时, 至少抽出 name / description / automation_role)
     def gfirst(pat):
         mm = re.search(pat, text, re.MULTILINE)
         return mm.group(1).strip() if mm else None
 
     name = gfirst(r"^name:\s*(.+)$")
     desc = gfirst(r'^description:\s*"([^"\n]+)"') or gfirst(r"^description:\s*(.+)$")
-    return name, desc, [], []
+    role = gfirst(r"^automation_role:\s*(.+)$")
+    return name, desc, [], [], role
 
 
 # ============================================================
@@ -304,7 +316,7 @@ def scan_skills(skills_dir):
         if any(tok in norm for tok in SKIP_PATH_TOKENS):
             continue
 
-        name, desc, tags, related = parse_frontmatter(path)
+        name, desc, tags, related, automation_role = parse_frontmatter(path)
         dir_name = os.path.basename(root)
         if not name:
             name = dir_name  # 无 frontmatter 则用目录名
@@ -322,6 +334,7 @@ def scan_skills(skills_dir):
             "related_skills": related,
             "disabled": disabled,
             "category": category,
+            "automation_role": automation_role,
             "path": os.path.relpath(root, HOME),
             "abs_path": root,
             "created_epoch": get_created_epoch(path),
@@ -465,6 +478,90 @@ def load_session_usage(db_path, now):
 
 
 # ============================================================
+# 4b) cron 自动闭环引用扫描 (识别哪些 skill 进了自动闭环)
+# ============================================================
+# 匹配 cron 脚本里的 skill 路径引用: skills/<X>/ 或 skills/<X>/<Y>/
+_CRON_SKILL_PATH_RE = re.compile(r'skills/([\w.\-]+)(?:/([\w.\-]+))?/')
+
+
+def scan_cron_skill_refs(skills_dir=SKILLS_DIR):
+    """扫描 cron no_agent 脚本, 统计每个 skill 被自动闭环引用的次数
+
+    cron 脚本通过路径引用 skill (如 skills/SupremeFormless/scripts/...),
+    不经过 skill_view 计数。本函数补这个盲区。
+
+    返回 {skill_path: ref_count}, key 形如 .hermes/skills/SupremeFormless
+    (与 scan_skills 的 path 字段对齐, 便于 enrich 直接匹配)。"""
+    refs = defaultdict(int)
+    if not os.path.isdir(CRON_NO_AGENT_DIR):
+        return dict(refs)
+    skills_root = os.path.join(HOME, ".hermes", "skills")
+    # 预构建 name_lower → path 索引 (供顶层脚本映射表回填)
+    name_to_path = _build_name_to_path(skills_root) if TOPLEVEL_SCRIPT_SKILL else {}
+
+    for fname in os.listdir(CRON_NO_AGENT_DIR):
+        if not fname.endswith(".sh"):
+            continue
+        fpath = os.path.join(CRON_NO_AGENT_DIR, fname)
+        try:
+            text = open(fpath, "r", encoding="utf-8", errors="ignore").read()
+        except OSError:
+            continue
+        # 1) skills/<X>/<Y>/ 路径引用
+        for seg1, seg2 in _CRON_SKILL_PATH_RE.findall(text):
+            # 判定 skill 归属: 若 skills/<X>/SKILL.md 存在 → X 是顶层 skill;
+            # 否则 X 是分类目录 (如 local-imports), 取前两段 skills/<X>/<Y>
+            if os.path.isfile(os.path.join(skills_root, seg1, "SKILL.md")):
+                skill_path = os.path.relpath(
+                    os.path.join(skills_root, seg1), HOME)
+            elif seg2 and os.path.isfile(os.path.join(skills_root, seg1, seg2, "SKILL.md")):
+                skill_path = os.path.relpath(
+                    os.path.join(skills_root, seg1, seg2), HOME)
+            else:
+                continue  # 非已知 skill 引用 (如分类目录遍历), 跳过
+            refs[skill_path] += 1
+        # 2) 顶层脚本调用 → 按映射表回填 skill
+        for script_name, skill_name in TOPLEVEL_SCRIPT_SKILL.items():
+            if script_name in text:
+                sp = name_to_path.get(skill_name.lower())
+                if sp:
+                    refs[sp] += 1
+    return dict(refs)
+
+
+def _build_name_to_path(skills_root):
+    """构建 name_lower → skill path 索引 (供顶层脚本映射表回填)
+
+    与 dedup_skills 一致: 同名 skill 取路径最短的原始位置,
+    避免镜像副本 (如 rainevo/gbrain/skills/) 覆盖原始位置。"""
+    idx = {}
+    for root, dirs, files in os.walk(skills_root):
+        rel = os.path.relpath(root, skills_root)
+        full_rel = "/" + rel.replace(os.sep, "/") + "/"
+        if any(tok in full_rel for tok in SKIP_PATH_TOKENS):
+            dirs[:] = []
+            continue
+        if "SKILL.md" not in files:
+            continue
+        path = os.path.join(root, "SKILL.md")
+        norm = path.replace(os.sep, "/")
+        if any(tok in norm for tok in SKIP_PATH_TOKENS):
+            continue
+        name, _, _, _, _ = parse_frontmatter(path)
+        if not name:
+            name = os.path.basename(root)
+        nl = name.lower()
+        cand_path = os.path.relpath(root, HOME)
+        cur = idx.get(nl)
+        # 取路径最短者 (与 dedup_skills 的 depth 比较一致)
+        cur_depth = len([p for p in cur.split("/") if p and p != "."]) if cur else None
+        cand_depth = len([p for p in cand_path.split("/") if p and p != "."])
+        if cur is None or cand_depth < cur_depth:
+            idx[nl] = cand_path
+    return idx
+
+
+# ============================================================
 # 5) 分类与评分
 # ============================================================
 def get_created_epoch(path):
@@ -579,9 +676,11 @@ def compute_frequency_score(s, now):
     return base
 
 
-def enrich(skills, usage_map, session_map, now):
-    """把 usage / session 数据挂到每个 skill 上, 计算 last_activity / 分类 / 评分"""
+def enrich(skills, usage_map, session_map, now, cron_refs=None):
+    """把 usage / session 数据挂到每个 skill 上, 计算 last_activity / 分类 / 评分
+    cron_refs: {skill_path: ref_count} 来自 scan_cron_skill_refs, 仅用于标记展示"""
     active_tag_union = set()
+    cron_refs = cron_refs or {}
     for s in skills:
         u = usage_map.get(s["name_lower"], {})
         ses = session_map.get(s["name_lower"], {"use30": 0, "use90": 0, "use365": 0, "last_ts": 0.0})
@@ -609,6 +708,10 @@ def enrich(skills, usage_map, session_map, now):
     for s in skills:
         s["unique_capability"] = has_unique_capability(s, active_tag_union)
         s["classification"] = classify(s)  # 四档 (cleanup 由 apply_cleanup override)
+        # cron 自动闭环引用标记 (仅展示, 不进 frequency_score / classify)
+        cnt = cron_refs.get(s["path"], 0)
+        s["cron_referenced"] = cnt > 0
+        s["cron_ref_count"] = cnt
         # 质量评估 (复用 skill_lint)
         q = lint_one(os.path.join(s["abs_path"], "SKILL.md"))
         s.update(q)
@@ -778,6 +881,9 @@ def build_report(skills, db_msg, applied, args, run_iso):
             "tags": s["tags"],
             "related_skills": s["related_skills"],
             "category": s["category"],
+            "automation_role": s.get("automation_role"),
+            "cron_referenced": s.get("cron_referenced", False),
+            "cron_ref_count": s.get("cron_ref_count", 0),
             "path": s["path"],
             "description": s["description"],
             "auto_action": s.get("auto_action"),
@@ -829,6 +935,12 @@ def write_md(report):
     ap("- 数据源: usage_file=%s / state_db=%s / skill_lint=%s"
        % (report["data_sources"]["usage_file"], report["data_sources"]["state_db"],
           report["data_sources"]["skill_lint"]))
+    # cron 自动闭环融入度 (被 cron no_agent 脚本引用的 skill 数)
+    cron_skills = [r for r in report["skills"] if r.get("cron_referenced")]
+    on_demand = [r for r in report["skills"] if r.get("automation_role") == "on-demand-tool"]
+    ap("- 自动闭环: %d 个 skill 被 cron 引用 / %d 个标注为按需工具"
+       % (len(cron_skills), len(on_demand)))
+    ap("- 标记图例: 🔧cron=进入自动闭环  🧰=按需工具(质量好但不进闭环)")
     ap("")
 
     # 建议动作
@@ -879,8 +991,14 @@ def write_md(report):
                 status = "disabled" if r["disabled"] else ("pinned" if r["pinned"] else "active")
                 if r.get("auto_action"):
                     status += " ⟶ %s" % r["auto_action"]
-                ap("| `%s` | %.0f | %d | %d | %d | %d | %d | %d | %s | %s |"
-                   % (r["name"], r["score"], r["frequency_score"], r["quality_score"],
+                # 标记: 🔧cron=进了自动闭环; 🧰=按需工具(automation_role=on-demand-tool)
+                name = "`%s`" % r["name"]
+                if r.get("cron_referenced"):
+                    name += " 🔧cron"
+                if r.get("automation_role") == "on-demand-tool":
+                    name += " 🧰"
+                ap("| %s | %.0f | %d | %d | %d | %d | %d | %d | %s | %s |"
+                   % (name, r["score"], r["frequency_score"], r["quality_score"],
                       r["use30"], r["use90"], r["use365"],
                       r["consecutive_unused"], r["last_activity"], status))
         ap("")
@@ -1005,8 +1123,11 @@ def main():
     usage_map = load_usage()
     session_map, db_msg = load_session_usage(os.path.expanduser(args.db), now)
 
+    # cron 自动闭环引用扫描 (识别哪些 skill 进了 cron 闭环, 仅用于标记展示)
+    cron_refs = scan_cron_skill_refs()
+
     # 计算 last_activity / 分类 / 评分
-    enrich(skills, usage_map, session_map, now)
+    enrich(skills, usage_map, session_map, now, cron_refs)
 
     # 持久化连续 unused 期数 (始终写, 跨次运行累计)
     state = load_state()
