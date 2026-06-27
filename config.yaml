@@ -710,7 +710,7 @@ mcp_servers:
     connect_timeout: 60
     enabled: true
   codebase-memory:
-    command: codebase-memory-mcp
+    command: /Users/loyuruan/.local/bin/codebase-memory-mcp
     args:
     - serve
     timeout: 120
