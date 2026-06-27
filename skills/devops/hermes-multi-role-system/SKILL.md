@@ -1,7 +1,7 @@
 ---
 name: hermes-multi-role-system
 description: 完整的多角色派工体系——Profile 隔离、AGENTS.md 路由、三通道路由、rules/*.md 分层、review 门禁闭环。适用场景：需要 6+ 角色分工、Profile 隔离、有序派工的 Hermes 高阶用户。
-version: 1.0.0
+version: 1.1.0
 author: Hermes User (大象)
 platforms: [linux, macos]
 metadata:
@@ -48,7 +48,7 @@ metadata:
 
 ## 白虎边界（主公 2026-06-14 明确；2026-06-21 青蛇物理合并进白虎）
 
-> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进白虎，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（127.0.0.1:18085，本地兜底）。白虎同时承担：
+> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进白虎，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 qwen27b（本地 Ollama :11434），fallback deepseek-v4-flash（云端 opencode-go）。白虎同时承担：
 > - **审查**：仅排查/审查、疑难验证、SIGKILL 阻断下 commit 收口。
 > - **L1 简单执行**（原青蛇职责）：中低难度 repo-contained 执行（配置变更/单文件改/调用点迁移/shim 编写）。
 >
@@ -76,7 +76,7 @@ metadata:
 | 角色 | 边界 | 工具链 | 典型任务 |
 |---|---|---|---|
 | **大象** | 路由、派工、汇总、结晶；不执行业务 | — | 问答 / 派工 Brief / 汇总 / 自己变更（rules/AGENTS/SOUL） |
-| **白虎** | 审查/风险排查/疑难验证 + L1 简单 repo-contained 执行（原青蛇职责）；**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景 | Kimi K2.7 Code / opencode-go（fallback 本地 qwen27b） | review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 / 配置变更 / 单文件改 / shim 编写 |
+| **白虎** | 审查/风险排查/疑难验证 + L1 简单 repo-contained 执行（原青蛇职责）；**例外**：主公明确授权时可做 commit 收口——SIGKILL 家族阻断场景 | qwen27b（本地 Ollama :11434，SmallCode CLI）+ fallback deepseek-v4-flash（云端 opencode-go，审查兜底） | L1 执行（SmallCode CLI）/ review dirty 改动 / 风险排查 / 验证 bug 修复 / SIGKILL 阻断下 commit 收口 / 配置变更 / 单文件改 / shim 编写 |
 | **青龙** | 中高难度 / 高难度 / 跨模块 / 高后果 / 复杂集成；**仅次于朱雀的第二强模型**（GLM-5.2 1M ctx，主公 2026-06-18 授权全工具） | web, code_execution, delegation, cronjob, messaging, clarify, memory, session_search；timeout=1800s；禁 browser/vision/image_gen/tts/computer_use | 凭证轮换 / 多文件交叉 / provider 切换 / cron 注册 / 方案设计兜底（朱雀 429 时） |
 | **玄武** | Wiki 编译 / 索引 / 健康度 | Rainevo cli + 显式调 skills/xunfei/ | AI wiki 重组 / 8 类固定 / finance compile |
 | **朱雀** | **顶级模型：主责=研究/方案/根因复盘，权限=研究与方案输出**（2026-06-15 主公重新明确）：无执行/提交/外部副作用权限；不接手执行型任务 | mcp_rainevo_put_page 兜底 crystallize | 出方案 / 错误 root cause / 大重构设计 / 失败复盘 |
@@ -386,10 +386,10 @@ hermes profile create qingshe
 - 不作为默认 review 后二次门禁；仅发现 bug/风险或用户显式要求时介入
 - 不做研究方案（→朱雀）
 - 走 hermes 内置 `openai-codex` OAuth 鉴权（与朱雀同套），不消耗 OpenAI API key
-- profile 现状：禁用了 `code_execution` 和 `web`，但 `terminal` + `write_file` 仍可用——足够"排查后自行修复"流程
+- profile 现状：启用 `code_execution`（供 SmallCode CLI 调 terminal），禁用 `web`；`terminal` + `write_file` + `patch` 齐全——足够「排查后自行修复」+ SmallCode L1 执行流程
 ```
 
-> **2026-06-21 合并补充（物理合并）**：白虎单一 `baihu` profile 同时承担审查与原青蛇的 L1 简单执行职责。主模型 Kimi K2.7 Code（opencode-go），fallback 本地 qwen27b（127.0.0.1:11434，Ollama）。L1 执行时用 `smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff，输出 changed_files、diff 摘要、fresh verification 结果、commit hash；失败/越界升级朱雀方案/青龙。
+> **2026-06-21 合并补充（物理合并）**：白虎单一 `baihu` profile 同时承担审查与原青蛇的 L1 简单执行职责。主模型 qwen27b（本地 Ollama :11434，SmallCode CLI 执行），fallback deepseek-v4-flash（云端 opencode-go，审查兜底）。L1 执行用 `smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff；审查任务经大象 Brief 指定 `--model` 覆盖或派青龙。失败/越界升级朱雀方案/青龙。
 
 ---
 
@@ -556,23 +556,40 @@ model:
 >
 > **2026-06-27 主公明确：白虎 default 模型改为 qwen27b（本地 Ollama），SmallCode 作为配套 CLI 编码工具链。**
 >
+> 详见 [`references/baihu-smallcode-integration.md`](skill://self/references/baihu-smallcode-integration.md)
+>
 > 白虎承担双重角色：
 > - **L1 执行**（原青蛇职责）：本地 qwen27b + SmallCode CLI 执行编码任务
 > - **审查/抽检**：需要更强模型时，大象在 Brief 中指定模型覆盖（如 `deepseek-v4-flash`/`kimi-k2.7-code`），或改派青龙
 
 ```yaml
-# 当前方向：default = 本地 27B（L1 执行），审查时大象指定云端模型
-# (Thinking 已解决：reasoning_effort: none 或 prompt 关闭 reasoning)
+# 当前方向：default = 本地 27B（L1 执行 + SmallCode CLI），审查时大象指定云端模型
+# Thinking 已解决：reasoning_effort: none payload 参数 / SMALLCODE_THINKING_DISABLE=true
+# base_url 不需要显式指定：Hermes 内置 ollama provider 默认指向 :11434
 model:
   default: qwen27b
   max_tokens: 32768
   provider: ollama
-  base_url: http://127.0.0.1:11434/v1
 # 审查/抽检时在大象 Brief 中显式 model override
 fallback_model:
   provider: opencode-go
   model: deepseek-v4-flash
   max_tokens: 131072
+agent:
+  disabled_toolsets:
+    - web
+    - browser
+    - vision
+    - image_gen
+    - tts
+    - memory
+    - session_search
+    - clarify
+    - delegation
+    - cronjob
+    - messaging
+    - computer_use
+  # 注：code_execution 不在禁用列表——SmallCode CLI 需要 terminal
 ```
 ```
 
@@ -847,7 +864,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    ```
    这里的 `custom` 是 Hermes 内置 provider，`base_url` 指向本地 llama-server。
 10. **当目标 profile 的 provider 不可用时**，`delegate_task` 走当前 profile 模型是更可靠的降级方案。`hermes --profile <broken> chat -q ...` 会直接报错退出，而 `delegate_task` 使用当前会话的模型继续执行，只是没有目标 profile 的 SOUL.md 约束。
-11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file`（继承自 default profile），足够执行修复；禁用的 `code_execution` 和 `web` 不影响 cron-prompt 路径下的文件/配置修复。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。**主公 2026-06-14 进一步明确**：白虎"review 通过可 auto commit"（无需再转角色），在 `profiles/baihu/SOUL.md` 已固化。
+11. **白虎可自行修复，只有朱雀不执行（主公 2026-06-13 明确）。** 白虎排查后默认走"自行修复 → review_gate → commit"单段路径，不必回派青龙/青蛇。白虎有 `terminal` + `write_file` + `patch`（inherit from default），启用 `code_execution` 供 SmallCode CLI 使用，`web` 保持禁用；tools 齐全——足够执行修复 + 本地 27B 编码。**唯一不执行修复的角色是朱雀**（研究/方案/根因，不写代码）。派工 Brief 中要明确写"白虎自行修复 + review gate"，避免白虎按旧习惯只输出"建议派谁修"。Codex CLI 不可用时（`CODEX_API_KEY` 过期）派白虎 = 走 hermes 内置 `openai-codex` OAuth，不消耗 OpenAI API key。**主公 2026-06-14 进一步明确**：白虎"review 通过可 auto commit"（无需再转角色），在 `profiles/baihu/SOUL.md` 已固化。
 
 11a. **白虎可做 commit 收口（主公 2026-06-18 I-003 实战授权）**——当 SIGKILL 家族阻断 commit 写入（青龙/青蛇/朱雀全部 SIGKILL），且 diff 已 100% 验证正确时，主公可**明确授权**白虎执行 commit 收口（"派白虎收口"或"让白虎补 commit"）：
    - **白虎可执行**（满足全部）：① 主公明确授权 ② diff 已 100% 验证正确 ③ brief 极小（<30s） ④ 仅做 `git add` + `git commit` + `git log` 验证

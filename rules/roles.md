@@ -70,7 +70,7 @@
 
 ## 白虎 `baihu`
 
-> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（127.0.0.1:11434，本地兜底）。白虎同时承担原青蛇的 L1 简单执行职责——审查与 L1 执行由大象按任务语义派工，白虎统一承接，不再切换 profile。
+> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 qwen27b（Ollama 127.0.0.1:11434，本地默认），fallback deepseek-v4-flash（云端 opencode-go，审查/兜底）。白虎同时承担原青蛇的 L1 简单执行职责——审查与 L1 执行由大象按任务语义派工，白虎统一承接，不再切换 profile。
 
 ### L1 执行模式（`baihu` profile）
 

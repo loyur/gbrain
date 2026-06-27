@@ -25,7 +25,7 @@ DEFAULT_27B_ENDPOINT = "http://127.0.0.1:11434/v1"
 DEFAULT_CODE_GRAPH_DB = Path.home() / ".hermes" / "state" / "smallcode-codegraph" / "graph.db"
 GENERATED_STATE_DIRS = (".smallcode", ".memory", ".code-graph")
 SMALLCODE_27B_MODEL = "qwen27b"
-LOCALMODEL_SERIAL_LOCK = WORKSPACE_ROOT / "run" / "locks" / "localmodel-xuanwu-qingshe.lock"
+LOCALMODEL_SERIAL_LOCK = WORKSPACE_ROOT / "run" / "locks" / "localmodel-27b.lock"
 SMALLCODE_ENDPOINT_START_TIMEOUT = 240
 DEFAULT_ALLOWED_PREFIXES = (
     "AGENTS.md",
