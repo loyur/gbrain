@@ -202,5 +202,5 @@ components:
     notes: "报告冲突，不自动修改"
 
 # 低风险组件（auto_update=true，不在此文件中列出）
-# hermes-lark, smallcode, codegraph, opencode
+# hermes-lark, smallcode, codebase-memory-mcp, opencode
 # 这些组件在 registry.yaml 中 auto_update=true，unified-upgrader 可自动更新。

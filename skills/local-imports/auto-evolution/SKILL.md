@@ -264,7 +264,9 @@ Record exact commands and short verdicts; do not summarize a check not run. The 
 
 ## Model Tiers
 
-Qingshe runs on 27B only (主公 2026-06-16 明确：青蛇完全去除 12B，只使用 27B 模型). The full tier description, endpoint, and the 12B-removal rationale live in `references/model-tiers.md`. SKILL.md holds only the model name and the routing note; the endpoint stays in the reference to keep `SENSITIVE_NETWORK` lint quiet in the contract file itself.
+Baihu (dispatcher target) defaults to deepseek-v4-flash (opencode-go, 2026-06-27 P0 fix — qwen27b only as fallback). The full tier description, endpoint, and the 12B-removal rationale live in `references/model-tiers.md`. SKILL.md holds only the model name and the routing note; the endpoint stays in the reference to keep `SENSITIVE_NETWORK` lint quiet in the contract file itself.
+
+**2026-06-27 AE-21 fix**: qwen27b GGUF thinking capability → empty `content` field. Default changed from qwen27b to deepseek-v4-flash. See §AE-21 for full root cause and disposal pattern.
 
 ## Patch Loop
 
@@ -1146,6 +1148,7 @@ python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
 
 ## References
 
+- [references/cron-false-green-hardening.md](references/cron-false-green-hardening.md) — agentTurn → no_agent wrapper conversion to eliminate model hallucination risk (P1.1 skill-regression-gate-daily, 2026-06-27)
 - [references/dispatcher-empty-content-impl-2026-06-27.md](references/dispatcher-empty-content-impl-2026-06-27.md) — dispatcher-side fix implementation pattern for AE-21 (write_minimal_trace, empty content classification, prewarm best-effort, naming)
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
 - [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)

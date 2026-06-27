@@ -83,7 +83,7 @@ python3 -m skills.unified_upgrader.cli dry-run
 
 | risk | 策略 | auto_update | 示例 |
 |---|---|---|---|
-| low | snapshot → update → smoke → rollback | true | hermes-lark, smallcode, codegraph, opencode |
+| low | snapshot → update → smoke → rollback | true | hermes-lark, smallcode, codebase-memory-mcp, opencode |
 | medium | 只检测不更新 | false | openai-codex-cli, cloakbrowser |
 | high | 只检测不更新 | false | Hermes core, llama.cpp, Python, Node, Bun, Rainevo/gbrain, venvs, GGUF |
 | artifact | 只检测不更新 | false | GGUF 模型 |

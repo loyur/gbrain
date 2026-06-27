@@ -115,7 +115,7 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 | 工具 | 角色 | 配置 | 实测 |
 |---|---|---|---|
 | **SmallCode** | AI coding agent（27B 执行器）| `.env` 里 `SMALLCODE_*`（provider=openai, model=qwen27b, base_url=11434/v1, thinking_disable=true）| ✅ read_file/search + 27B 分析代码跑通 |
-|| **CodeGraph** | 代码符号索引/查询/影响分析（MCP server）| `config.yaml` mcp_servers.codegraph + `codegraph init`（.codegraph/，3349 文件/45086 节点）| ✅ callers/impact/query 跑通 |
+||| **CodeBase Memory MCP** | 代码知识图谱（符号/调用/影响分析）| `config.yaml` mcp_servers.codebase-memory-mcp + `codebase-memory-mcp cli index_repository`（项目级索引）| ✅ 替代已退役 CodeGraph，支持搜索/追踪/架构/变更检测 |
 
 ### SmallCode 关键坑
 
@@ -123,11 +123,9 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 
 另一条执行路径 `scripts/smallcode_local_exec.py` 不受此影响（它自己设环境变量 + worktree 隔离 + 关思考参数）。
 
-### CodeGraph 集成
+### 代码分析工具
 
-- MCP 配置写入 `config.yaml`（codegraph install --target hermes --location global）
-- 索引 DB 在 `.codegraph/codegraph.db`（gitignored）
-- Hermes session 重启后，27B/白虎可通过 MCP 查代码图谱（callers/callees/impact/query），不必盲读文件
+当前代码分析走 **CodeBase Memory MCP**（替代已退役的 CodeGraph），通过 `config.yaml` 各 profile 的 mcp_servers 配置暴露给 agent。索引方式：`codebase-memory-mcp cli index_repository '{"repo_path": "."}'`。支持搜索代码、追踪调用链、架构概览和变更检测。详见 `skills/devops/codebase-memory-mcp/SKILL.md`。
 
 ## 验证步骤
 
