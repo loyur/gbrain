@@ -1146,8 +1146,39 @@ python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
 
 ---
 
+## 朱雀方案→自动进化候选池工作流（主公 2026-06-27 纠正）
+
+**用户期望的工作流（主公原创指令）**：
+> "朱雀研究近一周有哪些可优化和需要修复的地方，出方案，调用自动进化 skill 优化"
+
+**含义**：朱雀完成研究后，将发现项注册为 auto-evolution 候选 → auto-evolution skill 自行拣选和执行。大象不手动拆派给各角色。
+
+**错误做法（大象初犯）**：
+1. 朱雀出方案
+2. 大象逐项手动拆派给青龙/白虎/玄武 → ❌ 主公纠正
+3. auto-evolution 沦为可选项
+
+**正确做法**：
+1. 朱雀出方案（含每个候选的 priority/risk/scope 等信息）
+2. 大象将候选写入 pool（`/tmp/auto_evolution_candidate_pool_<date>.md` 或直接写入 skill task）
+3. 大象触发 auto-evolution manual_single → baihu 从池中选最高分 target
+4. auto-evolution 自行执行、验证、review_gate、commit、结晶
+5. 大象仅汇总进度和触发下一轮
+
+**何时用候选池 vs 手动派工**：
+
+| 场景 | 走候选池 | 手动派工 |
+|------|----------|----------|
+| 朱雀研究产出的可优化/修复项 | ✅ | ❌ |
+| 主公明确说"派青龙修X"/"让白虎审Y" | ❌ | ✅ |
+| dispatch 失败需立即修复的死锁 | ❌（太慢） | ✅ |
+| 单次简单任务（1-2 文件改动） | 可选 | ✅（更快） |
+
+**实施细节**：`references/candidate-pool-workflow.md`
+
 ## References
 
+- [references/candidate-pool-workflow.md](references/candidate-pool-workflow.md) — 朱雀方案→候选池→auto-evolution 拣选执行工作流（主公 2026-06-27 纠正）
 - [references/cron-false-green-hardening.md](references/cron-false-green-hardening.md) — agentTurn → no_agent wrapper conversion to eliminate model hallucination risk (P1.1 skill-regression-gate-daily, 2026-06-27)
 - [references/dispatcher-empty-content-impl-2026-06-27.md](references/dispatcher-empty-content-impl-2026-06-27.md) — dispatcher-side fix implementation pattern for AE-21 (write_minimal_trace, empty content classification, prewarm best-effort, naming)
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
