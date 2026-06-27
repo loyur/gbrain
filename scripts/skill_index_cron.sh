@@ -57,10 +57,15 @@ python3 "$COLLECTOR" --report-dir "$REPORT_DIR" $APPLY_FLAG
 # ---- 3. 更新 run_count ----
 echo $((run_count + 1)) > "$RUN_COUNT_FILE"
 
-# ---- 4. 读取 diff-latest.md 作为输出 (含 markdown 格式化, 防 Feishu 投递 field validation 失败) ----
+# Feishu markdown 预检适配器路径
+PREFLIGHT="$HOME/.hermes/scripts/delivery/feishu_md_preflight.py"
+
+# ---- 4. 读取 diff-latest.md 作为输出 (含 markdown 格式化 + Feishu payload preflight) ----
 if [ -f "$DIFF_FILE" ]; then
     echo ""
     echo "========== DIFF REPORT =========="
+    # 使用临时文件: 先输出到文件再通过 preflight 输出
+    DIFF_TMP=$(mktemp /tmp/skill-index-diff.XXXXXX 2>/dev/null || mktemp /tmp/skill-index-diff.XXXXXXXX)
     python3 -c "
 import sys, re
 path = sys.argv[1]
@@ -73,7 +78,7 @@ if not content.endswith('\n'):
 
 # 2) 修复分隔符粘接到上一行: 若行末没有换行符而紧接 === 分隔符, 拆开
 #    (collector 写 diff 时 join(lines) 不追加末尾换行,
-#     导致 cat + echo "====" 在 shell 层粘成一行的兼容修复)
+#     导致 cat + echo \"====\" 在 shell 层粘成一行的兼容修复)
 lines = content.splitlines(keepends=True)
 fixed = []
 for i, line in enumerate(lines):
@@ -86,9 +91,15 @@ for i, line in enumerate(lines):
     fixed.append(line)
 
 out = ''.join(fixed)
-# 保持与 cat 一致: print 会加末尾换行, 用 sys.stdout.write 避免双换行
 sys.stdout.write(out)
-" "$DIFF_FILE"
+" "$DIFF_FILE" > "$DIFF_TMP"
+    # 预检适配器存在时通过它做 Feishu field validation preflight, 否则直接输出
+    if [ -f "$PREFLIGHT" ]; then
+        python3 "$PREFLIGHT" "$DIFF_TMP"
+    else
+        cat "$DIFF_TMP"
+    fi
+    rm -f "$DIFF_TMP"
     echo ""
     echo "================================="
 else
