@@ -247,7 +247,7 @@ hermes --profile <profile> chat -q "$(cat /tmp/<profile>_<target>_brief.md)" --y
 | 任务语义 | 角色 | 通道 |
 |---|---|---|
 | 问答、澄清、分类、汇总 | 大象 `main` | 直接答 |
-| L1 简单难度 repo-contained 执行 | 白虎 `baihu` | 直派 |
+| L1 简单难度 repo-contained 执行 | 白虎 `baihu`（27B + SmallCode CLI） | 直派 |
 | L2 中等执行 | 青龙 `qinglong` | 直派执行 |
 | L3 困难执行（青龙调用 zcode/高级模型 CLI） | 青龙 `qinglong` | 执行 |
 | L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案 |
@@ -471,7 +471,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 <一句话说明用户目标和当前阶段>
 
 ### 角色与通道
-- 角色：<青龙/朱雀/玄武/白虎>（白虎按任务类型选 profile：审查=`baihu`，L1 执行=`qingshe`）
+- 角色：<青龙/朱雀/玄武/白虎>（白虎按任务类型走单一 `baihu` profile：审查或 L1 执行均派 baihu；L1 执行时走本地 27B + SmallCode CLI，审查时大象 Brief 指定模型覆盖或改派青龙）
 - 通道：<直派/方案/执行/审查/cron>
 - 载体：<delegate_task/Kanban/hermes --profile/cronjob/无法派工>
 
