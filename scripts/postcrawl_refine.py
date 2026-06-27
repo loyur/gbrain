@@ -14,6 +14,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Sequence
@@ -323,7 +325,12 @@ def _load_env_var(name: str) -> str | None:
     return None
 
 
-def _urllib_chat_completion(
+def _redact_token(text: str) -> str:
+    """Remove Bearer token patterns from text to prevent token leakage."""
+    return re.sub(r"Bearer\s+[A-Za-z0-9_\-\.]+", "Bearer <REDACTED>", text)
+
+
+def _probe_provider(
     base_url: str,
     api_key: str,
     model: str,
@@ -332,16 +339,20 @@ def _urllib_chat_completion(
     max_tokens: int = 200,
     temperature: float = 0.3,
     timeout: int = 30,
-    disable_reasoning: bool = False,
-) -> str | None:
-    """Low-level urllib-based chat completion call.
+    extra_body: dict | None = None,
+    extra_headers: dict | None = None,
+) -> dict:
+    """Low-level urllib-based chat completion call with rich diagnostics.
 
-    Returns content string or None on failure.
+    Returns a dict with keys:
+        ok (bool), content (str|None), reasoning_content (str|None),
+        finish_reason (str|None), usage (dict|None), http_status (int),
+        error (str|None), elapsed_ms (float).
+
+    Never raises — always returns a dict.
     """
-    import urllib.request
-
     url = f"{base_url.rstrip('/')}/chat/completions"
-    payload = {
+    payload: dict = {
         "model": model,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -350,24 +361,208 @@ def _urllib_chat_completion(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    if disable_reasoning:
-        payload["reasoning_effort"] = "none"
+    if extra_body:
+        payload.update(extra_body)
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    headers = {
+    headers: dict = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
     }
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
-    choices = body.get("choices", [])
-    if choices:
-        msg = choices[0].get("message", {})
-        text_out = (msg.get("content") or "").strip()
-        if text_out:
-            return text_out
-    logger.warning("model=%s returned no content: %s", model, json.dumps(body)[:200])
+    if extra_headers:
+        headers.update(extra_headers)
+
+    t0 = time.time()
+    try:
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        elapsed = (time.time() - t0) * 1000
+
+        choices = body.get("choices", [])
+        content: str | None = None
+        reasoning_content: str | None = None
+        finish_reason: str | None = None
+        if choices:
+            msg = choices[0].get("message", {})
+            content = (msg.get("content") or "").strip() or None
+            reasoning_content = (msg.get("reasoning_content") or "").strip() or None
+            finish_reason = choices[0].get("finish_reason")
+        usage = body.get("usage")
+        return {
+            "ok": bool(content),
+            "content": content,
+            "reasoning_content": reasoning_content,
+            "finish_reason": finish_reason,
+            "usage": usage,
+            "http_status": 200,
+            "error": None,
+            "elapsed_ms": round(elapsed, 0),
+        }
+    except urllib.error.HTTPError as e:
+        elapsed = (time.time() - t0) * 1000
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")[:500]
+        except Exception:
+            err_body = "<unreadable>"
+        return {
+            "ok": False, "content": None, "reasoning_content": None,
+            "finish_reason": None, "usage": None,
+            "http_status": e.code,
+            "error": _redact_token(f"HTTP {e.code}: {err_body}"),
+            "elapsed_ms": round(elapsed, 0),
+        }
+    except urllib.error.URLError as e:
+        elapsed = (time.time() - t0) * 1000
+        is_timeout = "timed out" in str(e).lower()
+        return {
+            "ok": False, "content": None, "reasoning_content": None,
+            "finish_reason": None, "usage": None,
+            "http_status": 0,
+            "error": "timeout" if is_timeout else _redact_token(str(e.reason)),
+            "elapsed_ms": round(elapsed, 0),
+        }
+    except Exception as e:
+        elapsed = (time.time() - t0) * 1000
+        return {
+            "ok": False, "content": None, "reasoning_content": None,
+            "finish_reason": None, "usage": None,
+            "http_status": 0,
+            "error": _redact_token(str(e))[:500],
+            "elapsed_ms": round(elapsed, 0),
+        }
+
+
+# ── Provider Credential Helpers ─────────────────────────────────────────────────
+
+def _get_glm_credential() -> tuple[str, str] | None:
+    """Get GLM coding-plan (base_url, token) from auth.json credential_pool.zai."""
+    auth_path = WORKSPACE_ROOT / "auth.json"
+    if not auth_path.exists():
+        return None
+    try:
+        auth_data = json.loads(auth_path.read_text())
+        for cred in auth_data.get("credential_pool", {}).get("zai", []):
+            token = cred.get("access_token")
+            base = cred.get("base_url", "")
+            if token and "open.bigmodel.cn" in base:
+                return base, token
+    except (json.JSONDecodeError, OSError):
+        pass
     return None
+
+
+def _get_deepseek_credential() -> tuple[str, str]:
+    """Get (base_url, api_key) for DeepSeek from env."""
+    api_key = _load_env_var("DEEPSEEK_API_KEY") or ""
+    base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+    return base_url, api_key
+
+
+def _get_xunfei_credential() -> tuple[str, str]:
+    """Get (base_url, api_key) for Xunfei from env."""
+    api_key = _load_env_var("XUNFEI_API_KEY") or ""
+    return "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2", api_key
+
+
+# ── Provider Healthcheck ────────────────────────────────────────────────────────
+
+HEALTHCHECK_TIMEOUT = 20  # GLM healthcheck > 20s → degraded
+
+_HEALTH_SMOKE_LONG = (
+    "请阅读以下内容并写一段30-60字的中文摘要："
+    "国务院常务会议指出，要实施更加积极有为的宏观政策，"
+    "扩大国内需求，推动科技创新和产业创新融合发展，"
+    "稳住经济基本盘，防范化解重点领域风险。"
+)
+_HEALTH_SMOKE_SHORT = "回复OK两个字母。"
+
+
+def run_provider_healthcheck() -> dict:
+    """Probe all providers. Returns {provider: {status, http_status, ...}}.
+
+    Never includes tokens or keys in the output.
+    Criteria for 'ok': HTTP 2xx AND content non-empty.
+    Xunfei uses a long-summary smoke test to avoid OK-only false positives.
+    """
+    health: dict[str, dict] = {}
+
+    # ── DeepSeek (non-thinking) ──
+    ds_base, ds_key = _get_deepseek_credential()
+    if ds_key:
+        r = _probe_provider(
+            ds_base, ds_key, "deepseek-v4-flash",
+            _HEALTH_SMOKE_SHORT, "助手",
+            max_tokens=100, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
+            extra_body={"thinking": {"type": "disabled"}},
+        )
+        if r["ok"]:
+            status = "ok"
+        elif r["error"] == "timeout":
+            status = "timeout"
+        else:
+            status = "error"
+        health["deepseek"] = {
+            "status": status,
+            "http_status": r["http_status"],
+            "content_len": len(r["content"]) if r["content"] else 0,
+            "elapsed_ms": r["elapsed_ms"],
+            "error": r["error"],
+        }
+    else:
+        health["deepseek"] = {"status": "no_key", "http_status": 0, "content_len": 0}
+
+    # ── Xunfei (long-summary smoke) ──
+    xf_base, xf_key = _get_xunfei_credential()
+    if xf_key:
+        r = _probe_provider(
+            xf_base, xf_key, "astron-code-latest",
+            _HEALTH_SMOKE_LONG, _SUMMARY_SYSTEM,
+            max_tokens=1200, temperature=0.3, timeout=30,
+        )
+        if r["ok"]:
+            status = "ok"
+        elif r["error"] == "timeout":
+            status = "timeout"
+        else:
+            status = "error"
+        health["xunfei"] = {
+            "status": status,
+            "http_status": r["http_status"],
+            "content_len": len(r["content"]) if r["content"] else 0,
+            "reasoning_len": len(r["reasoning_content"]) if r["reasoning_content"] else 0,
+            "finish_reason": r["finish_reason"],
+            "elapsed_ms": r["elapsed_ms"],
+            "error": r["error"],
+        }
+    else:
+        health["xunfei"] = {"status": "no_key", "http_status": 0, "content_len": 0}
+
+    # ── GLM/ZAI (coding endpoint, raw glm-4.7) ──
+    glm_cred = _get_glm_credential()
+    if glm_cred:
+        glm_base, glm_token = glm_cred
+        r = _probe_provider(
+            glm_base, glm_token, "glm-4.7",
+            _HEALTH_SMOKE_SHORT, "助手",
+            max_tokens=800, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
+        )
+        if r["ok"]:
+            status = "degraded" if r["elapsed_ms"] > 20000 else "ok"
+        elif r["error"] == "timeout":
+            status = "timeout"
+        else:
+            status = "error"
+        health["glm47"] = {
+            "status": status,
+            "http_status": r["http_status"],
+            "content_len": len(r["content"]) if r["content"] else 0,
+            "elapsed_ms": r["elapsed_ms"],
+            "error": r["error"],
+        }
+    else:
+        health["glm47"] = {"status": "no_credential", "http_status": 0, "content_len": 0}
+
+    return health
 
 
 # ── LLM Stats & Circuit Breaker ─────────────────────────────────────────────────
@@ -385,28 +580,47 @@ class LLMStats:
         self.timeout: int = 0
         self.http_error: int = 0
         self._provider_consecutive_empty: dict[str, int] = {}
+        self.llm_by_provider: dict[str, dict] = {}
 
-    def record_success(self, provider: str = "unknown") -> None:
+    def _init_provider(self, provider: str) -> None:
+        if provider not in self.llm_by_provider:
+            self.llm_by_provider[provider] = {
+                "attempted": 0, "success": 0, "empty": 0,
+                "timeout": 0, "http_error": 0, "content_lens": [],
+            }
+
+    def record_attempt(self, provider: str = "unknown") -> None:
+        """Record an API attempt (call before the outcome method)."""
+        self._init_provider(provider)
         self.attempted += 1
-        self.success += 1
+        self.llm_by_provider[provider]["attempted"] += 1
+
+    def record_success(self, provider: str = "unknown", content_len: int = 0) -> None:
         # 重置该 provider 的连续失败计数：熔断只在持续失败时生效，
         # 一次成功即可恢复（否则熔断打开后 _try_provider 直接跳过，
         # 该 provider 永无机会被重新调用 → 本 run 内永久死锁）。
+        self._init_provider(provider)
+        self.success += 1
+        self.llm_by_provider[provider]["success"] += 1
+        self.llm_by_provider[provider]["content_lens"].append(content_len)
         self._provider_consecutive_empty.pop(provider, None)
 
     def record_empty(self, provider: str = "unknown") -> None:
-        self.attempted += 1
+        self._init_provider(provider)
         self.empty += 1
+        self.llm_by_provider[provider]["empty"] += 1
         self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
 
     def record_timeout(self, provider: str = "unknown") -> None:
-        self.attempted += 1
+        self._init_provider(provider)
         self.timeout += 1
+        self.llm_by_provider[provider]["timeout"] += 1
         self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
 
     def record_http_error(self, provider: str = "unknown") -> None:
-        self.attempted += 1
+        self._init_provider(provider)
         self.http_error += 1
+        self.llm_by_provider[provider]["http_error"] += 1
         self._provider_consecutive_empty[provider] = self._provider_consecutive_empty.get(provider, 0) + 1
 
     def circuit_broken(self, provider: str) -> bool:
@@ -425,6 +639,7 @@ class LLMStats:
             "llm_empty": self.empty,
             "llm_timeout": self.timeout,
             "llm_http_error": self.http_error,
+            "llm_by_provider": dict(self.llm_by_provider),
         }
 
 
@@ -434,15 +649,21 @@ _SUMMARY_PROMPT = "为以下新闻写一段20-80字的中文摘要，简洁专�
 _SUMMARY_SYSTEM = "你是一个金融新闻摘要助手。输出简洁、信息密集的中文摘要。"
 
 
-def call_llm_summary(item: dict, difficulty: str, llm_stats: LLMStats | None = None) -> str | None:
+def call_llm_summary(
+    item: dict,
+    difficulty: str,
+    llm_stats: LLMStats | None = None,
+    disabled_providers: set[str] | None = None,
+) -> str | None:
     """Call LLM summary with model routing based on difficulty.
 
     - "skip_llm": 从 llm_preprocess 取 summary，不调 API
-    - "easy":     调 讯飞 astron-code-latest
-    - "medium":   调 glm-4.7（zai provider: open.bigmodel.cn）
-    - "hard":     调 deepseek-v4-flash（现有逻辑）
-    - fallback:   任意模型失败 → deepseek
+    - "easy":     调 讯飞 astron-code-latest (max_tokens=1200)
+    - "medium":   调 glm-4.7（coding endpoint, max_tokens=1200, 无 reasoning_effort）
+    - "hard":     调 deepseek-v4-flash (thinking:disabled)
+    - fallback:   任意模型失败 → deepseek non-thinking
 
+    Providers in *disabled_providers* (from healthcheck) are skipped this run.
     Reports outcomes to *llm_stats* if provided.
 
     Returns summary text or None on failure.
@@ -450,6 +671,7 @@ def call_llm_summary(item: dict, difficulty: str, llm_stats: LLMStats | None = N
     title = item.get("title") or ""
     content = item.get("content") or ""
     text = (title + " " + content)[:2000]
+    disabled = disabled_providers or set()
 
     # ── skip_llm: 已有预摘要，直接返回 ──
     if difficulty == "skip_llm":
@@ -464,101 +686,94 @@ def call_llm_summary(item: dict, difficulty: str, llm_stats: LLMStats | None = N
     system_prompt = _SUMMARY_SYSTEM
 
     def _try_provider(
-        llm_stats: LLMStats | None, provider: str,
+        provider: str,
         base_url: str, api_key: str, model: str,
-        timeout: int = 30,
-        disable_reasoning: bool = False,
+        max_tokens: int = 1200, timeout: int = 30,
+        extra_body: dict | None = None,
     ) -> str | None:
         """Attempt one provider; return content or None."""
+        if provider in disabled:
+            logger.info("Provider %s disabled by healthcheck, skipping", provider)
+            return None
         if llm_stats and llm_stats.circuit_broken(provider):
             logger.warning("Circuit breaker open for %s, skipping", provider)
             return None
-        try:
-            result = _urllib_chat_completion(
-                base_url=base_url, api_key=api_key, model=model,
-                prompt=prompt, system_prompt=system_prompt,
-                max_tokens=200, temperature=0.3,
-                timeout=timeout, disable_reasoning=disable_reasoning,
-            )
-            if result:
-                if llm_stats:
-                    llm_stats.record_success(provider=provider)
-                return result
-            # Empty content
+        if llm_stats:
+            llm_stats.record_attempt(provider)
+        r = _probe_provider(
+            base_url, api_key, model,
+            prompt, system_prompt,
+            max_tokens=max_tokens, temperature=0.3, timeout=timeout,
+            extra_body=extra_body,
+        )
+        content_len = len(r["content"]) if r["content"] else 0
+        reasoning_len = len(r["reasoning_content"]) if r["reasoning_content"] else 0
+        logger.info(
+            "provider=%s model=%s ok=%s http=%s content_len=%d reasoning_len=%d "
+            "finish=%s usage=%s elapsed_ms=%s",
+            provider, model, r["ok"], r["http_status"], content_len, reasoning_len,
+            r["finish_reason"],
+            json.dumps(r["usage"], ensure_ascii=False) if r["usage"] else None,
+            r["elapsed_ms"],
+        )
+        if r["ok"] and r["content"]:
             if llm_stats:
-                llm_stats.record_empty(provider=provider)
-            logger.warning("model=%s returned no content, falling back", model)
-            return None
-        except urllib.error.HTTPError:
+                llm_stats.record_success(provider, content_len)
+            return r["content"]
+        # ── failure: record by type ──
+        if r["error"] == "timeout":
             if llm_stats:
-                llm_stats.record_http_error(provider=provider)
-            logger.warning("model=%s HTTP error, falling back", model)
-            return None
-        except urllib.error.URLError as e:
-            if "timed out" in str(e).lower():
-                if llm_stats:
-                    llm_stats.record_timeout(provider=provider)
-                logger.warning("model=%s timeout, falling back", model)
-            else:
-                if llm_stats:
-                    llm_stats.record_empty(provider=provider)
-                logger.warning("model=%s URL error: %s, falling back", model, e)
-            return None
-        except Exception as e:
+                llm_stats.record_timeout(provider)
+        elif r["http_status"] >= 400:
             if llm_stats:
-                llm_stats.record_empty(provider=provider)
-            logger.warning("model=%s failed: %s, falling back", model, e)
-            return None
-
-    import urllib.error
+                llm_stats.record_http_error(provider)
+        else:
+            if llm_stats:
+                llm_stats.record_empty(provider)
+        logger.warning(
+            "provider=%s model=%s failed: http=%s error=%s content_len=%d reasoning_len=%d",
+            provider, model, r["http_status"], r["error"], content_len, reasoning_len,
+        )
+        return None
 
     # ── medium: glm-4.7 via zai coding plan ──
     if difficulty == "medium":
-        auth_path = WORKSPACE_ROOT / "auth.json"
-        if auth_path.exists():
-            auth_data = json.loads(auth_path.read_text())
-            for cred in auth_data.get("credential_pool", {}).get("zai", []):
-                token = cred.get("access_token")
-                base = cred.get("base_url", "")
-                if token and "open.bigmodel.cn" in base:
-                    result = _try_provider(
-                        llm_stats, "glm47",
-                        base_url=base, api_key=token,
-                        model="glm-4.7", timeout=60,
-                        disable_reasoning=True,
-                    )
-                    if result:
-                        return result
-                    break
+        glm_cred = _get_glm_credential()
+        if glm_cred:
+            glm_base, glm_token = glm_cred
+            result = _try_provider(
+                "glm47", glm_base, glm_token, "glm-4.7",
+                max_tokens=1200, timeout=60,
+            )
+            if result:
+                return result
 
     # ── easy: 讯飞 astron-code-latest ──
     if difficulty == "easy":
-        api_key = _load_env_var("XUNFEI_API_KEY")
-        if api_key:
+        xf_base, xf_key = _get_xunfei_credential()
+        if xf_key:
             result = _try_provider(
-                llm_stats, "xunfei",
-                base_url="https://maas-coding-api.cn-huabei-1.xf-yun.com/v2",
-                api_key=api_key, model="astron-code-latest",
-                timeout=30, disable_reasoning=True,
+                "xunfei", xf_base, xf_key, "astron-code-latest",
+                max_tokens=1200, timeout=30,
             )
             if result:
                 return result
         else:
             logger.warning("XUNFEI_API_KEY not found, falling back to deepseek")
 
-    # ── hard/fallback: deepseek-v4-flash ──
-    api_key = _load_env_var("DEEPSEEK_API_KEY")
-    base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
-    if not api_key:
+    # ── hard/fallback: deepseek-v4-flash (non-thinking) ──
+    ds_base, ds_key = _get_deepseek_credential()
+    if not ds_key:
         logger.error("DEEPSEEK_API_KEY not set, cannot produce summary")
         if llm_stats:
-            llm_stats.record_empty(provider="deepseek")
+            llm_stats.record_attempt("deepseek")
+            llm_stats.record_empty("deepseek")
         return None
 
     result = _try_provider(
-        llm_stats, "deepseek",
-        base_url=base_url, api_key=api_key,
-        model="deepseek-v4-flash", timeout=30,
+        "deepseek", ds_base, ds_key, "deepseek-v4-flash",
+        max_tokens=800, timeout=30,
+        extra_body={"thinking": {"type": "disabled"}},
     )
     return result
 
@@ -735,6 +950,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--fallback-summary", default=None, const="content-prefix",
                         nargs="?", metavar="MODE",
                         help="LLM 全失败时用本地摘要（如 content-prefix），可推进 marker")
+    parser.add_argument("--healthcheck-only", action="store_true",
+                        help="仅运行 provider healthcheck 并退出")
     return parser.parse_args()
 
 
@@ -759,9 +976,25 @@ def main() -> int:
         "marker_from": 0,
         "marker_to": 0,
         "marker_stalled": False,
+        "provider_health": {},
+        "provider_disabled": [],
     }
 
     llm_stats = LLMStats()
+
+    # ── Healthcheck-only mode: probe and exit ──
+    if args.healthcheck_only:
+        health = run_provider_healthcheck()
+        disabled = sorted({k for k, v in health.items()
+                           if v.get("status") not in ("ok",)})
+        output = {
+            "healthcheck": True,
+            "provider_health": health,
+            "provider_disabled": disabled,
+            "all_providers_ok": len(disabled) == 0,
+        }
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+        return 0
 
     # ── Lock ──
     if not args.dry_run:
@@ -791,6 +1024,21 @@ def main() -> int:
     result["lock_status"] = "acquired" if acquired else "skipped_lock_held"
 
     try:
+        # ── Provider healthcheck ──
+        provider_health = run_provider_healthcheck()
+        disabled_providers = {
+            k for k, v in provider_health.items()
+            if v.get("status") not in ("ok",)
+        }
+        result["provider_health"] = provider_health
+        result["provider_disabled"] = sorted(disabled_providers)
+        for prov, h in provider_health.items():
+            lvl = logging.WARNING if h.get("status") not in ("ok",) else logging.INFO
+            logger.log(lvl,
+                       "Provider %s: status=%s http=%s content_len=%s elapsed=%sms",
+                       prov, h.get("status"), h.get("http_status"),
+                       h.get("content_len"), h.get("elapsed_ms"))
+
         # ── Marker ──
         marker = load_marker(MARKER_FILE)
         last_id = marker.get("last_processed_id", 0)
@@ -868,7 +1116,11 @@ def main() -> int:
                 continue  # skip LLM + write, but allow marker to advance (file already exists)
 
             # ── LLM summary (multi-model routing with circuit breaker) ──
-            llm_summary = call_llm_summary(item, difficulty, llm_stats=llm_stats)
+            llm_summary = call_llm_summary(
+                item, difficulty,
+                llm_stats=llm_stats,
+                disabled_providers=disabled_providers,
+            )
             if llm_summary:
                 logger.debug("  LLM summary: %s", llm_summary[:80])
                 fallback_mode = None
