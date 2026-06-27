@@ -67,7 +67,7 @@ from pathlib import Path
 retention_days = int(sys.argv[1])
 dry_run = bool(int(sys.argv[2]))
 compiled_root = Path(sys.argv[3])
-daily_dir = compiled_root / "每日信息汇总"
+daily_dir = compiled_root
 
 if not daily_dir.exists():
     print(f"[FATAL] daily info directory not found: {daily_dir}", file=sys.stderr)
