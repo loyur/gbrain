@@ -521,12 +521,21 @@ def scan_cron_skill_refs(skills_dir=SKILLS_DIR):
                 continue  # 非已知 skill 引用 (如分类目录遍历), 跳过
             refs[skill_path] += 1
         # 2) 顶层脚本调用 → 按映射表回填 skill
+        # 用词边界匹配避免子串误匹配 (如 review_gate.sh 不该命中 codex_review_gate.sh)
         for script_name, skill_name in TOPLEVEL_SCRIPT_SKILL.items():
-            if script_name in text:
+            if _script_referenced(text, script_name):
                 sp = name_to_path.get(skill_name.lower())
                 if sp:
                     refs[sp] += 1
     return dict(refs)
+
+
+def _script_referenced(text, script_name):
+    """判断脚本是否被引用: 要求 script_name 前面是非单词字符(路径分隔/引号/空白/行首),
+    避免子串误匹配 (review_gate.sh 不命中 codex_review_gate.sh)。"""
+    # 转义 script_name 中的正则元字符, 前加 (?<![\w]) 负向后行断言
+    pat = r'(?<![\w])' + re.escape(script_name)
+    return re.search(pat, text) is not None
 
 
 def _build_name_to_path(skills_root):
