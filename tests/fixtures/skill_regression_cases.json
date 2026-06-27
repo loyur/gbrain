@@ -57,7 +57,7 @@
         {
           "type": "file_contains",
           "path": "rules/roles.md",
-          "pattern": "### L1 执行模式（`qingshe` profile）"
+          "pattern": "### L1 执行模式（`baihu` profile）"
         },
         {
           "type": "file_contains",
