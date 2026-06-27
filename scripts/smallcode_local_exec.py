@@ -22,8 +22,7 @@ from typing import Any
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_27B_ENDPOINT = "http://127.0.0.1:11434/v1"
-DEFAULT_CODE_GRAPH_DB = Path.home() / ".hermes" / "state" / "smallcode-codegraph" / "graph.db"
-GENERATED_STATE_DIRS = (".smallcode", ".memory", ".code-graph")
+GENERATED_STATE_DIRS = (".smallcode", ".memory")
 SMALLCODE_27B_MODEL = "qwen27b"
 LOCALMODEL_SERIAL_LOCK = WORKSPACE_ROOT / "run" / "locks" / "localmodel-27b.lock"
 SMALLCODE_ENDPOINT_START_TIMEOUT = 240
@@ -194,19 +193,8 @@ def ensure_smallcode_endpoint(endpoint: str) -> None:
     )
 
 
-def prepare_code_graph_db_path() -> Path:
-    if DEFAULT_CODE_GRAPH_DB.parent.exists() and DEFAULT_CODE_GRAPH_DB.parent.is_symlink():
-        raise RuntimeError("CODE_GRAPH_DB parent must not be a symlink")
-    if DEFAULT_CODE_GRAPH_DB.exists() and DEFAULT_CODE_GRAPH_DB.is_symlink():
-        raise RuntimeError("CODE_GRAPH_DB must not be a symlink")
-    code_graph_db = DEFAULT_CODE_GRAPH_DB.resolve(strict=False)
-    code_graph_db.parent.mkdir(parents=True, exist_ok=True)
-    return code_graph_db
-
-
 def make_smallcode_env(endpoint: str, model: str) -> dict[str, str]:
     env = os.environ.copy()
-    code_graph_db = prepare_code_graph_db_path()
     env.update(
         {
             "SMALLCODE_PROVIDER": "openai",
@@ -221,7 +209,6 @@ def make_smallcode_env(endpoint: str, model: str) -> dict[str, str]:
             "ANTHROPIC_API_KEY": "",
             "DEEPSEEK_API_KEY": "",
             "OPENROUTER_API_KEY": "",
-            "CODE_GRAPH_DB": str(code_graph_db),
         }
     )
     return env

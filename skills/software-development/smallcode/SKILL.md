@@ -1,11 +1,11 @@
 ---
 name: smallcode
 description: "AI coding agent for small LLMs — local TUI/CLI and MCP server for code editing with budget-conscious models (qwen2.5-coder:14b etc)."
-version: 1.0.0
+version: 1.1.0
 metadata:
   hermes:
     tags: [coding-agent, small-model, local-llm, mcp-server, tui]
-    related_skills: [codegraph, opencode, codex]
+    related_skills: [opencode, codex]
 ---
 
 # SmallCode
@@ -69,12 +69,56 @@ npm install -g smallcode
 - MCP server mode exposes coding tools for agent orchestration
 - Session save/resume for iterative workflows
 - Evaluation suite for prompt benchmarking
+- CodeGraph 联动已死（2026-06-27）：`CODE_GRAPH_DB` 环境变量指向的 `~/.hermes/state/smallcode-codegraph/graph.db` 始终为空，CodeGraph 已退役。无需替代配置。
 
 ## Baihu Integration (CLI Mode)
 
-> SmallCode 是白虎（baihu profile）的默认编码工具链，走 CLI 模式，不走 MCP server。
+> SmallCode 是白虎（baihu profile）的默认编码工具链。**只走 CLI 模式**，不走 MCP server。
 
-- 白虎 L1 执行任务：通过 `smallcode --non-interactive --prompt "..."` 或 `smallcode_local_exec.py` 封装调用
-- `smallcode_local_exec.py`（位于 `~/.hermes/scripts/`）提供：git worktree 隔离、diff 验证、CODE_GRAPH_DB 联动、--apply 回写
-- 指向本地 Ollama qwen27b（`http://127.0.0.1:11434/v1`），不需要云端 API key
-- 调用方式：`smallcode -p openai --endpoint http://127.0.0.1:11434/v1 -m qwen27b --non-interactive --prompt "..."`
+### 推荐用法：通过 `smallcode_local_exec.py` 封装
+
+直接调用 `smallcode --non-interactive` 不安全（无 worktree 隔离、无 diff 验证）。
+`~/.hermes/scripts/smallcode_local_exec.py` 提供了安全执行封装：
+
+| 特性 | 封装脚本 | 裸 smallcode |
+|------|---------|-------------|
+| git worktree 隔离 | ✅ 自动创建/清理 | ❌ 直接在 workspace 改 |
+| diff 验证（tier 约束） | ✅ 文件数/行数/后缀/路径前缀 | ❌ 无内置验证 |
+| 关 thinking（qwen27b） | ✅ `reasoning_effort: none` 已注入 | ❌ 需手动设环境变量 |
+| CodeGraph 联动 | ❌ 已死（CodeGraph 退役，目标目录 `~/.hermes/state/smallcode-codegraph/` 始终为空） | ❌ 无 |
+| 串行锁防并发 OOM | ✅ `localmodel_serial_lock` | ❌ 无 |
+| 端点可达检查 | ✅ 等待 Ollama 就绪 | ❌ 无 |
+
+### Pre-built Tiers
+
+| tier | 上限 | 场景 |
+|------|------|------|
+| `simple` | 2 文件 / 80 行 diff | 单文件改配置/修复 |
+| `simple-code` | 2 文件 / 80 行 / 仅代码后缀 | 单源文件改代码 |
+| `medium` | 7 文件 / 350 行 diff | 多文件中等修改 |
+
+### 调用方式
+
+```bash
+# 安全执行（推荐）
+python3 ~/.hermes/scripts/smallcode_local_exec.py \
+  --tier simple --prompt "修改配置" --json
+
+# 确认 diff 后 apply
+python3 ~/.hermes/scripts/smallcode_local_exec.py \
+  --tier simple --prompt "..." \
+  --apply --confirm-apply --json
+
+# 直接调用（需手动设 thinking 和 provider 参数）
+smallcode -p openai \
+  --endpoint http://127.0.0.1:11434/v1 \
+  -m qwen27b \
+  --non-interactive \
+  --prompt "..."
+```
+
+### 指向的模型
+
+- 本地 Ollama qwen27b（`http://127.0.0.1:11434/v1`）
+- `reasoning_effort: none` 关 thinking（主 config ollama provider 已配）
+- 不需要云端 API key

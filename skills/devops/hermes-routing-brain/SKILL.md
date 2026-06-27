@@ -13,7 +13,7 @@ metadata:
 
 > 轻量入口。收到需要派工的任务时加载；默认不加载历史 pitfall 归档。
 
-> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 Kimi K2.7 Code（云端 opencode-go），fallback 本地 qwen27b（本地兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。
+> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 qwen27b（本地 Ollama:11434），fallback deepseek-v4-flash（云端 opencode-go，审查兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。
 
 ## 派工 Brief 模板（2026-06-20 落地）
 

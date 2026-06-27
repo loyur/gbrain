@@ -33,3 +33,11 @@ onboarding:
   seen:
     tool_progress_prompt: true
     openclaw_residue_cleanup: true
+
+mcp_servers:
+  codebase-memory:
+    command: codebase-memory-mcp
+    args:
+    - serve
+    timeout: 120
+    connect_timeout: 60

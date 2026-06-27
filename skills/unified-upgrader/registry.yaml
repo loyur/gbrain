@@ -74,18 +74,6 @@ components:
     smoke_cmd: "smallcode --version"
     rollback_cmd: "npm install -g smallcode@<old>"
 
-  - name: codegraph
-    type: npm
-    source: npm-registry
-    risk: low
-    auto_update: true
-    version_cmd: "npm ls -g --depth=0 @colbymchenry/codegraph"
-    latest_cmd: "npm view @colbymchenry/codegraph version"
-    update_cmd: "npm install -g @colbymchenry/codegraph@latest"
-    smoke_cmd: "codegraph --version"
-    rollback_cmd: "npm install -g @colbymchenry/codegraph@<old>"
-    notes: "SmallCode code graph 后端；本地 DB: ~/.hermes/state/smallcode-codegraph/graph.db"
-
   - name: openai-codex-cli
     type: npm
     source: npm-registry

@@ -717,14 +717,6 @@ mcp_servers:
     connect_timeout: 60
     enabled: true
 mcp_servers_disabled_for_performance:
-  codegraph:
-    command: codegraph
-    args:
-    - serve
-    - --mcp
-    timeout: 120
-    connect_timeout: 60
-    enabled: false
   glm-vision:
     command: npx
     args:
