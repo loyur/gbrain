@@ -552,16 +552,28 @@ model:
   default: deepseek-v4-flash
   provider: deepseek
 
-# 白虎 — 单一 profile（2026-06-21 物理合并：原青蛇并入，主 Kimi K2.7 Code + 本地 27b fallback）
+# 白虎 — 单一 profile（2026-06-21 物理合并：原青蛇并入）
+>
+> **2026-06-27 主公明确：白虎 default 模型改为 qwen27b（本地 Ollama），SmallCode 作为配套 CLI 编码工具链。**
+>
+> 白虎承担双重角色：
+> - **L1 执行**（原青蛇职责）：本地 qwen27b + SmallCode CLI 执行编码任务
+> - **审查/抽检**：需要更强模型时，大象在 Brief 中指定模型覆盖（如 `deepseek-v4-flash`/`kimi-k2.7-code`），或改派青龙
+
+```yaml
+# 当前方向：default = 本地 27B（L1 执行），审查时大象指定云端模型
+# (Thinking 已解决：reasoning_effort: none 或 prompt 关闭 reasoning)
 model:
-  default: kimi-k2.7-code
+  default: qwen27b
   max_tokens: 32768
-  provider: opencode-go
+  provider: ollama
+  base_url: http://127.0.0.1:11434/v1
+# 审查/抽检时在大象 Brief 中显式 model override
 fallback_model:
-  provider: custom
-  model: qwen27b
-  base_url: http://127.0.0.1:18085/v1
-  api_key: placeholder
+  provider: opencode-go
+  model: deepseek-v4-flash
+  max_tokens: 131072
+```
 ```
 
 ---

@@ -64,20 +64,116 @@ AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learni
 
 `call_llm_summary(item, difficulty)` 根据 difficulty 分类调用不同模型。
 
-### 多模型路由
+### 多模型路由（2026-06-27 修正）
 
-| difficulty | 判断条件 | 模型 | 端点 | timeout | disable_reasoning |
-|---|---|---|---|---|---|
-| skip_llm | llm_preprocess 有 summary | 跳过 LLM | — | — | — |
-| easy | 内容 < 200 字 | 讯飞 astron-code-latest | maas-coding-api.cn-huabei-1.xf-yun.com/v2 | 30s | ✅ |
-| medium | 内容 200-1000 字 | glm-4.7 (via zai coding plan) | open.bigmodel.cn/api/coding/paas/v4 | 60s | ✅ |
-| hard | 内容 > 1000 字 | deepseek-v4-flash | api.deepseek.com/v1 | 30s | ❌ |
+> ⚠️ **2026-06-27 朱雀根因研究结论**：此前认为 `reasoning_effort:none` / `thinking:disabled` 能关闭 reasoning 的判断是错误的。
+> 各 provider 实际表现、根因和修复方案见下方「关键发现」段。完整朱雀研究方案见 `~/.hermes/plans/llm-provider-fix-2026-06-27.md`。
 
-### 关键发现（2026-06-26 session）
+| difficulty | 判断条件 | 模型 | 端点 | timeout | max_tokens | thinking 控制 |
+|---|---|---|---|---|---|---|
+| skip_llm | llm_preprocess 有 summary | 跳过 LLM | — | — | — | — |
+| easy | 内容 < 200 字 | 讯飞 astron-code-latest | maas-coding-api.cn-huabei-1.xf-yun.com/v2 | 30s | **1200** | `reasoning_effort:none` 无效，见下方#1 |
+| medium | 内容 200-1000 字 | glm-4.7 (via zai coding plan) | open.bigmodel.cn/api/coding/paas/v4 | 60s | **1200** | 去掉 reasoning_effort，见下方#2 |
+| hard | 内容 > 1000 字 | deepseek-v4-flash | api.deepseek.com/v1 | 30s | 自定 | **必须** `thinking:{type:"disabled"}`，见下方#3 |
+| fallback | 主 provider 失败 | deepseek-v4-flash non-thinking | api.deepseek.com/v1 | 30s | 自定 | `thinking:{type:"disabled"}` |
 
-1. **讯飞 astron-code-latest**: 调用成功但有 `reasoning_content` 思考链输出，需要 `reasoning_effort: "none"` 禁用。API key 见 `_load_env_var("XUNFEI_API_KEY")`，在 `workspace/.env` 中。
-2. **glm-4.7**: 需用青龙同款认证（auth.json → credential_pool.zai → zcode-coding-plan 的 access_token），base_url 为 `open.bigmodel.cn`。timeout 至少 60s（30s 不够）。同样需 `disable_reasoning=True`。
-3. **deepseek-v4-flash**: 稳定主力，无 thinking 问题。
+### 关键发现（2026-06-27 朱雀根因研究修正）
+
+#### 1. 讯飞 `astron-code-latest`
+
+**旧认知**（错误）：`reasoning_effort:none` 可关闭 reasoning，`max_tokens=200` 够用。
+
+**根因**：endpoint/model/key 都可用。但内部有 hidden reasoning **无法通过 API 参数关闭**。`reasoning_effort:none` 和 `thinking:{type:"disabled"}` 均无效。当 `max_tokens=200` 时，reasoning 消耗掉大部分输出预算，`message.content` 为空或严重截断（如仅剩"公司公告显示"6 字）。
+
+**修复**：
+- `max_tokens` 从 200 提到 **1200**（主公 2026-06-27 明确允许再提高）
+- 不依赖 reasoning 控制参数
+- 日志记录 `content_len/reasoning_len/finish_reason/usage`
+
+**Live probe 证据**：
+- `max_tokens=10`：HTTP 200, content_len=0, reasoning_len=16（所有 token 在 reasoning）
+- `max_tokens=200`：content_len=6（严重截断）
+- `max_tokens=800`：content_len=51（正常摘要）
+- 推荐 1200 保证 content 充足
+
+#### 2. GLM `glm-4.7` via ZAI coding plan
+
+**旧认知**（错误）：需 `reasoning_effort:none` 关 reasoning，timeout 不够。
+
+**根因**：auth.json `credential_pool.zai` 的 base_url/token 正确。但 `reasoning_effort:none` **实际未关闭 reasoning**，且显著增加延迟（最小请求 3.69s → 28.06s）。HTTP 400 来自用 `zhipuai-coding-plan/glm-4.7`（wrapper 前缀）—— raw coding endpoint 只能用 `glm-4.7`。普通 paas endpoint（`/api/paas/v4` + env GLM/ZHIPU key）当前 429 余额不足。
+
+**修复**：
+- 保持 `base_url=https://open.bigmodel.cn/api/coding/paas/v4`
+- 保持 raw `model=glm-4.7`
+- **去掉 `reasoning_effort:none`**（不传该参数）
+- `max_tokens` 提到 **1200**
+- 不使用 `zhipuai-coding-plan/glm-4.7`（会 400 code 1211）
+- timeout 留 60s，但 healthcheck 超 20s 视为 degraded 并 fallback
+
+**Live probe 证据**：
+- 最小请求 + `reasoning_effort:none`：28.06s，content="OK"，reasoning_len=246
+- 最小请求 **无 reasoning_effort**：3.69s，content="OK"，reasoning_len=267（去掉无效参数后快 7.6x）
+- `zhipuai-coding-plan/glm-4.7`：HTTP 400 code 1211 模型不存在
+- 普通 paas endpoint：429 余额不足
+
+#### 3. DeepSeek `deepseek-v4-flash`
+
+**旧认知**（错误）："无 thinking 问题，稳定主力"。
+
+**根因**：端点/model/key 都正常。但 V4 Flash **默认 thinking enabled**。`max_tokens` 较小时，reasoning 吃掉所有输出预算，`message.content` 为空而 `reasoning_content` 非空。脚本只读 `message.content`，所以判为失败。
+
+**修复**：
+- 保持 `base_url=https://api.deepseek.com/v1`
+- 保持 `model=deepseek-v4-flash`
+- 请求体 **必须**加 `"thinking": {"type": "disabled"}`
+- 不要传 `reasoning_effort:none`（V4 只允许 high/max；关闭 thinking 用 `thinking.type=disabled`）
+- `deepseek-chat` 可作为临时 fallback（当前映射到 V4 non-thinking），但 2026-07-24 deprecate
+
+**Live probe 证据**：
+- 不加 `thinking:disabled`：HTTP 200, content_len=0, reasoning_len=16, finish_reason=length
+- 加 `thinking:{type:"disabled"}`：HTTP 200, content="OK", 0.61s, has_reasoning=False
+- `deepseek-chat` 兼容 model：也返回 content="OK"（临时兜底）
+
+### 恢复优先级（朱雀建议）
+
+| 优先级 | Provider | 预计时间 | 做法 |
+|---|---|---|---|
+| **A 最快** | DeepSeek non-thinking | 15-30 min | 加 `thinking:disabled`，作为 hard/fallback 主路由 |
+| **B 质量高** | GLM glm-4.7 | 30-60 min | 去掉 reasoning_effort，max_tokens 提至 1200 |
+| **C 补充** | 讯飞 astron | 30-60 min | max_tokens 提至 1200 |
+
+双保险策略：每 run 开始先 provider healthcheck → healthcheck fail 的 provider 本 run 禁用 → 全部 down 时 fail-fast/stall marker（不写无摘要文件）。
+
+### provider healthcheck
+
+修复后新增 `--healthcheck-only` 模式。每 run 开始时执行一次 provider healthcheck：
+
+```python
+# DeepSeek 验证：thinking disabled 后 0.6s 返回 "OK"
+payload = {'model':'deepseek-v4-flash','messages':[{'role':'user','content':'请只输出：OK'}],
+           'max_tokens':10,'temperature':0,'thinking':{'type':'disabled'}}
+# 验收：content="OK", has_reasoning=False
+
+# GLM 验证：不传 reasoning_effort
+payload = {'model':'glm-4.7','messages':[{'role':'user','content':'请只输出：OK'}],
+           'max_tokens':10,'temperature':0}
+# 验收：HTTP 200, content 非空, elapsed <20s
+
+# 讯飞验证：用 postcrawl-style 长输入避免 OK-only 假阳性
+content = '长文本摘要请求...'[:1500]
+payload = {'model':'astron-code-latest','max_tokens':1200,..., 'messages':[
+    {'role':'user','content':'为以下新闻写20-80字中文摘要：'+content}]}
+# 验收：content 非空，完整摘要（不是 3-10 字截断）
+```
+
+healthcheck 判定：HTTP 2xx + `choices[0].message.content.strip()` 非空。healthcheck fail 的 provider 本 run 初始禁用。
+healthcheck 输出 `provider_health`，不打印 token。
+
+### `--fallback-summary` 模式
+
+当所有 LLM provider 都 disabled 时：
+- **默认**：fail-fast，stall marker，不写文件，exit 非零
+- **`--fallback-summary content-prefix`**：用 content 前 200 字做摘要，写入 macraw，推进 marker（主公选的 B 方案，用于旧数据批量追赶）
 
 ### credential 解析策略
 
@@ -199,10 +295,30 @@ rm -f /tmp/hermes-postcrawl-refine.lock
 ./venvs/no-agent-runtime/bin/python scripts/postcrawl_refine.py --window manual-backlog --limit 1000 --dry-run
 ```
 
-### 正式跑
+### 正式跑（B 方案：积压 >5000 时推荐）
+
+**B 方案** — 使用 `--fallback-summary content-prefix`，LLM 成功时正常摘要，失败时用 content 前缀写入，不 stall marker：
+
 ```bash
-./venvs/no-agent-runtime/bin/python scripts/postcrawl_refine.py --window manual-backlog --limit 30000
+cd /Users/loyuruan/.hermes
+python3 scripts/postcrawl_refine.py --window backlog-catchup --limit 30000 --fallback-summary content-prefix
 ```
+
+**⚠️ 每日 session reset 杀进程**：Hermes 每日重置会终止上一会话启动的 `terminal(background=true)` 进程。超长 catchup（>1h）可能中途被 SIGTERM（exit 143）。已写入的文件不丢（后续重跑时已存在→duplicate_skipped），但 marker 不更新。检测：
+```bash
+grep -E "exit code.*SIGTERM|exit code 143" <logfile> 2>/dev/null
+find skills/rainevo/memory/macraw/finance/raw/ -name "*.md" -newer state/refine/marker.json | wc -l
+```
+恢复：`rm -f /tmp/hermes-postcrawl-refine.lock` 后重新启动 catchup。或在 session 不易重置的时间窗口启动。
+
+**非 B 方案（正常 LLM 摘要）**：
+```bash
+./venvs/no-agent-runtime/bin/python scripts/postcrawl_refine.py --window manual-backlog --limit 1000
+```
+
+### 执行顺序铁律（2026-06-27 主公明确）
+
+先修 LLM provider → review gate + commit → 再执行 B 方案清积压。LLM 不可用时跑 B 方案是浪费——等 provider 修好后再清积压可获得正常摘要质量。
 
 ### 监控
 - 检查 `state/refine/marker.json` 是否更新
@@ -278,6 +394,42 @@ grep -E "WARNING.*returned no content|WARNING.*call failed" <logfile> | tail -20
 - 不要用 `nohup` + `&` 快速连续启动——确保上一个已结束或被杀再启动
 - 锁文件 `rm -f /tmp/hermes-postcrawl-refine.lock` 只在确认无进程后执行
 
+### 10. 每日 session reset 杀死长期后台进程
+
+**症状**：`--limit 30000` 的 manual-backlog 进程运行中途突然被 SIGTERM（exit code 143），files 已写入但 marker 未更新。
+
+**2026-06-27 实测**：09:13 启动 B 方案 catchup（`--limit 30000 --fallback-summary content-prefix`），约 10:02 被每日 Hermes session reset 杀掉。已写入 863+ 文件，marker 停在 65582（来自上一轮 refine-02 cron）。后续 cron 跑 500 条全部 `duplicate_skipped`（文件已存在），推进 marker 但不再调用 LLM。
+
+**根因**：Hermes 每日重置会话时会终止上一轮会话启动的所有后台进程（`terminal(background=true)`）。这不是 refine 独有，而是 Hermes 平台行为。用 `cronjob` 创建的 no_agent 型任务不受影响（因为不由当前 session 进程管理），但大象手动派工启动的后台进程都会被杀。
+
+**检测**：
+```bash
+# 进程是否被 kill
+grep -E "exit code.*SIGTERM|exit code 143" <logfile>
+
+# 检查实际最新写入的文件（比 marker 更新）
+find skills/rainevo/memory/macraw/finance/raw/ -type f -name "*.md" -newer state/refine/marker.json | wc -l
+
+# 检查未来 cron 是否重复处理
+# refine-03/04/05 会从 marker 开始拉 500 条，发现文件已存在 → duplicate_skipped
+```
+
+**恢复步骤**：
+1. 确认无 refine 进程在运行：`ps aux | grep postcrawl_refine | grep -v grep`
+2. 清理锁文件：`rm -f /tmp/hermes-postcrawl-refine.lock`
+3. 重新启动 catchup（同一入参，已有文件会被跳过）：
+   ```bash
+   cd /Users/loyuruan/.hermes
+   python3 scripts/postcrawl_refine.py --window manual-backlog --limit 30000 --fallback-summary content-prefix
+   ```
+4. 如果 kill 发生在 session 切换时，需要手动重跑——cron 仅 500/次，无法替代全量 catchup
+
+**预防**：
+- 超长 manual-backlog（>1h 的那种）最好在**无 session reset 风险**的时间窗口启动
+- 或者把任务注册为 cron job（但限制 500/tick 速度慢）
+- 启动后周期性 poll 检查进度：`process(action='log', session_id='<id>') | tail -10`
+- 如果被 kill, **不需要修正 marker**——已有文件被新 run 发现即为 duplicate_skipped，等价于已处理
+
 ## 验证 SQL
 
 ```sql
@@ -299,3 +451,11 @@ SELECT source, COUNT(*) FROM news_data WHERE id > 某值 GROUP BY source ORDER B
 - 数据输入（写入 news_data）→ 用 `news-data-ingest` skill
 - Wiki 编译本身 → 玄武负责
 - 爬虫调度 → 各爬虫 cron
+
+## 按需引用
+
+| 需要 | 文件 |
+|---|---|
+| LLM provider 空 content 根因诊断（DeepSeek/讯飞/GLM thinking 问题） | `references/llm-provider-thinking-empty-content-2026-06-27.md` |
+| 2026-06-26 多模型无声失效 + 并发手动进程事故 | `references/multi-model-silent-failure-2026-06-26.md` |
+| 路由规则演化历史 | `references/routing-model-history.md` |
