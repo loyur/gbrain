@@ -69,3 +69,12 @@ npm install -g smallcode
 - MCP server mode exposes coding tools for agent orchestration
 - Session save/resume for iterative workflows
 - Evaluation suite for prompt benchmarking
+
+## Baihu Integration (CLI Mode)
+
+> SmallCode 是白虎（baihu profile）的默认编码工具链，走 CLI 模式，不走 MCP server。
+
+- 白虎 L1 执行任务：通过 `smallcode --non-interactive --prompt "..."` 或 `smallcode_local_exec.py` 封装调用
+- `smallcode_local_exec.py`（位于 `~/.hermes/scripts/`）提供：git worktree 隔离、diff 验证、CODE_GRAPH_DB 联动、--apply 回写
+- 指向本地 Ollama qwen27b（`http://127.0.0.1:11434/v1`），不需要云端 API key
+- 调用方式：`smallcode -p openai --endpoint http://127.0.0.1:11434/v1 -m qwen27b --non-interactive --prompt "..."`
