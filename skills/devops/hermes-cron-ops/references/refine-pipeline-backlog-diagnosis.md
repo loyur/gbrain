@@ -181,7 +181,7 @@ ls -lt ~/.hermes/logs/cron/no_agent/postcrawl-refine-*.log | head -1
 | Wiki compile timeout | 编译量过大或单次 600s 不够 | 单独触发 compile | 待改进 |
 | Rate limited LLM 调用 | 30/min 限制+deepseek fallback | 影响单次提炼速度但不会丢失数据，慢但正确 | 已知限制 |
 | **written_files=0, skipped=N, marker 仍然前进** | ✅ **已根治。** 问题根因：旧脚本先调 LLM 再检查文件重复，LLM 全不可用时每条都浪费 timeout 后写空摘要文件，下次 run 遇到已存在文件全部 duplicate_skipped。修复后行为：duplicate check 前置到 LLM 前；LLM 全失败且无 --fallback-summary 时跳过写入，stall marker 与未写入语义一致。 | commit `e707fb5f` | ✅ 已根治 |
-| **lock_held 跨窗口阻塞** | 前一次 refine 未正常释放 `/tmp/hermes-postcrawl-refine.lock`，或 wiki compile 子进程超时（600s）后锁残留 | 手动清理锁：`rm -f /tmp/hermes-postcrawl-refine.lock`；脚本端已增强 stale lock 检测（JSON 锁含 pid/heartbeat/window，stale 判定查 pid 是否存活） | ✅ 已修复 |
+| **lock_held 跨窗口阻塞** | 前一次 refine 未正常释放 `/tmp/hermes-postcrawl-refine.lock`，或 wiki compile 子进程超时（600s）后锁残留；**僵尸锁陷阱**：进程卡在同步 LLM 调用上（PID 仍 alive）但 per-N-items 心跳饿死，旧 stale 判定只查 PID liveness 导致永不回收 | 手动清理锁：`rm -f /tmp/hermes-postcrawl-refine.lock`；**脚本端已根治**（commit 待提交）：①stale 判定增加 heartbeat 维度（`LOCK_HEARTBEAT_TIMEOUT=900s`，PID live 但心跳超时也回收）；②改用后台 daemon 心跳线程（`_start_heartbeat_thread`）续约，主循环阻塞在 LLM 调用时心跳不再饿死；③lock_held 诊断输出补 `heartbeat_age_min` | ✅ 已根治（2026-06-27）|
 | **cron 调度未触发（last_run_at=null）** | job 缺少 V2 字段（payload/delivery/sessionTarget/wakeMode/agentId）或配置不完整，scheduler 直接跳过 | 检查 jobs.json 完整配置；补全 V2 字段；或重建 job（`cronjob action=create ... --no-agent` 配合手动写 jobs.config.json） | ✅ 已修复（refine-01/02 重建后正常调度） |
 | **all LLM provider 返回空 content** | 讯飞 `astron-code-latest` 和 DeepSeek `deepseek-v4-flash` API 返回 completion 对象但 `message.content` 为空；glm-4.7 via zai 超时/400 | ✅ 已加熔断：连续 20 次空返回熔断该 provider；`record_success(provider)` 重置计数器，一次成功即恢复。但不解决 provider 本身不可用。 | 脚本熔断已修复，provider 本身仍不可用 |
 
@@ -196,3 +196,14 @@ ls -lt ~/.hermes/logs/cron/no_agent/postcrawl-refine-*.log | head -1
 | **Lock 增强** | O_EXCL 空文件锁，无 pid/heartbeat，stale 只比 mtime > 2h | JSON 锁含 pid/heartbeat/window，stale 判定查 pid 是否存活；lock held 输出 owner 信息 |
 | **Stdout JSON** | 仅末行单行 JSON 含 `written_files` | 增加 `llm_attempted/success/empty/timeout`、`duplicate_skipped`、`marker_from/to`、`lock_status`、`llm_all_down` |
 | **可执行位修复** | 脚本偶尔丢失 +x | commit `c4bc059e` 恢复可执行位 |
+
+## 已固定制改进（僵尸锁根治，2026-06-27）
+
+> `e707fb5f` 的 lock 增强仍留有死角：stale 判定只查 PID liveness，进程卡在同步 LLM 调用上时 PID 仍 alive，僵尸锁永不回收，卡住后续 cron 窗口（实测 refine-03 被 backlog 跑卡住的锁死挡 ~8h）。本次根治。
+
+| 改进 | 旧行为 | 新行为 |
+|---|---|---|
+| **stale 判定增加 heartbeat 维度** | `_pid_alive(pid)` 为真即视为 live，永不回收 | 新增 `_heartbeat_age_seconds()` + `LOCK_HEARTBEAT_TIMEOUT=900s`：PID live 但心跳超 15min 也判为僵尸并回收 |
+| **后台心跳线程** | `update_lock_heartbeat()` 只在主循环每 50 条 tick 一次，LLM 同步阻塞时饿死 | 新增 daemon 线程 `_heartbeat_loop`（`_start_heartbeat_thread` / `_stop_heartbeat_thread`），acquire 成功后启动，主循环卡在 LLM 调用时心跳仍续约；release 时停止 |
+| **lock_held 诊断补 heartbeat_age** | 只报 pid/window/started/cmdline | 新增 `heartbeat_age_min`，一眼看出是否僵尸锁 |
+| **`_safe_unlink_lock`** | 内联 `os.unlink`，并发回收时可能 FileNotFoundError | 抽出公共函数，tolerate race |

@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -82,7 +83,17 @@ def save_marker(path: Path, marker: dict) -> None:
 
 # ── Lock Helpers ───────────────────────────────────────────────────────────────
 
-LOCK_HEARTBEAT_INTERVAL = 50  # update heartbeat every N items
+LOCK_HEARTBEAT_INTERVAL = 50  # legacy: update heartbeat every N items (backup path)
+# A lock held by a *live* PID whose heartbeat hasn't advanced in this many
+# seconds is treated as a zombie (进程卡在同步 LLM 调用上, 心跳饿死) and
+# reclaimed. 15 min comfortably exceeds the slowest single-LLM call (deepseek
+# timeout=60s × fallback chain ≈ 2-3 min) yet well under cron cadence.
+LOCK_HEARTBEAT_TIMEOUT = 900  # seconds
+# Daemon thread that keeps heartbeat fresh while the main loop is blocked
+# inside a synchronous LLM call.  Without this, heartbeat only ticks every
+# LOCK_HEARTBEAT_INTERVAL items and starves to death on slow calls.
+_heartbeat_thread: threading.Thread | None = None
+_heartbeat_stop = threading.Event()
 
 
 def _pid_alive(pid: int) -> bool:
@@ -94,6 +105,20 @@ def _pid_alive(pid: int) -> bool:
         return True
     except (OSError, ProcessLookupError):
         return False
+
+
+def _heartbeat_age_seconds(owner: dict) -> float | None:
+    """Return age of ``heartbeat_at`` in seconds, or None if unparseable."""
+    hb = owner.get("heartbeat_at")
+    if not hb:
+        return None
+    try:
+        hb_dt = datetime.fromisoformat(hb)
+        if hb_dt.tzinfo is None:
+            hb_dt = hb_dt.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - hb_dt).total_seconds()
+    except (ValueError, TypeError):
+        return None
 
 
 def _read_lock_owner() -> dict | None:
@@ -129,13 +154,43 @@ def update_lock_heartbeat() -> None:
             pass
 
 
+def _heartbeat_loop(interval: float = 60.0) -> None:
+    """Background thread: keep heartbeat fresh while main loop may be blocked."""
+    while not _heartbeat_stop.wait(interval):
+        update_lock_heartbeat()
+
+
+def _start_heartbeat_thread() -> None:
+    """Start the background heartbeat daemon if not already running."""
+    global _heartbeat_thread
+    if _heartbeat_thread is not None and _heartbeat_thread.is_alive():
+        return
+    _heartbeat_stop.clear()
+    _heartbeat_thread = threading.Thread(
+        target=_heartbeat_loop, name="refine-heartbeat", daemon=True
+    )
+    _heartbeat_thread.start()
+
+
+def _stop_heartbeat_thread() -> None:
+    """Signal the background heartbeat thread to stop."""
+    _heartbeat_stop.set()
+
+
 def acquire_lock(window: str = "") -> tuple[bool, dict | None]:
     """Try to acquire an exclusive lock file.
 
     Returns ``(acquired, owner_info)``.  When *acquired* is False,
     *owner_info* carries the current holder's metadata for diagnostics.
-    Stale locks (dead PID or old-format >2h) are reclaimed; **live** PID
-    locks are never force-removed.
+
+    A lock is considered reclaimable (stale) when **any** of:
+      - PID is dead, OR
+      - heartbeat hasn't advanced in ``LOCK_HEARTBEAT_TIMEOUT`` seconds
+        (进程卡在同步 LLM 调用上 — 旧逻辑只看 PID liveness, 导致僵尸锁
+        永不释放, 卡住后续 cron 窗口), OR
+      - corrupt / old text format with mtime > 2h.
+
+    Only a *live PID with fresh heartbeat* is honored as a real owner.
     """
     try:
         fd = os.open(str(LOCK_FILE), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -155,32 +210,43 @@ def acquire_lock(window: str = "") -> tuple[bool, dict | None]:
             except OSError:
                 pass
             return False, {"lock_status": "stale_unknown_format"}
-        # JSON format — check PID liveness
+        # JSON format — inspect liveness & heartbeat freshness
         pid = owner.get("pid", 0)
-        if _pid_alive(pid):
-            return False, owner  # live lock — do NOT steal
-        # PID is dead — safe to reclaim
-        logger.warning("Lock held by dead PID %s, reclaiming", pid)
-        try:
-            os.unlink(LOCK_FILE)
-        except OSError:
-            pass
-        return acquire_lock(window)
+        hb_age = _heartbeat_age_seconds(owner)
+        if not _pid_alive(pid):
+            logger.warning("Lock held by dead PID %s, reclaiming", pid)
+            _safe_unlink_lock()
+            return acquire_lock(window)
+        if hb_age is not None and hb_age > LOCK_HEARTBEAT_TIMEOUT:
+            # Live PID but heartbeat starved — zombie (blocked on sync LLM call).
+            logger.warning(
+                "Lock held by zombie PID %s (heartbeat %ds old > %ds), reclaiming",
+                pid, int(hb_age), LOCK_HEARTBEAT_TIMEOUT,
+            )
+            _safe_unlink_lock()
+            return acquire_lock(window)
+        # Live PID + fresh heartbeat — genuine owner, do NOT steal
+        return False, owner
+
+
+def _safe_unlink_lock() -> None:
+    """Unlink lock file, tolerating races where another process reclaimed it."""
+    try:
+        os.unlink(LOCK_FILE)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
 
 
 def release_lock() -> None:
     """Release lock **only** if we own it (prevents clobbering a stolen lock)."""
+    _stop_heartbeat_thread()
     owner = _read_lock_owner()
     if owner and owner.get("pid") == os.getpid():
-        try:
-            os.unlink(LOCK_FILE)
-        except OSError:
-            pass
+        _safe_unlink_lock()
     elif owner is None:
-        try:
-            os.unlink(LOCK_FILE)
-        except OSError:
-            pass
+        _safe_unlink_lock()
 
 
 # ── Database ───────────────────────────────────────────────────────────────────
@@ -1001,10 +1067,14 @@ def main() -> int:
         acquired, lock_owner = acquire_lock(window=args.window)
         if not acquired:
             owner_info = lock_owner or {}
+            hb_age = _heartbeat_age_seconds(owner_info)
             logger.warning(
-                "Another instance is running (lock held): pid=%s window=%s started=%s cmdline=%s",
+                "Another instance is running (lock held): pid=%s window=%s started=%s"
+                " heartbeat_age=%ss cmdline=%s",
                 owner_info.get("pid", "?"), owner_info.get("window", "?"),
-                owner_info.get("started_at", "?"), owner_info.get("cmdline", "?"),
+                owner_info.get("started_at", "?"),
+                "?" if hb_age is None else int(hb_age),
+                owner_info.get("cmdline", "?"),
             )
             result["lock_status"] = "skipped_lock_held"
             result["lock_owner"] = {
@@ -1012,12 +1082,17 @@ def main() -> int:
                 "window": owner_info.get("window"),
                 "started_at": owner_info.get("started_at"),
                 "heartbeat_at": owner_info.get("heartbeat_at"),
+                "heartbeat_age_min": None if hb_age is None else round(hb_age / 60, 1),
                 "cmdline": owner_info.get("cmdline"),
             }
             result["status"] = "failed" if owner_info.get("pid") else "partial"
             result["error_details"].append("lock_held")
             print(json.dumps(result, ensure_ascii=False))
             return 0
+        # Acquired — start background heartbeat so it stays fresh even when the
+        # main loop blocks inside a synchronous LLM call (old per-N-items tick
+        # starved to death on slow calls, producing un-reclaimable zombie locks).
+        _start_heartbeat_thread()
     else:
         acquired = True  # dry-run: pretend locked
 
