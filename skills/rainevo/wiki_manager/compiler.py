@@ -113,6 +113,36 @@ def _run_with_alarm_timeout(timeout_seconds: int, func: Any, *args: Any, **kwarg
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous_handler)
+
+
+def _run_with_thread_timeout(timeout_seconds: int, func: Any, *args: Any, **kwargs: Any) -> Any:
+    """Run func with a hard timeout, thread-based so it works off the main thread.
+
+    Unlike the SIGALRM variant, a thread cannot be force-killed: on timeout the
+    worker keeps running (its in-flight LLM call will finish or hit the provider's
+    own read timeout), but we stop waiting and raise so the job is marked failed
+    and the next one proceeds. This matches the existing "timeout = give up on
+    this job" contract; the only loss is the ability to interrupt mid-syscall.
+    """
+    if timeout_seconds <= 0:
+        return func(*args, **kwargs)
+
+    result_container: dict[str, Any] = {}
+
+    def _runner() -> None:
+        try:
+            result_container["value"] = func(*args, **kwargs)
+        except BaseException as exc:  # noqa: BLE001 - propagate to caller
+            result_container["error"] = exc
+
+    worker = threading.Thread(target=_runner, daemon=True)
+    worker.start()
+    worker.join(timeout_seconds)
+    if worker.is_alive():
+        raise CompileJobTimeoutError(f"compile job exceeded {timeout_seconds}s")
+    if "error" in result_container:
+        raise result_container["error"]
+    return result_container.get("value")
 from .run_report import RunReport, build_quality_summary
 from .size_gate import configure_size_gate, scan_compiled_oversize, summarize_oversize
 from .indexer import (
@@ -324,6 +354,28 @@ def _content_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# Per-process cache for content hashes. A single raw file can be hashed
+# several times during one compile run (plan build, _source_needs_compile,
+# _record_compiled_state) — each hashing re-reads the full file from disk.
+# Cache key is (path, mtime, size): if neither changed, the bytes are
+# guaranteed identical, so the cached digest is reused.
+_hash_cache: dict[tuple[Path, float, int], str] = {}
+
+
+def _content_hash_cached(path: Path) -> str:
+    try:
+        st = path.stat()
+    except OSError:
+        return _content_hash(path)
+    key = (path, st.st_mtime, st.st_size)
+    cached = _hash_cache.get(key)
+    if cached is not None:
+        return cached
+    digest = _content_hash(path)
+    _hash_cache[key] = digest
+    return digest
+
+
 def _record_domain(key: str, record: Any) -> str:
     if isinstance(record, dict):
         domain = str(record.get("domain") or "").strip().lower()
@@ -465,7 +517,7 @@ def cleanup_compiled_state(
             skipped_missing_raw += 1
             continue
         content_hash = str(record.get("content_hash") or "")
-        if not content_hash or _content_hash(raw_path) != content_hash:
+        if not content_hash or _content_hash_cached(raw_path) != content_hash:
             skipped_changed_raw += 1
             continue
         if record.get("stale") is True:
@@ -515,7 +567,7 @@ def _source_needs_compile(
     recorded compiled artifact still exists, skip recompilation even when file
     mtimes drift. Legacy sources without state keep the previous mtime fallback.
     """
-    current_hash = _content_hash(raw_path)
+    current_hash = _content_hash_cached(raw_path)
     state = state if state is not None else _load_compiled_state(domain)
     record = state.get("sources", {}).get(_raw_state_key(raw_path))
     if isinstance(record, dict) and record.get("content_hash") == current_hash:
@@ -958,28 +1010,84 @@ def _compile_domain_with_plan(
     stock_index = _stock_raw_groups(all_raw_files, target_root, autosave_index=not dry_run)
     compiled_items: list[dict[str, Any]] = []
     failed_items: list[dict[str, Any]] = []
-    attempted_jobs = 0
 
-    while max_jobs <= 0 or attempted_jobs < max_jobs:
-        job = planner.get_next_pending(plan)
-        if job is None:
-            break
-
+    # ── Build execution units ────────────────────────────────────────────
+    # The legacy loop ran jobs strictly serially because the per-job timeout
+    # relied on SIGALRM (main-thread only). We now group jobs into independent
+    # execution units and run them concurrently. The one hard ordering rule is
+    # that every raw file belonging to one stock must be compiled together by
+    # a single _process_stock_raw_group call; running two units for the same
+    # stock in parallel would double-compile it. So a unit is either:
+    #   - a single non-stock job, or
+    #   - all pending jobs sharing a stock_code (one _process_stock_raw_group).
+    # Units are mutually independent (different files / different stocks),
+    # hence safe to run in parallel.
+    pending_jobs = [job for job in plan if job.status == "pending"]
+    consumed: set[int] = set()
+    units: list[dict[str, Any]] = []
+    for job in pending_jobs:
+        if id(job) in consumed:
+            continue
         raw_path = _resolve_plan_raw_path(job.raw_path, source_root)
         if not raw_path.exists() or raw_path.name == "index.md":
             planner.mark_skipped(job, "raw file missing or not compilable")
-            planner.save_plan(plan, active_run_id)
+            consumed.add(id(job))
             continue
-
-        planner.mark_running(job)
-        planner.save_plan(plan, active_run_id)
-        attempted_jobs += 1
 
         stock_code = _stock_group_key(raw_path, target_root)
         stock_group = stock_index.get(stock_code or "", []) if stock_code else []
+        if stock_group:
+            # Aggregate every pending job whose raw_path is in this stock group.
+            group_raw_refs = {_wiki_relative(p) for p in stock_group}
+            group_jobs = [
+                j for j in pending_jobs
+                if id(j) not in consumed and j.raw_path in group_raw_refs
+            ]
+            for j in group_jobs:
+                consumed.add(id(j))
+            units.append({
+                "kind": "stock",
+                "jobs": group_jobs,
+                "handler_args": (group_raw_refs, stock_group),
+            })
+        else:
+            consumed.add(id(job))
+            units.append({
+                "kind": "single",
+                "jobs": [job],
+                "handler_args": (None, None),
+            })
+
+    # Respect max_jobs: cap the number of units attempted. A stock unit still
+    # counts as one attempt slot (same as the legacy loop), even though it may
+    # settle several jobs at once.
+    if max_jobs > 0:
+        units = units[:max_jobs]
+
+    if consumed:
+        # Persist skips (missing/index files) once, before execution.
+        planner.save_plan(plan, active_run_id)
+
+    attempted_jobs = len(units)
+    _max_workers = max(1, min(compile_config.workers, len(units))) if units else 1
+    if len(units) > 1:
+        print(
+            f"[compile-plan] running {len(units)} units with {_max_workers} workers "
+            f"(was strictly serial; stock groups kept as single units)",
+            flush=True,
+        )
+
+    def _run_unit(unit: dict[str, Any]) -> dict[str, Any]:
+        """Execute one unit under a thread-based hard timeout.
+
+        Returns a result descriptor consumed by the main thread, which is the
+        sole writer of plan status. The worker only does the LLM/file work.
+        """
+        job = unit["jobs"][0]
         try:
-            if stock_group:
-                result = _run_with_alarm_timeout(
+            if unit["kind"] == "stock":
+                _, stock_group = unit["handler_args"]
+                result = _run_with_thread_timeout(
                     compile_config.per_job_timeout_seconds,
                     _process_stock_raw_group,
                     stock_group,
@@ -993,9 +1101,9 @@ def _compile_domain_with_plan(
                     inter_file_delay=0 if dry_run else delay,
                     system_context=system_context,
                 )
-                related_raw_refs = [_wiki_relative(path) for path in stock_group]
             else:
-                result = _run_with_alarm_timeout(
+                raw_path = _resolve_plan_raw_path(job.raw_path, source_root)
+                result = _run_with_thread_timeout(
                     compile_config.per_job_timeout_seconds,
                     _process_raw_file,
                     raw_path,
@@ -1009,44 +1117,71 @@ def _compile_domain_with_plan(
                     inter_file_delay=0 if dry_run else delay,
                     system_context=system_context,
                 )
-                related_raw_refs = [job.raw_path]
+            return {"ok": True, "jobs": unit["jobs"], "result": result}
         except (CompileJobTimeoutError, TimeoutError) as exc:
             error = f"{type(exc).__name__}: {exc}"
-            failed_items.append({"raw": job.raw_path, "error": error})
-            planner.mark_failed(job, error)
-            planner.save_plan(plan, active_run_id)
             print(f"[compile] FAIL: {job.raw_path} error={error}", flush=True)
-            continue
+            return {"ok": False, "jobs": unit["jobs"], "error": error}
 
-        if result is None:
-            planner.mark_skipped(job, "compile returned no result")
-        elif isinstance(result, dict) and "error" in result:
-            error = str(result.get("error") or "unknown error")
-            failed_items.append(result)
-            related_raw_refs = [*related_raw_refs, job.raw_path]
-            for plan_job in plan:
-                if plan_job.raw_path in related_raw_refs and plan_job.status in {"pending", "running"}:
-                    planner.mark_failed(plan_job, error)
-        else:
-            item = result
-            compiled_items.append(item)
-            compiled = str(item.get("compiled") or "").strip()
-            raw_sources = item.get("raw_files") or [item.get("raw") or job.raw_path]
-            matching_raw_sources = set(str(raw_source) for raw_source in raw_sources if raw_source)
-            matching_raw_sources.add(job.raw_path)
-            for plan_job in plan:
-                if plan_job.raw_path in matching_raw_sources and plan_job.status in {"pending", "running"}:
-                    planner.mark_done(plan_job, compiled)
-            if not dry_run and compiled:
-                for raw_source in raw_sources:
-                    if raw_source:
-                        state_index.update(str(raw_source), [compiled])
-                state_index.save(WORKSPACE_ROOT / "state")
-                _save_compiled_state(compile_state, config.domain)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=_max_workers) as executor:
+        future_to_unit = {executor.submit(_run_unit, unit): unit for unit in units}
+        for future in concurrent.futures.as_completed(future_to_unit):
+            unit = future_to_unit[future]
+            unit_jobs = unit["jobs"]
+            primary_job = unit_jobs[0]
+            try:
+                outcome = future.result()
+            except Exception as exc:  # noqa: BLE001 - executor-level crash
+                error = f"unit crashed: {type(exc).__name__}: {exc}"
+                failed_items.append({"raw": primary_job.raw_path, "error": error})
+                for j in unit_jobs:
+                    planner.mark_failed(j, error)
+                planner.save_plan(plan, active_run_id)
+                continue
 
-        planner.save_plan(plan, active_run_id)
+            if not outcome["ok"]:
+                error = outcome["error"]
+                failed_items.append({"raw": primary_job.raw_path, "error": error})
+                for j in unit_jobs:
+                    planner.mark_failed(j, error)
+                planner.save_plan(plan, active_run_id)
+                continue
+
+            result = outcome["result"]
+            if result is None:
+                for j in unit_jobs:
+                    planner.mark_skipped(j, "compile returned no result")
+            elif isinstance(result, dict) and "error" in result:
+                error = str(result.get("error") or "unknown error")
+                failed_items.append(result)
+                # A failed unit may have produced partial output; fail every
+                # job in the unit (stock group) consistently.
+                unit_raw_refs = {j.raw_path for j in unit_jobs}
+                for plan_job in plan:
+                    if plan_job.raw_path in unit_raw_refs and plan_job.status in {"pending", "running"}:
+                        planner.mark_failed(plan_job, error)
+            else:
+                item = result
+                compiled_items.append(item)
+                compiled = str(item.get("compiled") or "").strip()
+                raw_sources = item.get("raw_files") or [item.get("raw") or primary_job.raw_path]
+                matching_raw_sources = set(str(raw_source) for raw_source in raw_sources if raw_source)
+                for j in unit_jobs:
+                    matching_raw_sources.add(j.raw_path)
+                for plan_job in plan:
+                    if plan_job.raw_path in matching_raw_sources and plan_job.status in {"pending", "running"}:
+                        planner.mark_done(plan_job, compiled)
+                if not dry_run and compiled:
+                    for raw_source in raw_sources:
+                        if raw_source:
+                            state_index.update(str(raw_source), [compiled])
+                    _save_compiled_state(compile_state, config.domain)
+
+            # One save per completed unit instead of per status transition.
+            planner.save_plan(plan, active_run_id)
 
     if not dry_run and (compiled_items or cleanup_result is not None):
+        state_index.save(WORKSPACE_ROOT / "state")
         _save_compiled_state(compile_state, config.domain)
     cross_refs_result = None
     if not dry_run and compiled_items:
