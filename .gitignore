@@ -88,6 +88,7 @@ state/refine/
 /memories/
 /memory/
 /reports/
+/skill_eval_reports/
 /rainevo/
 /execution_receipt/
 /cron/output/
