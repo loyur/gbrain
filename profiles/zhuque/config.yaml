@@ -29,3 +29,11 @@ skills:
 onboarding:
   seen:
     tool_progress_prompt: true
+
+mcp_servers:
+  codebase-memory:
+    command: /Users/loyuruan/.local/bin/codebase-memory-mcp
+    args:
+    - serve
+    timeout: 120
+    connect_timeout: 60
