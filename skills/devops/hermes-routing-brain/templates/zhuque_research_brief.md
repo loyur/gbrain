@@ -1,6 +1,8 @@
 # 朱雀研究 Brief 模板
 
-> 派工给朱雀 (zhuque) profile 做**根因研究 / 方案设计 / 跨模块技术取舍**时使用。Brief 写到 `/tmp/zhuque_<scope>_<topic>_brief.md`，启动命令：
+> 派工给朱雀 (zhuque) profile 做**根因研究 / 方案设计 / 跨模块技术取舍 / 宏观扫描复盘**时使用。Brief 写到 `/tmp/zhuque_<scope>_<topic>_brief.md`，启动命令：
+>
+> 本模板**强针对 SIGKILL 根因复盘**（证据 4-6、要求 5 段、SIGKILL 家族分类）。对于**宽泛的定期扫描复盘**（如"近一周可优化项"、"系统健康度大盘"）——见 `references/zhuque-weekly-scan-brief.md`，其证据结构更轻量、要求更多元。（2026-06-27 实战：朱雀研报近一周 8 项异常 + 7 项优化，产出 8 个子任务方案。）
 >
 > ```bash
 > hermes --profile zhuque chat -q "$(cat /tmp/zhuque_<scope>_<topic>_brief.md)" --yolo

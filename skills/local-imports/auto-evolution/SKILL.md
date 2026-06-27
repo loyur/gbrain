@@ -1146,6 +1146,7 @@ python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
 
 ## References
 
+- [references/dispatcher-empty-content-impl-2026-06-27.md](references/dispatcher-empty-content-impl-2026-06-27.md) — dispatcher-side fix implementation pattern for AE-21 (write_minimal_trace, empty content classification, prewarm best-effort, naming)
 - [references/anti-patterns.md](references/anti-patterns.md) — execution anti-patterns with real precedents
 - [references/autoresearch-commands.md](references/autoresearch-commands.md) — full command surface (init-run, eval, sweep, preflight)
 - [references/dispatch-preflight-checklist.md](references/dispatch-preflight-checklist.md) — 派工前 5 步 preflight（brief 文件存在性 / working tree 状态 / trace 编号，2026-06-20 固化）
