@@ -176,9 +176,9 @@ ls -lt ~/.hermes/logs/cron/no_agent/postcrawl-refine-*.log | head -1
 
 | 模式 | 原因 | 修复 | 状态 |
 |---|---|---|---|
-| `last_processed_id` 回退到 0 | marker 读写竞争或 save_marker 原子写入异常 | 从 bak 恢复或设回最后可见 macraw 文件的对应 ID | 待修复 |
+| `last_processed_id` 回退到 0 | marker 主文件损坏/空（crash 中途写、磁盘满）时 `json.load` 抛异常被吞，`marker.get(..., 0)` 静默回到 0 重新处理全量 | **脚本端已根治**：①`load_marker` 容错——主文件损坏/空时回退到 `.bak`，仍不行才安全回到 0（带 WARNING 日志，不再静默）；②`save_marker` 每次写入前先把现存主文件复制为 `marker.json.bak`，保证有上一个 checkpoint 可恢复；③`last_processed_id` 自动 int 转换 | ✅ 已根治（2026-06-27）|
 | refine log 只有 1 个文件（本应 5 个/天） | 其他 4 个 cron 从未执行 | 重建 cron job + 显式 no_agent=true | ✅ 已修复（refine-01/02 已重建并正常运行） |
-| Wiki compile timeout | 编译量过大或单次 600s 不够 | 单独触发 compile | 待改进 |
+| Wiki compile timeout | 编译量过大或单次 600s 不够 | **脚本端已优化**：`trigger_compile` 在 600s 超时后自动降级重试一次（单域 serial + 300s 短超时），返回结果含 `retried:true` 和 `first_attempt` 记录；macraw 文件已落盘，编译失败不丢数据，仅影响 Wiki 索引新鲜度；仍失败时可手动 `python3 scripts/wiki_compile_router.py --incremental` | ✅ 已优化（2026-06-27）|
 | Rate limited LLM 调用 | 30/min 限制+deepseek fallback | 影响单次提炼速度但不会丢失数据，慢但正确 | 已知限制 |
 | **written_files=0, skipped=N, marker 仍然前进** | ✅ **已根治。** 问题根因：旧脚本先调 LLM 再检查文件重复，LLM 全不可用时每条都浪费 timeout 后写空摘要文件，下次 run 遇到已存在文件全部 duplicate_skipped。修复后行为：duplicate check 前置到 LLM 前；LLM 全失败且无 --fallback-summary 时跳过写入，stall marker 与未写入语义一致。 | commit `e707fb5f` | ✅ 已根治 |
 | **lock_held 跨窗口阻塞** | 前一次 refine 未正常释放 `/tmp/hermes-postcrawl-refine.lock`，或 wiki compile 子进程超时（600s）后锁残留；**僵尸锁陷阱**：进程卡在同步 LLM 调用上（PID 仍 alive）但 per-N-items 心跳饿死，旧 stale 判定只查 PID liveness 导致永不回收 | 手动清理锁：`rm -f /tmp/hermes-postcrawl-refine.lock`；**脚本端已根治**（commit 待提交）：①stale 判定增加 heartbeat 维度（`LOCK_HEARTBEAT_TIMEOUT=900s`，PID live 但心跳超时也回收）；②改用后台 daemon 心跳线程（`_start_heartbeat_thread`）续约，主循环阻塞在 LLM 调用时心跳不再饿死；③lock_held 诊断输出补 `heartbeat_age_min` | ✅ 已根治（2026-06-27）|

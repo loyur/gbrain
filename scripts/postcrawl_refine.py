@@ -65,14 +65,53 @@ DEFAULT_FALLBACK_SUBDIR = "其他新闻"
 # ── Marker Helpers ─────────────────────────────────────────────────────────────
 
 def load_marker(path: Path) -> dict:
-    if not path.exists():
-        return {"last_processed_id": 0, "last_processed_at": None}
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    """Load marker; tolerate corrupt/empty/partial-write and fall back to a
+    ``.bak`` snapshot when the primary file is unreadable.
+
+    Old behaviour: ``json.load`` on a truncated file (e.g. crash mid-write,
+    disk full) raised → main ``except`` swallowed it → marker frozen.  Worse,
+    a zero-byte marker previously raised and the next ``marker.get(..., 0)``
+    would silently resume from id 0 (re-processing everything).  Now any read
+    failure falls back to the ``.bak`` written by :func:`save_marker`.
+    """
+    default = {"last_processed_id": 0, "last_processed_at": None}
+    bak = path.with_suffix(".json.bak")
+    for candidate in (path, bak):
+        if not candidate.exists():
+            continue
+        try:
+            raw = candidate.read_text(encoding="utf-8").strip()
+            if not raw:
+                continue
+            data = json.loads(raw)
+            if not isinstance(data, dict) or "last_processed_id" not in data:
+                continue
+            # ensure required keys / sane types
+            if not isinstance(data["last_processed_id"], int):
+                data["last_processed_id"] = int(data["last_processed_id"])
+            data.setdefault("last_processed_at", None)
+            if candidate != path:
+                logger.warning("Loaded marker from %s (primary corrupt/empty)", candidate.name)
+            return data
+        except (json.JSONDecodeError, OSError, ValueError, TypeError):
+            continue
+    logger.warning("marker.json unreadable and no valid .bak — starting from id 0")
+    return default
 
 
 def save_marker(path: Path, marker: dict) -> None:
-    """原子写入：先写 .tmp 再 rename。"""
+    """原子写入：先写 .tmp 再 rename，并保留 .bak 备份。
+
+    先把现存主文件复制为 ``.bak``（若存在），再做 tmp→replace 原子替换。
+    这样即使新文件写坏（crash / 磁盘满 / partial write），下次
+    :func:`load_marker` 仍能从 ``.bak`` 恢复到上一个已知好的 checkpoint。
+    """
+    bak = path.with_suffix(".json.bak")
+    if path.exists():
+        try:
+            bak.write_bytes(path.read_bytes())
+        except OSError:
+            pass  # best-effort; 原子替换仍执行
     tmp = path.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(marker, f, ensure_ascii=False)
@@ -969,38 +1008,53 @@ def write_macraw_file(
 # ── Wiki Compile Trigger ──────────────────────────────────────────────────────
 
 def trigger_compile(macraw_files: list[Path], dry_run: bool = False) -> dict:
-    """写入 macraw 后触发 Wiki 增量编译。"""
+    """写入 macraw 后触发 Wiki 增量编译。
+
+    600s 超时后重试一次（用更短的超时 + 单域串行降级），避免大积压时
+    compile 永远超时、Wiki 长期不增量编译。macraw 文件已落盘，编译失败
+    不丢数据，仅影响 Wiki 索引新鲜度。
+    """
     if dry_run or not macraw_files:
         return {"returncode": 0, "stdout_tail": "", "stderr_tail": "", "dry_run": dry_run}
 
-    cmd = [
-        sys.executable,
-        "scripts/wiki_compile_router.py",
-        "--domains", "finance",
-        "--tiers", "parallel",
-        "--max-parallel", "20",
+    def _run(cmd: list[str], timeout: int) -> dict:
+        try:
+            proc = subprocess.run(
+                cmd, cwd=str(WORKSPACE_ROOT), timeout=timeout,
+                capture_output=True, text=True,
+            )
+            return {
+                "returncode": proc.returncode,
+                "stdout_tail": proc.stdout[-2000:] if proc.stdout else "",
+                "stderr_tail": proc.stderr[-2000:] if proc.stderr else "",
+            }
+        except subprocess.TimeoutExpired:
+            logger.warning("wiki compile timed out after %ds (cmd=%s)", timeout, " ".join(cmd[1:]))
+            return {"returncode": -1, "stdout_tail": "", "stderr_tail": f"timeout({timeout}s)"}
+        except FileNotFoundError as e:
+            logger.warning("wiki compile script not found: %s", e)
+            return {"returncode": -1, "stdout_tail": "", "stderr_tail": str(e)}
+        except Exception as e:
+            logger.warning("wiki compile trigger failed: %s", e)
+            return {"returncode": -1, "stdout_tail": "", "stderr_tail": str(e)}
+
+    full_cmd = [
+        sys.executable, "scripts/wiki_compile_router.py",
+        "--domains", "finance", "--tiers", "parallel", "--max-parallel", "20",
     ]
-    try:
-        proc = subprocess.run(
-            cmd,
-            cwd=str(WORKSPACE_ROOT),
-            timeout=600,
-            capture_output=True, text=True,
-        )
-        return {
-            "returncode": proc.returncode,
-            "stdout_tail": proc.stdout[-2000:] if proc.stdout else "",
-            "stderr_tail": proc.stderr[-2000:] if proc.stderr else "",
-        }
-    except subprocess.TimeoutExpired:
-        logger.warning("wiki compile timed out after 600s")
-        return {"returncode": -1, "stdout_tail": "", "stderr_tail": "timeout"}
-    except FileNotFoundError as e:
-        logger.warning("wiki compile script not found: %s", e)
-        return {"returncode": -1, "stdout_tail": "", "stderr_tail": str(e)}
-    except Exception as e:
-        logger.warning("wiki compile trigger failed: %s", e)
-        return {"returncode": -1, "stdout_tail": "", "stderr_tail": str(e)}
+    result = _run(full_cmd, timeout=600)
+    if result.get("returncode") == -1 and "timeout" in result.get("stderr_tail", ""):
+        # Retry: 单域串行 + 短超时降级
+        logger.warning("wiki compile timed out, retrying in degraded single-domain mode")
+        degrade_cmd = [
+            sys.executable, "scripts/wiki_compile_router.py",
+            "--domains", "finance", "--tiers", "serial",
+        ]
+        retry = _run(degrade_cmd, timeout=300)
+        retry["retried"] = True
+        retry["first_attempt"] = result
+        return retry
+    return result
 
 
 # ── Main Pipeline ──────────────────────────────────────────────────────────────
