@@ -1098,7 +1098,7 @@ def write_diff(prev_report, report):
         ap("_(无评分变化)_")
 
     with open(DIFF_MD, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write("\n".join(lines) + "\n")
 
 
 # ============================================================

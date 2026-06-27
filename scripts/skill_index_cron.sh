@@ -57,11 +57,39 @@ python3 "$COLLECTOR" --report-dir "$REPORT_DIR" $APPLY_FLAG
 # ---- 3. 更新 run_count ----
 echo $((run_count + 1)) > "$RUN_COUNT_FILE"
 
-# ---- 4. 读取 diff-latest.md 作为输出 ----
+# ---- 4. 读取 diff-latest.md 作为输出 (含 markdown 格式化, 防 Feishu 投递 field validation 失败) ----
 if [ -f "$DIFF_FILE" ]; then
     echo ""
     echo "========== DIFF REPORT =========="
-    cat "$DIFF_FILE"
+    python3 -c "
+import sys, re
+path = sys.argv[1]
+with open(path, 'r', encoding='utf-8') as f:
+    content = f.read()
+
+# 1) 确保末尾换行
+if not content.endswith('\n'):
+    content += '\n'
+
+# 2) 修复分隔符粘接到上一行: 若行末没有换行符而紧接 === 分隔符, 拆开
+#    (collector 写 diff 时 join(lines) 不追加末尾换行,
+#     导致 cat + echo "====" 在 shell 层粘成一行的兼容修复)
+lines = content.splitlines(keepends=True)
+fixed = []
+for i, line in enumerate(lines):
+    prev_newline = line.endswith('\n')
+    stripped = line.rstrip('\n')
+    # 如果本行是分隔符行 (=== 开头) 且上一行不是空行, 在前面插入空行
+    if re.match(r'^={3,}', stripped) and fixed and fixed[-1].strip() != '':
+        # 检查上一行末尾是否已有换行 (正常情况都应该有)
+        fixed.append('\n')
+    fixed.append(line)
+
+out = ''.join(fixed)
+# 保持与 cat 一致: print 会加末尾换行, 用 sys.stdout.write 避免双换行
+sys.stdout.write(out)
+" "$DIFF_FILE"
+    echo ""
     echo "================================="
 else
     echo "[skill-index] No diff report generated (first run)"
