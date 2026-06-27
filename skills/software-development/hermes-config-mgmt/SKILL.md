@@ -1085,6 +1085,8 @@ fallback_model:
 
 ### 关键约束：profiles 在 gitignore 中
 
+> 双角色 profile 配置（本地模型 default + 云端审查兜底 + per-profile MCP 服务器）详见 `references/dual-role-profile-local-model.md`。
+
 `~/.hermes/.gitignore` 包含 `/profiles/`，意味着：
 
 - `profiles/zhuque/config.yaml`、`profiles/qinglong/config.yaml` 等**不受 git 跟踪**
@@ -1526,7 +1528,7 @@ mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
 - **不要动核心 skill**：supremeformless*、rainevo*/gbrain*、hermes-agent、hermes-multi-role-system、hermes-config-mgmt、software-development/*、autonomous-ai-agents/* 属于在用基础设施
 - **SupremeFormless 模拟盘仍在用**：即使 QMT 实盘已下线，本地模拟盘相关 skill 不可停
 - **lark-*/zsxq-*** 系列：与飞书/知识星球爬虫 cron 绑定，审计时检查 cron 引用再决定
-- **审计建议由白虎执行**（问题审查角色），实际 mv 操作可由大象或青蛇执行
+- **审计建议由白虎执行**（问题审查角色），实际 mv 操作可由大象或白虎（SmallCode CLI）执行
 
 ## 6. OpenClaw → Hermes 配置迁移审计
 

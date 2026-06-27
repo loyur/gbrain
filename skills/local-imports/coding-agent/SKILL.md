@@ -20,14 +20,15 @@ triggers:
 
 coding-agent 是青龙（`agentId="qinglong"`）的代码执行技能。
 
-- 青龙承接复杂/高风险代码、配置、SQL、cron、文件和批处理等执行任务；中低难度受限执行优先交青蛇
-- 张良只负责研究、根因分析和技术方案；代码执行不默认派张良
+- 青龙承接复杂/高风险代码、配置、SQL、cron、文件和批处理等执行任务；中低难度受限执行优先交白虎（SmallCode CLI）
+- 朱雀只负责研究、根因分析和技术方案；代码执行不默认派朱雀
 - 所有源代码修改必须通过本 Skill 的规范执行
-- 完成后必须 fresh verification，再运行 `scripts/codex_review_gate.sh`；无阻断 findings 时由青龙提交
+- 编码前先用 **CodeBase Memory MCP** 查调用链/影响范围（`trace_path`、`detect_changes`），减少 LLM 幻觉
+- 完成后必须 fresh verification，再运行 `scripts/review_gate.sh`；无阻断 findings 时由青龙提交
 
 ## 何时激活
 
-- 以下语义自动激活本 Skill（由卧龙路由）：
+- 以下语义自动激活本 Skill（由大象路由）：
   - 修改源代码逻辑（函数、类、模块、接口）
   - 修复代码 bug / 测试失败 / CI 失败
   - 多文件实现 / 重构 / patch / diff / PR 修改
@@ -39,14 +40,14 @@ coding-agent 是青龙（`agentId="qinglong"`）的代码执行技能。
 
 | 类型 | 正确路由 | 原因 |
 |------|---------|------|
-| 中低难度单文件/少量文件代码或配置小改 | 青蛇 | SmallCode + CodeGraph 受限执行，青龙负责后续集成验证和 commit |
+| 中低难度单文件/少量文件代码或配置小改 | 白虎（baihu） | SmallCode CLI + CodeBase Memory 受限执行，青龙负责后续集成验证和 commit |
 | 复杂配置 / cron / SQL / 迁移 | 青龙 | 高后果或需要完整验证设计 |
-| 自动化脚本 / 文件操作 / 数据处理 | 青蛇或青龙 | 中低难度先青蛇；跨模块、长链或高风险交青龙 |
+| 自动化脚本 / 文件操作 / 数据处理 | 白虎或青龙 | 中低难度先白虎（SmallCode CLI）；跨模块、长链或高风险交青龙 |
 | 批处理 / 巡检 / 回填 / 周期性流水线 | 青龙 | 长链闭环和验证责任 |
-| 问题审查 / 风险排查 / 疑难验证 | 白起 | 审查类任务 |
-| 研究 / 调研 / 方案对比 / 根因分析 | 张良 | 研究类任务 |
+| 问题审查 / 风险排查 / 疑难验证 | 白虎（baihu） | 审查类任务 |
+| 研究 / 调研 / 方案对比 / 根因分析 | 朱雀（zhuque） | 研究类任务 |
 
-> 若任务需要先研究方案或根因，不自行硬做，先回流张良。
+> 若任务需要先研究方案或根因，不自行硬做，先回流朱雀。
 
 ## Recall Gate（与 `AGENTS.md §6A` 对齐）
 
@@ -80,14 +81,21 @@ coding-agent 是青龙（`agentId="qinglong"`）的代码执行技能。
 - **回归风险**：改动可能影响哪些下游消费者
 
 复杂执行任务若 Dispatch Brief 未提供本地预处理结果，且任务涉及多文件、
-大 diff/日志、跨模块、迁移/配置风险或门禁不确定性，动手前先按需调用：
+大 diff/日志、跨模块、迁移/配置风险或门禁不确定性，动手前先按需运行 CodeBase Memory：
 
 ```bash
-python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
+# 查调用链/依赖关系
+codebase-memory-mcp cli trace_path '{"project":"Users-loyuruan-.hermes","function_name":"target_fn","depth":3}'
+
+# 查影响范围
+codebase-memory-mcp cli detect_changes '{"project":"Users-loyuruan-.hermes"}'
+
+# 搜引用处
+codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","pattern":"symbol_name"}'
 ```
 
-该输出只作为候选计划和风险清单；青龙仍需自行读取代码、验证事实，
-不得把 `xuanwu-35b` 输出直接当作可落地结论。
+这些操作 <1s，0 LLM token 消耗，减少 LLM 幻觉。
+该输出只作为候选计划和风险清单；青龙仍需自行读取代码、验证事实。
 
 ### 2. 编码执行
 
@@ -159,7 +167,7 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 
 - 缺件或 `exit_code != 0` → 门禁失败，退回青龙补齐
 - 验证命令失败 → 不得提交
-- `codex review` 发现 bug、行为回归、风险、脏改动或测试缺口 → 不得提交，回传问题并由卧龙派白起审查排查
+- `scripts/review_gate.sh` 发现 bug、行为回归、风险、脏改动或测试缺口 → 不得提交，回传问题并由大象派白虎审查排查
 
 ## 任务输出模板
 
@@ -187,10 +195,10 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 
 | review/审查结果 | 青龙后续动作 |
 |-------------|------------|
-| `codex review` 无阻断 findings | 按任务范围提交并回传证据 |
-| `codex review` 有 bug/risk/回归/脏改动/测试缺口 | 不提交，回传问题，等待白起问题审查/风险排查 |
-| 白起 `note` | 说明取舍；必要时修正后重新 review |
-| 白起 `risk` / `block` / `fail` | 按结论修正或等待张良方案 → fresh verification → 重新 review |
+| `scripts/review_gate.sh` 无阻断 findings | 按任务范围提交并回传证据 |
+| `scripts/review_gate.sh` 有 bug/risk/回归/脏改动/测试缺口 | 不提交，回传问题，等待白虎（baihu）问题审查/风险排查 |
+| 白虎 `note` | 说明取舍；必要时修正后重新 review |
+| 白虎 `risk` / `block` / `fail` | 按结论修正或等待朱雀方案 → fresh verification → 重新 review |
 
 ---
 
@@ -201,7 +209,7 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 - 越权修改无关系统配置（只改任务目标范围内的文件，不动其他模块配置）
 - 跳过验证直接宣告完成（必须通过 py_compile / pytest / import 检查至少一项）
 - 修改非任务目标的文件（git diff 范围必须与任务描述一致，不"顺手"改其他文件）
-- **不查 working tree 状态直接 `git add`**：working tree 里若已堆了未 commit 改动（旧 subagent 残留 / cron 跑出 / 派工落下的 disable），`git add .` 或 `git add <target>` 后 commit 会污染本次 commit 范围。修复前**必须** `git status -s | wc -l` 查变更总数；> 5 项时**逐文件 stage** (`git add scripts/xxx.py`) 并 `git show --stat` 复核本次 commit 的 `changed files` 是否严格等于任务范围。**真实案例**：2026-06-23 skill_index_collector fix，第一次 commit 8255d7f0 把 working tree 里 497 个 collector APPLY 产出的 skill 目录删除一起带走，违反 macwiki 4 目录红线，撤回重做 commit 052b0913。
+- **不查 working tree 状态直接 `git add`**：working tree 里若已堆了未 commit 改动（旧 subagent 残留 / cron 跑出 / 派工落下的 disable），`git add .` 或 `git add <target>` 后 commit 会污染本次 commit 范围。修复前**必须** `git status -s | wc -l` 查变更总数；> 5 项时**逐文件 stage** (`git add scripts/xxx.py`) 并 `git show --stat` 复核本次 commit 的 `changed files` 是否严格等于任务范围。\n- **CLI 调试用裸命令+短路径**：`~/.local/bin/` 不在默认 PATH，CodeBase Memory 的 CLI 命令必须用全路径 `/Users/loyuruan/.local/bin/codebase-memory-mcp`，或用临时 `export PATH="$HOME/.local/bin:$PATH"` 再调。写 brief 或 skill 引用时直接写全路径，避免运行时 \"command not found\"。
 - **shell 测试用 `[ -f "~/path/..." ]`**：`~` 在双引号里不会被 tilde expand，永远返回 false，导致"文件不存在"假阴性。正确写法：`[ -f "$HOME/path/..." ]` 或裸 `test -f ~/path/...`。Hermes 派工脚本里常踩，写备份验证、目标文件存在性检查时尤其要警惕。
 
 ## ✅ Check（验证清单）
@@ -212,6 +220,7 @@ python3 -m skills.qwen27b.cli --mode qinglong-plan --file <brief-or-task-file>
 - [ ] `git diff` 确认改动范围（只包含任务相关文件，无意外变更）
 - [ ] 证据包完整性（`execution_receipt/` 下 6 个必需文件全部存在）
 - [ ] **commit 前 `git status -s | wc -l` ≤ 5**（working tree 干净），或显式逐文件 stage 后 `git show --stat HEAD` 复核本次 commit 仅含目标文件
+- [ ] **编码前用 CodeBase Memory MCP 做了代码理解**（`trace_path` / `search_code` / `detect_changes`，至少一项）
 
 ## 🔴 Risk（边界风险）
 

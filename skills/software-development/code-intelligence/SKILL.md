@@ -78,14 +78,103 @@ references:
 
 ---
 
+## 重叠功能分工
+
+> 四个工具在某些场景功能重叠。以下给出每对重叠的**明确分工原则**。
+
+### detect_changes：CodeBase Memory vs CRG
+
+| 场景 | 工具 | 理由 |
+|------|------|------|
+| 审查派工前（大象）快速判断改动风险 | **CodeBase Memory** | 轻量 <10ms，不阻塞 |
+| 审查门禁（白虎/青龙）review_gate 结构化审查 | **CRG** | 与 CRG+27B 审查管线深度集成 |
+| 执行过程中（青龙）改代码前判断影响范围 | **CodeBase Memory** | 轻量，快速反馈 |
+| 交叉验证白虎审查结果 | **两者同时** | 不同引擎交叉检查 |
+
+> **纪律**：review_gate 链路不改，CRG 保持审查主引擎地位。CodeBase Memory 用于派工前/执行前/交叉验证。
+
+### trace_path：CodeBase Memory vs Rainevo
+
+| 场景 | 工具 | 理由 |
+|------|------|------|
+| 已索引仓库查即时调用链 | **CodeBase Memory** | 更快 (~1ms)，0 LLM 消耗 |
+| 查持久化知识图谱的跨会话调用关系 | **Rainevo** `code_callers/code_flow` | 有结晶和持久化 |
+| 新仓库首次分析 | **CodeBase Memory** | 即时索引，无需等待同步 |
+| 需要 BFS 深度遍历（depth=N） | **CodeBase Memory** | 原生 depth 参数 |
+| 精确符号定义 | **Rainevo** `code_def` | 语义更精确 |
+| 全量引用搜索（含注释/字符串） | **Rainevo** `code_refs` | 特有的大范围搜索 |
+
+### get_architecture：CodeBase Memory vs CRG
+
+| 场景 | 工具 | 理由 |
+|------|------|------|
+| 新仓库快速了解目录结构 | **CodeBase Memory** | 轻量即时 |
+| 深度架构评审（社区耦合、架构违反） | **CRG** community detection | 社区检测 + 警告 |
+| 执行前了解模块边界 | **CodeBase Memory** | 快速，不阻塞 |
+| 研究阶段多仓库架构对比 | **CodeBase Memory** | 轻量，多仓库快速 |
+
+### search_graph/search_code：三工具
+
+| 场景 | 工具 | 理由 |
+|------|------|------|
+| 纯粹代码搜索（符号名、关键词） | **CodeBase Memory** | bunded embedding，最轻量 |
+| 图结构查询（Cypher-like） | **CodeBase Memory** `query_graph` | 原生图查询 |
+| 持久化知识搜索（含结晶信息） | **Rainevo** `query` | 有知识和时间维度 |
+| 审查时搜索受影响符号 | **CRG** `semantic_search_nodes` | 与审查流程上下文一致 |
+
+---
+
 ## 角色映射
 
-| 角色 | 推荐组合 | 备注 |
-|------|---------|------|
-| **朱雀**（研究/方案） | codebase-memory-mcp + 必要时查 Rainevo | 探索新模块、理解架构、出方案边界 |
-| **青龙**（执行） | codebase-memory-mcp + CRG (变化检测) | 改代码前查调用者、改后查影响范围 |
-| **白虎**（审查） | CRG (detect_changes) + codebase-memory-mcp (交叉验证) | CRG 是审查流程主工具，codebase-memory-mcp 补充死代码/跨服务分析 |
-| **玄武**（文档/Wiki） | CRG (generate_wiki) + Rainevo (gbrain) | 代码社区 Wiki 生成 + 知识库编译 |
+### MCP 配置现状（2026-06-27）
+
+| 角色 | profile | codebase-memory | CRG | Rainevo |
+|------|---------|----------------|-----|---------|
+| **大象** | default | ✅ 已配 | ✅ 已配 | ✅ 已配 (HTTP) |
+| **青龙** | qinglong | ❌ 待配 (Phase 1) | ❌ 未配 | ❌ 未配 |
+| **朱雀** | zhuque | ❌ 待配 (Phase 2) | ❌ 未配 | ❌ 未配 |
+| **玄武** | xuanwu | 暂不配 | ❌ 未配 | ✅ 已配 |
+| **白虎** | baihu | ✅ 已配 | ❌ 未配 | ❌ 未配 |
+
+### 全链路推荐组合
+
+```
+派工前 (大象):    CodeBase Memory get_architecture/trace_path → 快速了解模块
+执行前 (青龙):    CodeBase Memory trace_path/detect_changes → 精确查影响范围
+执行中 (青龙):    SmallCode CLI / Codex → 编码（与代码理解无关）
+审查前 (白虎):    CodeBase Memory detect_changes → 快速影响预览
+审查门禁 (白虎):  CRG detect_changes → review_gate.sh (CRG+27B)
+交叉验证 (白虎):  CodeBase Memory detect_changes + CRG 结果对账
+研究 (朱雀):      CodeBase Memory get_architecture/query_graph/search_graph
+方案产出 (朱雀):  CodeBase Memory manage_adr → ADR 记录
+Wiki (玄武):      Rainevo gbrain → 持久化知识
+```
+
+> 完整全链路接入方案见 `codebase-memory-mcp` skill → `references/hermes-full-link-integration-plan.md`
+
+### 全角色用法详表
+
+| 角色 | 场景 | 工具 | 工作流阶段 |
+|------|------|------|-----------|
+| **大象** | 派工前了解模块结构 | `get_architecture` | 派工前 |
+| **大象** | 派工前评估跨模块影响 | `trace_path`, `search_graph` | 派工前 |
+| **大象** | 审阅结果时交叉验证 | `search_code` | 派工后 |
+| **大象** | 快速回答主公代码结构问答 | `search_code`, `query_graph` | 问答 |
+| **青龙** | 编码前查调用链/依赖 | `trace_path` (depth=N) | 执行前 |
+| **青龙** | 复杂改动前影响范围分析 | `detect_changes` | 执行前 |
+| **青龙** | 多文件重构时找引用 | `search_graph`, `search_code` | 执行前 |
+| **青龙** | 死代码检测 | `query_graph` (孤立节点) | 执行前 |
+| **朱雀** | 新仓库首次架构概览 | `index_repository` → `get_architecture` | 研究前 |
+| **朱雀** | 追踪跨模块调用流 | `trace_path` (depth=4~5) | 研究中 |
+| **朱雀** | 图查询复杂关系 | `query_graph` | 研究中 |
+| **朱雀** | ADR 记录 | `manage_adr` | 方案产出 |
+| **白虎** | 审查前快速影响预览 | `detect_changes` | 审查前 |
+| **白虎** | CRG 结果交叉验证 | `detect_changes` (双引擎对账) | 审查中 |
+| **白虎** | 架构违反检查 | `get_architecture` + `search_graph` | 审查中 |
+| **玄武** | Wiki 时分析代码复杂关系 | `search_graph` (按需) | Wiki 编译 |
+| **玄武** | ADR 查阅 | `manage_adr` (按需) | 文档辅助 |
+
+> **关键纪律**：review_gate.sh 的审查链路不动。CodeBase Memory 只做审查前预览和审查后交叉验证，不替代 CRG 的审查结论。
 
 ---
 
