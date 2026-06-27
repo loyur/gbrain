@@ -101,6 +101,10 @@ cron/jobs.json.before_consistency_check
 /migration/
 /scripts/memory/
 
+# plans/: 朱雀方案稿/会话级根因研究，属运行时资产（同 state/sessions/rainevo 类），不入库。
+# 有价值的 plan 应沉淀进 macraw/ai/raw 并编译进 macwiki/ai 作为系统运行资产，而非留在 hermes repo。
+/plans/
+
 # Models, external archives, and large local artifacts
 /models/
 /model_tuning/
