@@ -138,11 +138,60 @@ Hermes cron scheduler 的 `tick()` 每 ~60s 调用 `get_due_jobs()` → `load_jo
 
 验证方式：修改后执行 `python3 -c "import json; ..."` 读 jobs.json 确认内容已写入。
 
-### 批量修改 cron 交付目标
+### Cron Delivery Mode：静默/通知策略
 
-**直达方案（推荐）：直接编辑 `~/.hermes/cron/jobs.json`**
+每个 cron job 的 `delivery` 对象支持 `mode` 字段，控制是否推送通知：
 
-Hermes cron 配置集中存储在 `~/.hermes/cron/jobs.json`，每个 job 的 `delivery` 段控制通知渠道。直接编辑 JSON 可批量修改，无需逐个调用 `cronjob(action="update")`。
+| mode | 行为 | 适用场景 |
+|------|------|---------|
+| `"announce"` | 每次成功执行都推送摘要 | trading-day-summary、每日信息汇总等主公想看结果的 |
+| `"errors"` | **静默**，仅出错时推送错误摘要 | 爬虫、预处理、管道等后台任务，主公不需要知道每次正常完成 |
+| `"all"` | 全量通知（等同 announce） | 已废弃，建议改用 announce 或 errors |
+
+**默认值**：未设置时等价于 `"announce"`。
+
+**批量设 errors（静默模式）：**
+
+```python
+import json
+from pathlib import Path
+
+jobs_file = Path.home() / ".hermes" / "cron" / "jobs.config.json"
+data = json.loads(jobs_file.read_text())
+
+for j in data.get("jobs", []):
+    if not j.get("enabled", False):
+        continue
+    delivery = j.setdefault("delivery", {})
+    old_mode = delivery.get("mode", "missing")
+    if old_mode in ("all", "announce", "missing"):
+        delivery["mode"] = "errors"
+        delivery["channel"] = delivery.get("channel", "feishu")
+        delivery.setdefault("bestEffort", True)
+
+jobs_file.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+```
+
+验证：
+```python
+from collections import Counter
+data = json.loads(jobs_file.read_text())
+mode_counts = Counter()
+for j in data.get("jobs", []):
+    m = j.get("delivery", {}).get("mode", "missing")
+    mode_counts[m] += 1
+print(mode_counts)  # 期望: Counter({'errors': N})
+```
+
+**注意**：修改后无需重启 gateway，cron scheduler 的 `tick()` 每 ~60s 自动重新读取磁盘配置。改完可运行 `cronjob(action='list')` 验证。
+
+**2026-06-26 实战**：将 14 个 announce/all/missing cron 批量改为 errors（静默），51 个已有的 errors 不受影响。
+
+### 批量修改 cron 交付目标（channel）
+
+**直达方案（推荐）：直接编辑 `~/.hermes/cron/jobs.config.json`**
+
+Hermes cron 配置集中存储在 `~/.hermes/cron/jobs.config.json`，每个 job 的 `delivery` 段控制通知渠道。直接编辑 JSON 可批量修改，无需逐个调用 `cronjob(action="update")`。
 
 ```python
 import json

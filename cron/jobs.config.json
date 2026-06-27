@@ -580,7 +580,7 @@
         "timeoutSeconds": 1800
       },
       "delivery": {
-        "mode": "announce",
+        "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
       },
@@ -1323,7 +1323,7 @@
         "timeoutSeconds": 1800
       },
       "delivery": {
-        "mode": "announce",
+        "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
       },
@@ -1356,7 +1356,7 @@
         "timeoutSeconds": 1800
       },
       "delivery": {
-        "mode": "announce",
+        "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
       },
@@ -1389,7 +1389,7 @@
         "timeoutSeconds": 1800
       },
       "delivery": {
-        "mode": "announce",
+        "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
       },
@@ -1537,7 +1537,7 @@
       "enabled": true,
       "deliver": "feishu",
       "delivery": {
-        "mode": "announce",
+        "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
       },
@@ -1771,7 +1771,12 @@
       },
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "c6ae4bc14bc2",
@@ -1805,7 +1810,12 @@
       },
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "codex-health-check-daily",
@@ -1869,7 +1879,12 @@
       },
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "3676c1c8c9c3",
@@ -1898,7 +1913,12 @@
       "origin": null,
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "e4ed5ebb2f53",
@@ -1926,7 +1946,12 @@
       "deliver": "local",
       "origin": null,
       "enabled_toolsets": null,
-      "workdir": "/Users/loyuruan/.hermes"
+      "workdir": "/Users/loyuruan/.hermes",
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "0356fe5a84e2",
@@ -1955,7 +1980,12 @@
       "origin": null,
       "enabled_toolsets": null,
       "workdir": "/Users/loyuruan/.hermes",
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "43695f51dda8",
@@ -1989,7 +2019,12 @@
       },
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "9d76dc1a74b2",
@@ -2025,7 +2060,12 @@
         "terminal"
       ],
       "workdir": "/Users/loyuruan/.hermes",
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "983573625640",
@@ -2054,7 +2094,12 @@
       "origin": null,
       "enabled_toolsets": null,
       "workdir": null,
-      "fire_claim": null
+      "fire_claim": null,
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      }
     },
     {
       "id": "wiki-backup-weekly-sat-0100",

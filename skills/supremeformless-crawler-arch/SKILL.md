@@ -236,12 +236,15 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 | `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/raw/宏观分析/` |
 | `zsxq` | 个股分析 | `finance/raw/个股分析/` |
 | `zsxq` | 其他/空 | `finance/raw/知识星球/` |
-| `jiuyan` | 任何 | `finance/raw/韭研公社/` |
+| `jiuyan` | 匹配已有目录名 | 按 category 精确匹配已有目录 |
+| `jiuyan` | 不匹配/无 | `finance/raw/其他新闻/` |
 | `eastmoney_news` | 任何 | `finance/raw/宏观分析/` |
-| `jinfutou_zsxq` | 任何 | `finance/raw/金斧头/` |
+| `jinfutou_zsxq` | 任何 | `finance/raw/其他新闻/` |
 | `xueqiu` | 任何 | `finance/raw/雪球/` |
 | 情绪/retail | — | `finance/raw/散户情绪/` |
 | 其他/未知 | — | `finance/raw/其他新闻/` |
+
+**⚠️ 路由硬约束：`subdir_path.mkdir(parents=True, exist_ok=True)` 会自动创建不存在的目录，主公视为 bug。修改路由时目标子目录必须先存在于 `macraw/finance/raw/` 下。** 2026-06-26 主公两次纠正：①删除 jiuyan→韭研公社 和 jinfutou→金斧头 的硬编码；②让 LLM 做好分类归类，按已有目录路由。jiuyan 已改为 category 匹配已有目录或 fallback 到"其他新闻"。**不做 LLM 摘要时也要确保路由准确，不新建目录。**
 
 ### Cron 调度（5 个 refine job）
 
@@ -280,6 +283,26 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 1. **首选**：`skills.SupremeFormless.core.llm.caller.call_llm()`（SupremeFormless 自有模型链）
 2. **Fallback**：`deepseek/deepseek-v4-flash`（OpenAI 兼容 API，key 在 `.env` `DEEPSEEK_API_KEY`）
 
+### 多模型路由（2026-06-26 新增）
+
+主公提出并落地：积压/批量处理时，按困难度分包用不同模型，减少耗时和成本。
+
+**困难度判断（纯规则，不调 LLM）**：
+- 已有预摘要 `summary` → `skip_llm`（不调 API，直接取预摘要）
+- 内容 <200 chars → `easy`（讯飞 astron-code-latest）
+- 内容 200-1000 chars → `medium`（glm-4.7，从 auth.json zai credential 取 token）
+- 内容 >1000 chars → `hard`（deepseek-v4-flash，始终可用）
+
+**Fallback 链**：`讯飞 → glm-4.7 → deepseek-v4-flash → None`（每级失败自动向下）。模型 key 不存在时直接跳过，不会硬抛异常。
+
+**⚠️ API Key 真相源（2026-06-26 踩坑）**：
+- 讯飞 `XUNFEI_API_KEY` 在 **`~/.hermes/.env`**（workspace 根 .env），不在 SupremeFormless/.env 中
+- glm-4.7 不从 env var 取 key，而是从 **`auth.json` → `credential_pool.zai`** 取 `zcode-coding-plan` 的 `access_token`，配合 `open.bigmodel.cn` base_url
+- `_load_env_var()` 函数按顺序查：`os.environ` → `skills/SupremeFormless/.env` → `WORKSPACE_ROOT/.env`（2026-06-26 修复新增第三级）
+- 详见 `references/postcrawl-refine-backlog-2026-06-26.md`
+
+**详见 `references/postcrawl-refine-backlog-2026-06-26.md`** — 积压恢复操作、API key 真相源、性能预期。
+
 ### 降级策略（四级）
 
 | 级别 | 条件 | 行为 |
@@ -314,6 +337,17 @@ python scripts/postcrawl_refine.py --window crawl-03-noon
 ```
 
 **详见 `references/postcrawl-refine-pipeline-2026-06-26.md`** — 实现细节、会话 trace、路由映射表。
+**详见 `references/postcrawl-refine-backlog-2026-06-26.md`** — 积压处理方案、多模型路由、API key 真相源。
+
+### 手动入库：zsxq 历史搜索 → macraw → macwiki
+
+当某只个股不在爬虫覆盖范围（持仓/备选池外）但知识星球有历史帖子时，增量爬虫不会回溯抓取。需手动走本流程：
+1. `zsxq-cli topic +search` 搜索目标个股
+2. 筛选核心帖子，获取 `+detail` 完整内容
+3. 写入 macraw（按 stock 格式 `{代码}.{交易所}-{名称}.md`）
+4. `wiki_compile_router --since` 增量编译
+
+**详见 `references/zsxq-manual-import-to-wiki.md`** — 完整工作流、陷阱、验证步骤。
 
 ### DB 连接设计反模式与硬要求
 

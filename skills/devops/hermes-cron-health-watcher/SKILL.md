@@ -35,6 +35,45 @@ cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo
 - **诊断**：`last_error` 含 `Script not found: .../scripts/scripts/...` + jobs.json 中对应 job 的 `script` 字段以 `scripts/` 开头 → 命中本陷阱。
 - **修复**：将 jobs.json 中该 job 的 `script` 字段去掉前导 `scripts/`（改为 `rainevo_reading/foo.sh`）。同时检查创建该 job 的 plan / 模板（如朱雀/青龙派工的执行 brief），把错误的 `script: scripts/...` 改成 `script: ...`，避免下次再用同一模板又造出坏 job。
 - **预防**：cron 创建 brief / 配置模板中 `script:` 字段一律用相对 `HERMES_HOME/scripts/` 的路径（**不含** `scripts/` 前缀）。
+
+### 子陷阱（2026-06-26 新增）：新格式 job 缺失 agentId + payload.kind → 同症状、不同根因
+
+**症状**与主陷阱**完全一致**：`last_error = "Script not found: .../scripts/scripts/cron/no_agent/<name>.sh"`，错误路径出现双 `scripts/` 前缀。
+
+**关键区别**：jobs.json 中该 job 的 `script` 字段已经是正确的 `cron/no_agent/<name>.sh`（**不**以 `scripts/` 开头）。真正的原因是 job 缺少 `agentId` 和 `payload.kind: "noAgentScript"` 字段——以「新格式」注册（通过 `hermes cron create` 或直接写入 jobs.json），只有 `script`/`no_agent`/`schedule` 等顶层字段，没有 `agentId` + `payload.kind: "noAgentScript"` 结构。scheduler 对两种格式走不同路径解析逻辑，新格式下即使 `script` 字段正确，路径拼接仍出错。
+
+**诊断三步**：
+
+```bash
+# 1. 确认 symptom 一致（但 script 字段正确）
+rg '"script":\s*"cron/no_agent/<job-id>.sh"' ~/.hermes/cron/jobs.json  # 不带 scripts/ 前缀
+
+# 2. 检查缺失字段
+python3 -c "
+import json
+d = json.load(open('/Users/loyuruan/.hermes/cron/jobs.json'))
+for j in d['jobs']:
+    if j['id'] == '<target-id>':
+        missing = [k for k in ['agentId', 'payload'] if k not in j]
+        if missing:
+            print(f'MISSING: {missing}')
+        else:
+            print('Has agentId + payload — root cause is not here.')
+"
+
+# 3. 对比 config 源——job 是否只存在于 jobs.json（runtime）而不在 jobs.config.json（config source）
+python3 -c "
+import json
+for path in ['cron/jobs.json', 'cron/jobs.config.json']:
+    d = json.load(open(path))
+    found = any(j['id'] == '<target-id>' for j in d.get('jobs', []))
+    print(f'{path}: {\"FOUND\" if found else \"NOT FOUND\"}')
+"
+```
+
+- **修复**：补全 `agentId`（按语义选 `baihu`/`qinglong`/`xuanwu`）和 `payload.kind: "noAgentScript"` + `payload.timeoutSeconds` + `payload.command_sha256`（可留空或按同类 job 模板填充），或在 `jobs.config.json` 中重建该 job。
+- **预防**：通过 `hermes cron create` 创建 job 后，手动验证 jobs.json 中该 job 包含 `agentId` 和 `payload.kind: "noAgentScript"` 字段。缺少则在 `jobs.config.json`（配置源）中补全。
+- **派工去重**：由于根因是 job 字段不全（非代码 bug），**不派青龙/朱雀**。修复建议直接在报告中输出，等主公或下轮 watcher 按报告手动修 jobs.config.json。
 - **dedup sub-pattern（jobs.json 经验性修正）**：当 `last_error` 报 `scripts/scripts/` 路径，但当前 jobs.json 的 `script` 字段已经不带前导 `scripts/`（即 `(scripts_dir / script).resolve()` 路径上文件已存在），说明 jobs.json 在失败后被手动修正。无需派青龙，**等下次调度窗口验证**；若同 fingerprint 复发，升级青龙修 cron 创建链路 + plan 模板。
 - **dedup 正向佐证：curator 备份取证**（关键诊断步骤）：当 jobs.json 经验性修正 dedup 命中时，**`skills/.curator_backups/<timestamp>/cron-jobs.json` 是确认「修正前值」的关键证据**。该目录按时间戳存有 jobs.json 的历史快照（每次 cron curator 备份触发时写入），对比备份中**创建时**的 `script` 字段值与当前 jobs.json 值：若备份里是 `scripts/rainevo_reading/...`（带前导）而当前是 `rainevo_reading/...`（无前导），则强证明「post-fix / pre-error」是真实手动修正而非分析错误。**没有 curator 备份佐证的 dedup 判别只是经验推断，有 curator 佐证则是闭环证据**。取证命令：
   ```bash
@@ -285,6 +324,21 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 - **判定**：饱和信号命中 + 各子型 cf 未达升级阈值 → 不派工，报告标注基础设施根因
 - 旁证：Ollama 当前运行正常（`ollama list` qwen27b 存在），05:00 时 Ollama 可能未启动 / keep_alive 过期 → 瞬态
 
+## 派青龙修 jobs.json 的跨 profile 陷阱（高频坑）
+
+`cron/jobs.json` 属于 default profile。当 watcher 派青龙(qinglong)去编辑它时，青龙 profile 下的 `patch` 工具会触发 cross-profile soft guard 警告：`Cross-profile write blocked by soft guard: ... belongs to Hermes profile 'default'`。
+
+**关键认知**：soft guard 警告**不一定代表编辑失败**——青龙报告 `DONE` + `⚠️ File-mutation verifier: 1 file(s) were NOT modified`，但文件可能**实际已被修改**（实测 2026-06-26 `157fb69cb39c` 修复时命中此坑：青龙报两个警告，但 `python3 -c "import json; ..."` 确认字段已改）。
+
+**应对**：青龙派工返回后，watcher **必须独立验证** jobs.json 字段，不能只看青龙 self-report：
+```bash
+python3 -c "import json; d=json.load(open('cron/jobs.json')); [print(j['id'], repr(j['script'])) for j in d['jobs'] if j['id']=='<target-id>']"
+```
+- 验证通过 → dedup，等下次窗口
+- 验证未通过 → 说明 soft guard 确实阻断了 → 考虑：(a) watcher 直接 patch（本 agent 在 default context 下可以），(b) 写 brief 到 `cron/output/cron-heal-watcher/brief_*.md` 让主公手动改
+
+**预防**：派青龙修 jobs.json 时在 Brief 中加 `cross_profile=true`（但此 flag 对 `hermes --profile qinglong --cli` 子 agent 的 `patch` 工具不一定生效）。更可靠的做法是在 Brief 中要求青龙**输出修改前后的字段值**，watcher 独立比对。
+
 ## 必读证据
 
 ```bash
@@ -313,6 +367,8 @@ rg '"last_delivery_error":\s*"(?:[^"\\]|\\.)+"' /Users/loyuruan/.hermes/cron/job
 ```
 
 投递层 best-effort 错误（微信 iLink rate limit、飞书 rate limit、30s 冷却等）不算真异常，不派工。只有认证、通道配置缺失或持续复现的投递问题才派青龙排查。
+
+**飞书 `[99992402] field validation failed`**（2026-06-26 新增）：当 job 的 `deliver: "origin"` + `thread_id: "omt_..."` 投递错误卡片时，飞书 API 返回此错误。这是飞书 thread 对卡片消息的字段校验失败（thread 可能不支持卡片格式），非 cron 代码 bug。判定：`last_delivery_error` 含 `[99992402] field validation failed` + `last_status=error` 的**根因是 script 本身**（如 `script` 路径错误）时，修 script 字段即可，**不**派青龙修 delivery 配置。只有 `last_status=ok` 但 `last_delivery_error` 持续报 `[99992402]` 时才需调查 origin thread 配置。
 
 ### 3. 扫 enabled 但无 `last_run_at` 且无 output
 
@@ -384,11 +440,30 @@ git -C /Users/loyuruan/.hermes status --short
 4. 无针对性 commit + 涉及 provider/凭证/高后果 → 升级朱雀研究，不要盲修
 5. 共享脚本只修了**根因类**（如 UTF-8 byte-drop）但未对应当前 job 错误（venv/超时/LLM 鉴权）→ 不算"已修"，按实际错误判定
 6. fix commit 时间 < last_error 时间（历史同类修复）→ 不算"已修本次"，按实际错误重新评估，可能仍需派工
+7. **jobs.json `last_status=error` 是历史持久化字符串（非实时状态）**：runner 只在每次 run 完成时覆写 `last_status` + `last_error`，不会因手动修配置/脚本而自动清零。典型如 `skill-index-weekly`（2026-06-23 修复 script path 后），`last_status` 仍显示 `error`、`last_error` 仍含旧路径——这是 pre-fix 运行的历史快照，不是当前可复现的 error。**判定**：确认根因已修 + dry-run exit 0 + next_run 未到 → dedup，等下次调度窗口验证 runner 写回 `last_status=ok` 自动覆写。
 
 `cron/jobs.json` 被 delivery/runner 写入运行态时间导致 `M cron/jobs.json`，本身不算异常。
 
 - `state/cron_heal_state.json` 自 2026-06-13 起废弃，**不**作为派工判断依据；但其 `consecutive_failures` / `suspended` 字段对 dedup 仍可作辅助确认（如看到 `suspended=true` 直接确认 wrapper 已停用）。
-- **⚠️ `cron_heal_state.json` 双段结构 gotcha**：文件有两个顶级键 `crontab_jobs`（旧 OpenClaw 系统级 crontab，数据停在 2026-05-18）和 `jobs`（Hermes cron，相对较新）。`rg '"<job-id>":'` 会**先命中 `crontab_jobs` 段**（文件中在前），返回**完全过时的** `consecutive_failures=3, suspended=true`。必须向下滚动确认命中的是 `jobs` 段还是 `crontab_jobs` 段，或用 `rg -A30 '"<job-id>":'` 加大 context 区分。辅助确认**只用 `jobs` 段数据**，`crontab_jobs` 段的数据全部不可信。
+- **⚠️ `cron_heal_state.json` 双段结构 gotcha**：文件有两个顶级键 `crontab_jobs`（旧 OpenClaw 系统级 crontab，数据停在 2026-05-18）和 `jobs`（Hermes cron，相对较新）。`rg '"<job-id>":'` 会**先命中 `crontab_jobs` 段**（文件中在前），返回**完全过时的** `consecutive_failures=3, suspended=true`。必须向下滚动确认命中的是 `jobs` 段还是 `crontab_jobs` 段，或用 `rg -A30 '"<job-id>":'` 加大 context 区分。辅助确认**只用 `jobs` 段数据**，`crontab_jobs` 段的数据全部不可信。9 个 suspended crontab_jobs 条目全部是 2026-05 遗留（tushare-weekly、cleanup、crawl-02/03/04、daily-update），无需任何处理。
+
+### 派工前检查并发 hermes 进程（2026-06-27 新增，高频避坑）
+
+`hermes --profile qinglong --cli --yolo -z "<Brief>"` 可能 5 分钟以上零输出但进程存活（`ps` 可见、PID 存在）。典型原因：**主公或另一个 watcher/agent 已经 dispatch 了同一问题的调查**，并发会话占满 LLM 队列。
+
+**强制检查步骤**（派工前必跑，在 git log 去重四件套之前）：
+
+```bash
+# 检查是否有 hermes 子进程在跑（尤其是同 profile 或同 topic）
+ps aux | grep -E 'hermes.*qinglong|hermes.*zhuque|hermes.*baihu' | grep -v grep
+```
+
+**判定**：
+- 发现**同 topic** 的 hermes 进程（如 zhuque 正在研究 refine 管道）→ **不重复派青龙**，在报告中标注"已有并发研究进程 PID=<pid>，等待其方案产出"
+- 发现**无关 topic** 的 hermes 进程 → 可能是 LLM 队列竞争导致延迟，可降级为落 Brief + 报告路径
+- 无 hermes 子进程 → 正常派工
+
+**实战（2026-06-27 00:04 巡检）**：准备派青龙修 refine-crawl-01/02 从未运行问题，但 `ps` 发现 PID 73410 的 zhuque 进程正在运行更广泛的 refine 管道根因研究（含 refine-01/02 调度问题）。若重复派青龙，两个进程会争抢同一问题，浪费资源且可能互相干扰。正确做法：kill 掉自己的青龙派工（已超时 5min 无输出），在报告中注明已有并发研究，不重复派工。
 
 ### Fix 在 gitignored 共享模块里 = dedup 通过但有回归风险（2026-06-23 新增 sub-pattern）
 

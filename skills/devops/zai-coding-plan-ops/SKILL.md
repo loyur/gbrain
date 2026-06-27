@@ -104,6 +104,16 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 
 任一模型 timeout/4xx/5xx 即为不健康。
 
+### `reasoning_effort` 参数
+
+OpenAI 兼容 API 的 `reasoning_effort` 参数可用于控制 thinking/推理链输出:
+- 设 `"reasoning_effort": "none"` 可关闭 reasoning，适用于摘要等不需要思考链的任务
+- 讯飞 astron-code-latest 和 glm-4.7 都支持此参数
+- 不加此参数时，讯飞返回 `reasoning_content` 字段（空 content 但含思考过程），glm-4.7 响应延迟增加
+- deepseek 不受此参数影响（默认无 reasoning）
+
+典型场景：批量摘要任务中，讯飞和 glm-4.7 应加 `disable_reasoning=True`(或在 payload 加 `"reasoning_effort": "none"`)以加速响应、避免空 content。
+
 ## 常见陷阱
 
 1. **bash curl + Bearer token 反复 quote 卡死**:改用 Python `urllib.request`,代码稳定可读。诊断时**永远不要用 bash heredoc + 单引号组合**。
@@ -112,9 +122,10 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 4. **不要硬编码 endpoint**:写脚本时用 `~/.hermes/config.yaml` 的 `providers.zai.api` 字段,**不要** hardcode `open.bigmodel.cn`(未来可能换)。
 5. **派子代理的 Brief 要传达意图,不是字面要求**:第一次派"删 env credential + 改 baseurl"被字面执行,删完后违反"统一 key"原则;补救任务需要明确"补回 env credential + 删除 manual credential + 单一 baseurl"。
 6. **路径打字**:用 `$HOME` 不用手打 `/Users/loyuran`(我常漏第2个 u),用 `$HOME/hermes-agent/venv/bin/hermes` 比绝对路径稳。
-7. **路径排除规则**:`search_files` 不展开 `$HOME` 环境变量,要给绝对路径;`terminal` 用 `"$HOME/..."` 安全。
-8. **派子代理后必须独立 spot-check**(self-report 不可全信):子代理可能因 Hermes 工作区安全拦截器返回"未修改"警告,但实际通过 `write_file`/terminal sed 成功改了;反之也可能报告成功但实际失败。任何 subagent 涉及**外部副作用**(写文件、改服务、commit、HTTP 调用)都用 grep/git log/curl 独立验证一次。**不要把 subagent 的 final report 当事实,只当 claim**。
-9. **派工 Brief 明文禁额外 artifact**:子代理倾向 over-engineering(自动写 patch 脚本、回滚工具、辅助文件)。Brief 必须写明"不要创建额外的辅助文件/脚本,直接 patch 目标文件",否则会留下主公不要的副产物需要二次清理(2026-06-23 白虎写了 `baihu_max_output_patch.py` 即被主公否决删除)。
+7. **讯飞 astron 空 content 陷阱**:讯飞 API 返回 `choices[0].message.content=""` 但含 `reasoning_content` 字段时，**不是模型故障**，是 reasoning 模式导致的。在 payload 加 `"reasoning_effort": "none"` 即可恢复正常 content 输出。先查这个再怀疑 key/endpoint 问题。
+8. **路径排除规则**:`search_files` 不展开 `$HOME` 环境变量,要给绝对路径;`terminal` 用 `"$HOME/..."` 安全。
+9. **派子代理后必须独立 spot-check**(self-report 不可全信):子代理可能因 Hermes 工作区安全拦截器返回"未修改"警告,但实际通过 `write_file`/terminal sed 成功改了;反之也可能报告成功但实际失败。任何 subagent 涉及**外部副作用**(写文件、改服务、commit、HTTP 调用)都用 grep/git log/curl 独立验证一次。**不要把 subagent 的 final report 当事实,只当 claim**。
+10. **派工 Brief 明文禁额外 artifact**:子代理倾向 over-engineering(自动写 patch 脚本、回滚工具、辅助文件)。Brief 必须写明"不要创建额外的辅助文件/脚本,直接 patch 目标文件",否则会留下主公不要的副产物需要二次清理(2026-06-23 白虎写了 `baihu_max_output_patch.py` 即被主公否决删除)。
 
 ## 工作流(典型修复任务)
 
@@ -134,5 +145,6 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 - `references/zai-endpoint-cheatsheet.md`:完整 endpoint 矩阵 + 错误码解读
 - `references/glm-model-specs.md`:GLM 系列官方 context/output 规格摘要(2026-06-23 朱雀研究)
 - `references/zcode-desktop-ops.md`:ZCode 桌面应用版本查询、升级检查、核心进程与数据位置
+- `references/multi-model-summarization-routing.md`:多模型摘要路由实践经验(2026-06-26 积压清理实测)
 - `scripts/zai_health_check.py`:连通性诊断脚本(可独立跑,无依赖)
 - `templates/zai-credential-entry.json`:auth.json credential_pool 标准模板

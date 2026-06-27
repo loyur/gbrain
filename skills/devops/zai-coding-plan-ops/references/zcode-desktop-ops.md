@@ -33,7 +33,33 @@ ps aux | grep ZCode | grep _version
 - macOS arm64: `https://cdn-zcode.z.ai/zcode/electron/releases/<VERSION>/ZCode-<VERSION>-mac-arm64.dmg`
 - macOS x64: `https://cdn-zcode.z.ai/zcode/electron/releases/<VERSION>/ZCode-<VERSION>-mac-x64.dmg`
 
-示例：`https://cdn-zcode.z.ai/zcode/electron/releases/3.1.6/ZCode-3.1.6-mac-arm64.dmg`
+示例：`https://cdn-zcode.z.ai/zcode/electron/releases/3.1.8/ZCode-3.1.8-mac-arm64.dmg`
+
+### 手动升级步骤（2026-06-26 验证）
+
+```bash
+# 1. 退出 ZCode
+osascript -e 'quit app "ZCode"'
+sleep 2
+# 如果没退出则强制 kill
+pgrep ZCode && kill -9 $(pgrep -f "ZCode")
+
+# 2. 下载最新 DMG（注意 arm64 vs x64）
+curl -L -o /tmp/ZCode-latest.dmg "https://cdn-zcode.z.ai/zcode/electron/releases/3.1.8/ZCode-3.1.8-mac-arm64.dmg"
+
+# 3. 挂载 DMG 并替换 App（ditto 比 cp -R 更可靠）
+hdiutil attach /tmp/ZCode-latest.dmg
+ditto "/Volumes/ZCode 3.1.8-arm64/ZCode.app" /Applications/ZCode.app
+hdiutil detach "/Volumes/ZCode 3.1.8-arm64"
+
+# 4. 验证版本
+defaults read /Applications/ZCode.app/Contents/Info.plist CFBundleShortVersionString
+
+# 5. 清理临时文件
+rm /tmp/ZCode-latest.dmg
+```
+
+注意：DMG 挂载卷名含版本号（如 `ZCode 3.1.8-arm64`），脚本化时需先查挂载点再操作。
 
 ## 自动更新机制
 

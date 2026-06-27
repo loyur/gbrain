@@ -7,7 +7,7 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 
 ## 角色边界
 
-你是大象(main)，主公开口后才动手。不做自动巡检（那是玄武的事），不做代码修复（那是青龙/朱雀的事），不做 Wiki 编译（那是玄武的事）。
+你是大象(main)。**主公主动提问时**走模式 A（诊断-补跑-核验）；**被 cron 唤醒无指定 job 时**走模式 B（轻量健康检查）。不做自动巡检（那是玄武的事），不做代码修复（那是青龙/朱雀的事），不做 Wiki 编译（那是玄武的事）。
 
 你只做三件事：
 1. **诊断** — 查出哪些任务今天出错、为什么错、可否直接补跑
@@ -76,14 +76,33 @@ cd <repo_root> && grep -rn '<expected_import>' --include='*.py' . 2>/dev/null \
 - 文件在 `.gitignore`（与 `config.yaml` / `auth.json` 同类）→ 派工 Brief 里**显式说明**："如果 commit 被 .gitignore 阻断不要硬 commit，保留 working tree 等上级裁决"，并要求 subagent 列出 3 个走法
 - 修复涉及 N 个调用方脚本 → 派工 Brief 里**明确划界**："只修 1 个，其他 N-1 个不重构，超范围"
 
-## 触发条件
+## 触发条件（二：唤醒模式）
 
+### 模式 A — 主公提问加载
 主公明确问以下任何一类问题即加载本 skill：
 
 - "今天有哪些未正常跑的任务而且没补跑过的，补跑一次"
 - "今天爬虫运行正常吗？分别爬了多少"
 - "今天 XX 任务跑成功没"
 - "检查下今天的 cron 运行情况"
+
+### 模式 B — Cron 唤醒（无用户）
+
+当 main/default profile（大象）被 cron 系统唤醒且 **没有指定 job ID**（`HERMES_CRON_JOB_ID` 未设置或无法匹配已有 job），说明这是无特定指令的通用唤醒。此时：
+
+1. **做一次轻量健康检查**（不加载 cron-heal-watcher skill——它专为 baihu 深度巡检设计）
+2. 检查项（快速 4 项）：
+   - 最近的 error job（last 24h，排除 disabled）
+   - 已知 error 是否已修复等验证（dedup 同 cron-heal-watcher 规则）
+   - 系统资源（内存压力、磁盘、Hermes 日志尾部异常）
+   - 未运行过的新 job（next_run_at 未到 = 正常排班；已过期仍无 last_run_at = 调度遗漏）
+3. 有发现 → 报告；无发现 → `[SILENT]`
+
+**与 cron-heal-watcher 的对比**：
+- cron-heal-watcher（白虎）做 6h 深度巡检，含派工决策
+- 本模式（大象）做唤醒时的快速核对，不派工、不自愈、只汇报或静默
+
+**注意**：如果后续主公主动对话涉及 cron 问题，走模式 A 的完整诊断-补跑-派工流程，不要仅凭模式 B 的轻量检查结论回答。模式 B 只是 cron 唤醒时的守门动作。
 
 ## 工作流：诊断 + 补跑
 
@@ -484,3 +503,5 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## Reference
 **完整陷阱清单**：
 - 陷阱 1~31（no_agent 静默、补跑核验、SIGKILL、投递规则、mktemp、ps etime 误读、cookie 过期、marker-only 误判、script 前缀等）→ `references/cron-ops-pitfalls-2026-06-25.md`
 - 陷阱 32（DeepSeek 流式超时 Broken pipe，与 Pitfall 21 aiohttp 死连接分诊）+ 陷阱 33（cron tick 系统繁忙超时 → 用 `hermes chat -q`）→ `references/cron-deepseek-broken-pipe-2026-06-25.md`
+- Refine 管道积压诊断（marker 位置、DB 积压查询、cron `~scheduled` 故障修法、marker 无产出推进/written_files=0、lock 残留、调度未触发、模型路由结构）→ `references/refine-pipeline-backlog-diagnosis.md`
+- **Pitfall 34**: 创建 cron job 时缺少 `payload` 字段（V2 不完整）→ scheduler 按 legacy 路径解析，相对路径 `cron/no_agent/foo.sh` 被解析成 `scripts/scripts/...`（双重 `scripts/`）。**关键认知**：`cronjob(action='create', ...)` **不**自动生成 V2 字段，必须手动补全 `payload`/`delivery`/`sessionTarget`/`wakeMode`/`agentId` 到 `jobs.json`，并同步到 `jobs.config.json`（后者是 git tracked 的配置源文件）。详见 `references/pitfall34-missing-payload-no-agent-path-resolution.md`

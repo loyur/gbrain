@@ -43,6 +43,7 @@ zsxq-cli topic +search --group-id 123456789 --query "AI" --json
 | 症状 | 可能原因 | 处理 |
 |------|---------|------|
 | 返回空列表 | 关键词未命中或星球内容较少 | 换近义词或改用 `group +topics` 时间序浏览 |
+| JSON 解析失败 (`JSONDecodeError: Extra data`) | `--json` 输出末尾附带了版本升级提示文字（如 `A new version of zsxq-cli is available...`），不属于 JSON 主体 | 用 `re.match(r'^(\{.*\})\s*', raw, re.DOTALL)` 剥离尾部非 JSON 文本后再 `json.loads()` |
 
 通用错误（401、`--group-id is required`、`--query is required` 等）见 [zsxq-shared](../../zsxq-shared/SKILL.md#常见错误处理)。
 
