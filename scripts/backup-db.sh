@@ -10,10 +10,11 @@ TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 PGDUMP="/opt/homebrew/opt/postgresql@17/bin/pg_dump"
 PG_HOST="127.0.0.1"
 PG_PORT="5432"
-PG_USER="loyu"
 
-# databases to backup
-DBS=("dayinxisheng" "dxwx")
+# databases to backup — format "db:pguser"（本地 trust 认证，各库按 owner 用户 dump）
+#   dayinxisheng   owner=loyu
+#   supremeformless owner=loyuruan  ← news 源库（news_data 表）
+DBS=("dayinxisheng:loyu" "supremeformless:loyuruan")
 
 # ── Ensure dirs exist ──────────────────────────────────
 mkdir -p "$BACKUP_DIR" "$(dirname "$LOG_FILE")"
@@ -27,9 +28,11 @@ log() {
 
 # ── Backup each database ──────────────────────────────
 FAILED=0
-for DB in "${DBS[@]}"; do
+for ENTRY in "${DBS[@]}"; do
+  DB="${ENTRY%%:*}"
+  PG_USER="${ENTRY##*:}"
   BACKUP_FILE="$BACKUP_DIR/${DB}-${TIMESTAMP}.sql.gz"
-  log "START backup: $DB → $BACKUP_FILE"
+  log "START backup: $DB (user=$PG_USER) → $BACKUP_FILE"
 
   if $PGDUMP -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -Fp "$DB" | gzip > "$BACKUP_FILE"; then
     SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
@@ -42,7 +45,8 @@ for DB in "${DBS[@]}"; do
 done
 
 # ── Purge old backups ──────────────────────────────────
-for DB in "${DBS[@]}"; do
+for ENTRY in "${DBS[@]}"; do
+  DB="${ENTRY%%:*}"
   DELETED=$(find "$BACKUP_DIR" -name "${DB}-*.sql.gz" -mtime +${RETENTION_DAYS} -delete -print | wc -l | tr -d ' ')
   log "PURGE $DB: removed=$DELETED old backups (> ${RETENTION_DAYS} days)"
 done
