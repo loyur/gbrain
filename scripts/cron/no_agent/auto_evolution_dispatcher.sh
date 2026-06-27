@@ -312,7 +312,12 @@ parse_baihu_output() {
     TARGET_SUMMARY=""
 
     if [ -z "$BAIHU_OUTPUT" ]; then
-        # Empty output — check evidence
+        # Empty output — likely qwen27b thinking/reasoning content extraction (AE-21)
+        log "WARN: BAIHU_OUTPUT is empty — likely qwen27b thinking/reasoning content extraction (AE-21)"
+        log "  Root cause: qwen27b GGUF thinking capability → Ollama extracts reasoning→content=''"
+        log "  Fix: baihu config.yaml default model changed to deepseek-v4-flash. This empty output"
+        log "  should not recur after the config change, but keep this classifier for the fallback path."
+        # Check evidence
         if check_dispatcher_evidence; then
             # baihu ran and produced output despite empty capture
             log "WARN: BAIHU_OUTPUT empty but evidence of execution found — treating as success"
@@ -320,7 +325,7 @@ parse_baihu_output() {
             COMMIT_HASH=$(cd "$HOME/.hermes" && git log --oneline -1 2>/dev/null | awk '{print $1}' || echo "")
         else
             OUTCOME="blocked"
-            NO_COMMIT_REASON="baihu returned empty output, no execution evidence"
+            NO_COMMIT_REASON="baihu returned empty output (qwen27b thinking extraction), no execution evidence"
         fi
         return
     fi
@@ -370,6 +375,37 @@ parse_baihu_output() {
     TARGET_SUMMARY=$(echo "$BAIHU_OUTPUT" | head -5 | tr '\n' ' ')
 }
 
+# --- Write minimal structured trace for BLOCKED runs ---
+# Even when baihu didn't write its own trace, dispatcher records the failure
+# so the meta-harness proposer has concrete evidence of what went wrong.
+write_minimal_trace() {
+    local ts
+    ts=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+    local trace_file="${BRIEF_DIR}/trace_${TRACE_NUM}.json"
+    cat > "$trace_file" << TRACE_END
+{
+  "trace_num": "${TRACE_NUM}",
+  "run_id": "${RUN_ID}",
+  "ts": "${ts}",
+  "mode": "daily_cron",
+  "outcome": "blocked",
+  "failure_type": "model_empty_content",
+  "failure_detail": "${NO_COMMIT_REASON}",
+  "baihu_exit": ${BAIHU_EXIT:-null},
+  "prewarm_ok": true,
+  "raw_log": "${RAW_LOG}",
+  "status_file": "${STATUS_FILE}",
+  "stage": "agent_spawn",
+  "source_changes": null,
+  "source_commits": null,
+  "no_commit_reason": "${NO_COMMIT_REASON}",
+  "verification": null,
+  "source_gate": null
+}
+TRACE_END
+    log "Minimal BLOCKED trace written: ${trace_file}"
+}
+
 # ====== MAIN EXECUTION ======
 
 BAIHU_TIMEOUT="${BAIHU_TIMEOUT:-1800}"  # 30min default, was 600s
@@ -395,62 +431,17 @@ write_status "marker_created"
 # TRACE_NUM was preallocated before BRIEF_PROMPT (see "Ensure directories") so
 # the prompt embeds the concrete number; baihu must NOT source this script.
 
-# --- Step 1: Pre-warm 27B — BLOCKED on failure ---
+# --- Step 1: Pre-warm 27B — best-effort (27B is fallback now) ---
 log "Pre-warming 27B..."
 write_status "prewarm_start"
 if ! prewarm_27b; then
-    log "27B pre-warm failed → BLOCKED"
-    OUTCOME="blocked"
-    NO_COMMIT_REASON="27B pre-warm failed after 3 tries"
-    write_status "prewarm_failed"
-    # Write minimal wiki record for the blocked run
-    ensure_dir "$WIKI_DIR"
-    cat > "$WIKI_FILE" << WIKI_END
-## Run ${TODAY} via dispatcher (no_agent → baihu) — BLOCKED
-
-- mode: daily_cron
-- run_id: ${RUN_ID}
-- target: (none — 27B pre-warm failed)
-- risk_tier: medium-low
-- trace_dir: none
-- raw_log: ${RAW_LOG}
-- outcome: blocked
-- source_changes: none
-- source_commits: none
-- no_commit_reason: 27B pre-warm failed after 3 tries
-- verification:
-  - dispatcher: 27B down, baihu not launched
-  - baihu output captured: no
-- source_gate: not run
-- lessons: 27B model service not available at cron time
-
-## 中文摘要
-
-（27B 服务不可用，自动进化跳过。）
-WIKI_END
-    log "Wiki record written (blocked)."
-
-    # --- Update index ---
-    if [ ! -f "$INDEX_FILE" ]; then
-        cat > "$INDEX_FILE" << IDX_END
-# 自动进化 AI Wiki 索引
-
-| 日期 | 模式 | outcome | 备注 |
-|---|---|---|---|
-| ${TODAY} | daily_cron | blocked | 27B pre-warm failed |
-IDX_END
-    else
-        if ! grep -q "${TODAY}" "$INDEX_FILE" 2>/dev/null; then
-            echo "| ${TODAY} | daily_cron | blocked | 27B pre-warm failed |" >> "$INDEX_FILE"
-        fi
-    fi
-
-    print_status "BLOCKED"
-    exit 1
+    log "WARN: 27B pre-warm failed after 3 tries — proceeding anyway (27B is only fallback now)"
+    write_status "prewarm_warn"
+    # 不再 BLOCKED — default model deepseek-v4-flash 无需 prewarm
+else
+    log "27B pre-warm successful"
+    write_status "prewarm_ok"
 fi
-
-log "27B pre-warm successful"
-write_status "prewarm_ok"
 
 # --- Step 2: Launch baihu ---
 log "Launching baihu for auto-evolution ${TODAY}..."
@@ -486,7 +477,7 @@ if [ "$BAIHU_EXIT" -eq 0 ] && echo "$BAIHU_OUTPUT" | grep -qiE 'Broken pipe|Errn
     run_baihu_with_timeout "$BRIEF_PROMPT"
 fi
 
-log "Qingshe exit code: ${BAIHU_EXIT}"
+log "Baihu exit code: ${BAIHU_EXIT}"
 write_status "baihu_wait_done"
 
 # --- Step 3: Parse result ---
@@ -498,6 +489,12 @@ parse_baihu_output
 if [ -n "$BAIHU_OUTPUT" ]; then
     printf '%s\n' "$BAIHU_OUTPUT" > "$RAW_LOG"
     log "Raw log written: ${RAW_LOG}"
+fi
+
+# --- Write structured trace for BLOCKED run ---
+# 即使 baihu 没写 trace，dispatcher 也写入 minimal trace 记录失败信息
+if [ "$OUTCOME" = "blocked" ]; then
+    write_minimal_trace
 fi
 
 # --- Step 4: Optional baihu translation ---
@@ -573,7 +570,7 @@ Generated by dispatcher (no_agent → baihu).
 - Trace dir: ${BRIEF_DIR}
 - Raw log: ${RAW_LOG}
 
-## Qingshe Output
+## Baihu Output
 
 ${BAIHU_OUTPUT}
 BRIEF_END
