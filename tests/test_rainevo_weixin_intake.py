@@ -79,13 +79,13 @@ class TestClassifyContent:
         content = "央行公布LPR利率维持不变，CPI同比上涨2.1%，GDP增速5.2%，货币政策保持稳健"
         domain, category = _classify_content(content, "", {})
         assert domain == "finance"
-        assert category == "宏观分析"
+        assert category == "宏观研究"
 
     def test_finance_market_hotspot(self) -> None:
         content = "今日盘面市场热点集中在半导体板块，涨停个股超过20只，市场情绪高涨"
         domain, category = _classify_content(content, "", {})
         assert domain == "finance"
-        assert category == "市场热点"
+        assert category == "散户情绪"
 
     def test_finance_ai_compute(self) -> None:
         # 含明确财经特征（营收/出货）的技术内容 → finance/AI算力
@@ -104,6 +104,9 @@ class TestClassifyContent:
         content = "大模型LLM推理性能优化，Transformer架构改进，GPU训练效率提升，Embedding向量检索"
         domain, category = _classify_content(content, "", {})
         assert domain == "ai"
+        # ai 域兜底必须是 macwiki allow-list 内的合法分类
+        assert category in {"AI技术与模型", "AI基础设施", "AI产品与应用", "Agent运行经验",
+                            "记忆系统", "AI工程与工具链", "AI热点与信息"}, f"非法 ai category: {category}"
 
     def test_general_falls_back_to_finance(self) -> None:
         content = "这是一段没有明显领域特征的普通文字内容，讨论天气和心情"
@@ -115,6 +118,8 @@ class TestClassifyContent:
         content = "这本书的读后感，作者从人文历史角度探讨了哲学问题，书评很有深度"
         domain, category = _classify_content(content, "", {})
         assert domain == "reading"
+        # reading 域兜底必须是 macwiki allow-list 内的合法分类
+        assert category in {"科技前沿", "人文历史", "投资理财", "商业管理", "个人成长"}, f"非法 reading category: {category}"
 
 
 # ---------------------------------------------------------------------------

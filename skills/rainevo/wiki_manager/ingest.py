@@ -302,25 +302,25 @@ def _classify_content(
     if stock_info.get("stock_code") and domain == "finance":
         return domain, "个股分析"
 
-    # 各 domain 的兜底 category
+    # 各 domain 的兜底 category（必须是 macwiki 合法分类 allow-list 内的值）
     fallback_category = {
         "finance": "每日信息汇总",
-        "ai": "其他",
-        "reading": "其他",
+        "ai": "AI技术与模型",
+        "reading": "科技前沿",
         "general": "每日信息汇总",
     }
     if domain == "general":
         # 关键词匹配不到时，统一落到 finance/每日信息汇总（与历史行为一致）
         return "finance", fallback_category["finance"]
 
-    # finance 进一步细分
+    # finance 进一步细分（category 必须在 finance 合法 allow-list 内）
     if domain == "finance":
         head = f"{filename} {content[:1500]}"
         if any(kw in head for kw in ("宏观", "GDP", "CPI", "PMI", "利率", "汇率", "央行", "货币政策", "财政")):
-            return domain, "宏观分析"
-        # 市场面判断优先于行业判断（财经新闻常带技术词，但不能盖过市场属性）
+            return domain, "宏观研究"
+        # 市场面/情绪判断优先于行业判断（财经新闻常带技术词，但不能盖过市场属性）
         if any(kw in head for kw in ("盘面", "涨停", "情绪", "热点", "复盘", "市场观察")):
-            return domain, "市场热点"
+            return domain, "散户情绪"
         if any(kw in head for kw in ("AI算力", "算力", "光模块", "GPU", "液冷", "数据中心", "半导体", "芯片")):
             return domain, "AI算力"
         if any(kw in head for kw in ("新能源", "锂电", "光伏", "风电", "储能", "电动车", "充电桩")):
