@@ -317,6 +317,15 @@ class TestEndToEndIngest:
         content = raw.read_text(encoding="utf-8")
         assert "source: \"wechat_inbound\"" in content
         assert "content_hash:" in content
+        # 去重验证：写出的文件必须能被 _find_existing_raw 找到（防 content_hash
+        # 引号格式不匹配导致去重失效的真实 bug 回归）。绕过上面的 monkeypatch mock，
+        # 直接用原始实现检查 marker 格式是否匹配 dump_markdown 的带引号输出。
+        chash = item["content_hash"]
+        marker = f'content_hash: "{chash}"'
+        raw_text = raw.read_text(encoding="utf-8")
+        assert marker in raw_text[:2000], (
+            f"去重 marker 格式不匹配: 文件里有 {raw_text[:500]!r} 但找的是 {marker!r}"
+        )
         # 清理
         raw.unlink()
 

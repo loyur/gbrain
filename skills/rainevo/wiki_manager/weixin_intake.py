@@ -335,12 +335,15 @@ def _content_hash(content: str) -> str:
 
 
 def _find_existing_raw(domain: str, content_hash: str) -> Path | None:
-    """检查 macraw 里是否已存在同 hash 的 raw 文件。"""
+    """检查 macraw 里是否已存在同 hash 的 raw 文件。
+
+    dump_markdown 用 json.dumps 序列化字符串值，实际格式是
+    ``content_hash: "<hash>"``（带双引号），所以 marker 也要带引号。
+    """
     raw_dir = RAW_ROOT / domain / "raw"
     if not raw_dir.exists():
         return None
-    marker = f"content_hash: {content_hash}"
-    # 只扫最近一层子目录的 md 文件（性能考虑）
+    marker = f'content_hash: "{content_hash}"'
     for md_file in raw_dir.rglob("*.md"):
         try:
             head = md_file.read_text(encoding="utf-8", errors="replace")[:2000]
