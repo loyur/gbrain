@@ -14,6 +14,27 @@ run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
 
 start=$SECONDS
 cd "$HERMES_HOME"
+
+# 2026-06-28: Chrome Browser Bridge 保活守卫
+# 如果 Chrome 未运行，扩展会断开导致全源抓空（exit code 69）
+chrome_guard() {
+  if command -v opencli &>/dev/null && ! opencli daemon status 2>&1 | grep -q "Extension: connected"; then
+    echo "[guard] Browser Bridge 未连接，启动 Chrome 并等待扩展重连..."
+    open -a "Google Chrome" "chrome://extensions/" 2>/dev/null || true
+    for _ in 1 2 3; do
+      sleep 5
+      opencli daemon restart 2>/dev/null || true
+      opencli daemon status 2>&1 | grep -q "Extension: connected" && break
+    done
+    if opencli daemon status 2>&1 | grep -q "Extension: connected"; then
+      echo "[guard] 扩展已重连 ✓"
+    else
+      echo "[guard] 扩展仍断开，继续执行（脚本会 graceful 降级）"
+    fi
+  fi
+}
+chrome_guard
+
 # 路径自检：避免 cd 偏移或脚本缺失时静默退出（2026-06-16 12:10 故障根因）
 [ -f scripts/crawlers/retail_sentiment_a_share.py ] || { echo "缺少爬虫脚本: scripts/crawlers/retail_sentiment_a_share.py"; exit 2; }
 PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" python3 scripts/crawlers/retail_sentiment_a_share.py --window midday >"$run_log" 2>&1
