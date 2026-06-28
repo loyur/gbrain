@@ -1,11 +1,22 @@
-# 个股研报/研究文章 → macraw + macwiki 入库工作流
+# 研报/研究文章 → macraw + macwiki 入库工作流
 
-> 适用场景：用户分享/发送一篇个股研报、研究文章、调研纪要、深度分析 → 先核查持仓/股票池状态 → 保存原始稿到 macraw → 提炼核心逻辑进 macwiki 个股 wiki。
-> 不走 `news_data` DB 入库（那是批量爬虫和结构化数据的通道）。个股深度研究是知识沉淀场景，归 macraw/macwiki。
+> 适用场景：用户分享/发送一篇研报、研究文章、调研纪要、深度分析 → 保存原始稿到 macraw → 提炼核心逻辑进 macwiki。
+> 不走 `news_data` DB 入库（那是批量爬虫和结构化数据的通道）。深度研究是知识沉淀场景，归 macraw/macwiki。
+
+## 分支判断
+
+收到文章后先判类型：
+
+| 文章类型 | 入库路径 | 目标位置 |
+|----------|---------|----------|
+| **个股深度** | 更新个股 wiki | `macwiki/finance/个股分析/<code>-<名称>.md` |
+| **行业/产业研究** | 新建概念 wiki | `macwiki/finance/<分类>/<主题>.md`（如 AI算力/MLCC.md） |
+| **群聊/情绪观察** | 散户情绪 wiki | `macwiki/finance/散户情绪/` |
+| **每日信息汇总** | 更新当日汇总 | `macwiki/finance/每日信息汇总/` |
 
 ## 前置检查
 
-执行入库前先确认该股票在持仓或股票池中的状态：
+个股类执行入库前先确认该股票在持仓或股票池中的状态：
 
 ```sql
 -- 查持仓
@@ -25,19 +36,42 @@ WHERE ts_code LIKE '%<code>%';
 
 ### Step 1: 保存原始稿到 macraw
 
-使用 gbrain CLI 的 inline capture（**不要用 `--file` + `--slug` 组合**——gbrain 在该模式有 bug，会导致 `put_page failed: Page not found`。用 inline capture 传内容字符串）：
+**优先方案：gbrain capture inline**
 
 ```bash
 cd ~/.hermes/skills/rainevo/gbrain
-bun run src/cli.ts capture "文章内容..." --slug "raw-YYYY-MM-DD-stockname-topic" --quiet
+bun run src/cli.ts capture "文章内容..." --slug "raw-YYYY-MM-DD-topic" --quiet
 ```
 
 验证：
 ```bash
-bun run src/cli.ts get "raw-YYYY-MM-DD-stockname-topic"
+bun run src/cli.ts get "raw-YYYY-MM-DD-topic"
 ```
 
-### Step 2: 更新个股 wiki
+**备选方案（gbrain capture --slug 反复失败时）：直接写文件 + git commit**
+
+如果 gbrain capture 带 `--slug` 反复报 `put_page failed: Page not found`（v0.42.x 已知不稳定），走文件系统路径：
+
+```bash
+# 1. 直接写 markdown 文件到 macwiki/raw/
+#    文件路径：~/.hermes/skills/rainevo/memory/macwiki/raw/YYYY-MM-DD-topic.md
+#    必须含 YAML frontmatter（title, date, source, type=raw）
+
+# 2. git add + commit
+cd ~/.hermes/skills/rainevo/memory/macwiki
+git add raw/YYYY-MM-DD-topic.md
+git commit -m "feat(macwiki): raw/YYYY-MM-DD-topic"
+
+# 3. gbrain sync 必须看到新 commit 才会检测到变化
+cd ~/.hermes/skills/rainevo/gbrain
+bun run src/cli.ts sync --source default --no-pull
+```
+
+> ⚠️ gbrain sync 依赖 git commit 检测新文件。仅 git add（未提交）或直接写文件但未 add 不会被 sync 识别——会显示 "0 changed source(s)"。
+
+### Step 2: 更新/新建 wiki 知识页
+
+#### 个股类
 
 个股 wiki 文件路径：`~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/<code>.<后缀>-股票名.md`
 
@@ -51,6 +85,47 @@ bun run src/cli.ts get "raw-YYYY-MM-DD-stockname-topic"
 - **§五 一句话总结**：刷新
 - **附录**：新增来源锚点引用
 
+#### 行业/产业类
+
+新建概念 wiki 页，路径按所属分类（如 `AI算力/`、`高端制造/`）。
+
+推荐结构：
+
+```
+---
+title: "XXX — 行业概览"
+date: YYYY-MM-DD
+type: concept
+tags: [tag1, tag2, ...]
+---
+
+# XXX 行业概览
+
+> 编译自：<来源> | 日期
+
+## 一句话
+
+50字内核心判断。
+
+## 供需核心矛盾
+
+- 需求端关键数据
+- 供给端约束
+- 最新变化信号
+
+## 主要标的（A股）
+
+| 标的 | 代码 | 角色 | 核心逻辑 |
+|------|------|------|----------|
+
+## 风险
+
+## 交叉引用
+
+- raw:[链接](raw/XXX.md)
+- 个股:[链接](个股分析/XXX.md)
+```
+
 ### Step 3: 触发 brain sync
 
 ```bash
@@ -60,13 +135,13 @@ bun run src/cli.ts sync --source default
 
 ### Step 4: 汇报
 
-向主公汇报已落地的两部分（macraw 原始稿 + wiki 更新要点），给出持仓状态和对该新信息的判断。
+向主公汇报已落地的两部分（macraw 原始稿 + wiki 更新要点）。持仓相关需给出对该新信息的判断。
 
 ## 坑
 
-1. **gbrain capture --file 不兼容自定义 slug**：`capture --file PATH --slug NAME` 会报 `put_page failed: Page not found`。必须用 inline capture：`capture "content" --slug NAME`。
-2. **gbrain capture --stdin 同样有问题**：`--stdin` + 自定义 slug 在某些 gbrain 版本也失败。用 inline 传字符串是最稳定的方式。
-3. **长文本 inline 注意事项**：shell 传参对特殊字符敏感（中文引号、长破折号、反引号等）。用 `cat <<'EOT'` 管道方式写入时不要同时用 `--stdin` + `--slug`。直接 `capture "$(cat file.md)" --slug NAME` 是最可靠的方式。
+1. **gbrain capture --slug 不稳定**（v0.42.x）：`capture --file PATH --slug NAME` 和 `capture "content" --slug NAME` 都可能报 `put_page failed: Page not found`。有时成功有时失败，无法预测。**长文本或重要内容优先走文件系统写 + git commit 备选方案**。
+2. **gbrain sync 依赖 git commit**：新文件仅 git add 不 commit 不会被 sync 检测到。需要 commit 后 sync 才会看到 "+2 added"。
+3. **长文本 inline 注意事项**：shell 传参对特殊字符敏感（中文引号、长破折号、反引号等）。文件系统写入不受此限制。
 4. **wiki markdown 表格格式**：文件中的表格可能含 `||`（双竖线开头）表示首列为空。修改时保持一致性，不要引入 `|||`（三竖线）导致渲染错乱。
 5. **追加来源锚点**：附录新增来源时，编号顺延（[S5]、[S6]...），内容注明 raw slug 以便溯源。
 
