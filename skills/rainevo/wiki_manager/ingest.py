@@ -261,25 +261,6 @@ def _infer_domain(content: str, filename: str) -> str:
     return max(scores, key=lambda d: scores[d])
 
 
-# finance domain 下稳定大类的 category 候选（供 LLM 分类选择）
-_FINANCE_CATEGORIES: tuple[str, ...] = (
-    "市场热点", "个股分析", "宏观分析", "其他新闻", "每日信息汇总",
-    "AI算力", "新能源", "消费医药", "高端制造", "周期行业",
-    "金融地产", "方法论", "投资复盘", "交易规则",
-)
-_AI_CATEGORIES: tuple[str, ...] = (
-    "AI基础设施", "记忆系统", "AI技术与模型", "Agent运行经验", "其他",
-)
-_READING_CATEGORIES: tuple[str, ...] = ("书评", "人文", "历史", "哲学", "其他")
-
-# domain → category 候选映射
-_DOMAIN_CATEGORIES: dict[str, tuple[str, ...]] = {
-    "finance": _FINANCE_CATEGORIES,
-    "ai": _AI_CATEGORIES,
-    "reading": _READING_CATEGORIES,
-}
-
-
 def _classify_content(
     content: str,
     filename: str = "",
