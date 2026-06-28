@@ -17,6 +17,16 @@ VENV_PYTHON="${SUPREME_DIR}/venv/bin/python3"
 
 export HERMES_HOME
 
+# Cron (no_agent) 运行在极简环境中，不会 source 登录 profile，GLM_API_KEY 等
+# 凭据不可用（详见 2026-06-29 line 24 unbound variable 事故）。这里显式加载
+# HERMES 凭据库使 remote 后端拿到 key；仅当 key 尚未设置时加载，不覆盖调用方注入值。
+if [[ -z "${GLM_API_KEY:-}" && -r "${HERMES_HOME}/.env" ]]; then
+    set +u
+    # shellcheck disable=SC1091
+    source "${HERMES_HOME}/.env"
+    set -u
+fi
+
 # 默认使用 GLM (glm-4.7) remote 后端（不设环境变量时），设了就覆盖。
 # 与 crawl-0N cron 一致，统一走 coding/paas/v4 + GLM_API_KEY。
 export SF_CRAWLER_PREPROCESS_BATCH_BACKEND="${SF_CRAWLER_PREPROCESS_BATCH_BACKEND:-remote}"
