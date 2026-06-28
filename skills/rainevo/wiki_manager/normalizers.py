@@ -1362,6 +1362,16 @@ def _compiled_target_path(
     concept_stem = _finance_concept_wiki_stem(category, subcategory) if domain == "finance" else None
     if concept_stem:
         target = target_dir / f"{concept_stem}.md"
+    # COMPILED-LAYER GUARD (2026-06-28): 旧架构曾有 macwiki/<domain>/compiled/<category>/
+    # 这层, 已扁平化为 macwiki/<domain>/<category>/。若 target_root 仍带 compiled 前缀,
+    # relative_to 会把 compiled 当 root 吃掉, 导致 allow-list 校验失效 (场景B 漏洞:
+    # root=macwiki/finance/compiled + category=散户情绪 → 放行 compiled/散户情绪/ 非法路径)。
+    # 在路径计算前直接拦截: 最终路径绝不允许出现 compiled 段。
+    if "compiled" in Path(target).parts:
+        raise ValueError(
+            f"compiled 层已扁平化去除, 最终路径禁止含 compiled 段: {target}。"
+            f"请检查 target_root ({target_root}) 是否误带 compiled 前缀。"
+        )
     # HARD WALL: compiled 不允许二级以上子目录
     compiled_base = target_root
     parts = Path(target).relative_to(compiled_base).parts

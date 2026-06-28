@@ -23,7 +23,7 @@ from skills.rainevo.wiki_manager.state_index import StateIndex
 # Helpers
 # ---------------------------------------------------------------------------
 
-_TARGET_ROOT = Path("/tmp/test_wiki/finance/compiled")
+_TARGET_ROOT = Path("/tmp/test_wiki/finance")  # 扁平: macwiki/<domain>/<category>/ (compiled 层已去除)
 _FAKE_RAW = Path("/tmp/test_raw/finance/某概念/测试文件.md")
 
 
@@ -56,15 +56,15 @@ class TestCompiledTargetPathFlatten:
         ],
     )
     def test_concept_depth_is_2(self, category, subcategory, filename):
-        """All concept paths must be depth 2: compiled/<category>/<file>.md"""
+        """All concept paths must be depth 2: <category>/<file>.md (compiled 层已扁平化去除)"""
         raw = _mock_path(f"/tmp/raw/{category}/{filename}")
         result = _compiled_target_path(
             _TARGET_ROOT, "finance", category, raw, subcategory
         )
-        rel = result.relative_to(_TARGET_ROOT.parent)
+        rel = result.relative_to(_TARGET_ROOT)
         parts = rel.parts
-        assert parts[0] == "compiled"
-        depth = len(parts) - 1
+        # 扁平结构: parts = (<category>, <file>.md), 深度 2 (不含 compiled 层)
+        depth = len(parts)
         assert depth == 2, (
             f"Category={category!r}, sub={subcategory!r}: "
             f"expected depth 2, got {depth} -> {result}"
@@ -81,6 +81,43 @@ class TestCompiledTargetPathFlatten:
         assert rel.parts[0] == "高端制造"
         # subcategory should appear in filename via _finance_concept_wiki_stem
         assert "军工" in rel.parts[1], f"Expected '军工' in filename, got {rel.parts[1]}"
+
+
+# ---------------------------------------------------------------------------
+# 1c. _compiled_target_path COMPILED-LAYER GUARD (2026-06-28 场景B 漏洞修复)
+#     compiled 层已扁平化去除, 任何含 compiled 段的路径都必须拦截。
+# ---------------------------------------------------------------------------
+
+class TestCompiledLayerGuard:
+    """compiled 层已扁平化: 最终路径禁止含 compiled 段。
+
+    覆盖场景B 根因 (2026-06-28): 调用方误把 target_root 设成
+    macwiki/<domain>/compiled, 导致 relative_to 把 compiled 当 root 吃掉,
+    allow-list 对 <compiled>/<category>/ 非法路径放行 (0623/0625 曾产出
+    finance/compiled/散户情绪/ 非法目录)。
+    """
+
+    def test_rejects_target_root_with_compiled_prefix(self):
+        """target_root 误带 compiled 前缀时必须拦截 (场景B)。"""
+        raw = _mock_path("/tmp/raw/散户情绪/围观记录.md")
+        bad_root = Path("/tmp/test_wiki/finance/compiled")  # 错误: 带 compiled
+        with pytest.raises(ValueError, match="compiled 层已扁平化"):
+            _compiled_target_path(bad_root, "finance", "散户情绪", raw)
+
+    def test_rejects_category_containing_compiled_segment(self):
+        """category 含 compiled 段时必须拦截 (场景A)。"""
+        raw = _mock_path("/tmp/raw/散户情绪/围观记录.md")
+        root = Path("/tmp/test_wiki/finance")  # 正确 root
+        with pytest.raises(ValueError, match="compiled 层已扁平化"):
+            _compiled_target_path(root, "finance", "compiled/散户情绪", raw)
+
+    @pytest.mark.parametrize("domain", ["ai", "finance", "reading"])
+    def test_all_domains_reject_compiled_layer(self, domain):
+        """三域都不允许 compiled 层残留。"""
+        raw = _mock_path("/tmp/raw/某分类/file.md")
+        bad_root = Path(f"/tmp/test_wiki/{domain}/compiled")
+        with pytest.raises(ValueError, match="compiled 层已扁平化"):
+            _compiled_target_path(bad_root, domain, "散户情绪", raw)
 
 
 # ---------------------------------------------------------------------------
@@ -109,21 +146,21 @@ class TestCompiledTargetPathAllowListGuard:
     def test_rejects_category_not_in_allowlist(self, domain, illegal_category):
         """非法 category (日期/不存在/已撤销) 必须抛 ValueError。"""
         raw = _mock_path(f"/tmp/raw/{illegal_category}/file.md")
-        target_root = Path(f"/tmp/test_wiki/{domain}/compiled")
+        target_root = Path(f"/tmp/test_wiki/{domain}")  # 扁平: 无 compiled 层
         with pytest.raises(ValueError, match="不在.*allow-list"):
             _compiled_target_path(target_root, domain, illegal_category, raw)
 
     def test_accepts_legal_ai_category(self):
         """合法 ai 分类正常返回路径, 不抛异常。"""
         raw = _mock_path("/tmp/raw/hermes-session/20260620_160.md")
-        target_root = Path("/tmp/test_wiki/ai/compiled")
+        target_root = Path("/tmp/test_wiki/ai")  # 扁平
         result = _compiled_target_path(target_root, "ai", "记忆系统", raw)
         assert "记忆系统" in result.parts
 
     def test_xiaozuowen_redirected_to_daily_info(self):
         """小作文 alias 归入「每日信息汇总」, 不创建 小作文/ 目录。"""
         raw = _mock_path("/tmp/raw/段子/2026-06-22.md")
-        target_root = Path("/tmp/test_wiki/finance/compiled")
+        target_root = Path("/tmp/test_wiki/finance")  # 扁平
         result = _compiled_target_path(target_root, "finance", "小作文", raw)
         assert "每日信息汇总" in result.parts
         assert "小作文" not in result.parts

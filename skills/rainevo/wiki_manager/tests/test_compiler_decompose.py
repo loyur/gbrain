@@ -48,7 +48,7 @@ def _make_domain_config(domain: str = "finance", tmp_path: Path | None = None) -
         domain=domain,
         root_dir=root / domain,
         raw_dir=root / domain / "raw",
-        compiled_dir=root / domain / "compiled",
+        compiled_dir=root / domain,  # 扁平: macwiki/<domain>/ (compiled 层已去除)
         root_index=root / domain / "index.md",
         root_log=root / domain / "log.md",
         categories=categories,
