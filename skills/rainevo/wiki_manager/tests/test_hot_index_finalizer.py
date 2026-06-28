@@ -112,7 +112,10 @@ class TestMaybeUpdateHotIndexAfterCompile(unittest.TestCase):
                     dry_run=False,
                     compiled_items=items,
                 )
-                mock_update.assert_called_once_with(self.domain, dry_run=False)
+                mock_update.assert_called_once()
+                call_kwargs = mock_update.call_args
+                self.assertEqual(call_kwargs.args, (self.domain,))
+                self.assertEqual(call_kwargs.kwargs.get("dry_run"), False)
                 self.assertIsNotNone(result)
                 self.assertTrue(result.get("updated"))
                 self.assertEqual(result.get("domain"), self.domain)

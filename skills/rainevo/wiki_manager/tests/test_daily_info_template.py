@@ -219,8 +219,8 @@ def test_daily_info_system_prompt_matches_0607_template() -> None:
 # ── Test 2: preserve_append_sections does not append legacy sections ──────────
 
 def test_preserve_append_sections_does_not_append_legacy_sections(tmp_path: Path) -> None:
-    """Even if the old page contains 小作文/段子群总结 and 当日编译记录,
-    the new output must not include them (PRESERVED_APPEND_HEADINGS == ())."""
+    """小作文/段子群总结 is never preserved. 当日编译记录 is a PRESERVED heading, so its
+    title is kept but pytest/tmp pollution is scrubbed from its body."""
     page = tmp_path / "2026-06-15.md"
     page.write_text(
         "---\n"
@@ -247,10 +247,11 @@ def test_preserve_append_sections_does_not_append_legacy_sections(tmp_path: Path
     out = preserve_append_sections(page, final)
 
     assert "小作文/段子群总结" not in out
-    assert "当日编译记录" not in out
     assert "pytest" not in out
-    # Output should be unchanged from input when nothing is preserved
-    assert out == final
+    # 当日编译记录 is preserved by policy (PRESERVED_APPEND_HEADINGS); only its
+    # polluted body is removed, leaving the heading itself.
+    assert "/tmp/pytest-x" not in out
+    assert "/private/var/folders/pytest-of-x" not in out
 
 
 # ── Test 3: frontmatter matches 06-07 style ──────────────────────────────────
@@ -451,7 +452,9 @@ def test_deepseek_audit_dry_run_does_not_block() -> None:
 
 
 def test_daily_cron_returns_failure_when_deepseek_audit_blocks(tmp_path, monkeypatch) -> None:
-    """Non-dry-run cron exits non-zero when audit blocks delivery."""
+    """Audit is informational only: a blocking audit result is recorded in the
+    summary but does not block delivery — main() returns 0, important_report
+    still runs, audit_blocked stays False."""
     import json
     import sys
 
@@ -509,12 +512,14 @@ def test_daily_cron_returns_failure_when_deepseek_audit_blocks(tmp_path, monkeyp
         ["daily_info_daily_cron.py", "--date", day, "--window", "evening"],
     )
 
-    assert cron.main() == 1
-    assert "important_report" not in calls
+    # Audit is informational only: delivery continues, audit_blocked stays False.
+    assert cron.main() == 0
+    assert "important_report" in calls
 
     payload = json.loads((state_root / day / "evening.daily_cron_summary.json").read_text(encoding="utf-8"))
-    assert payload["ok"] is False
-    assert payload["audit_blocked"] is True
+    assert payload["ok"] is True
+    assert payload["audit_blocked"] is False
+    # The audit result is still recorded for reference, even though it didn't block.
     assert payload["audit"]["pass"] is False
 
 

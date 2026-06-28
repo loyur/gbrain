@@ -493,7 +493,7 @@ class TestDecomposeInCompileDomainWithPlan:
 
         mock_decompose.assert_called_once()
 
-        raw_paths_in_plan = [si.get("raw_path") for si in captured_source_infos]
+        raw_paths_in_plan = [si.get("raw") for si in captured_source_infos]
         assert any("insight" in str(p) for p in raw_paths_in_plan), \
             f"Expected new_file in plan sources, got {raw_paths_in_plan}"
 
