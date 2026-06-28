@@ -425,6 +425,54 @@ ls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat
 git -C /Users/loyuruan/.hermes status --short
 ```
 
+### 禁用/归档 job 的历史 `last_status=error` 自动 dedup（2026-06-28 新增）
+
+当 `last_status=error` 的 job 被禁用或归档（`enabled: False` 或 `state: archived`），其 `last_error` 是**最后一次运行的快照**，不是当前可复现的故障。禁用/归档后调度器不再触发运行，`last_status` 永远不会被自动覆写。
+
+**诊断三步**：
+
+```bash
+# 1. 确认 job 被禁用或归档
+python3 -c "
+import json
+d = json.load(open('cron/jobs.json'))
+for j in d['jobs']:
+    if j['id'] == '<target-id>':
+        print('enabled:', j.get('enabled'))
+        print('state:', j.get('state'))
+        print('paused_at:', j.get('paused_at'))
+        print('paused_reason:', j.get('paused_reason'))
+"
+```
+
+```bash
+# 2. 确认 next_run_at 是否已过时且不会触发（paused 后 scheduler 不调度）
+python3 -c "
+import json
+d = json.load(open('cron/jobs.json'))
+for j in d['jobs']:
+    if j['id'] == '<target-id>':
+        print('next_run_at:', j.get('next_run_at'))
+        print('last_run_at:', j.get('last_run_at'))
+"
+# 如果 enabled=False, next_run_at 显示过去时间 → 正常：paused job 的 next_run 是冻结快照
+```
+
+```bash
+# 3. 确认 paused_reason 是用户主动操作（非系统自动暂停）
+# "归档" / "主公确认" / "手动停用" / "替换为 X" → intential
+# 空/undefined → 可能系统自动暂停，仍需评估
+```
+
+**判定**：
+- `enabled: False` + `paused_reason` 明确说明归档/停用意图 → **自动 dedup，不派工，不在异常表中列出**
+- `enabled: False` + `paused_reason` 为空或系统自动 → 仍需按标准 dedup 规则评估（可能是 suspend 后遗忘）
+- `enabled: True` + `state: archived`（罕见，歧义状态）→ 升级朱雀确认 job 是否应停用
+
+**与低频调度滞留期的协同**：归档 job 的 `last_status=error` **不**受低频滞留期影响——因为归档 job 永远不会再运行，`last_status` 永不会覆写。报告措辞应标注"归档 job，历史错误"，避免下轮 watcher 再分析。
+
+**实战（2026-06-28 09:00 巡检）**：命中 `aa0a51e3-39e9-4772-9cdc-a6d77441a163`（金斧头离峰补预处理）——`enabled: False`、`state: archived`、`paused_reason: "归档：金斧头离峰补预处理已于2026-06-27由主公确认归档"、`paused_at: 2026-06-25T20:24`、last_error 为 2026-06-25 超时（14400s）。历史 error + 归档 + 无新派工需求 → 自动 dedup，不在异常表中列出。同类 job（如 enable=False 的测试/实验性 job）同理。若归档后同 fingerprint 再现（如误取消归档）→ 不适用本规则，按标准 dedup 评估。
+
 ### 低频调度 dedup：weekly/monthly job 的 `last_status` 跨多轮 watcher 周期滞留
 
 当 job 调度频率为 weekly（如 `0 9 * * 6`）或更低时，失败后 `last_status=error` 会**持续多个 watcher 周期**直到下次 run 覆写。6h watcher 间隔下，一个周六失败的 weekly job 会在接下来 7 天内被 **28 个 watcher 周期**反复看到同一个 `last_status=error`，每次都可能触发冗余分析。
@@ -697,6 +745,40 @@ cron 触发的 watcher 默认**不**直接 `hermes --profile <p> --cli --yolo -z
 - prompt 说"派青龙" → terminal(background=true) 直派
 - prompt 说"落 Brief" / watcher 在 main session → 落 brief_*.md + 报告
 - 关键看 prompt 是 cron 直接命令还是 main session 角色描述
+
+## Python cleanup 脚本路径加倍陷阱（compiled_root / dirname 重复）
+
+症状：`exit_code=1`，FATAL 日志含 `daily info directory not found: .../finance/每日信息汇总/每日信息汇总`（路径末尾重复一个目录名）。脚本本身 `COMPILED_ROOT` 定义正确（`.../finance/每日信息汇总`），但 Python 内联代码做了 `daily_dir = compiled_root / "每日信息汇总"`，Path 拼接后多了一层同名目录。
+
+**诊断两步**：
+1. `last_error` 含 `[FATAL] ... directory not found` + 路径末尾**重复**最后一级目录名 → 命中
+2. 对比脚本中 `COMPILED_ROOT` 定义值与 Python `daily_dir = compiled_root / "xxx"` 的 `xxx`：若 `xxx` 等于 `COMPILED_ROOT` 的最后一级 → 路径加倍
+
+**修复**：`daily_dir = compiled_root`（去掉 `/ "dirname"` 拼接，`COMPILED_ROOT` 本身就是目标目录）。
+
+**验证**：`bash <wrapper> --dry-run` exit 0 + `compiled_root=...` / `daily_dir=...` 一致。
+
+**实战（2026-06-28 10:04 巡检）**：命中 `wiki-daily-info-essay-retention-cleanup-saturday`（`0 9 * * 6`）——2026-06-27 09:00 失败，`daily_dir = compiled_root / "每日信息汇总"` 导致路径 `.../每日信息汇总/每日信息汇总`；fix commit `38fdfd16`（09:40）改为 `daily_dir = compiled_root`；手动 dry-run exit 0；next_run=2026-07-04（7 天低频滞留期）→ dedup。
+
+**预防**：Python 内联清理脚本用 `Path(sys.argv[3])` 接收根目录时，`daily_dir` 直接等于 `compiled_root`，不要做 `/ "子目录名"` 拼接——除非确认子目录确实存在于根目录下（用 `ls` 先验证）。
+
+## 外部爬虫/browser 依赖瞬态失败（exit_code=3, no_usable_data）——不派工
+
+cron 报 `exit_code=3`，output JSON 含 `"ok": false, "no_usable_data": true, "causes": [{"source": "xiaohongshu", "stage": "search", "kind": "browser_bridge"}]`。这是外部数据源（小红书/雪球/微博等）的 browser bridge 或 API 瞬态失败，**非脚本 bug**。
+
+**诊断特征**：
+- `exit_code=3`（业务层定义，非 shell 标准）
+- JSON output 含 `no_usable_data: true` + `causes` 数组指向具体外部 source
+- `kind` 为 `browser_bridge` / `api_error` / `timeout` → 外部依赖
+
+**处置**：
+- **不派工**——外部数据源不可控，脚本内置 retry 不一定能覆盖
+- 等下次调度窗口自愈（外部源通常几小时内恢复）
+- `consecutive_failures` 连续 ≥3 且全部为同一外部 source → 考虑派青龙检查该 source 的 browser bridge 配置或降级为跳过该 source
+
+**与 LLM 瞬时超时的区别**：LLM 超时是 provider 侧（retry 脚本可控），browser bridge 失败是外部网站侧（retry 无效）。
+
+**实战（2026-06-28 10:04 巡检）**：命中 `retail-sentiment-a-share-1700`（A 股散户情绪爬虫-晚间，`0 17 * * *`）——2026-06-28 17:05 exit 3，xiaohongshu `browser_bridge` 搜索失败 → 不派工，等下次 17:00 窗口。
 
 ## 爬虫共享脚本执行权限丢失（`+x` 丢失）——跨调度通路不一致
 

@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -334,6 +335,24 @@ def _content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
 
 
+# 进程内 per-hash 串行化锁：消除「检查存在 → 写 raw」之间的 TOCTOU 竞态。
+# maybe_ingest 通过 asyncio.to_thread 把多条入库并发投递到线程池，同一 content_hash
+# 可能被两个线程同时通过 _find_existing_raw 检查（都未命中）后各自写一份重复 raw。
+# 这里用 per-hash 锁让同一 hash 的「查+写」串行，避免进程内并发写出重复产物。
+_INGEST_LOCKS_GUARD = threading.Lock()
+_INGEST_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _get_ingest_lock(content_hash: str) -> threading.Lock:
+    """获取（或创建）某个 content_hash 专属的串行化锁。"""
+    with _INGEST_LOCKS_GUARD:
+        lock = _INGEST_LOCKS.get(content_hash)
+        if lock is None:
+            lock = threading.Lock()
+            _INGEST_LOCKS[content_hash] = lock
+        return lock
+
+
 def _find_existing_raw(domain: str, content_hash: str) -> Path | None:
     """检查 macraw 里是否已存在同 hash 的 raw 文件。
 
@@ -550,35 +569,37 @@ def _ingest_one(
     """处理单条已提取内容的入库。"""
     chash = _content_hash(item.content)
 
-    # 分类
+    # 分类（纯函数，无副作用，放在锁外）
     domain, category = _classify_content(item.content, item.source_ref, item.stock_info)
     LOGGER.info("分类: kind=%s domain=%s category=%s ref=%s", item.kind, domain, category, item.source_ref)
 
-    # 去重
-    existing = _find_existing_raw(domain, chash)
-    if existing:
-        return {
-            "status": "skip",
-            "reason": "duplicate",
-            "kind": item.kind,
-            "source_ref": item.source_ref,
-            "existing": str(existing),
-            "domain": domain,
-            "category": category,
-        }
+    # 「检查存在 → 写 raw」临界区：同一 content_hash 串行化，避免并发写入重复 raw。
+    # 锁是 per-hash 细粒度的，不同内容的入库仍可并行。
+    with _get_ingest_lock(chash):
+        existing = _find_existing_raw(domain, chash)
+        if existing:
+            return {
+                "status": "skip",
+                "reason": "duplicate",
+                "kind": item.kind,
+                "source_ref": item.source_ref,
+                "existing": str(existing),
+                "domain": domain,
+                "category": category,
+            }
 
-    # 写 raw
-    raw_path = _build_raw_path(domain, category, item.source_ref, item.content)
-    try:
-        _write_raw(raw_path, item.content, domain, category, item.kind, item.source_ref, item.stock_info, chash)
-    except Exception as e:
-        LOGGER.error("写 raw 失败: %s", e, exc_info=True)
-        return {
-            "status": "error",
-            "kind": item.kind,
-            "source_ref": item.source_ref,
-            "message": f"写 raw 失败: {e}",
-        }
+        # 写 raw
+        raw_path = _build_raw_path(domain, category, item.source_ref, item.content)
+        try:
+            _write_raw(raw_path, item.content, domain, category, item.kind, item.source_ref, item.stock_info, chash)
+        except Exception as e:
+            LOGGER.error("写 raw 失败: %s", e, exc_info=True)
+            return {
+                "status": "error",
+                "kind": item.kind,
+                "source_ref": item.source_ref,
+                "message": f"写 raw 失败: {e}",
+            }
 
     one: dict[str, Any] = {
         "status": "ok",

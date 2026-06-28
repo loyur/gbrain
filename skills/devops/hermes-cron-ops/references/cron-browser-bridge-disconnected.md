@@ -34,30 +34,43 @@ pgrep -fl -i "chrome\|chromium\|Google Chrome"
 
 Chrome 进程意外退出（OOM / macOS jetsam / 手动关闭 / 重启）→ Browser Bridge 扩展失联 → `opencli daemon` 无法代理浏览器请求 → 所有爬虫（小红书搜索+正文+评论、雪球等）请求全部返回空。
 
-## 修复
+## 手动修复（实时诊断时用）
 
 ```bash
-# 1. 确认 opencli 扩展路径
-ls ~/.opencli/extensions/opencli-extension-*/manifest.json
-# → /Users/loyuruan/.opencli/extensions/opencli-extension-v1.0.15/manifest.json
-
-# 2. 启动 Chrome 并加载扩展（后台运行）
-nohup /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
-  --remote-debugging-port=9222 \
-  --no-first-run \
-  --no-default-browser-check \
-  --load-extension=/Users/loyuruan/.opencli/extensions/opencli-extension-v1.0.15 \
-  about:blank \
-  > /dev/null 2>&1 &
-
-# 3. 等待扩展自动连接（5-8 秒）
-sleep 8
-
-# 4. 验证连接
+# 方法 A（推荐，最简洁）：打开 Chrome extensions 页触发扩展重连
+open -a "Google Chrome" "chrome://extensions/"
+sleep 5
+opencli daemon restart
 opencli doctor
-# → [OK] Extension: connected (v1.0.20)
-# → [OK] Connectivity: connected in 0.1s
+# → [OK] Extension: connected
+# → [OK] Connectivity: connected
+
+# 方法 B（Chrome 未启动时）：指定 --load-extension 启动
+ls ~/.opencli/extensions/opencli-extension-*/manifest.json
+nohup /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome \
+  --no-first-run --no-default-browser-check \
+  --load-extension=/Users/loyuruan/.opencli/extensions/opencli-extension-v1.0.15 \
+  about:blank > /dev/null 2>&1 &
+sleep 8
+opencli doctor
 ```
+
+> ⚠️ 方法 A 要求扩展已安装且 Chrome 曾加载过它（已安装的扩展在 `chrome://extensions/` 页打开时自动恢复连接）。方法 B 用于首次安装或 Chrome 从未加载过该扩展的场景。
+
+## 自动化防护（2026-06-28 已落地）
+
+两个散户情绪爬虫 cron wrapper 均内置 Chrome 保活守卫：
+
+```
+scripts/cron/no_agent/retail-sentiment-a-share-{1210,1700}.sh
+```
+
+守卫在脚本跑爬虫前自动执行：
+1. 检测 `opencli daemon status | grep "Extension: connected"`
+2. 未连接 → 打开 Chrome（`chrome://extensions/`）→ 每 5s 重连一次 daemon，最多 3 轮
+3. 重连成功继续执行，失败则照常跑（Python 脚本内置 graceful 降级）
+
+`83a5f9ba` on main。
 
 ## 验证（dry-run）
 
@@ -95,11 +108,21 @@ PATH="/opt/homebrew/bin:/Users/loyuruan/.local/bin:$PATH" \
 
 ## 预防
 
-- 如果需要在 cron 环境中长期保持 Chrome 可用，考虑加 cron pre-hook 检查 Chrome 进程状态：
-  ```bash
-  pgrep -q -f "Google Chrome.*--remote-debugging-port=9222" || {
-    echo "Chrome not running, starting..."
-    # 启动 Chrome（见上方"修复"）
-  }
-  ```
-- Chrome 重启后（系统更新/app 更新）会自动断连，需手动重连
+两个散户情绪爬虫 cron wrapper 已内置自动 Chrome 保活守卫（`retail-sentiment-a-share-{1210,1700}.sh`，commit `83a5f9ba`），每次运行前自动检测并重连 Browser Bridge。
+
+对于其他使用 opencli 的 cron 任务，可按同样模式在 wrapper 脚本开头添加保活守卫。参考实现：
+
+```bash
+chrome_guard() {
+  if command -v opencli &>/dev/null && ! opencli daemon status 2>&1 | grep -q "Extension: connected"; then
+    echo "[guard] Browser Bridge 未连接，启动 Chrome 并等待扩展重连..."
+    open -a "Google Chrome" "chrome://extensions/" 2>/dev/null || true
+    for _ in 1 2 3; do
+      sleep 5
+      opencli daemon restart 2>/dev/null || true
+      opencli daemon status 2>&1 | grep -q "Extension: connected" && break
+    done
+  fi
+}
+chrome_guard
+```

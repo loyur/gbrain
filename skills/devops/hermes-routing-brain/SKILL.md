@@ -13,7 +13,7 @@ metadata:
 
 > 轻量入口。收到需要派工的任务时加载；默认不加载历史 pitfall 归档。
 
-> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 deepseek-v4-flash（云端 opencode-go，默认 2026-06-27 P0 修复），fallback qwen27b（本地 Ollama:11434，兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。**2026-06-27 AE-21 根因**：qwen27b GGUF thinking capability 导致 Ollama 提取 reasoning 后 content 为空串；default 模型改为 deepseek-v4-flash 消除此问题。详见 auto-evolution skill §AE-21。
+> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 qwen27b（本地 Ollama:11434，SmallCode CLI 执行），fallback deepseek-v4-flash（云端 opencode-go，审查兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。**2026-06-27 AE-21 根因**：qwen27b GGUF thinking capability 导致 Ollama 提取 reasoning 后 content 为空串；应急切至 deepseek-v4-flash 为默认。**2026-06-28 回切**：qwen27b thinking 修复后，主模型恢复为 qwen27b（本地），deepseek-v4-flash 降为 fallback。详见 auto-evolution skill §AE-21。
 
 ## 派工 Brief 模板（2026-06-20 落地）
 
@@ -45,6 +45,7 @@ hermes --profile <profile> chat -q "$(cat /tmp/<brief_filename>.md)" --yolo
 - brief 写到 `/tmp/<brief>.md`，**不**用 heredoc 嵌 `$(...)`（auto-evolution skill 已记录：nested double-quote + `<<'EOF'` 触发 bash parse error）
 - brief 内**不**含 `***` placeholder（markdown 渲染会把 `***` 当粗斜体开始，截断嵌入的 shell 命令）
 - 用 `terminal(background=true) + notify_on_complete=true` 跑（auto-evolution skill 派工载体）
+- **OAuth profile 后台派工不可靠**（2026-06-28 验证）：用 `openai-codex` 等 OAuth 认证的 profile（如朱雀）时，`terminal(background=true)` 会静默失败（进程消失无输出），`terminal` foreground 也因长任务 >10min 超时。替代方案：改用 `delegate_task` 派工——child agent 继承 parent 认证上下文，兼容 OAuth 认证。实测朱雀(gpt-5.5)研究任务：terminal 后台无声消失 / 前台 10min 超时 vs `delegate_task` 2.5min 完成。详见 `references/zhuque-dispatch-delegate-2026-06-28.md`。
 - trace_dir 已有 trace 时 brief 内**显式说明** trace 编号起点（避免覆盖 daily_cron trace_01/02）
 
 ---
