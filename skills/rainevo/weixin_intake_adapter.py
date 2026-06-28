@@ -119,11 +119,16 @@ async def maybe_ingest(
     if not _has_ingestible_content(text, media_paths):
         return None
 
-    # 4. 执行入库（同步函数，在 asyncio task 里直接调用即可）
+    # 4. 执行入库。ingest_weixin_payload 是同步函数（含网络抓取/文件IO/subprocess），
+    # 必须用 asyncio.to_thread 放到线程池，否则会阻塞 gateway event loop
+    # （实测一条链接入库约 40 秒，期间整个 gateway 无法处理其他消息）。
     try:
+        import asyncio
+
         from .wiki_manager.weixin_intake import ingest_weixin_payload
 
-        result = ingest_weixin_payload(
+        result = await asyncio.to_thread(
+            ingest_weixin_payload,
             text=text,
             media_paths=media_paths,
             media_types=media_types,

@@ -287,19 +287,16 @@ def _transcribe_audio(audio_path: Path) -> str:
     """
     ext = audio_path.suffix.lower()
 
-    # silk 需要先转 wav
+    # silk 需要先转 wav（临时文件，在下面 finally 里清理）
+    wav_path: Path | None = None
     if ext == ".silk":
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
             wav_path = Path(tmp.name)
-        try:
-            if not _silk_to_wav(audio_path, wav_path):
-                return ""
-            audio_path = wav_path
-        finally:
-            # 确保最后清理（下面 try/finally 会处理）
-            pass
-    else:
-        wav_path = None  # type: ignore[assignment]
+        if not _silk_to_wav(audio_path, wav_path):
+            # 转码失败也要清理临时文件
+            _safe_unlink(wav_path)
+            return ""
+        audio_path = wav_path
 
     try:
         from tools.transcription_tools import transcribe_audio  # type: ignore
@@ -315,11 +312,16 @@ def _transcribe_audio(audio_path: Path) -> str:
         LOGGER.warning("转写失败 %s: %s", audio_path, e)
         return ""
     finally:
-        if wav_path and wav_path.exists():
-            try:
-                wav_path.unlink()
-            except OSError:
-                pass
+        _safe_unlink(wav_path)
+
+
+def _safe_unlink(path: Path | None) -> None:
+    """安全删除文件，忽略不存在/权限错误。"""
+    if path and path.exists():
+        try:
+            path.unlink()
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------------------
