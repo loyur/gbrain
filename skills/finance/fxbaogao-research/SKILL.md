@@ -38,9 +38,10 @@ fxbaogao download <reportId> [--out file.pdf | --dir downloads] [--overwrite] [-
 
 ### search
 - **无"热门排序"参数**，默认按时间倒序
-- 空关键词搜索会触发 auth 错误（bug）
+- **空关键词搜索已验证可用**（2026-06-28 实测 `search ""` 与 `search "" --org X` 均返回 code 0；早期"会触发 auth 错误"的坑已不复现，HYBRID 方案依赖此特性）
+- `--org` 机构过滤：`search "" --org "东吴证券" --time last1day` 可按机构精确召回当日研报
 - 输出格式：`reportId\t标题\t机构\t日期\tURL`（非 JSON 模式）
-- 报告 ID 是科学计数法浮点数（如 `5.483424e+06`），代码中注意精度
+- 报告 ID 现为整数（如 `5497740`）；早期曾为科学计数法浮点数，代码仍用 `int(float(id))` 兼容
 
 ### paragraph
 - `--keyword` 是**必填参数**，不能省略或传空字符串（传空触发 auth 错误）
@@ -101,14 +102,49 @@ pdftotext input.pdf output.txt
 `~/.hermes/skills/SupremeFormless/data/crawlers/fxbaogao_crawler.py`（418 行）已集成到爬虫体系：
 - `CRAWLER_SOURCES` 包含 `fxbaogao`，每天随 crawl-02-morning（08:00）运行
 - **基于 fxbaogao CLI**：`search --json` + `paragraph --json`，纯 HTTP 子进程（秒级），只需 `FXBAOGAO_API_KEY`
-- 10 个固定关键词（`SEARCH_KEYWORDS`）：AI/半导体/新能源/消费/医药/金融/周期/军工/机器人/每日精选
+- **HYBRID 三段式抓取**（2026-06-28）：空词全局 + 47 机构轮询（`ORG_POLL_NAMES`）+ 18 关键词补充（`SUPPLEMENT_KEYWORDS`），按 reportId 合并去重
 - 多关键词去重（按 `reportId`）+ paragraph 获取摘要/正文 → `news_data` 表入库
 - cron 环境设 `SF_CRAWLER_PREPROCESS_ENABLED=0`；代码侧有显式 guard 跳过 `preprocess_news_item`（commit `57dd47a8`，2026-06-22）
 - **仅 morning 时段运行**（crawl-01/03/04/05 不含 fxbaogao，研报发布节奏只需一次覆盖）
-- default `--limit 30`，实测去重后约 15-25 篇入库（87 篇原始，重复率约 70%+）
+- default `--limit 180`（HYBRID 后）；6/28 实测 66 次搜索 ~21s 完成，hybrid_unique 156 篇（active_orgs=22/47）
 - 原理：fxbaogao 无热门排序，只按时间倒序；覆盖面取决于关键词数量而非 limit
-- **待落地优化**（朱雀方案 2026-06-22）：关键词扩展到 34 个、limit 50、代码侧严格 24h pubTime 过滤、detail 调用只传匹配关键词
-- 如果不读取，preprocess 仍会执行（这是旧版 CloakBrowser 时代的超时根因）
+- **已落地优化（2026-06-22 11:02 重写+扩展）**：
+  - 关键词从 10 → **34 个**（覆盖 A 股全赛道，详见 references/crawler-infra-2026-06-22.md）
+  - limit 30 → 50，大幅提高粗召回量
+  - 代码侧严格 24h pubTime 过滤（`_is_recent_24h`）
+  - detail 调用只传 `matched_keywords[:2]`（减少段落 API 调用）
+  - 爬虫从 Playwright/cloakbrowser 浏览器自动化 → **fxbaogao CLI 子进程**，彻底消除浏览器超时/EPIPE 崩溃/锁争抢三大旧版故障
+- **HYBRID 改造（2026-06-28，commit ee47a4b7）**：
+  - SEARCH_KEYWORDS(34词) → 空词全局 + ORG_POLL_NAMES(47机构轮询) + SUPPLEMENT_KEYWORDS(18词) 三段式
+  - limit 50 → 180；run_all.sh 独立 timeout `CRAWLER_TIMEOUT_FXBAOGAO_SEC=900`（不再复用 300s）
+  - 每篇报告增加 matched_sources/matched_keywords/matched_orgs；`_select_detail_keywords` fallback 链保证 paragraph keyword 非空
+  - run() 输出 HYBRID stats(empty/org/kw raw+unique, active/zero_orgs) + saved==0 WARNING（解决旧版 Q3「saved=0 无告警」）
+
+## 当前 CLI 版已知局限（2026-06-28 排查确认）
+
+| 问题 | 影响 | 说明 |
+|------|------|------|
+| HTTP 500 间歇 | 低 | 34 个关键词中 ~1/3 返回 `{status:500}`（白酒、食品饮料、医药等）但不影响已成功搜索的结果 |
+| 34 关键词串行搜索 | 中-低 | 逐个调用 CLI，启动延迟 ~10-20s；理想情况可并行 |
+| saved=0 无告警 | 中 | 若 detail fetch 全量失败（如 API 变更），no_agent cron 会静默（exit=0 → silent），无任何人知晓 |
+| 锁竞争已消除 | ✅ | cron 设 `SF_CRAWLER_PREPROCESS_ENABLED=0`；手动运行爬虫时需自行注意 |
+
+## 版本时间线（关键）
+
+| 日期 | 版本 | 表现 |
+|------|------|------|
+| ～6/22 11:02 前 | 旧版 Playwright/cloakbrowser | Browser timeout / EPIPE crash / saved=0 / 锁争抢 300s |
+| **6/22 11:02** | **CLI 版重写** | 纯 HTTP 子进程，不再依赖浏览器 |
+| 6/23~6/27 | CLI 版 | 连续 5 天正常（saved 1~8/天） |
+| 6/28(日) | CLI 版 | 0 篇（周末正常） |
+
+**四类旧版故障（全部已修复）：**
+- A. Browser launch timeout（180s，macOS 内存压力）
+- B. llm_preprocess 锁争抢 + 300s 超时（多个爬虫争 qwen27b 锁）
+- C. Chromium EPIPE crash（子进程被 jetsam 杀）
+- D. saved=0（buildId 不兼容 → detail fetch 全量空）
+
+**不必为旧版日志担忧** — 只要 `~/.hermes/logs/supremeformless/crawler_runs/fxbaogao_2026062*.log` 中日志 > 6/22 11:02，即对应 CLI 版。
 
 旧版 CloakBrowser 架构（已弃用）的历史记录见 `references/crawler-infra-2026-06-22.md`。
 
