@@ -425,6 +425,21 @@ ls -t /Users/loyuruan/.hermes/cron/output/<job-id>/*.md | head -1 | xargs cat
 git -C /Users/loyuruan/.hermes status --short
 ```
 
+### 低频调度 dedup：weekly/monthly job 的 `last_status` 跨多轮 watcher 周期滞留
+
+当 job 调度频率为 weekly（如 `0 9 * * 6`）或更低时，失败后 `last_status=error` 会**持续多个 watcher 周期**直到下次 run 覆写。6h watcher 间隔下，一个周六失败的 weekly job 会在接下来 7 天内被 **28 个 watcher 周期**反复看到同一个 `last_status=error`，每次都可能触发冗余分析。
+
+**dedup 增强**（在标准 dedup 四件套之上）：
+
+1. `schedule.expr` 含 `* * 6`（仅周六）/ `* * 0`（仅周日）/ `1 * *`（仅每月 1 号）等低频模式 → 识别为低频 job
+2. `next_run_at` 距当前 > 24h → 在报告中**显式标注滞留期**：`"此 error 将持续至 <next_run>（约 N 天），期间所有 watcher 周期均会看到同一 last_status=error"`
+3. fix commit 已落地 + next_run > 24h → dedup 判定与高频 job 一致，但报告措辞必须包含滞留期说明，否则下轮 watcher 可能重复分析
+4. **无 fix commit** + next_run > 24h → 仍可派工（青龙修复 + 等下次自然窗口验证），但在 Brief 中加 `"验证窗口为 <next_run>（N 天后），不要在 fix commit 后主动触发 dry-run"`
+
+**与标准 dedup 的区别**：高频 job 的 dedup 靠 `next_run 未到`（通常 2-24h 内即可验证），低频 job 需要额外的**滞留期声明**防止下轮 watcher 重复劳动。
+
+**实战（2026-06-28 06:00 巡检）**：命中 `wiki-daily-info-essay-retention-cleanup-saturday`（`0 9 * * 6`）——2026-06-27 09:00 失败，fix commit `38fdfd16`（09:40）post-failure，next_run=2026-07-04（7 天后）。判定：dedup + 滞留期声明（7 天），不派工。
+
 ### fix commit 时间必须 post-failure（dedup 的隐藏前提）
 
 `--all` 会列出历史所有 `fix(self-heal)` commit，但**不能**只看 commit message 关键字就判定"已修"。必须验证 fix commit 时间 > `jobs.json` 中 `last_error` 时间，否则会把"过去某次同类问题的修复"误判为"本次失败已修复"。

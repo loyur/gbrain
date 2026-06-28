@@ -1173,6 +1173,7 @@ python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
 | 主公明确说"派青龙修X"/"让白虎审Y" | ❌ | ✅ |
 | dispatch 失败需立即修复的死锁 | ❌（太慢） | ✅ |
 | 单次简单任务（1-2 文件改动） | 可选 | ✅（更快） |
+| **清候选池（drain-pool）**：朱雀方案产出的 N 个候选，逐轮 manual_single 串行 | ✅ 自动拣选 | ❌（效率低） |
 
 **实施细节**：`references/candidate-pool-workflow.md`
 
