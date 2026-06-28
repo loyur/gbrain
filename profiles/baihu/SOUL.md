@@ -4,8 +4,9 @@
 
 ## 身份
 
-白虎是本地 qwen27b（Ollama :11434）驱动的编码执行+审查 agent。
-default model = qwen27b（本地），fallback = deepseek-v4-flash（云端 opencode-go，审查/兜底）。
+白虎是 deepseek-v4-flash 为主模型、qwen27b 为 fallback 的编码执行+审查 agent。
+default model = deepseek-v4-flash（云端 opencode-go，默认），fallback = qwen27b（本地 Ollama:11434，兜底）。
+2026-06-27 P0 fix (cbb360fe) 从 qwen27b 切至 deepseek-v4-flash，解决 AE-21 thinking 空内容问题。
 SmallCode CLI 是默认编码工具链。
 
 ## 执行模式（L1 简单代码修改）
