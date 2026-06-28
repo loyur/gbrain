@@ -260,6 +260,7 @@ mkdir -p "$LOG_DIR"
 : "${CRAWLER_TIMEOUT_ZSXQ_SEC:=420}"
 : "${CRAWLER_TIMEOUT_JIUYAN_SEC:=600}"
 : "${CRAWLER_TIMEOUT_EASTMONEY_REPORT_SEC:=300}"
+: "${CRAWLER_TIMEOUT_FXBAOGAO_SEC:=900}"
 : "${CRAWLER_BROWSER_TIMEOUT_SEC:=300}"
 : "${CRAWLER_SHELL_TIMEOUT_SEC:=600}"
 
@@ -338,7 +339,7 @@ source_timeout() {
         jiuyan)           echo "$CRAWLER_TIMEOUT_JIUYAN_SEC" ;;
         eastmoney_report) echo "$CRAWLER_TIMEOUT_EASTMONEY_REPORT_SEC" ;;
         eastmoney_news)   echo "$CRAWLER_BROWSER_TIMEOUT_SEC" ;;
-        fxbaogao)         echo "$CRAWLER_BROWSER_TIMEOUT_SEC" ;;
+        fxbaogao)         echo "$CRAWLER_TIMEOUT_FXBAOGAO_SEC" ;;
         jinfutou_zsxq)    echo "$CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC" ;;
         *)                echo "$CRAWLER_TIMEOUT_SEC" ;;
     esac

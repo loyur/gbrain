@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """发现报告（fxbaogao.com）爬虫 — 基于 fxbaogao CLI 获取当日热门研报。
 
-运行：python3 fxbaogao_crawler.py [--limit 50] [--dry-run]
+运行：python3 fxbaogao_crawler.py [--limit 180] [--dry-run]
 Cron：每日 20:00 由 run_all.sh 调用
 后端：fxbaogao CLI（纯 HTTP 子进程，秒级返回，只需 FXBAOGAO_API_KEY）
 """
@@ -46,13 +46,34 @@ CST = timezone(timedelta(hours=8))
 CONTENT_TEXT_LIMIT = 20000
 CONTENT_HASH_UNIQUE_MARKER = "uq_news_data_source_content_hash_active"
 
-# Fixed keywords for search coverage across mainstream A-share sectors.
-SEARCH_KEYWORDS = [
-    "AI", "人工智能", "半导体", "芯片", "新能源", "光伏", "锂电", "储能", "消费", "白酒",
-    "食品饮料", "医药", "生物医药", "金融", "银行", "券商", "保险", "周期", "煤炭", "钢铁",
-    "军工", "国防", "机器人", "自动化", "汽车整车", "新能源车", "游戏", "传媒", "互联网",
-    "房地产", "基建", "农业", "养殖", "每日精选",
+# ── HYBRID 抓取策略 ──────────────────────────────────────────
+# 三段式：空词全局 + 机构轮询 + 关键词补充。空词/机构搜索已验证可用（2026-06-28）。
+EMPTY_SEARCH_ENABLED = True   # 是否跑空词全局搜索（stage 1）
+
+# 机构轮询（stage 2）：当日活跃核心 + 头部机构补充，共 47 家
+ORG_POLL_NAMES = [
+    # 当日活跃核心（22家，6/28实测>0）
+    "国泰君安证券", "华泰期货", "东吴证券", "国金证券", "国盛证券",
+    "东方证券", "五矿期货", "东证期货", "开源证券", "南华期货",
+    "信达证券", "浙商证券", "中泰证券", "华创证券", "华鑫证券",
+    "格林大华期货", "国信证券", "国联民生证券", "西部证券", "太平洋证券",
+    "财信证券", "中银国际",
+    # 头部机构补充（当日可能0，但整体有效）
+    "中信证券", "华泰证券", "招商证券", "国泰海通证券", "广发证券",
+    "申万宏源", "中金公司", "光大证券", "兴业证券", "方正证券",
+    "长江证券", "财通证券", "天风证券", "民生证券", "东兴证券",
+    "华西证券", "德邦证券", "东北证券", "山西证券", "华安证券",
+    "万联证券", "华福证券", "东莞证券", "西南证券", "中银证券",
 ]
+
+# 关键词补充（stage 3）：全赛道兜底，18 个
+SUPPLEMENT_KEYWORDS = [
+    "AI", "半导体", "新能源", "消费", "医药", "金融", "周期", "军工", "机器人",
+    "汽车", "传媒", "房地产", "基建", "农业", "有色", "电子", "化工", "机械",
+]
+
+# detail paragraph 关键词 fallback（空词/机构命中报告无真实关键词时使用）
+DETAIL_FALLBACK_KEYWORDS = ["最新", "行业", "投资", "摘要"]
 
 FXBAOGAO_CLI = os.environ.get("FXBAOGAO_CLI", str(Path.home() / ".local" / "bin" / "fxbaogao"))
 CLI_TIMEOUT = 30  # seconds per subprocess call
@@ -172,33 +193,42 @@ def _extract_stock_names(text: str) -> list[str]:
 
 
 def _fetch_report_list_cli(
-    keywords: list[str],
     limit: int,
     now_ts: int | float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Search reports, strict-filter to 24h, merge and deduplicate by reportId.
+    """HYBRID 三段式搜索：空词全局 → 机构轮询 → 关键词补充，按 reportId 合并去重。
 
-    Each returned report carries matched_keywords, the exact keywords that found it.
-    The CLI still uses --time last1day as API-side coarse filtering; now_ts enables
-    precise code-side 24h filtering before de-duplication.
+    每篇报告携带：
+      - matched_sources : 来源标记列表（如 ["empty", "org:东吴证券", "kw:AI"]）
+      - matched_keywords : 命中该报告的*真实非空*关键词（供 paragraph 使用）
+      - matched_orgs : 命中该报告的机构名列表
+
+    CLI 用 --time last1day 做 API 侧粗过滤；now_ts 用于代码侧严格 24h 过滤后再去重。
+
+    stats 字段：empty_raw/org_raw/keyword_raw（各阶段原始命中数）、
+    empty_unique/org_unique/keyword_unique（各阶段*首次发现*的新报告数）、
+    hybrid_unique（合并去重后总数）、active_orgs/zero_orgs（机构活跃度）、deduped（截断后）。
     """
     seen: dict[int, dict[str, Any]] = {}  # reportId -> report
-    raw_count = 0
-    recent_count = 0
+    stats = {
+        "empty_raw": 0, "org_raw": 0, "keyword_raw": 0,
+        "empty_unique": 0, "org_unique": 0, "keyword_unique": 0,
+        "hybrid_unique": 0, "active_orgs": 0, "zero_orgs": 0,
+        "deduped": 0,
+    }
 
-    for kw in keywords:
-        resp = _run_cli(["search", kw, "--time", "last1day", "--json"])
-        if resp.get("code") != 0:
-            logger.warning("search '%s' failed: %s", kw, resp.get("msg", ""))
-            continue
-        items = resp.get("data") or []
-        raw_count += len(items)
+    def _ingest(
+        items: list[dict[str, Any]],
+        source_tag: str,
+        kw: str | None = None,
+        org: str | None = None,
+    ) -> int:
+        """把一批搜索结果并入 seen；返回本次*首次发现*的新报告数。"""
+        newly = 0
         for item in items:
             pub_ts = _normalize_pub_ts(item.get("pubTime"))
             if now_ts is not None and not _is_recent_24h(pub_ts, now_ts):
                 continue
-            recent_count += 1
-
             rid_raw = item.get("reportId")
             if not rid_raw:
                 continue
@@ -212,13 +242,63 @@ def _fetch_report_list_cli(
                 merged["reportId"] = rid
                 if pub_ts is not None:
                     merged["pubTime"] = pub_ts
-                merged["matched_keywords"] = [kw]
+                merged["matched_sources"] = []
+                merged["matched_keywords"] = []
+                merged["matched_orgs"] = []
                 seen[rid] = merged
-            elif kw not in seen[rid].setdefault("matched_keywords", []):
-                seen[rid]["matched_keywords"].append(kw)
+                newly += 1
 
+            report = seen[rid]
+            if source_tag not in report["matched_sources"]:
+                report["matched_sources"].append(source_tag)
+            if kw and kw not in report["matched_keywords"]:
+                report["matched_keywords"].append(kw)
+            if org and org not in report["matched_orgs"]:
+                report["matched_orgs"].append(org)
+        return newly
+
+    # ── Stage 1: 空词全局搜索（1 次）──
+    if EMPTY_SEARCH_ENABLED:
+        resp = _run_cli(["search", "", "--time", "last1day", "--json"])
+        if resp.get("code") == 0:
+            items = resp.get("data") or []
+            stats["empty_raw"] = len(items)
+            stats["empty_unique"] = _ingest(items, "empty")
+        else:
+            logger.warning("空词全局搜索失败: %s", resp.get("msg", ""))
+
+    # ── Stage 2: 机构轮询（47 次）──
+    org_newly = 0
+    for org in ORG_POLL_NAMES:
+        resp = _run_cli(["search", "", "--org", org, "--time", "last1day", "--json"])
+        if resp.get("code") != 0:
+            logger.warning("机构搜索 '%s' 失败: %s", org, resp.get("msg", ""))
+            stats["zero_orgs"] += 1
+            continue
+        items = resp.get("data") or []
+        stats["org_raw"] += len(items)
+        org_newly += _ingest(items, f"org:{org}", org=org)
+        if len(items) > 0:
+            stats["active_orgs"] += 1
+        else:
+            stats["zero_orgs"] += 1
+    stats["org_unique"] = org_newly
+
+    # ── Stage 3: 关键词补充（18 次）──
+    kw_newly = 0
+    for kw in SUPPLEMENT_KEYWORDS:
+        resp = _run_cli(["search", kw, "--time", "last1day", "--json"])
+        if resp.get("code") != 0:
+            logger.warning("关键词搜索 '%s' 失败: %s", kw, resp.get("msg", ""))
+            continue
+        items = resp.get("data") or []
+        stats["keyword_raw"] += len(items)
+        kw_newly += _ingest(items, f"kw:{kw}", kw=kw)
+    stats["keyword_unique"] = kw_newly
+
+    stats["hybrid_unique"] = len(seen)
     reports = sorted(seen.values(), key=lambda r: r.get("pubTime", 0), reverse=True)[:limit]
-    stats = {"raw": raw_count, "recent_24h": recent_count, "deduped": len(reports)}
+    stats["deduped"] = len(reports)
     return reports, stats
 
 
@@ -280,6 +360,33 @@ def _fetch_detail_cli(
         "content": content,
         "summary_html": best_summary,
     }
+
+
+def _select_detail_keywords(report: dict[str, Any]) -> list[str]:
+    """为 paragraph API 选择非空 keyword，带 fallback 链（改动4）。
+
+    顺序：matched_keywords（真实词）→ industryName 拆分 → 标题中文词 → DETAIL_FALLBACK_KEYWORDS。
+    保证返回非空列表（最多 2 个），避免 paragraph 空关键词触发 auth 错误。
+    """
+    # 1. 已命中的真实关键词
+    kws = [k for k in (report.get("matched_keywords") or []) if k]
+    if kws:
+        return kws[:2]
+    # 2. industryName 拆分（如 "电子设备/基础化工" → ["电子设备", "基础化工"]）
+    industry = remove_nul_bytes(report.get("industryName") or "")
+    if industry:
+        parts = [p.strip() for p in re.split(r"[、,，/\s]+", industry) if p.strip()]
+        if parts:
+            return parts[:2]
+    # 3. 标题中提取中文词（2~6 字，去重保序）
+    title = remove_nul_bytes(report.get("title") or "")
+    title_words = re.findall(r"[\u4e00-\u9fa5]{2,6}", title)
+    if title_words:
+        seen_w: set[str] = set()
+        uniq = [w for w in title_words if not (w in seen_w or seen_w.add(w))]
+        return uniq[:2]
+    # 4. 兜底（DETAIL_FALLBACK_KEYWORDS 永远非空）
+    return DETAIL_FALLBACK_KEYWORDS[:2]
 
 
 # ── 入库（保留不变）─────────────────────────────────────────────────────
@@ -367,19 +474,21 @@ def _save_report(conn, report: dict[str, Any], detail: dict[str, Any] | None) ->
 # ── 主入口 ──────────────────────────────────────────────────────────────
 
 
-def run(limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
-    """主入口：通过 fxbaogao CLI 搜索 + 获取详情 + 入库。"""
-    logger.info("发现报告爬虫启动 limit=%s dry_run=%s", limit, dry_run)
+def run(limit: int = 180, dry_run: bool = False) -> dict[str, Any]:
+    """主入口：HYBRID 三段式搜索 + paragraph 详情 + 入库。"""
+    logger.info("发现报告爬虫启动（HYBRID）limit=%s dry_run=%s", limit, dry_run)
 
-    # 1. 搜索报告列表（API 侧 last1day 粗过滤 + 代码侧严格 24h 精确过滤）
+    # 1. HYBRID 三段式搜索（空词全局 + 机构轮询 + 关键词补充）
     now_ts = time.time()
-    reports, list_stats = _fetch_report_list_cli(SEARCH_KEYWORDS, limit, now_ts=now_ts)
+    reports, list_stats = _fetch_report_list_cli(limit, now_ts=now_ts)
     logger.info(
-        "关键词数 keyword_count=%d；原始 %d 篇 → 24h 内 %d 篇 → 去重后 %d 篇",
-        len(SEARCH_KEYWORDS),
-        list_stats["raw"],
-        list_stats["recent_24h"],
-        list_stats["deduped"],
+        "HYBRID 抓取: empty(raw=%d,unique=%d) org(raw=%d,unique=%d,active=%d,zero=%d) "
+        "kw(raw=%d,unique=%d) → hybrid_unique=%d, deduped=%d",
+        list_stats["empty_raw"], list_stats["empty_unique"],
+        list_stats["org_raw"], list_stats["org_unique"],
+        list_stats["active_orgs"], list_stats["zero_orgs"],
+        list_stats["keyword_raw"], list_stats["keyword_unique"],
+        list_stats["hybrid_unique"], list_stats["deduped"],
     )
     if not reports:
         return {"status": "empty", "total": 0, "saved": 0}
@@ -419,8 +528,7 @@ def run(limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
         if idx % 10 == 0:
             logger.info("进度: %d/%d", idx + 1, len(reports))
         search_paras = report.get("paragraphs")  # from search results
-        matched_keywords = report.get("matched_keywords") or SEARCH_KEYWORDS
-        detail_keywords = matched_keywords[:2]
+        detail_keywords = _select_detail_keywords(report)  # fallback 链保证非空（改动4）
         paragraph_keyword_calls += len(detail_keywords)
         detail = _fetch_detail_cli(doc_id, detail_keywords, search_paragraphs=search_paras)
         details[doc_id] = detail
@@ -449,12 +557,14 @@ def run(limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
             content_len = len(detail.get("content", "")) if detail else 0
             has_summary = bool(detail and detail.get("summary_html"))
             status = "正文" if content_len > 200 else ("摘要" if has_summary else "跳过")
+            sources = ",".join(report.get("matched_sources") or [])
             logger.info(
-                "  [%s] %s | %s | %s字",
+                "  [%s] %s | %s | %s字 | src=%s",
                 status,
                 (report.get("orgName") or "")[:15],
                 (report.get("title") or "")[:50],
                 content_len if content_len > 200 else (len(detail.get("summary_html", "")) if detail else 0),
+                sources,
             )
         saved = sum(
             1
@@ -463,6 +573,11 @@ def run(limit: int = 50, dry_run: bool = False) -> dict[str, Any]:
             and (d.get("content") or d.get("summary_html"))
         )
 
+    if total_reports > 0 and saved == 0:
+        logger.warning(
+            "⚠️ HYBRID 抓取到 %d 篇报告但 0 篇入库，请检查 detail/paragraph API 是否异常或 content 全空",
+            total_reports,
+        )
     result = {
         "status": "success",
         "total": total_reports,
@@ -478,7 +593,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="发现报告爬虫")
-    parser.add_argument("--limit", type=int, default=50, help="最大篇数")
+    parser.add_argument("--limit", type=int, default=180, help="最大篇数")
     parser.add_argument("--dry-run", action="store_true", help="预览不写库")
     parser.add_argument("--date", help="指定日期 YYYY-MM-DD（默认今天）")
     args = parser.parse_args()
