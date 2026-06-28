@@ -148,6 +148,9 @@ profiles/*/home/
 
 # SupremeFormless evening report 产出（不入库，历史已清理）
 skills/SupremeFormless/public/evening_report/
+# stop_loss_config.json 是 backtest 运行态产物（每次回测更新 updated_at/suggestion_report
+# 路径，参数本身不变），入库会持续污染 commit 历史，改为本地运行态文件
+skills/SupremeFormless/config/stop_loss_config.json
 
 # Dependency and build products
 /lsp/
