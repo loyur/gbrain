@@ -107,7 +107,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-root", default=str(OUTPUT_ROOT), help="Output root directory")
     parser.add_argument("--chunk-size", type=int, default=8, help="Maximum rows per lossless markdown/jsonl part")
     parser.add_argument("--chunk-max-bytes", type=int, default=45000, help="Soft max bytes per markdown part")
-    parser.add_argument("--triage", action="store_true", help="Run xunfei triage for Xuanwu follow-up (replaced localmodel-triage)")
+    parser.add_argument("--triage", action="store_true", help="Run LLM triage (glm-4.7 via xunfei skill shim) for Xuanwu follow-up")
     parser.add_argument("--localmodel-triage", dest="triage", action="store_true", help=argparse.SUPPRESS)  # backward compat alias
     parser.add_argument("--triage-max-items", type=int, default=25, help="Maximum items included in triage input")
     parser.add_argument("--triage-max-tokens", type=int, default=2048, help="Max output tokens for triage")
@@ -396,7 +396,7 @@ def render_xunfei_triage_input(pack: dict[str, Any], max_items: int) -> str:
             break
 
     lines = [
-        f"# Xuanwu daily triage input (xunfei) {pack['date']} {pack['window']}",
+        f"# Xuanwu daily triage input (glm-4.7) {pack['date']} {pack['window']}",
         "",
         "只做候选提取和路由建议；不要写最终 Wiki 正文。",
         "",

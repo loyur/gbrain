@@ -21,7 +21,7 @@ def _clear_route_env(monkeypatch) -> None:
 def test_default_semantic_routes_use_requested_models(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
 
-    assert llm_config.get_llm_route_chain("basic_compile") == ["xunfei/astron-code-latest"]
+    assert llm_config.get_llm_route_chain("basic_compile") == ["zai/glm-4.7"]
     assert llm_config.get_llm_route_chain("final_compile") == ["deepseek/deepseek-v4-flash"]
     assert llm_config.get_llm_route_chain("sentiment") == ["deepseek/deepseek-v4-flash"]
 
@@ -56,9 +56,9 @@ def test_call_llm_uses_route_chain(monkeypatch) -> None:
     result = llm_config.call_llm("hello", route="basic_compile")
 
     assert result["ok"] is True
-    assert result["content"] == "xunfei/astron-code-latest"
-    assert result["model"] == "xunfei/astron-code-latest"
-    assert seen == ["xunfei/astron-code-latest"]
+    assert result["content"] == "zai/glm-4.7"
+    assert result["model"] == "zai/glm-4.7"
+    assert seen == ["zai/glm-4.7"]
 
 
 def test_explicit_model_overrides_route(monkeypatch) -> None:
@@ -92,6 +92,6 @@ def test_positional_timeout_callers_remain_compatible(monkeypatch) -> None:
     result = llm_config.call_llm("hello", "", 128, 0.1, None, 7)
 
     assert result["ok"] is True
-    assert result["content"] == "xunfei/astron-code-latest"
-    assert result["model"] == "xunfei/astron-code-latest"
-    assert seen == [("xunfei/astron-code-latest", 7)]
+    assert result["content"] == "zai/glm-4.7"
+    assert result["model"] == "zai/glm-4.7"
+    assert seen == [("zai/glm-4.7", 7)]

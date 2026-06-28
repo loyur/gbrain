@@ -22,7 +22,7 @@ LOCK_ROOT = WORKSPACE_ROOT / "run/locks"
 VALID_DOMAINS = ("ai", "finance", "reading")
 VALID_TIERS = ("parallel", "high")
 TIER_RANK = {"parallel": 0, "high": 1}
-# Top N% hardest jobs go to 玄武 (DeepSeek); rest goes to Xunfei+OpenRouter parallel
+# Top N% hardest jobs go to 玄武 (DeepSeek); rest goes to GLM (glm-4.7) parallel
 HIGH_TIER_PERCENT = 10
 # Absolute score floor for high tier: a job in the top N% is only routed to the
 # (slower, costlier) 玄武 tier when its difficulty score is at least this high.
@@ -56,25 +56,15 @@ class TierConfig:
 
 TIERS: dict[str, TierConfig] = {
     "parallel": TierConfig(
-        label="xunfei-fallback",
-        model_chain="xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash",
+        label="glm",
+        # 中低难度只走 glm-4.7（deepseek 不再参与竞速，避免抢高难度配额）。
+        model_chain="zai/glm-4.7",
         max_jobs=6,
         timeout_seconds=2400,
-        # Race all three models in parallel and take the first successful result.
-        # Why: the chain is normally serial (call_with_fallback), so a slow
-        # primary blocks every job. Observed 2026-06-25: xunfei avg 34s/job vs
-        # deepseek 8s/job, both 100% success — racing avoids waiting on the
-        # slow one. Same model set as the serial chain, so quality is
-        # equivalent (any successful result is accepted); only latency improves.
-        parallel_models=(
-            "xunfei/astron-code-latest",
-            "zai/glm-4.7",
-            "deepseek/deepseek-v4-flash",
-        ),
-        parallel_timeout_seconds=240,
     ),
     "high": TierConfig(
-        label="xuanwu-deepseek",
+        label="deepseek",
+        # 高难度走 deepseek-v4-flash。
         model_chain="deepseek/deepseek-v4-flash",
         max_jobs=2,
         timeout_seconds=2400,
@@ -315,7 +305,7 @@ def classify_jobs_batch_with_xunfei(
     """Batch-classify job groups into 2 tiers: parallel (90%) or high (10%).
 
     Scores all groups by difficulty, routes top HIGH_TIER_PERCENT% to high tier
-    (玄武 DeepSeek), and the rest to parallel tier (Xunfei + OpenRouter).
+    (玄武 DeepSeek), and the rest to parallel tier (GLM glm-4.7).
     """
     if not job_groups:
         return []
@@ -568,7 +558,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tiers", type=parse_tiers, default=list(VALID_TIERS))
     parser.add_argument("--since", help="ISO8601 lower bound for source mtime")
     parser.add_argument("--scan-timeout-seconds", type=int, default=300)
-    parser.add_argument("--max-parallel", type=int, help="Max jobs for parallel tier (Xunfei+OpenRouter)")
+    parser.add_argument("--max-parallel", type=int, help="Max jobs for parallel tier (GLM glm-4.7)")
     parser.add_argument("--max-high", type=int, help="Max jobs for high tier (玄武 DeepSeek)")
     parser.add_argument("--parallelism", type=int, default=3)
     parser.add_argument("--include-note", dest="include_note", action="store_true", default=True)

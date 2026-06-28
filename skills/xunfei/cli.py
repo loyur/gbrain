@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""CLI entry point for xunfei skill — 讯飞 Astron Code remote model.
+"""CLI entry point for xunfei skill — 已迁移到 glm-4.7（讯飞 key 到期不续费）。
+
+入口名 `skills.xunfei.cli` 保留不变（daily_info_preprocess 等历史调用方依赖它），
+但内部实际调用 glm-4.7（zai coding endpoint），不再访问讯飞 maas-coding-api。
 
 Usage:
     python3 -m skills.xunfei.cli --text "你好" --dry-run
@@ -20,11 +23,13 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.xunfei.runtime import main as runtime_main  # noqa: E402
 
-# Inline model config (mirrors registry.json models.xunfei)
+# Model config — 已从讯飞 astron-code-latest 迁移到 glm-4.7 (zai coding endpoint)。
+# api_key 优先用 GLM_API_KEY，兼容 ZHIPU_API_KEY / ZHIPUAI_API_KEY。
 MODEL_INFO = {
-    "alias": "astron-code-latest",
-    "endpoint": "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2",
-    "api_key_env": "XUNFEI_API_KEY",
+    "alias": "glm-4.7",
+    "endpoint": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "api_key_env": "GLM_API_KEY",
+    "api_key_fallback_envs": ("ZHIPU_API_KEY", "ZHIPUAI_API_KEY"),
     "max_tokens": 32768,
     "request_timeout_seconds": 120,
     "temperature": 0,

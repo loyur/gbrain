@@ -2,6 +2,10 @@ model:
   provider: opencode-go
   default: deepseek-v4-flash
   max_tokens: 32768
+  fallback_model:
+    provider: zai
+    model: glm-5-turbo
+    max_tokens: 131072
 providers:
   zai:
     name: zai
@@ -41,16 +45,6 @@ providers:
     models:
       MiniMax-M3:
         context_length: 1000000
-        max_output_tokens: 32768
-  xunfei:
-    name: xunfei
-    api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
-    key_env: XUNFEI_API_KEY
-    transport: chat_completions
-    default_model: astron-code-latest
-    models:
-      astron-code-latest:
-        context_length: 131072
         max_output_tokens: 32768
   ollama:
     name: ollama
@@ -633,7 +627,7 @@ streaming:
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: ' ▉'
+  cursor: " \u2589"
   fresh_final_after_seconds: 60.0
 sessions:
   auto_prune: false

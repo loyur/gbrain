@@ -48,8 +48,9 @@ TIERS: dict[str, TierConfig] = {
         inter_file_delay=0.3,
     ),
     "medium": TierConfig(
-        label="xunfei",
-        model_chain="xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash",
+        label="glm",
+        # 中低难度只走 glm-4.7。
+        model_chain="zai/glm-4.7",
         max_jobs_per_domain=2,
         workers=1,
         batch_size=1,

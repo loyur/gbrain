@@ -104,7 +104,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Skip score-based shard difficulty routing (all shards use default chain)")
     p.add_argument("--no-xunfei", dest="no_difficulty_routing", action="store_true",
                    help=argparse.SUPPRESS)  # legacy alias for --no-difficulty-routing
-    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: xunfei/astron-code-latest)")
+    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: zai/glm-4.7)")
     p.add_argument("--medium-model", default=None, help="Model for medium shards (default: zai/glm-4.7)")
     p.add_argument("--hard-model", default="deepseek/deepseek-v4-flash", help="Model for hard shards")
     # batched mode arguments
@@ -595,7 +595,7 @@ def format_items_for_llm(items: list[dict]) -> str:
 
 # ── batched compile ──────────────────────────────────────────────────────────
 
-# Top N% hardest shards → glm-4.7; rest → Xunfei Astron Code (thinking OFF, ~2.6s/job)
+# Top N% hardest shards → glm-4.7; rest → glm-4.7 (parallel tier, fallback chain)
 # DeepSeek is only used as fallback via the built-in fallback chain, never as a direct model.
 _HIGH_TIER_PERCENT = 10
 _OWNER_AGENT = "xuanwu"
@@ -605,12 +605,12 @@ def classify_shards_difficulty(
     shards: list[SourceShard],
     target_date: str,
     simple_model: str | None = None,
-    hard_model: str = "zai/glm-4.7",
+    hard_model: str = "deepseek/deepseek-v4-flash",
 ) -> list[dict]:
     """Score shards by difficulty and return model assignments.
 
-    Top 10% hardest → hard_model (glm-4.7; fallback chain applies via call_llm_str).
-    Remaining 90% → None (uses call_parallel: Xunfei + OpenRouter race).
+    Top 10% hardest → hard_model (deepseek-v4-flash; 高难度走 deepseek).
+    Remaining 90% → None (中低难度走默认 chain: glm-4.7).
 
     Returns a list of dicts matching shards order:
         {"model": str|None, "tier": "parallel"|"high"}
@@ -632,7 +632,7 @@ def classify_shards_difficulty(
 
     scored.sort(key=lambda x: x[1], reverse=True)
 
-    # Top HIGH_TIER_PERCENT% → hard (玄武), rest → parallel (Xunfei+OpenRouter)
+    # Top HIGH_TIER_PERCENT% → hard (玄武), rest → parallel (glm-4.7 default chain)
     high_count = max(1, int(len(scored) * _HIGH_TIER_PERCENT / 100))
     assignments: list[dict] = [{"model": None, "tier": "parallel"}] * len(shards)
     for idx, _diff in scored[:high_count]:
@@ -650,7 +650,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
     """Compile a single shard via LLM.
 
     ``model`` can be one of:
-      - ``None`` → uses ``xunfei/astron-code-latest`` (fallback chain applies via call_llm_str).
+      - ``None`` → uses default chain ``zai/glm-4.7 → deepseek`` (fallback applies via call_llm_str).
       - A specific model string (e.g. ``zai/glm-4.7`` or ``deepseek/deepseek-v4-flash``).
     """
     from skills.rainevo.core.llm_config import call_llm_str
@@ -662,7 +662,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
         f"{text}"
     )
 
-    model_label = model or "default_chain(xunfei→glm-4.7→deepseek)"
+    model_label = model or "default_chain(glm-4.7→deepseek)"
     print(f"[daily_info_compile] Compiling shard {shard.batch_name}/{shard.source_key}/{shard.shard_no} "
           f"({len(shard.items)} items, {len(text)} chars) model={model_label}", file=sys.stderr)
 
@@ -871,7 +871,7 @@ def main_batched(args: argparse.Namespace) -> int:
         "batches": {},
     }
 
-    # 3a. Score-based routing: top 10% hardest → 玄武, 90% → Xunfei+OpenRouter parallel
+    # 3a. Score-based routing: top 10% hardest → 玄武, 90% → glm-4.7 parallel (default chain)
     all_shards = [s for b in batches for s in b.shards]
     shard_assignments: list[dict] | None = None
     if not args.no_difficulty_routing and all_shards:
@@ -890,7 +890,7 @@ def main_batched(args: argparse.Namespace) -> int:
         for shard in batch.shards:
             assignment = shard_assignments[shard_idx] if shard_assignments else {"model": None, "tier": "parallel"}
             shard_idx += 1
-            # parallel tier → None (defaults to Xunfei Astron Code, thinking OFF, ~2.6s/job)
+            # parallel tier → None (defaults to glm-4.7 chain, fallback to deepseek)
             # high tier → hard_model (玄武 DeepSeek, top 10% hardest)
             model_call = assignment["model"]  # None for parallel, "deepseek/..." for high
             try:

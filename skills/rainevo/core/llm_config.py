@@ -5,7 +5,7 @@ LLM Config — Unified LLM calling interface for rainevo.
 Provides call_llm() and call_llm_str() used by wiki_manager and
 other rainevo modules.
 
-Default model chain: xunfei/astron-code-latest → zai/glm-4.7 → deepseek/deepseek-v4-flash (serial fallback).
+Default model chain: zai/glm-4.7 → deepseek/deepseek-v4-flash (serial fallback).
 
 Retry mechanism (v2):
   - call_llm() now includes transparent retry with exponential backoff + jitter.
@@ -31,7 +31,7 @@ LOGGER = logging.getLogger("llm_config")
 
 # ── Default Configuration ─────────────────────────────────────────────────────
 
-_DEFAULT_MODEL = "xunfei/astron-code-latest"
+_DEFAULT_MODEL = "zai/glm-4.7"
 _OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
 _ZAI_GLM47_MODEL = "zai/glm-4.7"
 _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
@@ -323,8 +323,6 @@ def _call_openai_compatible_llm(
     # 为推理模型关闭 thinking 模式，避免思考过程消耗输出 token。
     if "deepseek" in model_id.lower():
         payload["thinking"] = {"type": "disabled"}
-    if "xunfei" in provider.lower() or "astron" in model_id.lower():
-        payload["enable_thinking"] = False
     if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
@@ -536,12 +534,11 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
     return list(_FALLBACK_CHAIN)
 
 
-# Fallback chain: Xunfei → GLM-4.7 → DeepSeek.
+# Fallback chain: GLM-4.7 → DeepSeek.
 # OpenRouter free models all produce English output — excluded from Chinese wiki compilation.
 # Do not include wiki-local here; local 27B is limited to explicit preflight/draft helpers.
 _FALLBACK_CHAIN = _env_fallback_chain() or [
-    _DEFAULT_MODEL,           # xunfei/astron-code-latest (thinking OFF, ~2.6s/job)
-    _ZAI_GLM47_MODEL,        # zai/glm-4.7
+    _ZAI_GLM47_MODEL,         # zai/glm-4.7 (default primary)
     _DEEPSEEK_FALLBACK_MODEL, # deepseek/deepseek-v4-flash
 ]
 

@@ -250,7 +250,7 @@ def _setup_batch_environment() -> dict[str, str]:
     """
     original = {}
 
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "xunfei").strip()
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
 
     if batch_backend:
@@ -298,7 +298,7 @@ def preprocess_item_with_fallback(
 
     Returns (success, error_message).
     """
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "xunfei").strip()
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
     default_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "llama")
 

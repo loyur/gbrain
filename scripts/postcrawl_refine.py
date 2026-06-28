@@ -33,6 +33,11 @@ def find_workspace_root(start: Path) -> Path:
     raise RuntimeError(f"无法定位 workspace root: {start}")
 
 WORKSPACE_ROOT = find_workspace_root(Path(__file__).resolve())
+
+# GLM coding-plan 统一 endpoint（glm-5.2 / glm-4.7 / glm-5-turbo 共用同一 coding plan）。
+# 所有 GLM 调用方应统一用此 base_url + .env 的 GLM_API_KEY，不再各自硬编码或读 auth.json。
+_GLM_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+
 MACRAW_ROOT = WORKSPACE_ROOT / "skills" / "rainevo" / "memory" / "macraw"
 MARKER_FILE = WORKSPACE_ROOT / "state" / "refine" / "marker.json"
 LOCK_FILE = Path("/tmp/hermes-postcrawl-refine.lock")
@@ -540,20 +545,16 @@ def _probe_provider(
 # ── Provider Credential Helpers ─────────────────────────────────────────────────
 
 def _get_glm_credential() -> tuple[str, str] | None:
-    """Get GLM coding-plan (base_url, token) from auth.json credential_pool.zai."""
-    auth_path = WORKSPACE_ROOT / "auth.json"
-    if not auth_path.exists():
+    """Get GLM coding-plan (base_url, api_key).
+
+    所有 GLM 模型（glm-5.2 / glm-4.7 / glm-5-turbo）共用同一个 coding plan，
+    因此统一用 config.yaml zai provider 的 base_url + .env 的 GLM_API_KEY，
+    不再单独从 auth.json credential_pool 读取（与 cron / xunfei / zhipu_vl 等一致）。
+    """
+    api_key = _load_env_var("GLM_API_KEY") or ""
+    if not api_key:
         return None
-    try:
-        auth_data = json.loads(auth_path.read_text())
-        for cred in auth_data.get("credential_pool", {}).get("zai", []):
-            token = cred.get("access_token")
-            base = cred.get("base_url", "")
-            if token and "open.bigmodel.cn" in base:
-                return base, token
-    except (json.JSONDecodeError, OSError):
-        pass
-    return None
+    return _GLM_BASE_URL, api_key
 
 
 def _get_deepseek_credential() -> tuple[str, str]:
@@ -561,12 +562,6 @@ def _get_deepseek_credential() -> tuple[str, str]:
     api_key = _load_env_var("DEEPSEEK_API_KEY") or ""
     base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
     return base_url, api_key
-
-
-def _get_xunfei_credential() -> tuple[str, str]:
-    """Get (base_url, api_key) for Xunfei from env."""
-    api_key = _load_env_var("XUNFEI_API_KEY") or ""
-    return "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2", api_key
 
 
 # ── Provider Healthcheck ────────────────────────────────────────────────────────
@@ -587,7 +582,6 @@ def run_provider_healthcheck() -> dict:
 
     Never includes tokens or keys in the output.
     Criteria for 'ok': HTTP 2xx AND content non-empty.
-    Xunfei uses a long-summary smoke test to avoid OK-only false positives.
     """
     health: dict[str, dict] = {}
 
@@ -615,32 +609,6 @@ def run_provider_healthcheck() -> dict:
         }
     else:
         health["deepseek"] = {"status": "no_key", "http_status": 0, "content_len": 0}
-
-    # ── Xunfei (long-summary smoke) ──
-    xf_base, xf_key = _get_xunfei_credential()
-    if xf_key:
-        r = _probe_provider(
-            xf_base, xf_key, "astron-code-latest",
-            _HEALTH_SMOKE_LONG, _SUMMARY_SYSTEM,
-            max_tokens=1200, temperature=0.3, timeout=30,
-        )
-        if r["ok"]:
-            status = "ok"
-        elif r["error"] == "timeout":
-            status = "timeout"
-        else:
-            status = "error"
-        health["xunfei"] = {
-            "status": status,
-            "http_status": r["http_status"],
-            "content_len": len(r["content"]) if r["content"] else 0,
-            "reasoning_len": len(r["reasoning_content"]) if r["reasoning_content"] else 0,
-            "finish_reason": r["finish_reason"],
-            "elapsed_ms": r["elapsed_ms"],
-            "error": r["error"],
-        }
-    else:
-        health["xunfei"] = {"status": "no_key", "http_status": 0, "content_len": 0}
 
     # ── GLM/ZAI (coding endpoint, raw glm-4.7) ──
     glm_cred = _get_glm_credential()
@@ -763,7 +731,7 @@ def call_llm_summary(
     """Call LLM summary with model routing based on difficulty.
 
     - "skip_llm": 从 llm_preprocess 取 summary，不调 API
-    - "easy":     调 讯飞 astron-code-latest (max_tokens=1200)
+    - "easy":     调 glm-4.7（coding endpoint, max_tokens=1200）
     - "medium":   调 glm-4.7（coding endpoint, max_tokens=1200, 无 reasoning_effort）
     - "hard":     调 deepseek-v4-flash (thinking:disabled)
     - fallback:   任意模型失败 → deepseek non-thinking
@@ -853,18 +821,19 @@ def call_llm_summary(
             if result:
                 return result
 
-    # ── easy: 讯飞 astron-code-latest ──
+    # ── easy: glm-4.7 via zai coding plan ──
     if difficulty == "easy":
-        xf_base, xf_key = _get_xunfei_credential()
-        if xf_key:
+        glm_cred = _get_glm_credential()
+        if glm_cred:
+            glm_base, glm_token = glm_cred
             result = _try_provider(
-                "xunfei", xf_base, xf_key, "astron-code-latest",
+                "glm47", glm_base, glm_token, "glm-4.7",
                 max_tokens=1200, timeout=30,
             )
             if result:
                 return result
         else:
-            logger.warning("XUNFEI_API_KEY not found, falling back to deepseek")
+            logger.warning("GLM credential not found, falling back to deepseek")
 
     # ── hard/fallback: deepseek-v4-flash (non-thinking) ──
     ds_base, ds_key = _get_deepseek_credential()

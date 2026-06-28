@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""讯飞 Astron Code 远程模型模块 — OpenAI 兼容 API。
+"""glm-4.7 远程模型模块 — OpenAI 兼容 API（zai coding endpoint）。
 
-模型行为：astron-code-latest 始终先产生 reasoning_content（思考链），
-再产生 content（最终回答）。需确保 max_tokens 足够容纳两者。
-WIKI 编译主力模型，thinking 默认 OFF（不显式传 thinking 参数，
-由 runtime 直接取 content 字段；reasoning 仅作诊断输出）。
+历史：本模块原为讯飞 Astron Code 封装（astron-code-latest）。讯飞 key 到期不续费后，
+已迁移到 glm-4.7（智谱 zai coding plan）。入口名 skills.xunfei 保留不变（历史调用方
+依赖），内部 endpoint/model 已全部指向 glm-4.7。
 
-Base URL: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
-Model:    astron-code-latest
+Base URL: https://open.bigmodel.cn/api/coding/paas/v4
+Model:    glm-4.7
 """
 
 from __future__ import annotations
@@ -23,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_BASE_URL = "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2"
-DEFAULT_MODEL = "astron-code-latest"
+DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+DEFAULT_MODEL = "glm-4.7"
 DEFAULT_MAX_TOKENS = 32768
 
 
@@ -127,7 +126,7 @@ def _call_chat(
 
 
 def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
-    parser = argparse.ArgumentParser(description="Run 讯飞 Astron Code remote model")
+    parser = argparse.ArgumentParser(description="Run glm-4.7 remote model (via xunfei skill shim)")
     parser.add_argument("--text", default="", help="Input text")
     parser.add_argument("--file", help="Input file path")
     parser.add_argument("--title", default="", help="Optional title prefix")
@@ -161,9 +160,18 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
         }
     else:
         base_url = str(model_info.get("endpoint") or DEFAULT_BASE_URL)
-        api_key = str(model_info.get("api_key") or os.environ.get("XUNFEI_API_KEY", ""))
+        # api_key 优先用主 env，再按 fallback envs 顺序找
+        api_key = str(model_info.get("api_key") or "")
         if not api_key:
-            raise RuntimeError("XUNFEI_API_KEY not set in env or model_info")
+            primary_env = str(model_info.get("api_key_env") or "GLM_API_KEY")
+            api_key = os.environ.get(primary_env, "")
+            if not api_key:
+                for fb_env in model_info.get("api_key_fallback_envs", ()) or ():
+                    api_key = os.environ.get(fb_env, "")
+                    if api_key:
+                        break
+        if not api_key:
+            raise RuntimeError("GLM_API_KEY (or ZHIPU_API_KEY) not set in env or model_info")
         model = str(model_info.get("alias") or DEFAULT_MODEL)
         result = _call_chat(
             base_url, api_key, model, args.system_prompt, user_input,
