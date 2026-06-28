@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Weekly memory promotion: recent mid-term.md -> MEMORY.md"""
+import hashlib
 import json
 import os
 import re
@@ -13,6 +14,17 @@ LONG_TERM_FILE = WORKSPACE / "MEMORY.md"
 EVENTS_FILE = MEMORY_DIR / "events.jsonl"
 
 KEYWORDS = ("完成", "已完成", "决策", "决定", "结论", "DONE", "[x]", "✅")
+
+
+def _fingerprint(text: str) -> str:
+    """归一化文本指纹：去掉首部 markdown 列表标记和多余空白后取 sha1。
+
+    用于无 memory_id 记录的二级去重 —— mid-term.md 多用「## 失败记录 | date」头，
+    没有内嵌 memory_id，单靠 memory_id 无法去重，每周会重复 promote 同一条记录。
+    """
+    normalized = re.sub(r"^[-*]\s*", "", text.strip())
+    normalized = re.sub(r"\s+", " ", normalized).lower()
+    return hashlib.sha1(normalized.encode("utf-8")).hexdigest()
 
 
 def load_events():
@@ -47,6 +59,14 @@ def main():
         for e in events
         if e.get("event_type") == "promote" and e.get("promoted_to") == "MEMORY"
     }
+    # 文本指纹二级去重：无 memory_id 的记录（mid-term.md 多用「## 失败记录 | date」
+    # 头，没有 memory_id）靠 memory_id 永远去不了重，每周重复 promote。收集已 promote
+    # 记录的 normalized 文本做 fallback key。
+    promoted_texts = {
+        _fingerprint(e.get("text", ""))
+        for e in events
+        if e.get("event_type") == "promote" and e.get("promoted_to") == "MEMORY"
+    }
 
     collected = []
     current_date = None
@@ -67,9 +87,12 @@ def main():
             continue
         match = re.search(r"memory_id:\s*([^;\s]+)", line)
         memory_id = match.group(1) if match else None
+        cleaned = re.sub(r"\s*<!--.*?-->\s*", "", line).strip()
+        # 双 key 去重：memory_id 命中 → 跳过；否则用文本指纹兜底（覆盖无 id 的记录）
         if memory_id and memory_id in promoted_ids:
             continue
-        cleaned = re.sub(r"\s*<!--.*?-->\s*", "", line).strip()
+        if _fingerprint(cleaned) in promoted_texts:
+            continue
         collected.append((memory_id, current_date.strftime('%Y-%m-%d') if current_date else None, cleaned))
 
     if not collected:
