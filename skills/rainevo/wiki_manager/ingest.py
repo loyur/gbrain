@@ -261,17 +261,88 @@ def _infer_domain(content: str, filename: str) -> str:
     return max(scores, key=lambda d: scores[d])
 
 
+# finance domain 下稳定大类的 category 候选（供 LLM 分类选择）
+_FINANCE_CATEGORIES: tuple[str, ...] = (
+    "市场热点", "个股分析", "宏观分析", "其他新闻", "每日信息汇总",
+    "AI算力", "新能源", "消费医药", "高端制造", "周期行业",
+    "金融地产", "方法论", "投资复盘", "交易规则",
+)
+_AI_CATEGORIES: tuple[str, ...] = (
+    "AI基础设施", "记忆系统", "AI技术与模型", "Agent运行经验", "其他",
+)
+_READING_CATEGORIES: tuple[str, ...] = ("书评", "人文", "历史", "哲学", "其他")
+
+# domain → category 候选映射
+_DOMAIN_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "finance": _FINANCE_CATEGORIES,
+    "ai": _AI_CATEGORIES,
+    "reading": _READING_CATEGORIES,
+}
+
+
+def _classify_content(
+    content: str,
+    filename: str = "",
+    stock_info: dict[str, str] | None = None,
+) -> tuple[str, str]:
+    """根据内容智能推断 domain 和 category（ingest_file 与 weixin_intake 共用）。
+
+    分类策略：
+    1. 先用 _DOMAIN_KEYWORDS 做关键词快速匹配得到 domain；
+    2. domain=finance 且能提取到 stock_code → category=个股分析；
+    3. 否则按内容关键词在稳定大类里挑一个，兜底为 该 domain 的默认 category。
+
+    Returns:
+        (domain, category)
+    """
+    stock_info = stock_info or {}
+    domain = _infer_domain(content, filename)
+
+    # 有明确个股 → 个股分析
+    if stock_info.get("stock_code") and domain == "finance":
+        return domain, "个股分析"
+
+    # 各 domain 的兜底 category
+    fallback_category = {
+        "finance": "每日信息汇总",
+        "ai": "其他",
+        "reading": "其他",
+        "general": "每日信息汇总",
+    }
+    if domain == "general":
+        # 关键词匹配不到时，统一落到 finance/每日信息汇总（与历史行为一致）
+        return "finance", fallback_category["finance"]
+
+    # finance 进一步细分
+    if domain == "finance":
+        head = f"{filename} {content[:1500]}"
+        if any(kw in head for kw in ("宏观", "GDP", "CPI", "PMI", "利率", "汇率", "央行", "货币政策", "财政")):
+            return domain, "宏观分析"
+        # 市场面判断优先于行业判断（财经新闻常带技术词，但不能盖过市场属性）
+        if any(kw in head for kw in ("盘面", "涨停", "情绪", "热点", "复盘", "市场观察")):
+            return domain, "市场热点"
+        if any(kw in head for kw in ("AI算力", "算力", "光模块", "GPU", "液冷", "数据中心", "半导体", "芯片")):
+            return domain, "AI算力"
+        if any(kw in head for kw in ("新能源", "锂电", "光伏", "风电", "储能", "电动车", "充电桩")):
+            return domain, "新能源"
+
+    return domain, fallback_category.get(domain, "每日信息汇总")
+
+
 def _classify_file(
     filepath: Path,
     content: str,
     stock_info: dict[str, str],
 ) -> tuple[str, str]:
-    """推断 domain 和 category。
+    """推断 domain 和 category（ingest_inbound_file 专用，保持历史行为）。
 
-    微信入口要求入库的文件、图片、文档统一作为原始素材处理：
+    微信文件入口要求入库的文件、图片、文档统一作为原始素材处理：
     先完整写入 finance/raw/每日信息汇总/，再触发 wiki compile 编译到
     finance/compiled/每日信息汇总/。stock_info 只作为 frontmatter 辅助信息，
     不再改变 raw 落点。
+
+    注意：weixin_intake（链接/音频）走 _classify_content 做智能分类；
+    本函数维持文件入口的固定落点行为不变。
 
     Returns:
         (domain, category)

@@ -98,9 +98,12 @@ is the canonical source and curation layer.
 
 ## WeChat and Article Intake
 
-- WeChat article intake does not yet have a dedicated script (`scripts/wechat_article_to_wiki_raw.py` is referenced in older docs but was never implemented). Until such a script lands, ingest articles manually: fetch the article body, write it to `skills/rainevo/memory/macraw/<domain>/raw/` with YAML frontmatter (`sourceType: "wechat"`), then run `python3 -m skills.rainevo.cli wiki compile --domain <domain>` followed by `index --domain <domain> --incremental`.
+- 微信入站内容（链接/文档/音频）已由 `wiki_manager/weixin_intake.py` 实现自动入库，经 `weixin_intake_adapter.py` 旁路接入 `gateway/platforms/weixin.py` 消息入口（fire-and-forget，绝不阻塞微信主消息流）。收到的内容自动提取文本 → 智能分类（`_classify_content`）→ 写入 `macraw/<domain>/raw/<category>/` → 触发编译 → 索引到 Rainevo 记忆。
+- 三类输入处理：**链接**（从消息文本正则提取 URL → GLM web-reader / httpx 抓正文）；**文档**（.docx/.pdf/.xlsx/.txt → 复用 ingest.py 提取器）；**音频**（.mp3/.m4a/.wav 直接转写，.silk 先经 ffmpeg 转 wav → `transcription_tools.transcribe_audio`）。
+- 开关与白名单（`.env`）：`WEIXIN_INTAKE_ENABLED=1`（总开关，默认开）；`WEIXIN_INTAKE_WHITELIST_ONLY=1`（仅处理 `pairing/weixin-approved.json` 白名单内的 chat/sender，默认开）；`WEIXIN_INTAKE_COMPILE=1`（入库后自动触发编译，默认开）。白名单为空时全部拒绝（安全默认）。
+- 去重基于内容 hash（frontmatter `content_hash` 字段），同 URL/同文件不重复入库。
+- 手动测试入口：`python3 -m skills.rainevo.wiki_manager.weixin_intake <url>` 或 `--file <path>` / `--text <带URL的文本>`。
 - Crawled article HTML lives under `data/wechat_articles/`; use those as the raw source for manual ingestion.
-- Use `--fetch-only --json-output` (once an intake script exists) to inspect fetched article metadata/body without writing raw, compiling, or indexing.
 - Use `--compile --index` only when the article should enter the Wiki raw→compiled→memory path.
 - Prefer the canonical Rainevo index route after compilation: `python3 -m skills.rainevo.cli index --domain <domain> --incremental`.
 - For a single target article compile, create a bounded compile plan with `wiki compile --plan-only --run-id <id> --since <ISO8601>`, verify the plan contains only the intended raw file, then resume with `--max-jobs 1`.
