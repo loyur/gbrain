@@ -19,6 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from ._shared import (
+    AI_CATEGORIES,
+    FINANCE_CATEGORIES,
+    READING_CATEGORIES,
     WIKI_ROOT,
     WORKSPACE_ROOT,
     dump_markdown,
@@ -254,6 +257,111 @@ def _extract_stock_info(filename: str, content: str) -> dict[str, str]:
 # Step 3: 自动分类（domain / category）
 # ---------------------------------------------------------------------------
 
+def _weixin_llm_classify_enabled() -> bool:
+    """是否启用 LLM 分类（LLM 主，关键词兜底）。
+
+    仿 _shared.get_llm_route_enabled 模式：环境变量 WEIXIN_LLM_CLASSIFY=1/true/yes
+    开启，默认关闭。关闭时 _classify_content 完全走现有关键词逻辑（行为不变）。
+    """
+    val = os.environ.get("WEIXIN_LLM_CLASSIFY", "").strip().lower()
+    return val in ("1", "true", "yes")
+
+
+def _classify_content_llm(content: str, filename: str = "") -> tuple[str, str] | None:
+    """用 LLM 对内容做 domain/category 分类。
+
+    仿 llm_stages.llm_route_raw 骨架：加载 prompt 模板 → call_text 调 LLM →
+    _parse_json_response 解析 → allow-list 校验防幻觉。
+
+    Returns:
+        (domain, category) 成功且 category 合法；None 表示 LLM 失败/超时/返回非法
+        category，调用方应 fallback 到关键词分类。
+    """
+    # lazy import：避免模块加载时拖入 LLM 链（llm_adapter → llm_config → urllib/网络）
+    from .llm_adapter import call_text
+    from .llm_stages import _parse_json_response
+
+    # 各 domain 的合法 category allow-list（从 wiki_classification.yaml 热加载）
+    finance_cats = FINANCE_CATEGORIES
+    ai_cats = AI_CATEGORIES
+    reading_cats = READING_CATEGORIES
+
+    prompt_path = Path(__file__).parent / "prompts" / "stages" / "classify_weixin.md"
+    try:
+        template = prompt_path.read_text(encoding="utf-8")
+    except OSError:
+        LOGGER.warning("classify_weixin.md prompt 模板缺失，LLM 分类降级到关键词")
+        return None
+
+    # 占位符替换（仿 llm_stages._render_stage_prompt：不走 str.format，避免 JSON 花括号冲突）
+    def _fmt(cats: list[str]) -> str:
+        return ", ".join(cats) if cats else "（无）"
+
+    prompt_text = (
+        template
+        .replace("{source_ref}", filename or "（未知）")
+        .replace("{content_excerpt}", content[:2000])
+        .replace("{finance_categories}", _fmt(finance_cats))
+        .replace("{ai_categories}", _fmt(ai_cats))
+        .replace("{reading_categories}", _fmt(reading_cats))
+    )
+
+    try:
+        generated = call_text(
+            prompt_text,
+            max_tokens=300,
+            temperature=0.1,
+            route="basic_compile",
+        )
+    except Exception as e:  # noqa: BLE001 — fail-open，任何异常都 fallback 关键词
+        LOGGER.warning("LLM 分类调用失败，fallback 关键词: %s", e)
+        return None
+
+    if not generated.strip():
+        LOGGER.warning("LLM 分类返回空内容，fallback 关键词")
+        return None
+
+    try:
+        parsed = _parse_json_response(generated)
+    except Exception:  # noqa: BLE001
+        LOGGER.warning("LLM 分类返回无法解析，fallback 关键词: %s", generated[:200])
+        return None
+
+    if not isinstance(parsed, dict):
+        return None
+
+    domain = str(parsed.get("domain", "")).strip()
+    category = str(parsed.get("category", "")).strip()
+
+    # allow-list 校验（照抄 batch.py:648-667 防幻觉：LLM 可能返回非法 category）
+    valid_domains = {"finance", "ai", "reading", "other"}
+    if domain not in valid_domains or not category:
+        LOGGER.warning(
+            "LLM 分类返回非法 domain=%r 或空 category，fallback 关键词", domain
+        )
+        return None
+
+    # other 域无固定 category（归 finance 兜底，与关键词逻辑一致）
+    if domain == "other":
+        LOGGER.info("LLM 分类判定 other，fallback 关键词（保持 finance/每日信息汇总 兜底）")
+        return None
+
+    allow_list = {"finance": finance_cats, "ai": ai_cats, "reading": reading_cats}[domain]
+    if category not in allow_list:
+        LOGGER.warning(
+            "LLM 分类返回 category=%r 不在 %s 域 allow-list，fallback 关键词",
+            category, domain,
+        )
+        return None
+
+    confidence = str(parsed.get("confidence", "")).strip().lower()
+    LOGGER.info(
+        "LLM 分类: domain=%s category=%s confidence=%s reason=%s",
+        domain, category, confidence, str(parsed.get("reason", ""))[:100],
+    )
+    return domain, category
+
+
 def _infer_domain(content: str, filename: str) -> str:
     """根据内容关键词推断 domain。
 
@@ -281,10 +389,12 @@ def _classify_content(
 ) -> tuple[str, str]:
     """根据内容智能推断 domain 和 category（ingest_file 与 weixin_intake 共用）。
 
-    分类策略：
-    1. 先用 _DOMAIN_KEYWORDS 做关键词快速匹配得到 domain；
-    2. domain=finance 且能提取到 stock_code → category=个股分析；
-    3. 否则按内容关键词在稳定大类里挑一个，兜底为 该 domain 的默认 category。
+    分类策略（两级，LLM 主、关键词兜底）：
+    1. 若开启 WEIXIN_LLM_CLASSIFY，先调 LLM 分类（见 _classify_content_llm）；
+       LLM 失败/超时/返回非法 category → 自动 fallback 到关键词逻辑。
+    2. 关键词兜底：_DOMAIN_KEYWORDS 快速匹配 domain；
+       domain=finance 且能提取到 stock_code → category=个股分析；
+       否则按内容关键词在稳定大类里挑一个，兜底为该 domain 默认 category。
 
     Returns:
         (domain, category)
@@ -292,9 +402,16 @@ def _classify_content(
     stock_info = stock_info or {}
     domain = _infer_domain(content, filename)
 
-    # 有明确个股 → 个股分析
+    # 有明确个股 → 个股分析（事实判断，优先于 LLM，不进入 LLM 分支）
     if stock_info.get("stock_code") and domain == "finance":
         return domain, "个股分析"
+
+    # LLM 分类（开启时）：LLM 主，失败则 fallback 到下方关键词逻辑
+    if _weixin_llm_classify_enabled():
+        llm_result = _classify_content_llm(content, filename)
+        if llm_result is not None:
+            return llm_result
+        LOGGER.info("LLM 分类未命中，fallback 关键词分类")
 
     # 各 domain 的兜底 category（必须是 macwiki 合法分类 allow-list 内的值）
     fallback_category = {
