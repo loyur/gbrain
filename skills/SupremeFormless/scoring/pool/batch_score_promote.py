@@ -68,6 +68,7 @@ from skills.SupremeFormless.scoring.trending.trending_score import (
     upsert_pattern_score_records,
 )
 from skills.SupremeFormless.scoring.pnl.pnl_score import calc_pnl_score, get_conn as get_pnl_conn, put_conn as put_pnl_conn
+from skills.SupremeFormless.scoring.pnl.pnl_v2 import new_calc_pnl_score  # v2: 基于实际交易盈亏
 from skills.SupremeFormless.scoring.trending.bull_stock_analyzer import fetch_concept_map
 
 # === 向后兼容别名（继续接受英文输入，转换为数据库中文值）===

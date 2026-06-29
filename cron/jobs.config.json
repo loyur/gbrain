@@ -2167,6 +2167,40 @@
       "script": "cron/no_agent/scoring-feedback-loop.sh",
       "prompt": "no-agent script: 评分反馈闭环 — PnL校准回填 + 评分IC/分档验证 + verified_score批量计算",
       "fire_claim": null
+    },
+    {
+      "id": "pnl-score-v2-evening",
+      "name": "PnL v2 评分（晚间）",
+      "description": "新交易盈亏评分系统每日评分（20:30 运行，替换旧K线形态评分）",
+      "enabled": true,
+      "createdAtMs": 1781357262005,
+      "agentId": "qinglong",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 20 * * 0-5",
+        "display": "30 20 * * 0-5",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/pnl-score-v2-evening.sh without LLM.",
+        "command_sha256": "pnl-score-v2-evening",
+        "timeoutSeconds": 300
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/pnl-score-v2-evening.sh",
+      "prompt": "no-agent script: PnL v2 评分 — 基于实际交易盈亏打分",
+      "fire_claim": null
     }
   ],
   "updated_at": "2026-06-26T22:00:00+08:00"
