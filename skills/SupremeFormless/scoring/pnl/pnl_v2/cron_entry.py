@@ -127,6 +127,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Dry run (no DB write)")
     parser.add_argument("--mode", choices=["parallel", "replace"], default="replace")
     parser.add_argument("--trade-date", type=str, default=None, help="Trade date YYYYMMDD")
+    parser.add_argument("--skip-validation", action="store_true", help="Skip hindsight validation after scoring")
     args = parser.parse_args()
 
     trade_date = args.trade_date or date.today().strftime("%Y%m%d")
@@ -146,6 +147,33 @@ def main() -> None:
     save_v2_scores(results, dry_run=args.dry_run)
 
     print(f"Done. Processed {len(results)} stocks.")
+
+    # 批量评分后追加 hindsight 验证
+    if not args.skip_validation and not args.dry_run:
+        _run_post_scoring_validation()
+
+
+def _run_post_scoring_validation() -> None:
+    """批量评分后执行 hindsight 回望验证。"""
+    print("\n=== 启动 hindsight 回望验证（pnl_v2）===")
+    try:
+        from skills.SupremeFormless.backtest.feedback_loop import run_full_feedback
+
+        feedback = run_full_feedback(modules=["scoring_pnl_v2"])
+        status = feedback.get("status", "unknown")
+        module_result = feedback.get("results", {}).get("scoring_pnl_v2", {})
+        print(f"  验证状态: {status}")
+        if module_result.get("status") == "ok":
+            ic = module_result.get("result", {}).get("ic", {})
+            print(f"  IC: {ic.get('ic')}")
+            print(f"  样本数: {ic.get('sample_count')}")
+            print(f"  建议条数: {len(module_result.get('result', {}).get('suggestions', []))}")
+        else:
+            error = module_result.get("error", "未知错误")
+            print(f"  ⚠️ 验证异常: {error}")
+        print("=== hindsight 验证完成 ===\n")
+    except Exception as exc:
+        print(f"  ⚠️ 验证执行失败（不影响评分结果）: {exc}")
 
 
 if __name__ == "__main__":

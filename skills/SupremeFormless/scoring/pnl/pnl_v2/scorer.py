@@ -253,3 +253,221 @@ def _classify_level(score: float) -> str:
         return "震荡偏亏"
     else:
         return "亏损型"
+
+
+def validate_with_backtest() -> dict[str, Any]:
+    """对 pnl_v2 评分做 IC/分档验证。
+
+    复用 backtest/backtest_feedback.py 的 validate_score_ic 和 validate_score_quantile。
+    评分从 stock_pnl_score_daily 表读取（version 标记在 detail->version 字段）。
+    结果写入 hindsight.hindsight_validation 表（module='pnl_score_v2'）。
+
+    Returns:
+        {
+            "score": "pnl_v2",
+            "score_table": "public.stock_pnl_score_daily",
+            "score_col": "score",
+            "horizon_days": 1,
+            "ic": {...},          # validate_score_ic 的结果
+            "quantile": {...},     # validate_score_quantile 的结果
+            "discrimination": {...},
+            "suggestions": [...],
+            "status": "ok" | "error",
+        }
+    """
+    from skills.SupremeFormless.scoring.backtest_feedback import (
+        get_score_optimization_suggestions,
+        validate_score_ic,
+        validate_score_quantile,
+    )
+
+    score_table = "public.stock_pnl_score_daily"
+    score_col = "score"
+    horizon_days = 1
+
+    try:
+        ic = validate_score_ic(score_table, score_col, days=horizon_days)
+        quantile = validate_score_quantile(score_table, score_col, days=horizon_days)
+        suggestions = get_score_optimization_suggestions(
+            score_table, score_col, days=horizon_days
+        )
+
+        # 分析高分档区分度
+        high_bins = [
+            item
+            for item in quantile.get("bins", [])
+            if str(item.get("range", "")).startswith(("80", "90", ">"))
+        ]
+        avg_high_win_rate = None
+        if high_bins:
+            avg_high_win_rate = sum(
+                float(item.get("win_rate") or 0.0) for item in high_bins
+            ) / len(high_bins)
+            if avg_high_win_rate < 0.5:
+                suggestions.append(
+                    "pnl_v2 高分档胜率低于 50%，建议复核 trade_stats 权重或维度 B 浮盈评分"
+                )
+
+        result = {
+            "score": "pnl_v2",
+            "score_table": score_table,
+            "score_col": score_col,
+            "horizon_days": horizon_days,
+            "ic": ic,
+            "quantile": quantile,
+            "discrimination": {"avg_high_bin_win_rate": avg_high_win_rate},
+            "suggestions": suggestions,
+            "status": "ok",
+        }
+
+        # 写入 hindsight.hindsight_validation 表
+        _write_validation_to_hindsight(result)
+
+        return result
+    except Exception as exc:
+        return {
+            "score": "pnl_v2",
+            "score_table": score_table,
+            "score_col": score_col,
+            "horizon_days": horizon_days,
+            "error": str(exc),
+            "status": "error",
+        }
+
+
+def _write_validation_to_hindsight(result: dict[str, Any]) -> None:
+    """将验证结果写入 hindsight.hindsight_validation 表。
+
+    由于 hindsight.hindsight_id 存在 FK -> hindsight.hindsight_claim，
+    需要先确保 claim 记录存在。
+    如果写入失败（如重复记录），静默忽略，不影响主流程。
+    """
+    import json
+    import uuid
+
+    try:
+        conn = psycopg.connect(
+            _get_db_url_quiet(),
+            row_factory=dict_row,
+        )
+        with conn.cursor() as cur:
+            # 确保 claim 记录存在（FK 要求引用先存在）
+            claim_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, "pnl_score_v2"))
+            cur.execute(
+                """
+                INSERT INTO hindsight.hindsight_claim
+                    (hindsight_id, claim_type, hypothesis, stage, status, owner_role)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (hindsight_id) DO NOTHING
+                """,
+                (
+                    claim_id,
+                    "score_validation",
+                    "PnL v2 评分与后续收益的 IC/分档验证",
+                    "verification",
+                    "active",
+                    "pnl_v2",
+                ),
+            )
+
+            # IC 记录 — 用固定 namespace + 名称生成确定性 UUID
+            ic_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, "pnl_score_v2_ic"))
+            ic_data = result.get("ic") or {}
+            cur.execute(
+                """
+                INSERT INTO hindsight.hindsight_validation
+                    (hindsight_id, validation_type, validator_role, result_status, metrics)
+                VALUES (%s, %s, %s, %s, %s::jsonb)
+                """,
+                (
+                    ic_id,
+                    "score_ic",
+                    "pnl_v2",
+                    "ok" if ic_data.get("ic") is not None else "no_data",
+                    json.dumps(
+                        {
+                            "ic": ic_data.get("ic"),
+                            "p_value": ic_data.get("p_value"),
+                            "sample_count": ic_data.get("sample_count"),
+                            "source": "pnl_v2.validate_with_backtest",
+                            "score_table": result.get("score_table"),
+                            "score_col": result.get("score_col"),
+                            "horizon_days": result.get("horizon_days"),
+                        },
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+
+            # 分档验证记录
+            quantile_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, "pnl_score_v2_quantile"))
+            quantile_data = result.get("quantile") or {}
+            cur.execute(
+                """
+                INSERT INTO hindsight.hindsight_validation
+                    (hindsight_id, validation_type, validator_role, result_status, metrics)
+                VALUES (%s, %s, %s, %s, %s::jsonb)
+                """,
+                (
+                    quantile_id,
+                    "score_quantile",
+                    "pnl_v2",
+                    "ok" if quantile_data.get("bins") else "no_data",
+                    json.dumps(
+                        {
+                            "bins": quantile_data.get("bins"),
+                            "sample_count": quantile_data.get("sample_count"),
+                            "avg_high_bin_win_rate": result.get(
+                                "discrimination", {}
+                            ).get("avg_high_bin_win_rate"),
+                            "source": "pnl_v2.validate_with_backtest",
+                        },
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+
+            # 优化建议记录
+            suggestions = result.get("suggestions") or []
+            if suggestions:
+                sug_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, "pnl_score_v2_suggestion"))
+                cur.execute(
+                    """
+                    INSERT INTO hindsight.hindsight_validation
+                        (hindsight_id, validation_type, validator_role, result_status, metrics)
+                    VALUES (%s, %s, %s, %s, %s::jsonb)
+                    """,
+                    (
+                        sug_id,
+                        "score_suggestion",
+                        "pnl_v2",
+                        "suggestion",
+                        json.dumps(
+                            {
+                                "suggestions": suggestions,
+                                "source": "pnl_v2.validate_with_backtest",
+                            },
+                            ensure_ascii=False,
+                        ),
+                    ),
+                )
+
+        conn.commit()
+    except Exception:
+        # 验证写入失败不影响主流程
+        pass
+
+
+def _get_db_url_quiet() -> str:
+    """获取数据库连接串，不强制依赖 settings 模块。"""
+    try:
+        from skills.SupremeFormless.core.settings import get_db_url
+
+        return get_db_url()
+    except ImportError:
+        import os
+
+        return os.environ.get(
+            "DATABASE_URL",
+            "postgresql://localhost:5432/supremeformless",
+        )

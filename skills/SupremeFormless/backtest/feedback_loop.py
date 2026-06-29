@@ -29,6 +29,11 @@ MODULE_VALIDATORS: dict[str, tuple[str, str, str]] = {
         "skills.SupremeFormless.scoring.pnl.pnl_score",
         "validate_with_backtest",
     ),
+    "scoring_pnl_v2": (
+        "盈亏评分V2（交易盈亏为核心）",
+        "skills.SupremeFormless.scoring.pnl.pnl_v2.scorer",
+        "validate_with_backtest",
+    ),
     "pool_rules": (
         "调池规则",
         "skills.SupremeFormless.scoring.pool_rules",
