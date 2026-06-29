@@ -173,7 +173,7 @@ def _resolve_provenance_raw_ref(raw_ref: str, compiled_dir: Path) -> Path | None
             WORKSPACE_ROOT / path,
             compiled_dir.parent / path,
         ])
-        for prefix in ("memory/macraw/", "memory/macwiki/", "memory/macwiki/"):
+        for prefix in ("memory/macraw/", "memory/macwiki/"):
             if prefix in text:
                 suffix = text.split(prefix, 1)[1]
                 candidates.append(WIKI_ROOT / suffix)

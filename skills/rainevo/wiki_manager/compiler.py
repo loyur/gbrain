@@ -45,6 +45,7 @@ from .normalizers import (
     _clean_timeline_summary,
     _coerce_str_list,
     _compiled_target_path,
+    _assert_category_allowed,
     _enrich_compiled_body as _normalizer_enrich_compiled_body,
     _ensure_category_section,
     _ensure_semantic_risk_section,
@@ -1038,18 +1039,46 @@ def _compile_domain_with_plan(
         stock_group = stock_index.get(stock_code or "", []) if stock_code else []
         if stock_group:
             # Aggregate every pending job whose raw_path is in this stock group.
+            # group_raw_refs 是经 _wiki_relative 归一化的相对路径; j.raw_path 在 plan
+            # 里存的是绝对路径(见 _compile_plan_source_info 的 str(raw_path)),两者格式
+            # 不一致会导致 j.raw_path in group_raw_refs 恒 False → group_jobs 为空 →
+            # 空 stock unit 被 append → 下游 unit_jobs[0] 抛 IndexError (cron 高频复发)。
+            # 这里把 job.raw_path 也经同样归一化后再比较,并补绝对路径兜底。
             group_raw_refs = {_wiki_relative(p) for p in stock_group}
+            group_abs_refs = {str(p) for p in stock_group}
+            def _job_in_group(j: "CompileJob") -> bool:  # noqa: F821
+                if j.raw_path in group_raw_refs or j.raw_path in group_abs_refs:
+                    return True
+                try:
+                    resolved = _resolve_plan_raw_path(j.raw_path, source_root)
+                except Exception:
+                    return False
+                return (
+                    str(resolved) in group_abs_refs
+                    or _wiki_relative(resolved) in group_raw_refs
+                )
+
             group_jobs = [
                 j for j in pending_jobs
-                if id(j) not in consumed and j.raw_path in group_raw_refs
+                if id(j) not in consumed and _job_in_group(j)
             ]
-            for j in group_jobs:
-                consumed.add(id(j))
-            units.append({
-                "kind": "stock",
-                "jobs": group_jobs,
-                "handler_args": (group_raw_refs, stock_group),
-            })
+            # 空保护:即便归一化后仍未匹配(理论上不应发生),也不要建空 stock unit,
+            # 否则 _run_unit / 主循环取 unit_jobs[0] 会 IndexError。fallback 到 single。
+            if not group_jobs:
+                consumed.add(id(job))
+                units.append({
+                    "kind": "single",
+                    "jobs": [job],
+                    "handler_args": (None, None),
+                })
+            else:
+                for j in group_jobs:
+                    consumed.add(id(j))
+                units.append({
+                    "kind": "stock",
+                    "jobs": group_jobs,
+                    "handler_args": (group_raw_refs, stock_group),
+                })
         else:
             consumed.add(id(job))
             units.append({
@@ -1346,18 +1375,26 @@ def _compile_plan_source_info(
         if stock_code and str(concept_subcategory).lower() not in strong_concept_text and not _finance_frontmatter_hint(fm):
             concept = None
         else:
-            concept_path = target_root / concept_category / f"{concept_subcategory}.md"
-            concept_item = {
-            "raw": str(raw_path),
-            "category": concept_category,
-            "subcategory": concept_subcategory,
-            "target_path": str(concept_path),
-            "compiled": str(concept_path),
-                "mode": "concept_link" if stock_code else "extract_concept",
-                "kind": "concept",
-            }
-            concept_targets.append(concept_item)
-            target_candidates.append(concept_item)
+            # ALLOW-LIST 闸门 (2026-06-29): concept_category 来自 _finance_concept_candidate,
+            # 理论上受 config.categories 约束, 但若 yaml 漂移导致越界, 这里直接拒绝生成
+            # concept_target, 避免野路径污染 plan JSON 并被下游 stock_merge 落盘。
+            try:
+                _assert_category_allowed(config.domain, concept_category)
+            except ValueError:
+                concept = None
+            if concept:
+                concept_path = target_root / concept_category / f"{concept_subcategory}.md"
+                concept_item = {
+                "raw": str(raw_path),
+                "category": concept_category,
+                "subcategory": concept_subcategory,
+                "target_path": str(concept_path),
+                "compiled": str(concept_path),
+                    "mode": "concept_link" if stock_code else "extract_concept",
+                    "kind": "concept",
+                }
+                concept_targets.append(concept_item)
+                target_candidates.append(concept_item)
     if category == "pending":
         target_candidates = []
     elif concept_targets and not stock_code:

@@ -187,6 +187,19 @@ class ClassificationRules:
         finance = self._finance()
         return _coerce_str_map(finance.get("source_category_map"))
 
+    def domain_source_category_map(self, domain: str) -> dict[str, str]:
+        """Read source_category_map for any domain (ai/finance/reading) from a
+        domain-keyed top-level section (e.g. ``ai:``). Falls back to the
+        finance-specific accessor for the finance domain for backward compat.
+        """
+        domain = (domain or "").strip().lower()
+        if domain == "finance":
+            return self.finance_source_category_map()
+        section = self._rules().get(domain)
+        if not isinstance(section, dict):
+            return {}
+        return _coerce_str_map(section.get("source_category_map"))
+
     def finance_source_special(self) -> dict[str, dict[str, Any]]:
         finance = self._finance()
         special = finance.get("source_special")
@@ -201,6 +214,18 @@ class ClassificationRules:
     def finance_category_aliases(self) -> dict[str, str]:
         finance = self._finance()
         return _coerce_str_map(finance.get("category_aliases"))
+
+    def domain_category_aliases(self, domain: str) -> dict[str, str]:
+        """Read category_aliases for any domain (ai/finance/reading) from a
+        domain-keyed top-level section. Falls back to finance-specific accessor.
+        """
+        domain = (domain or "").strip().lower()
+        if domain == "finance":
+            return self.finance_category_aliases()
+        section = self._rules().get(domain)
+        if not isinstance(section, dict):
+            return {}
+        return _coerce_str_map(section.get("category_aliases"))
 
     def finance_subcategories(self) -> dict[str, list[str]]:
         finance = self._finance()

@@ -13,6 +13,7 @@ from .classification import get_classification_rules
 from .llm_adapter import call_with_fallback, fallback_stats
 from .normalizers import (
     _apply_subcategory,
+    _assert_category_allowed,
     _build_unified_prompt,
     _coerce_str_list,
     _compiled_target_path,
@@ -232,6 +233,10 @@ def _append_stock_concept_targets(
         subcategory = target.get("subcategory", "")
         if not category or not subcategory:
             continue
+        # ALLOW-LIST 闸门 (2026-06-29): 此前 concept 落盘直接 target_root/category 拼接
+        # + mkdir, 绕过 _compiled_target_path 的 allow-list 校验。一旦上游 (yaml 漂移 /
+        # LLM route) 产生非法 category, 会直接在 macwiki 建野目录。统一走闸门拒绝。
+        _assert_category_allowed(config.domain, category)
         concept_path = target_root / category / f"{subcategory}.md"
         note = _stock_concept_note(item, code=code, name=name)
         if not dry_run:

@@ -93,9 +93,64 @@ category_rules:
 stem_rules:
   finance: []
 
+# ai 域 raw 目录名 → compiled category 映射 + category 别名 (2026-06-29 补齐)
+# 背景: ai 域此前没有 finance 那套 source_category_map/category_aliases 机制,
+# macraw/ai/raw 下的野目录(经验沉淀/AI架构研究/系统架构/系统运维/hermes-session 等)
+# 父目录名会被原样当 category → 不在 ai allow-list → _compiled_target_path 直接 ValueError。
+# 这里把活跃野目录映射到合法 compiled category, 让内容能正确编译进 macwiki。
+ai:
+  source_category_map:
+    经验沉淀: "Agent运行经验"
+    AI架构研究: "AI技术与模型"
+    系统架构: "AI技术与模型"
+    系统运维: "Agent运行经验"
+    hermes-session: "Agent运行经验"
+    note_archive: "Agent运行经验"
+    github_crawler_learning: "AI热点与信息"
+    ai_evolution_learning: "自动进化"
+    reading_notes: "记忆系统"
+    reports: "AI热点与信息"
+    concepts: "AI技术与模型"
+    tech: "AI技术与模型"
+    sources: "AI热点与信息"
+    procedures: "工作流程"
+    技能模块: "工作流程"
+    工具链: "AI工程与工具链"
+    技术: "AI技术与模型"
+
+  category_aliases:
+    工具链: "AI工程与工具链"
+    技术: "AI技术与模型"
+    技能模块: "工作流程"
+    架构: "AI技术与模型"
+    经验: "Agent运行经验"
+    运维: "Agent运行经验"
+    进化: "自动进化"
+
 finance:
   source_category_map:
     stock: "个股分析"
+    # 巨型活跃 raw 野目录 → compiled category 映射 (2026-06-29)
+    # 这些目录此前因无映射, category 解析静默落 __pending__, 内容未编译进 macwiki。
+    # 映射后编译时 _finance_raw_parent_category 能正确分流到合法 compiled category。
+    其他新闻: "每日信息汇总"
+    知识星球: "每日信息汇总"
+    宏观分析: "宏观研究"
+    市场热点: "散户情绪"
+    雪球: "个股分析"
+    投资复盘: "方法论"
+    研报政策: "政策"
+    行业研究: "每日信息汇总"
+    群围观记录: "散户情绪"
+    半导体板块: "AI算力"
+    AI板块: "AI算力"
+    新能源板块: "新能源"
+    材料: "周期行业"
+    QMT实盘: "交易规则"
+    系统运维: "交易规则"
+    参考杂项: "每日信息汇总"
+    learnings: "交易规则"
+    auto_investing_learning: "交易规则"
 
   category_aliases:
     AI板块: "AI算力"

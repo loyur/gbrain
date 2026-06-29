@@ -25,6 +25,9 @@ TIMELINE_DATE_RE = re.compile(
     r"(?P<year>20\d{2})[年/-](?P<month>0?[1-9]|1[0-2])[月/-](?P<day>0?[1-9]|[12]\d|3[01])日?"
 )
 FINANCE_PENDING_CATEGORY = "__pending__"
+# ai 域共用同一 pending 标记, _compiled_target_path 的 pending 放行 (actual_category
+# in ("pending", FINANCE_PENDING_CATEGORY)) 对两者都生效: 不落盘、不报错。
+AI_PENDING_CATEGORY = "__pending__"
 FINANCE_PATH_STRICT_CATEGORIES = {"交易规则", "系统运维"}
 FINANCE_STOCK_REF_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:\d{5,6})\.(?:SZ|SH|BJ|HK)|[A-Z]{1,6}\.US|(?:sz|sh|bj|hk)\d{5,6})(?![A-Za-z0-9])",
@@ -919,6 +922,26 @@ def _finance_normalize_category(category: str, config: DomainConfig) -> str:
     return normalized if _finance_category_allowed(normalized, config) else ""
 
 
+def _domain_category_allowed(category: str, config: DomainConfig) -> bool:
+    """Allow-list check for any domain (not just finance)."""
+    return bool(category and category in config.categories)
+
+
+def _ai_normalize_category(category: str, config: DomainConfig) -> str:
+    """Mirror of _finance_normalize_category for the ai domain.
+
+    Applies ai category_aliases then checks the ai allow-list. Returns "" when
+    the category (even after alias resolution) is not a legal ai compiled
+    category — caller should treat empty as pending to avoid ValueError in
+    _compiled_target_path.
+    """
+    if config.domain != "ai":
+        return ""
+    rules = get_classification_rules()
+    normalized = rules.domain_category_aliases("ai").get(category, category)
+    return normalized if _domain_category_allowed(normalized, config) else ""
+
+
 def _finance_has_stock_signal(raw_path: Path, title: str, fm: dict[str, Any] | None = None, body: str = "") -> bool:
     fm = fm or {}
     for key in ("stock_code", "security_code", "ticker", "code"):
@@ -1015,6 +1038,43 @@ def _finance_raw_parent_category(raw_path: Path, raw_root: Path, title: str, bod
     return ""
 
 
+def _ai_raw_parent_category(raw_path: Path, raw_root: Path, config: DomainConfig) -> str:
+    """Infer an ai-domain compiled category from the raw path.
+
+    Mirrors _finance_raw_parent_category but for the ai domain. Uses
+    ai.source_category_map and ai.category_aliases (from wiki_classification.yaml)
+    to map raw subdirectory names to legal ai compiled categories. Returns "" when
+    no mapping applies, so the caller can fall back to infer_category / pending.
+    """
+    try:
+        rel_parts = raw_path.relative_to(raw_root).parts
+    except ValueError:
+        rel_parts = raw_path.parts
+    parent_names = list(rel_parts[:-1])
+    if not parent_names:
+        return ""
+    rules = get_classification_rules()
+    source_category_map = rules.domain_source_category_map("ai")
+    category_aliases = rules.domain_category_aliases("ai")
+    # 1. explicit source_category_map (highest priority)
+    for part in reversed(parent_names):
+        if part in source_category_map:
+            mapped = source_category_map[part]
+            if _domain_category_allowed(mapped, config):
+                return mapped
+    # 2. direct allow-list hit
+    for part in parent_names:
+        if part in config.categories:
+            return part
+    # 3. alias resolution
+    for part in parent_names:
+        if part in category_aliases:
+            resolved = category_aliases[part]
+            if _domain_category_allowed(resolved, config):
+                return resolved
+    return ""
+
+
 def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, title: str, fm: dict[str, Any], body: str, category: str | None) -> str:
     if config.domain == "finance":
         fm_category = str(fm.get("category") or "").strip()
@@ -1037,6 +1097,8 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
     if category:
         if config.domain == "finance":
             return _finance_normalize_category(category, config) or FINANCE_PENDING_CATEGORY
+        if config.domain == "ai":
+            return _ai_normalize_category(category, config) or AI_PENDING_CATEGORY
         return category
     fm_category = str(fm.get("category") or "").strip()
     if fm_category:
@@ -1059,6 +1121,8 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
                     return concept_candidate[0]
                 return normalized
             return FINANCE_PENDING_CATEGORY
+        if config.domain == "ai":
+            return _ai_normalize_category(fm_category, config) or AI_PENDING_CATEGORY
         return fm_category
     if config.domain == "finance":
         parent_category = _finance_raw_parent_category(raw_path, raw_root, title, body, config)
@@ -1079,7 +1143,12 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
                 return concept_candidate[0]
             return parent_category
     else:
-        parent_category = raw_path.parent.name if raw_path.parent.name not in ("raw",) else ""
+        # ai / reading 域: 用域专属的 raw parent 映射 (source_category_map/aliases)
+        # 替代裸父目录名, 避免野目录父名被原样当 category → ValueError。
+        if config.domain == "ai":
+            parent_category = _ai_raw_parent_category(raw_path, raw_root, config)
+        else:
+            parent_category = raw_path.parent.name if raw_path.parent.name not in ("raw",) else ""
     if config.domain == "finance":
         concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
         if concept_candidate:
@@ -1089,6 +1158,14 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
         if normalized:
             return normalized
         return FINANCE_PENDING_CATEGORY
+    if config.domain == "ai":
+        # ai 域补 pending 兜底: parent/infer 结果不在 ai allow-list → 落 pending
+        # (不落盘、不报错), 与 finance 行为对齐。此前 ai 域无此兜底, 野目录直接 ValueError。
+        inferred = parent_category or infer_category(config.domain, raw_path, title, body)
+        normalized = _ai_normalize_category(inferred, config)
+        if normalized:
+            return normalized
+        return AI_PENDING_CATEGORY
     inferred = parent_category or infer_category(config.domain, raw_path, title, body)
     return inferred
 
@@ -1343,6 +1420,40 @@ def _compiled_target_dir(target_root: Path, domain: str, category: str, subcateg
     return target_root / category
 
 
+def _assert_category_allowed(
+    domain: str,
+    category: str,
+    *,
+    actual_category: str | None = None,
+) -> None:
+    """HARD WALL allow-list gate for compiled category directories.
+
+    Extracted from _compiled_target_path so every write path (stock_merge
+    concept, compiler plan concept, etc.) can enforce the same rule instead of
+    re-implementing mkdir without the gate. Raises ValueError when the category
+    is not in the domain's allow-list. Pending markers are passed through (they
+    never land on disk — compiler clears target_candidates at plan stage).
+
+    Args:
+        domain: ai / finance / reading.
+        category: the requested category (used as fallback for actual_category).
+        actual_category: the real top-level dir extracted from a resolved path
+            (parts[0]). When None, falls back to ``category``.
+    """
+    if domain not in ("ai", "finance", "reading"):
+        return
+    resolved = (actual_category or category or "").strip()
+    if resolved in ("pending", FINANCE_PENDING_CATEGORY, AI_PENDING_CATEGORY):
+        return
+    allowed = get_classification_rules().domain_categories(domain)
+    if allowed and resolved not in allowed:
+        raise ValueError(
+            f"compiled 目录 [{resolved}] 不在 {domain} 域 allow-list "
+            f"(共 {len(allowed)} 个合法分类); 不准新建目录。"
+            f"如需新增分类, 请先更新 index.md + wiki_classification.yaml 并获授权。"
+        )
+
+
 def _compiled_target_path(
     target_root: Path,
     domain: str,
@@ -1388,11 +1499,5 @@ def _compiled_target_path(
         actual_category = parts[0] if parts else category
         if actual_category in ("pending", FINANCE_PENDING_CATEGORY):
             return target
-        allowed = get_classification_rules().domain_categories(domain)
-        if allowed and actual_category not in allowed:
-            raise ValueError(
-                f"compiled 目录 [{actual_category}] 不在 {domain} 域 allow-list "
-                f"(共 {len(allowed)} 个合法分类); 不准新建目录。"
-                f"如需新增分类, 请先更新 index.md + wiki_classification.yaml 并获授权。"
-            )
+        _assert_category_allowed(domain, category, actual_category=actual_category)
     return target
