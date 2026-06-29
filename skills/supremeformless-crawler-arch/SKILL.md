@@ -360,3 +360,8 @@ python scripts/postcrawl_refine.py --window crawl-03-noon
 - 短连接 + 池化（每条 mark 用独立 `with psycopg.connect()`）
 - 或 connection pool（`psycopg_pool.ConnectionPool`）配 keepalive + `options=-c statement_timeout=...`
 - 或迁到 Supabase 直连 + `pgbouncer=disable`（绕开 PgBouncer idle timeout）
+
+### 优化路线图（2026-06-29）
+
+朱雀全局分析发现了 8 个待修复问题（P0-P2 三级），排好执行顺序。详见 `references/optimization-plan-2026-06-29.md`。
+Hermes 内置工具结论：web_extract 不替代活跃爬虫，只作按需补充。

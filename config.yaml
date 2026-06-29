@@ -78,7 +78,9 @@ providers:
       kimi-k2.7-code:
         context_length: 200000
         max_output_tokens: 32768
-fallback_providers: []
+fallback_providers:
+  - deepseek
+  - minimax
 credential_pool_strategies: {}
 toolsets:
 - hermes-cli

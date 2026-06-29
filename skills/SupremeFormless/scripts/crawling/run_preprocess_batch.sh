@@ -6,9 +6,9 @@
 #
 # 环境:
 #   SF_CRAWLER_PREPROCESS_BATCH_MODEL=bge-m3   # 轻量模型优先（可选）
-#   SF_CRAWLER_PREPROCESS_BATCH_BACKEND=llama  # 覆盖后端（可选）
+#   SF_CRAWLER_PREPROCESS_BACKEND=llama  # 覆盖后端（可选，旧名 SF_CRAWLER_PREPROCESS_BATCH_BACKEND 保留 fallback）
 #
-# 默认使用 27B llama-server (port 18085)，timeout 1800s（30分钟）
+# 默认使用 remote (glm-4.7, coding/paas/v4) backend
 set -euo pipefail
 
 HERMES_HOME="${HERMES_HOME:-${HOME}/.hermes}"
@@ -29,7 +29,9 @@ fi
 
 # 默认使用 GLM (glm-4.7) remote 后端（不设环境变量时），设了就覆盖。
 # 与 crawl-0N cron 一致，统一走 coding/paas/v4 + GLM_API_KEY。
-export SF_CRAWLER_PREPROCESS_BATCH_BACKEND="${SF_CRAWLER_PREPROCESS_BATCH_BACKEND:-remote}"
+export SF_CRAWLER_PREPROCESS_BACKEND="${SF_CRAWLER_PREPROCESS_BACKEND:-remote}"
+# 兼容旧名 SF_CRAWLER_PREPROCESS_BATCH_BACKEND（保留 fallback，优先用新名）
+export SF_CRAWLER_PREPROCESS_BATCH_BACKEND="${SF_CRAWLER_PREPROCESS_BATCH_BACKEND:-}"
 export SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL="${SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL:-https://open.bigmodel.cn/api/coding/paas/v4}"
 export SF_CRAWLER_PREPROCESS_REMOTE_API_KEY="${SF_CRAWLER_PREPROCESS_REMOTE_API_KEY:-${GLM_API_KEY:-}}"
 export SF_CRAWLER_PREPROCESS_REMOTE_MODEL="${SF_CRAWLER_PREPROCESS_REMOTE_MODEL:-glm-4.7}"

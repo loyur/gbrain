@@ -28,6 +28,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | AgentTurn 幻觉假绿 | LLM 绕过脚本执行直接编造输出（如 unified-upgrader 代替 regression 报告） | 0（错绿） | `references/cron-agent-turn-false-green.md` |
 | bash 3.2 `set -euo pipefail` × `grep` 命令替换 | exit 1, duration=0，日志只有 WARN 无 HEALED | 1 | `references/cron-no_agent-bash-grep-exit-pattern.md` |
 | **Venv 瞬态 ModuleNotFoundError** | 模块已安装但 Python 瞬态找不到（stale pycache / 并发 venv 操作） | 1 | `references/venv-transient-import-failure.md` |
+| **LLM-driven agent 启动失败**（非 no_agent） | cron output 只有 HTTP 429 无检查结果；目标服务（如 Rainevo）直测正常 | N/A（agent 未启动） | `references/llm-agent-cron-provider-rate-limit.md` |
 
 完整诊断流程见各 reference 文件。
 

@@ -250,7 +250,11 @@ def _setup_batch_environment() -> dict[str, str]:
     """
     original = {}
 
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
+    # 优先使用统一环境变量 SF_CRAWLER_PREPROCESS_BACKEND，
+    # SF_CRAWLER_PREPROCESS_BATCH_BACKEND 保留做 fallback 兼容。
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "").strip()
+    if not batch_backend:
+        batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
 
     if batch_backend:
@@ -298,9 +302,13 @@ def preprocess_item_with_fallback(
 
     Returns (success, error_message).
     """
-    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
+    # 优先使用统一环境变量 SF_CRAWLER_PREPROCESS_BACKEND，
+    # SF_CRAWLER_PREPROCESS_BATCH_BACKEND 保留做 fallback 兼容。
+    batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "").strip()
+    if not batch_backend:
+        batch_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_BACKEND", "").strip()
     batch_model = os.environ.get("SF_CRAWLER_PREPROCESS_BATCH_MODEL", "").strip()
-    default_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "llama")
+    default_backend = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "remote")
 
     # If no lightweight model configured, just use default
     if not batch_model and not batch_backend:

@@ -1307,6 +1307,60 @@ xunfei:
 
 ### 安全修改 YAML
 
+**⚠️ Pitfall: `hermes config set` 把数组值存为字符串**
+
+当用 `hermes config set` 设置 YAML 数组字段（如 `fallback_providers`、`mcp_servers.<name>.args`）时，值被写为**带引号的字符串**而非 YAML 列表：
+
+```bash
+# ❌ 错误（存为字符串）
+hermes config set fallback_providers '[deepseek, minimax]'
+# → fallback_providers: "'[deepseek, minimax]'"  （字符串，yaml.load 解析后不是 list）
+
+# 验证方式
+python3 -c "
+import yaml
+with open('$HOME/.hermes/config.yaml') as f:
+    data = yaml.safe_load(f)
+print(type(data.get('fallback_providers', 'NOT_FOUND')))
+# 输出 <class 'str'> 而不是 <class 'list'>
+"
+```
+
+**修复方法：用 Python 正则替换为 YAML 多行列表：**
+
+```python
+import re
+path = '/Users/loyuruan/.hermes/config.yaml'
+with open(path, 'r') as f:
+    content = f.read()
+
+new_yaml_list = 'fallback_providers:\n  - deepseek\n  - minimax'
+
+# 匹配任意被引号的数组值
+content = re.sub(
+    r"fallback_providers:\s*'.*?'",
+    new_yaml_list,
+    content
+)
+
+with open(path, 'w') as f:
+    f.write(content)
+```
+
+**替代方案（推荐用于简单数组）：用 Python yaml.dump 全量写入：**
+
+```python
+import yaml
+from pathlib import Path
+
+p = Path.home() / '.hermes' / 'config.yaml'
+data = yaml.safe_load(p.read_text())
+data['fallback_providers'] = ['deepseek', 'minimax']
+p.write_text(yaml.dump(data, default_flow_style=False, allow_unicode=True))
+```
+
+注意：全量 `yaml.dump` 可能重排键顺序。用 `default_flow_style=False` 保证列表为多行格式。
+
 **⚠️ Pitfall: `hermes config set` 是破坏性操作**
 
 `hermes config set model/provider/fallback_model` 会**重写整个 YAML 结构**，不只是改目标字段：

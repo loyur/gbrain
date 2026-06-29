@@ -119,7 +119,7 @@ SENTIMENT_ALIASES = {
     "消极": "negative",
 }
 
-BACKEND = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "llama").strip().lower()
+BACKEND = os.environ.get("SF_CRAWLER_PREPROCESS_BACKEND", "remote").strip().lower()
 MODEL_NAME = os.environ.get("SF_CRAWLER_PREPROCESS_MODEL_NAME", "Hermes llama.cpp Gemma 4 12B MTP")
 ENABLED = os.environ.get(
     "SF_CRAWLER_PREPROCESS_ENABLED",
