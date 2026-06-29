@@ -68,6 +68,19 @@ _DOMAIN_KEYWORDS: dict[str, list[str]] = {
         "神经网络", "机器学习", "NLP", "CV", "AIGC", "RAG", "Agent",
         "推理", "训练", "微调", "Fine-tune", "Prompt", "Embedding",
         "GPU", "TPU", "H100", "A100", "CUDA", "算力", "推理卡",
+        # 架构与机制（覆盖 MoE/注意力/Diffusion 等纯技术文章，曾因此误判到 finance）
+        "注意力", "attention", "self-attention", "MoE", "混合专家", "mixture of experts",
+        "扩散模型", "Diffusion", "去噪", "U-Net", "VAE", "潜空间",
+        "Scaling Law", "缩放定律", "涌现", "emergent",
+        "思维链", "chain-of-thought", "CoT", "强化学习", "RLHF", "对齐",
+        "token", "上下文", "context window", "向量", "语义检索",
+        "多模态", "vision encoder", "CLIP",
+        # 主流模型/厂商名（用户常分享的 AI 资讯）
+        "OpenAI", "Claude", "Gemini", "Mixtral", "Blackwell", "Llama",
+        "Stable Diffusion", "Midjourney", "Sora",
+        # AI 硬件与基础设施
+        "光模块", "液冷", "数据中心", "HBM", "NVLink", "推理框架",
+        "vLLM", "TensorRT", "quantization", "量化", "蒸馏", "distill",
     ],
     "reading": [
         "读书笔记", "读后感", "书评", "推荐书", "摘要", "摘录",
