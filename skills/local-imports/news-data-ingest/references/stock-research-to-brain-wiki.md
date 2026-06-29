@@ -11,8 +11,19 @@
 |----------|---------|----------|
 | **个股深度** | 更新个股 wiki | `macwiki/finance/个股分析/<code>-<名称>.md` |
 | **行业/产业研究** | 新建概念 wiki | `macwiki/finance/<分类>/<主题>.md`（如 AI算力/MLCC.md） |
+| **宏观/市场研报（非个股）** | 更新当日汇总（追加章节） | `macwiki/finance/每日信息汇总/` |
 | **群聊/情绪观察** | 散户情绪 wiki | `macwiki/finance/散户情绪/` |
 | **每日信息汇总** | 更新当日汇总 | `macwiki/finance/每日信息汇总/` |
+
+### 重要：finance domain vs reading domain 的分界线
+
+**核心原则：任何与 A 股投资直接或间接相关的研报/分析/市场文章，归 `finance` domain，不归 `reading` domain。**
+
+判断标准：
+- **finance domain**：内容涉及 A 股/港股/美股与中国资产相关的宏观、市场、行业、个股、风险分析、策略报告；即使以"阅读/知识分享"形式呈现（如中金公众号研报），只要核心内容是金融市场的分析判断，就走 `finance/每日信息汇总/` 或对应分类。
+- **reading domain**：纯知识/方法论/书籍/商业/人文类内容，与 A 股投资无直接关联。如"我从达尔文那里学到的投资知识"是 investment philosophy（reading），"韩股杠杆风险有多大"是 market risk analysis（finance）。
+
+**Pitfall：** 不要因为来源是"微信公众号/中金/券商公众号"或形式是"一篇文章/研报"就默认归 `reading/投资理财/`。判据是**内容主体**——讲的是"这个市场现在怎么样了/有什么风险/有哪些标的"（finance），还是"这个投资理念/方法论是什么"（reading）。不确定时问主公。
 
 ## 前置检查
 
