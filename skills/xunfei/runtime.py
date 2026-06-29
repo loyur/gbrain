@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+DEFAULT_BASE_URL = "http://127.0.0.1:8888/v1"
 DEFAULT_MODEL = "glm-4.7"
 DEFAULT_MAX_TOKENS = 32768
 

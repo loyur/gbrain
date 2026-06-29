@@ -27,7 +27,7 @@ from skills.xunfei.runtime import main as runtime_main  # noqa: E402
 # api_key 优先用 GLM_API_KEY，兼容 ZHIPU_API_KEY / ZHIPUAI_API_KEY。
 MODEL_INFO = {
     "alias": "glm-4.7",
-    "endpoint": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "endpoint": "http://127.0.0.1:8888/v1",
     "api_key_env": "GLM_API_KEY",
     "api_key_fallback_envs": ("ZHIPU_API_KEY", "ZHIPUAI_API_KEY"),
     "max_tokens": 32768,

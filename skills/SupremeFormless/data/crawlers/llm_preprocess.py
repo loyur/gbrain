@@ -139,7 +139,7 @@ LOCK_PATH = os.environ.get(
 # ─── 远程 LLM 后端配置 ────────────────────────────────────────────
 REMOTE_BASE_URL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL",
-    os.environ.get("DEEPSEEK_BASE_URL", ""),
+    "http://127.0.0.1:8888/v1",
 ).rstrip("/")
 REMOTE_API_KEY = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_API_KEY",
