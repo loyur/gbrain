@@ -99,24 +99,13 @@ stem_rules:
 # 父目录名会被原样当 category → 不在 ai allow-list → _compiled_target_path 直接 ValueError。
 # 这里把活跃野目录映射到合法 compiled category, 让内容能正确编译进 macwiki。
 ai:
+  # 活跃 raw 野目录 → compiled category 映射 (死目录已于 2026-06-29 物理归并删除)
   source_category_map:
     经验沉淀: "Agent运行经验"
     AI架构研究: "AI技术与模型"
     系统架构: "AI技术与模型"
     系统运维: "Agent运行经验"
     hermes-session: "Agent运行经验"
-    note_archive: "Agent运行经验"
-    github_crawler_learning: "AI热点与信息"
-    ai_evolution_learning: "自动进化"
-    reading_notes: "记忆系统"
-    reports: "AI热点与信息"
-    concepts: "AI技术与模型"
-    tech: "AI技术与模型"
-    sources: "AI热点与信息"
-    procedures: "工作流程"
-    技能模块: "工作流程"
-    工具链: "AI工程与工具链"
-    技术: "AI技术与模型"
 
   category_aliases:
     工具链: "AI工程与工具链"
@@ -130,27 +119,15 @@ ai:
 finance:
   source_category_map:
     stock: "个股分析"
-    # 巨型活跃 raw 野目录 → compiled category 映射 (2026-06-29)
-    # 这些目录此前因无映射, category 解析静默落 __pending__, 内容未编译进 macwiki。
-    # 映射后编译时 _finance_raw_parent_category 能正确分流到合法 compiled category。
+    # 活跃 raw 野目录 → compiled category 映射 (2026-06-29)
+    # 死目录(投资复盘/研报政策/行业研究/半导体板块/AI板块/新能源板块/材料/QMT实盘/
+    # 系统运维/参考杂项/learnings/auto_investing_learning)已物理归并, 映射移除。
     其他新闻: "每日信息汇总"
     知识星球: "每日信息汇总"
     宏观分析: "宏观研究"
     市场热点: "散户情绪"
     雪球: "个股分析"
-    投资复盘: "方法论"
-    研报政策: "政策"
-    行业研究: "每日信息汇总"
     群围观记录: "散户情绪"
-    半导体板块: "AI算力"
-    AI板块: "AI算力"
-    新能源板块: "新能源"
-    材料: "周期行业"
-    QMT实盘: "交易规则"
-    系统运维: "交易规则"
-    参考杂项: "每日信息汇总"
-    learnings: "交易规则"
-    auto_investing_learning: "交易规则"
 
   category_aliases:
     AI板块: "AI算力"
