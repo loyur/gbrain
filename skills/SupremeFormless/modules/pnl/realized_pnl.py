@@ -1059,10 +1059,9 @@ def record_trade(
                     WHERE pc.ts_code=%s
                       AND pc.status='pending'
                       AND DATE(COALESCE(pc.sell_trade_time, pc.created_at))=%s
-                      AND COALESCE(pc.sell_trade_time, pc.created_at) <= %s
                     ORDER BY COALESCE(pc.sell_trade_time, pc.created_at) ASC, pc.id ASC
                     FOR UPDATE OF pc
-                """, (ts_code, trade_time.date(), trade_time))
+                """, (ts_code, trade_time.date()))
                 pending_rows = [dict(r) for r in cur.fetchall()]
 
             # Also check portfolio_capital_events for same-day realized carry on same ts_code.
@@ -1074,12 +1073,11 @@ def record_trade(
                     SELECT id, account_name, note, event_time FROM public.portfolio_capital_events
                     WHERE account_name IN ('realized_profit', 'realized_loss')
                       AND DATE(event_time) = %s
-                      AND event_time < %s
                       AND note LIKE %s
                       AND note NOT LIKE %s
                     ORDER BY event_time ASC
                     FOR UPDATE
-                """, (trade_time.date(), trade_time, f'%ts_code={ts_code};%', r'%consumed=true%'))
+                """, (trade_time.date(), f'%ts_code={ts_code};%', r'%consumed=true%'))
                 carry_rows = [dict(r) for r in cur.fetchall()]
 
             # Augment pending_rows with realized carry entries from capital_events.
@@ -1111,10 +1109,13 @@ def record_trade(
                     break
                 # Same-day fully-cleared + buyback (old_shares==0 from capital_events):
                 # inherit full carry amount, not ratio-based.
+                # Bound match_s by remaining to avoid over-consuming carry when
+                # buy_shares < sell_shares.
                 is_buyback_from_clear = (old_shares == 0 and pr.get('from_events'))
                 if is_buyback_from_clear:
-                    match_s = pr['carry_shares']
-                    match_a = float(pr['carry_amount'])
+                    match_s = min(remaining, pr['carry_shares'])
+                    ratio = match_s / pr['carry_shares'] if pr['carry_shares'] > 0 else 0
+                    match_a = float(pr['carry_amount']) * ratio
                 else:
                     match_s = min(remaining, pr['carry_shares'])
                     ratio = match_s / pr['carry_shares'] if pr['carry_shares'] > 0 else 0
@@ -1178,6 +1179,20 @@ def record_trade(
                     new_shares_after,
                     matched_original_cost,
                     matched_sell_amount,
+                    existing_total_cost=old_cost * Decimal(str(old_shares)),
+                    fallback_carry_amount=Decimal(str(total_carry_consumed)),
+                )
+            elif carry_consumed and old_shares > 0 and matched_original_cost == 0:
+                # old_shares>0 with matched_original_cost==0 means LEFT JOIN on
+                # pending_carry.sell_cost_before failed (NULL), so main-path
+                # deferred_cost = 0.  Fallback_carry_amount still carries the
+                # correct PnL info, so use T+0 formula with fallback instead
+                # of plain weighted average (which would lose deferred cost).
+                buyback_cost = _calculate_t0_buyback_cost(
+                    gross_buy_amount,
+                    new_shares_after,
+                    Decimal("0"),
+                    Decimal("0"),
                     existing_total_cost=old_cost * Decimal(str(old_shares)),
                     fallback_carry_amount=Decimal(str(total_carry_consumed)),
                 )
