@@ -1,6 +1,17 @@
 ---
 name: news-data-ingest
 description: 当需要把外部抓取到的少量/单条 A 股财经/股票相关内容（雪球、微信公众号、研报、调研纪要、新闻稿等）手工入库到 SupremeFormless `news_data` 表时使用。覆盖单条 INSERT/UPSERT、27B 预处理（llm_preprocess）、股票代码归一、sentiment/score 落库、与已有记录的合并。**不是**批量爬虫调度（那个走 `crawlers/run_all.sh`），是手工 ad-hoc 写入场景。
+requires:
+  - "table:news_data"
+  - "service:postgresql"
+  - "service:ollama:18085"
+  - "env:SF_DB_URL"
+  - "module:psycopg"
+  - "skill:news-data-refine"
+ensures:
+  - "data:news_data-record"
+  - "database:news_data"
+  - "state:llm-preprocessed"
 ---
 
 # 手工入库单条新闻到 `news_data`

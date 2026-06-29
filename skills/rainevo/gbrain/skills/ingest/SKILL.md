@@ -20,6 +20,22 @@ writes_to:
   - concepts/
   - meetings/
   - sources/
+requires:
+  - "skill:idea-ingest"
+  - "skill:media-ingest"
+  - "skill:meeting-ingestion"
+  - "skill:voice-note-ingest"
+  - "skill:archive-crawler"
+  - "tool:search"
+  - "tool:get_page"
+  - "tool:put_page"
+  - "tool:add_link"
+  - "tool:sync_brain"
+  - "service:gbrain"
+ensures:
+  - "data:brain-pages"
+  - "state:wiki-compiled-page"
+  - "data:memory-l1-index"
 ---
 
 # Ingest Skill
@@ -134,7 +150,7 @@ SUBJECT, not by format (see `skills/_brain-filing-rules.md`).
 **Write to:** appropriate directory per filing rules (about a person -> `people/`,
 about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> `sources/`)
 
-#### macraw→macwiki 路线（非财经技术/AI 文章专用）
+#### macraw→macwiki 路线（手工/单次入库通用）
 
 适用场景：微信公众号/博客/新闻等技术文章（如框架介绍、工具评测、技术趋势），尤其是与 AI/AI Agent 相关的开发者向内容。
 
@@ -149,8 +165,32 @@ about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> 
 | 内容类型 | domain | macwiki 目标目录 | 示例 slug |
 |---------|--------|-----------------|-----------|
 | AI 技术/工具/模型 | ai | `ai/AI技术与模型/` | `ai/AI技术与模型/browser-harness-浏览器自动化框架` |
-| AI Agent 实践/运维 | ai | `ai/Agent运行经验/` | `ai/Agent运行经验/knowledge-navigator-rag-实践` |
+| AI Agent 实践/运维 | ai | `ai/AI技术与模型/` | `ai/AI技术与模型/openprose-declarative-ai-orchestration` |
 | 阅读/文章类通用 | reading | `reading/科技前沿/` | `reading/科技前沿/knowledge-navigator-rag-alternative` |
+
+#### 财经类内容路由（重要——主公多次纠正）
+
+微信公众号/研报/调研纪要/群聊总结等财经类内容，不走 `news_data` 批量入库，走 macraw→macwiki 路线。路由规则如下：
+
+**A. 宏观经济/专题研报（如中金、策略报告）**
+- 目标：`finance/每日信息汇总/{YYYY-MM-DD}` — 追加为当日信息汇总的一个章节
+- 示例：中金《韩股杠杆风险有多大》→ `finance/每日信息汇总/2026-06-29` 的「六、宏观专题」
+- macraw slug：英文命名避免中文路径错误（如 `macraw/中金-韩股杠杆风险-2026-06-28`）
+
+**B. 段子群/群聊每日总结**（docx 附件）
+- 目标：`finance/每日信息汇总/{YYYY-MM-DD}` — 新建当日汇总页（无则建）或追加已有页
+- 格式：五大板块分类（AI算力/半导体/光通信/储能/消费军工等），带推荐标的
+- macraw slug：如 `macraw/段子群每日总结_2026-06-29`
+
+**C. 个股调研纪要/电话会纪要**（docx 附件）
+- 目标：`finance/个股分析/{代码}.{市场}-{中文名}` — **先搜索确认是否已有该个股 wiki，有则更新，无则新建**（2026-06-29 主公纠正：不要默认新建）
+- Slug 命名规范：`{代码}.{市场}-{中文名}`（例 `002600.sz-领益智造`）
+- 格式参考现有个股 wiki 模板（一、靠什么赚钱 → 二、赚得怎么样 → 三、增长点 → 四、风险 → 五、值得关注吗 → 附录验证点）
+- macraw slug：英文命名（中文路径可能失败），如 `macraw/lingyi-zhizao-call-20260628`
+
+**D. 非财经技术/AI 文章**
+- 按上方 macraw→macwiki 表格路由
+- 例 Browser Harness → `ai/ai技术与模型/`
 
 > reading 域合法分类仅：`个人成长`、`人文历史`、`商业管理`、`投资理财`、`科技前沿`、`跨分类随机`、`archive`。技术/科技文章默认归 `科技前沿`，无 `articles` 分类。
 - 编译为 `type: compiled`，domain 对应
@@ -310,6 +350,9 @@ up 100 bad pages is enormous.
 - **Skipping raw source preservation.** Every ingested item must have its raw source preserved. A brain page without provenance is unverifiable.
 - **Bulk processing without sample test.** Test on 3-5 items first. Fix quality issues in the approach, not via one-off patches.
 - **Paraphrasing the user's original thinking.** The user's exact language IS the insight. Capture verbatim phrasing for ideas, theses, and frameworks.
+- **Stock wiki: 默认新建而不是更新已有页面。** 入库个股调研纪要/分析前，必须先用 `search` 或 `query` 确认该个股（按代码+名称）是否已有 wiki 页。有则更新其 compiled_truth（追加新信息到对应章节），无则新建。新建 slug 必须符合 `{代码}.{市场}-{中文名}` 格式（如 `002600.sz-领益智造`），不得用英文名/拼音（如 `002600.sz-lingyi-zhizao`）。——主公 2026-06-29 纠正
+- **macraw slug 含中文路径失败：** `macraw/` 层级的 slug 含中文有时会触发 `addTag failed` 导致页面创建失败。macraw slug 优先用英文/拼音 + 日期（如 `lingyi-zhizao-call-20260628`），避免纯中文字段。macwiki 层级（`ai/ai技术与模型/` `finance/个股分析/` ）中文可正常工作。——2026-06-29 Session Pitfall
+- **财经研报/群聊总结 不要走 `news_data` 入库。** 这类内容知识沉淀价值 > 事实归档价值，走 macraw→macwiki 路线编译到 `finance/每日信息汇总/`。——参见 `news-data-ingest` skill 的「不适用」小节
 
 ## Output Format
 

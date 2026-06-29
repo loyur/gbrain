@@ -4,6 +4,16 @@ description: Hermes review_gate.sh 工作流——tier 路由（低中→CRG+27B
 version: 1.1.0
 author: 大象
 platforms: [linux, macos]
+requires:
+  - "env:HERMES_HOME"
+  - "file:scripts/review_gate.sh"
+  - "skill:requesting-code-review"
+  - "tool:terminal"
+ensures:
+  - "state:review-gate-passed"
+  - "output:commit"
+  - "side-effect:auto-commit"
+  - "report:review-gate"
 metadata:
   hermes:
     tags: [hermes, review, code-review, gate, auto-commit]

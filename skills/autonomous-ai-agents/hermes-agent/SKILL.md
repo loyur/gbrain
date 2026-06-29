@@ -5,6 +5,24 @@ version: 2.1.0
 author: Hermes Agent + Teknium
 license: MIT
 platforms: [linux, macos, windows]
+requires:
+  - "tool:web_search"
+  - "tool:read_file"
+  - "tool:write_file"
+  - "tool:terminal"
+  - "tool:search_files"
+  - "tool:patch"
+  - "env:OPENAI_API_KEY"
+  - "env:ANTHROPIC_API_KEY"
+  - "env:OPENROUTER_API_KEY"
+  - "file:AGENTS.md"
+  - "file:SOUL.md"
+ensures:
+  - "state:hermes-agent"
+  - "state:memory-l1-index"
+  - "state:cron-state"
+  - "output:reports"
+  - "data:frontmatter-contracts"
 metadata:
   hermes:
     tags: [hermes, setup, configuration, multi-agent, spawning, cli, gateway, development]

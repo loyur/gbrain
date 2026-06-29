@@ -4,6 +4,18 @@ description: SupremeFormless 个股分析模块 — 3 层架构（行业概念 �
 version: 1.0.0
 author: 大象
 platforms: [linux, macos]
+requires:
+  - "skill:supremeformless-data"
+  - "skill:technical_forecast"
+  - "skill:supremeformless-core"
+  - "env:SF_DB_URL"
+  - "tool:web_search"
+  - "file:AGENTS.md"
+ensures:
+  - "report:stock-analysis-report"
+  - "output:analysis-pipeline"
+  - "data:wiki-context"
+  - "database:analysis-results"
 metadata:
   hermes:
     tags: [supremeformless, analysis, stock-analysis, individual-stock]
