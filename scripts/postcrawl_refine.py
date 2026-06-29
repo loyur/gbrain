@@ -53,11 +53,14 @@ logger = logging.getLogger("postcrawl_refine")
 
 ROUTING_MATRIX: list[tuple[set[str], set[str], str]] = [
     # (source_set, category_set, subdir)
-    ({"zsxq"}, {"宏观经济", "市场热点", "行业资讯", "政策宏观", "金融"}, "宏观分析"),
+    # 2026-06-29: subdir 改为合法 compiled category (对齐 wiki_classification.yaml
+    # domain_categories)。此前用野目录名(宏观分析/知识星球/雪球), 导致 macraw 野目录
+    # 污染。历史文件靠 source_category_map 映射编译, 新文件直接写合法目录。
+    ({"zsxq"}, {"宏观经济", "市场热点", "行业资讯", "政策宏观", "金融"}, "宏观研究"),
     ({"zsxq"}, {"个股分析"}, "个股分析"),
-    ({"zsxq"}, set(), "知识星球"),          # 其他/空 fallback for zsxq
-    ({"eastmoney_news"}, set(), "宏观分析"),
-    ({"xueqiu"}, set(), "雪球"),
+    ({"zsxq"}, set(), "每日信息汇总"),          # 其他/空 fallback for zsxq
+    ({"eastmoney_news"}, set(), "宏观研究"),
+    ({"xueqiu"}, set(), "个股分析"),
 ]
 
 FALLBACK_SUBDIRS: dict[str, str] = {
@@ -65,7 +68,7 @@ FALLBACK_SUBDIRS: dict[str, str] = {
     "emotion": "散户情绪",
 }
 
-DEFAULT_FALLBACK_SUBDIR = "其他新闻"
+DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"
 
 # ── Marker Helpers ─────────────────────────────────────────────────────────────
 
@@ -368,30 +371,28 @@ def route_category(source: str | None, category: str | None) -> str:
 
     # If source has "zsxq" but category fell through all zsxq entries
     if "zsxq" in source or "知识星球" in source:
-        return "知识星球"
+        return "每日信息汇总"
     if "eastmoney" in source or "东方财富" in source:
-        return "宏观分析"
+        return "宏观研究"
     if "xueqiu" in source or "雪球" in source:
-        return "雪球"
+        return "个股分析"
 
-    # jiuyan/韭研公社: 根据 llm_preprocess category 路由到已有目录
+    # jiuyan/韭研公社: 根据 llm_preprocess category 路由到已有合法目录
     if "jiuyan" in source or "韭研" in source or "韭研公社" in source:
         if category:
-            # 尝试精确匹配已有目录
+            # 尝试精确匹配合法 compiled category (allow-list)
             existing_dirs = {
-                "AI板块", "AI算力", "QMT实盘", "archive", "auto_investing_learning",
-                "finance", "learnings", "procedures", "stock", "个股分析", "交易规则",
-                "其他新闻", "半导体板块", "参考杂项", "宏观分析", "宏观研究", "市场热点",
-                "投资复盘", "散户情绪", "新能源", "新能源板块", "方法论", "材料",
-                "消费医药", "知识星球", "研报政策", "系统运维", "群围观记录", "行业研究", "雪球",
+                "AI算力", "个股分析", "交易规则", "周期行业", "宏观研究", "政策",
+                "散户情绪", "新能源", "方法论", "每日信息汇总", "每日简报",
+                "消费医药", "金融地产", "高端制造",
             }
             if category in existing_dirs:
                 return category
-        return "其他新闻"
+        return "每日信息汇总"
 
-    # jinfutou/金斧头: 没有对应目录，fallback 到其他新闻
+    # jinfutou/金斧头: fallback 到每日信息汇总
     if "jinfutou" in source or "金斧头" in source:
-        return "其他新闻"
+        return "每日信息汇总"
 
     return DEFAULT_FALLBACK_SUBDIR
 
