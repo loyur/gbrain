@@ -122,14 +122,44 @@ SUBJECT, not by format (see `skills/_brain-filing-rules.md`).
 **Process:**
 1. Fetch content (`web_fetch` or equivalent)
 2. Extract: title, author, publication, date, full text
-3. Summarize: executive summary + key arguments (not a rehash)
-4. Extract entities: people, companies, concepts mentioned
-5. **Save raw source** for provenance (see Raw Source Preservation below)
-6. Analyze for the user: don't just summarize. What's interesting given what you
+3. Classify content type — **用 LLM 判断，基于内容主体（讲什么），不要靠关键词机械匹配**：
+   - **A股/财经/股票类** → 走 `news_data` 入库（参见 `news-data-ingest` skill）或 `finance/` wiki 编译
+   - **非财经类（技术工具/AI/AI Agent等）** → 走 **macraw→macwiki** 路线（见下方）
+   - **其他通用内容** → 原流程（entity extraction → people/companies/concepts）
+   - **分类要点**：一篇「AI 算力产业链」文章，若侧重技术/架构/算力供给分析 → AI 类；若侧重个股估值/买卖/盘面 → 财经类。关键词匹配仅作兜底，主体讲什么就归什么。
+4. **Save raw source** for provenance (see Raw Source Preservation below)
+5. Analyze for the user: don't just summarize. What's interesting given what you
    know about them? Flag connections, contradictions, content opportunities.
 
 **Write to:** appropriate directory per filing rules (about a person -> `people/`,
 about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> `sources/`)
+
+#### macraw→macwiki 路线（非财经技术/AI 文章专用）
+
+适用场景：微信公众号/博客/新闻等技术文章（如框架介绍、工具评测、技术趋势），尤其是与 AI/AI Agent 相关的开发者向内容。
+
+**Step 1 — 存 macraw 原始稿**
+- 将完整文章 markdown 内容写入 `macraw/<slug>.md`
+- 类型设为 `media`（raw 原始材料）
+- frontmatter 含 `source_url`、`domain: ai`、`status: raw`、`category: raw`
+- 打标签以便后续检索
+
+**Step 2 — 编译到 macwiki 对应目录**
+判断内容属性（domain），选择 brain 目录。**目标目录必须是该 domain 的合法分类**（见 `config/wiki_classification.yaml` 的 `domain_categories`），否则 compile 的 allow-list 会拒绝写入：
+| 内容类型 | domain | macwiki 目标目录 | 示例 slug |
+|---------|--------|-----------------|-----------|
+| AI 技术/工具/模型 | ai | `ai/AI技术与模型/` | `ai/AI技术与模型/browser-harness-浏览器自动化框架` |
+| AI Agent 实践/运维 | ai | `ai/Agent运行经验/` | `ai/Agent运行经验/knowledge-navigator-rag-实践` |
+| 阅读/文章类通用 | reading | `reading/科技前沿/` | `reading/科技前沿/knowledge-navigator-rag-alternative` |
+
+> reading 域合法分类仅：`个人成长`、`人文历史`、`商业管理`、`投资理财`、`科技前沿`、`跨分类随机`、`archive`。技术/科技文章默认归 `科技前沿`，无 `articles` 分类。
+- 编译为 `type: compiled`，domain 对应
+- 内容包括：摘要、关键特性表、为什么值得关注、对比分析（如有）、适用场景
+- body 开头 `[Source: 来源, URL, 日期]` 标注出处
+- frontmatter 含 `provenance.raw_file` 指向 macraw slug，`provenance.workflow: "大象-compile"`
+- tags 标注文章核心概念
+
+**Pitfall：** 不要默认走 `news_data` 入库（那是 A 股财经专线）。非财经技术文章走 macraw→macwiki。分类按内容主体用 LLM 判断（关键词仅兜底）；确实模糊（如既讲技术又讲个股估值、无法分主次）时问主公。参见 `news-data-ingest` skill 的 `references/stock-research-to-brain-wiki.md` 了解 stock research 类比路线。
 
 ### Videos & Podcasts
 
