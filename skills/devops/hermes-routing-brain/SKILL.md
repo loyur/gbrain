@@ -665,6 +665,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 | dispatcher 用法 | `references/dispatcher-usage-2026-06-14.md` |
 | 跨 profile 写文件 | `references/cross-profile-write-2026-06-14.md` |
 | Cron 静默失败与一致性巡检 | `references/cron-silent-failure-2026-06-15.md`, `references/cron-consistency-checker.md` |
+| Finance wiki 内容路由规则（内容类型→目标目录、个股 wiki slug 命名、更新不新建） | `references/finance-wiki-content-routing.md` |
 | no_agent runtime 治理（独立 venv + 11 wrapper + preflight + checker F） | `references/no_agent_runtime_governance-2026-06-15.md` |
 | provider fallback | `references/google-gemini-provider.md` |
 | profile config schema | `references/profile-config-schema-2026-06-14.md` |

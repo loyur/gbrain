@@ -15,6 +15,18 @@
 
 ## 常见失败模式
 
+### 6. gbrain list 输出列映射错误
+
+**症状**: 脚本显示 `最近写入: hermes-session`（应该是日期，却显示了类型名）。
+**原因**: `gbrain list --type hermes-session` 的输出格式是制表符分隔的四列：`slug<TAB>type<TAB>date<TAB>title`。日期在第 **3** 列（`$3`），不在第 2 列。
+**修复**: `awk 'NR>1{print $3}'` 而非 `$2`。
+**验证**:
+```bash
+bash skills/rainevo/scripts/gbrain_exec.sh list --type hermes-session 2>/dev/null | head -3
+# ai/raw/hermes-session/2026-06-24/xxx hermes-session 2026-06-24 Turn 1
+# 列:    $1 (slug)        $2 (type)  $3 (date) $4 (title)
+```
+
 ### 1. qwen27b/Qwen3 思考模式导致 content 为空
 
 **症状**: 日志连续出现 `reason=non_json elapsed=44-93s output=''`

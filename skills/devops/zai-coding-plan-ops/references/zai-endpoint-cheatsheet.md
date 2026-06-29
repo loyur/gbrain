@@ -13,8 +13,10 @@
 | HTTP code | body error.code | 含义 | 真实原因(2026-06-23 实战) |
 |---|---|---|---|
 | 200 | — | 成功 | thinking 模式时 content 可能为空,这是正常的 |
+| 429 | 1302 | "您的账户已达到速率限制" | coding plan 并发/RPM 到顶,冷却重试或提配额 |
+| 429 | 1305 | "该模型当前访问量过大" | 模型侧瞬时过载,换模型或等几分钟 |
 | 429 | 1113 | "余额不足或无可用资源包,请充值" | **误导性文案**,真实原因 99% 是 endpoint 错配(用了 `/api/paas/v4` 而不是 `/api/coding/paas/v4`) |
-| 429 | — | "service may be temporarily overloaded" | 上游真实过载(罕见),可以重试 |
+| 429 | (无 code) | "service may be temporarily overloaded" | 上游真实过载(罕见),可以重试 |
 | 401 | — | 鉴权失败 | key 无效 / 用了错误 endpoint |
 | 5xx | — | 服务端故障 | 重试 + fallback |
 
@@ -84,15 +86,17 @@
 ```
 GLM_API_KEY=...
 ZHIPUAI_API_KEY=...
-ZHIPU_API_KEY=...
 ```
 
-❌ 删除(任何显式 baseurl 配置):
+❌ 删除:
 ```
+ZHIPU_API_KEY=...          # 已废弃(2026-06-29 主公明确)
 ZAI_BASE_URL=...
 GLM_BASE_URL=...
 ZAI_API_BASE=...
 ```
+
+**2026-06-29 更新**:ZHIPU_API_KEY 已从所有 profile 的 .env 中删除。所有 GLM 调用统一走 coding plan endpoint + GLM_API_KEY(coding plan key)。清理时确保 5 个 profile(default/qinglong/zhuque/baihu/xuanwu)的 .env 都只有 GLM_API_KEY,且值是 coding plan 的 `b95db8...QOsU`。
 
 baseurl 是 **provider 级别配置**,统一放在 `config.yaml` 的 `providers.<provider>.api` 字段,不分散到 .env。
 

@@ -22,7 +22,57 @@ description: glm-4.7 远程模型 — OpenAI 兼容 API（zai coding endpoint）
 
 - `api_key_env`: `GLM_API_KEY`（主，从环境变量读取，不在文件中存储明文）
 - fallback envs: `ZHIPU_API_KEY`、`ZHIPUAI_API_KEY`
-- `endpoint`: `https://open.bigmodel.cn/api/coding/paas/v4`
+- 实际 endpoint 通过本地 GLM Router Proxy 转发，见下方「GLM Router Proxy」节
+
+## 当前架构：GLM Router Proxy
+
+> 2026-06-29 引入。原因：zai coding plan 的 OpenAI 协议端点（`open.bigmodel.cn/api/coding/paas/v4`）持续 429 速率限制，但同一 token 走 Anthropic 协议端点（`open.bigmodel.cn/api/anthropic/v1/messages`）正常工作。
+
+所有 GLM 调用经过本地 proxy（`127.0.0.1:8888`），proxy 内部：
+1. 优先请求 **OpenAI 端点**（`open.bigmodel.cn/api/coding/paas/v4`）
+2. 若返回 HTTP 429 或超时（>25s），**自动 fallback** 到 **Anthropic 端点**（`open.bigmodel.cn/api/anthropic/v1/messages`），做协议/认证/模型名映射
+
+### Proxy 管理
+
+```bash
+# 启动（后台运行，日志到 ~/.hermes/logs/glm_router.log）
+scripts/glm_router.sh start
+
+# 停止
+scripts/glm_router.sh stop
+
+# 状态 + healthz 检查
+scripts/glm_router.sh status
+
+# 重启
+scripts/glm_router.sh restart
+
+# 直接测试
+curl http://127.0.0.1:8888/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"glm-4.7","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
+```
+
+### 涉及模块
+
+以下模块的 GLM 调用已全部统一走 proxy（commit `12783c05`）：
+- `config.yaml` — `providers.zai.api` 指向 `http://127.0.0.1:8888/v1`
+- `scripts/postcrawl_refine.py` — healthcheck + easy/medium 摘要
+- `skills/xunfei/runtime.py` + `cli.py` — 历史调用入口
+- `scripts/zhipu_vl.py` — 视觉调用
+- `skills/SupremeFormless/data/crawlers/llm_preprocess.py` — remote backend
+- `skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh` — batch 预处理
+- 5 个 crawl cron 脚本 — crawl-01~05
+
+### ⚠️ Pitfall: proxy 必须运行
+
+如果 proxy 未运行：
+- GLM 模型调用直接失败（fallback 各模块自己的 deepseek 兜底链）
+- `scripts/glm_router.sh start` 立即拉起
+
+### 参考
+
+详细 proxy 架构、协议映射表、fallback 逻辑见 `references/glm-router-proxy.md`。
 
 ## 用法
 

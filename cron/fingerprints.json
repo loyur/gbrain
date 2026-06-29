@@ -1,4 +1,17 @@
 {
   "version": 1,
-  "fingerprints": {}
+  "fingerprints": {
+    "crawl-04-post-market": {
+      "file_sha256": "aa240390562c90755ad2f4ca845b4fd7d79023e997c6d40b781404d7e6c518e9",
+      "last_executed": "2026-06-29T16:00:35.618727+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "postcrawl-refine-crawl-04": {
+      "file_sha256": "42bb100323a3a3038b02b5a9b35a28b0cb30a0e0d7bac7d89c52ffdff2c7d6fc",
+      "last_executed": "2026-06-29T16:25:50.324813+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    }
+  }
 }
