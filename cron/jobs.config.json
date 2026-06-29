@@ -496,13 +496,13 @@
     {
       "id": "e42b313e-4de9-4d19-b174-998ad474513b",
       "name": "rainevo-maintain",
-      "description": "【中文注释】rainevo-maintain：Rainevo 记忆/Wiki 维护；启用；执行角色 玄武(xuanwu)；调度 cron `7 */2 * * *`，时区 未标注时区；入口为 exec shell 命令。",
+      "description": "【中文注释】rainevo-maintain：Rainevo 记忆/Wiki 维护；启用；执行角色 玄武(xuanwu)；调度 cron `7 */4 * * *`，时区 未标注时区；从每2h改为每4h减少高峰LLM调用。",
       "enabled": true,
       "createdAtMs": 1778116590685,
       "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
-        "expr": "7 */2 * * *",
+        "expr": "7 */4 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -591,13 +591,13 @@
     {
       "id": "9cc9f901-edcf-48aa-a059-6bdd7f66e116",
       "name": "星选资讯分析",
-      "description": "星选资讯分析 - 工作日9点运行，通过 modules/xingxuan/run_xingxuan.sh 输出关注建议并发送邮件；使用 exec/lightContext，避免长日志进入 agent 上下文",
+      "description": "星选资讯分析 - 工作日8点运行（从09:00前移至08:00避开早高峰）",
       "enabled": true,
       "createdAtMs": 1778204266085,
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "0 9 * * 1-5",
+        "expr": "0 8 * * 1-5",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -920,13 +920,13 @@
     {
       "id": "zsxq-jych-attachment-ingest-1630",
       "name": "知识星球附件本地提取+LLM摘要",
-      "description": "每天16:30统一处理知识星球 PDF/DOCX/TXT/MP3 附件：本地提取文本（pymupdf/docx/mlx-whisper），用非Google LLM生成结构化Markdown，写入 Wiki raw 并入库。原 NotebookLM 流程已于2026-06-23本地化。",
+      "description": "每天19:30统一处理知识星球附件（从16:30移至19:30避开午高峰）",
       "enabled": true,
       "createdAtMs": 1780323374418,
       "agentId": "qinglong",
       "schedule": {
         "kind": "cron",
-        "expr": "30 16 * * *",
+        "expr": "30 19 * * *",
         "tz": "Asia/Shanghai",
         "staggerMs": 60000
       },
@@ -1019,13 +1019,13 @@
     {
       "id": "44239524-8121-4e73-aca2-e785cdf13262",
       "name": "白虎日常代码审查",
-      "description": "每天16:55自动审查 hermes workspace 未提交代码，pass的commit，有问题的清理",
+      "description": "每天18:30自动审查（从16:55移至18:30避开午高峰）",
       "enabled": true,
       "createdAtMs": 1780638455707,
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "55 16 * * *",
+        "expr": "30 18 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1175,38 +1175,6 @@
       "fire_claim": null
     },
     {
-      "id": "715139d4-f863-432c-9686-c764148425ed",
-      "name": "Wiki 增量路由编译窗口 09:20",
-      "enabled": true,
-      "createdAtMs": 1780967593937,
-      "agentId": "xuanwu",
-      "schedule": {
-        "kind": "cron",
-        "expr": "20 9 * * *",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh without LLM.",
-        "command_sha256": "3e9bedd69903e98d67cdf44757b00bd4a68906e06d1439554e2e920cf09113e3",
-        "timeoutSeconds": 7200
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/715139d4-f863-432c-9686-c764148425ed.sh",
-      "fire_claim": null
-    },
-    {
       "id": "bed995a5-962f-4a80-933e-7ba9b466f7e9",
       "name": "Wiki 增量路由编译窗口 13:20",
       "enabled": true,
@@ -1240,13 +1208,13 @@
     },
     {
       "id": "f0533c96-c285-4a78-a46f-5e5700b93e64",
-      "name": "Wiki 增量路由编译窗口 17:20",
+      "name": "Wiki 增量路由编译窗口 17:20→22:20 →22:20",
       "enabled": true,
       "createdAtMs": 1780967614309,
       "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
-        "expr": "20 17 * * *",
+        "expr": "20 22 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1304,14 +1272,14 @@
     },
     {
       "id": "68f17d30-5b09-471a-94bd-9087b67428e8",
-      "name": "每日信息汇总-08:45（玄武增量-早间）",
-      "description": "每日信息汇总增量编译",
+      "name": "每日信息汇总-07:45（玄武增量-早间）",
+      "description": "每日信息汇总增量编译（从08:45前移至07:45避开早高峰）",
       "enabled": true,
       "createdAtMs": 1781007187188,
       "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
-        "expr": "45 8 * * *",
+        "expr": "45 7 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1596,7 +1564,7 @@
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "20 15 * * *",
+        "expr": "20 20 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1626,7 +1594,7 @@
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "10 12 * * *",
+        "expr": "30 13 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1656,7 +1624,7 @@
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "0 17 * * *",
+        "expr": "0 19 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1861,7 +1829,7 @@
       "context_from": null,
       "schedule": {
         "kind": "cron",
-        "expr": "0 9 * * 1-5",
+        "expr": "0 6 * * 1-5",
         "display": "0 9 * * 1-5"
       },
       "schedule_display": "0 9 * * 1-5",
