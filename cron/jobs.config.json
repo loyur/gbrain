@@ -2169,6 +2169,39 @@
       "script": "cron/no_agent/pnl-score-v2-evening.sh",
       "prompt": "no-agent script: PnL v2 评分 — 基于实际交易盈亏打分",
       "fire_claim": null
+    },
+    {
+      "id": "wiki-health-patrol",
+      "name": "Wiki 健康度巡检 (macraw/macwiki 规则合规)",
+      "description": "每日清晨只读巡检 macraw/macwiki 规则合规 (7 条规则)，产出报告到 logs/wiki_health/。high 异常 (根目录野目录 / yaml↔index 漂移 / macraw 全新野目录) 推飞书；warning/info 静默落盘。不自动改文件。",
+      "enabled": true,
+      "createdAtMs": 1782777361333,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 6 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/wiki-health-patrol.sh without LLM.",
+        "command_sha256": "873b484475962138f42b84e6675486268db28db513d51ea5c8a1e8a300ae05f0",
+        "timeoutSeconds": 600
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/wiki-health-patrol.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/wiki-health-patrol.sh",
+      "fire_claim": null
     }
   ],
   "updated_at": "2026-06-26T22:00:00+08:00"

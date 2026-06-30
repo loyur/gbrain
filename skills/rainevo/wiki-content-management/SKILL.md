@@ -87,6 +87,18 @@ _load_prompt(domain, category)
 | `reading` | 个人成长、人文历史、商业管理、投资理财、科技前沿、跨分类随机、archive（7） |
 | `note` | 不参与编译，无 compiled 板块。法定子目录见下 |
 
+### 板块内容边界（各目录应只包含什么）
+
+各 compiled 目录的内容边界由 `prompts/{domain}/{板块名}.md` 定义。以下是关键目录的判别铁律（2026-06-29 实战确立）：
+
+| 目录 | 应包含 | ❌ 不应包含 |
+|------|--------|-----------|
+| `散户情绪/` | 每日散户情绪汇总（小红书主站正文/评论、雪球热门动态） | 个股代码、韭研公社个股深度分析、板块事件、zsxq 个股速递、TGV技术分析 |
+| `AI算力/` | AI/算力/芯片/半导体/光通信/液冷/华为等概念题材 Wiki | 个股代码（002877 等）、个股深度（韭研公社）、交易流程文档、通用新闻快讯（俄乌、汽油、独岛）、raw 素材、过期市场观点 |
+| `个股分析/` | 个股基本面/逻辑/深度分析 compiled 页 | 概念题材列表、每日情绪汇总 |
+
+> **判别原则**：如果 raw_file 的路径（provenance 中）属于 `finance/raw/个股分析/` 或 `finance/raw/archive/`，该 compiled 文件应出现在 `个股分析/` 而非其他目录。如果 raw 来自其他分类（如 `AI算力/`、`知识星球/`），则按 raw 源归属对应的 compiled 目录。
+
 ### 个股分析市场子目录编排
 
 `个股分析/` 下可按市场类型建立子目录，分隔不同市场的股票 compiled 页面：
@@ -445,11 +457,96 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 4. 批量归档：`patch` frontmatter `status: "archived"` + `archive_reason: "具体原因"`
 5. 验证：遍历检查 status 是否正确更新/文件是否删除
 
-### ⚠️ 注意：finance/ 不入 git
+### ◇ 按 frontmatter 审计异常分类（2026-06-29 实战）
+
+当怀疑某个 compiled 目录混入了错误分类的文件（如个股分析进了散户情绪），不要逐个读全文——效率太低。按以下步骤审计：
+
+1. **扫描 frontmatter**：遍历目录下所有 .md 文件，提取 `category` 字段：
+   ```bash
+   for f in "$MACWIKI/finance/散户情绪/"*.md; do
+     bn=$(basename "$f")
+     category=$(grep -m1 '^category:' "$f" | sed 's/category: "//;s/"//')
+     title=$(grep -m1 '^title:' "$f" | sed 's/title: "//;s/"//')
+     raw=$(grep -m1 'raw_file' "$f" | grep -oP '(?<=raw_file": ")[^"]+')
+     echo "$bn | category=$category | raw=$raw | title=$title"
+   done
+   ```
+
+2. **判断规则**：
+   - `category` 与所在目录名不一致 → 编译时管线路由错了，需移动
+   - `raw_file` 路径指向其他分类的 raw 目录（如 `个股分析/` 的 raw 进了 `散户情绪/` compiled）→ 编译路由异常
+   - 个股代码文件名（纯数字如 `002877.md`）在非个股分析目录 → 应归个股分析
+   - `provenance` 显示 `final_compile="llm"` + `raw_file` 指向个股分析路径 → 需移
+
+3. **raw 源完整性确认**：在删除/移动前，确认 raw 源文件存在于 macraw 对应路径：
+   ```bash
+   MACRAW="$HOME/.hermes/skills/rainevo/memory/macraw"
+   for raw_path in $(grep -h 'raw_file' "$MACWIKI/finance/散户情绪/"*.md | grep -oP '(?<=raw_file": ")[^"]+'); do
+     [ -f "$MACRAW/$raw_path" ] && echo "✅ $raw_path" || echo "❌ MISSING: $raw_path"
+   done
+   ```
+
+4. **批量操作**：确认全部 raw 存在后，删除 compiled 文件 → 清理 compiled manifest → 触发全量 compile
 
 macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
+
+## Wiki 健康度巡检 Cron
+
+macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模块（health_check / linter / consistency_check / compiled_quality_audit / prompt_template_audit），但**没有一个被 cron 调用**，全靠人工手跑或白虎事后 review，导致野目录/分类漂移等问题长期靠救火 commit 兜底。`wiki_health_patrol.py` 把这些检查统一成一条只读巡检流水线，并由 cron（`job_id=wiki-health-patrol`，每日 06:30，agent=xuanwu）自动执行。
+
+### 巡检脚本与触发
+
+- **脚本**：`skills/rainevo/wiki_manager/wiki_health_patrol.py`
+- **cron wrapper**：`scripts/cron/no_agent/wiki-health-patrol.sh`
+- **cron job**：`wiki-health-patrol`（定义于 `cron/jobs.config.json`，`schedule="30 6 * * *"`，`agentId=xuanwu`，`no_agent=true`，`delivery=feishu/errors`）
+- **手跑**：`python -m skills.rainevo.wiki_manager.wiki_health_patrol --json [--domain ai|finance|reading|all] [--report-dir PATH] [--no-write]`
+
+### 7 条规则（+ 1 info）
+
+| 规则 | severity | 内容 | 复用 |
+|------|---------|------|------|
+| R1 根目录法定域 | high | macwiki 根目录只允许 ai/finance/reading（代码三元组） | 新写 |
+| R2 classification-alignment | high | index.md 编译板块 == yaml `domain_categories`（逐域） | 新写（落地 alignment-gate.md 思路） |
+| R3 category 与目录名一致 | warning | compiled 文件 frontmatter `category` == 所在目录名 | linter.lint_domain（补 reading） |
+| R4 raw 源完整性 | warning | compiled 引用的 raw 源文件存在（canonical_stock 范围） | wiki_consistency_check |
+| R5 macraw raw 野目录 | high | macraw/<domain>/raw 下不应有未映射的野目录（合法集 = domain_categories ∪ source_category_map.keys） | 新写 |
+| R6 canonical_stock section | warning | canonical_stock 页含 `## 摘要` + `## 来源/资料来源` | wiki_compiled_quality_audit |
+| R7 prompts 覆盖 | warning | 每个 compiled 板块有对应 prompt 模板 | prompt_template_audit |
+| R8 manifest 新鲜度 | info | `finance_compiled_manifest.json` age（>7d 提示，非门禁） | 新写 |
+
+> **note 域债务**：SKILL 历史把 note 列为第 4 法定域，但代码（`_shared`/`core`/`cleanup_orphans`）与磁盘均无 note。巡检以代码三元组为准，并在 R1 的 `detail` 报告此文档债务，不自行拍板法定性。
+
+### 处置策略（主公 2026-06-29 选定）
+
+**只告警报告，不自动改文件。** 巡检器只读，不 mv/rm/写任何 vault 文件，只写报告到 `logs/wiki_health/`。
+
+| 情况 | 巡检 exit | wrapper exit | 是否推飞书 |
+|------|----------|-------------|-----------|
+| 全合规 | 0 | 0 | 静默 |
+| 仅 warning/info 异常（历史存量） | 1 | **0** | 静默（报告落盘） |
+| 有 high 异常（结构性问题） | 1 | **1** | ✅ 推飞书 |
+| 巡检自身致命故障 | 2 | 透传非0 | ✅ 推飞书（真故障） |
+
+**为什么 warning 静默**：wiki 历史存量有数千条 warning（如旧概念页 frontmatter `category=概念题材` 与目录名 `AI算力` 不一致），逐次推飞书会刷屏。warning 只落盘供人工或派玄武批量处理。high 才是必须立即知晓的结构性问题（根目录野目录、yaml↔index 漂移、macraw 全新野目录）。
+
+### 报告位置
+
+- `logs/wiki_health/wiki_health_YYYY-MM-DD.json`（结构化）
+- `logs/wiki_health/wiki_health_YYYY-MM-DD.md`（可读）
+- cron 运行日志：`logs/cron/no_agent/wiki-health-patrol_<stamp>.log`
+
+### 异常处置流程
+
+收到 high 飞书告警后：
+1. 读 `logs/wiki_health/wiki_health_<date>.md` 的对应规则节，确认是哪条 high
+2. **R1（根目录野目录）**：按「非法目录清理工作流」处理，注意 macraw 巨型活跃野目录（知识星球/其他新闻）靠 `source_category_map` 映射，不物理移动（commit `3bf1f5e0` 策略）
+3. **R2（yaml↔index 漂移）**：按 `references/classification-alignment-gate.md` 对齐，先改 index.md 再同步 yaml，不创建新目录
+4. **R5（macraw 全新野目录）**：检查采集器 `route_category` 是否又产出非法 category（commit `8775795b` 曾修过同类）
+5. 修复后手跑巡检验证：`python -m skills.rainevo.wiki_manager.wiki_health_patrol --json`，确认该规则 `passed=true`
+
+> **不阻塞编译**：巡检独立于 `wiki_compile_router`，只读不争资源，不阻塞任何编译 cron。
 
 ## Manual Compiled Page Write (when put_page isn't available)
 
@@ -484,6 +581,20 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **概念题材文件必须 `type: concept`** — 这是管线识别概念页的唯一标记，缺少则不会被自动更新。
 - **概念文件名含特殊字符** — DRG/DIP 含 `/`，创建前需 `re.sub(r'[/\\\\:*?\"<>|]', '_', name)` 否则 FileNotFoundError。
 - **自包含爬虫+编译脚本**（如散户情绪 `retail_sentiment_a_share.py`）不走中心管线，其 `RAW_ROOT` 和 `COMPILED_ROOT` 路径必须手动对齐 Dual Vault 布局（macraw/macwiki），不会自动迁移。详见 `references/self-contained-crawl-compile-pattern.md`。
+- **compiled manifest 清理路径** — 批量删除 compiled 文件后，必须清理 `~/.hermes/state/rainevo_reading/finance_compiled_manifest.json` 中的对应 entries，否则管线可能跳过重新编译（state 中仍记录 mtime/content_hash 匹配）。清理方法：
+  ```python
+  import json
+  with open(manifest_path) as f:
+      data = json.load(f)
+  remove_keywords = ['你的删除文件关键词']
+  data['entries'] = [e for e in data['entries']
+      if not any(kw in e.get('path','') or kw in e.get('title','') for kw in remove_keywords)]
+  data['count'] = len(data['entries'])
+  with open(manifest_path, 'w') as f:
+      json.dump(data, f, ensure_ascii=False)
+  ```
+  manifest路径：`~/.hermes/state/rainevo_reading/finance_compiled_manifest.json`（2026-06-24 生成，2921 条目，非实时更新）。
+- **delegate_task 子代理的 LLM provider 可能不一致** — 子代理运行时不继承主会话的 provider 连接状态（如 GLM router proxy 的连接池、已认证的会话令牌）。表现为主会话测试 GLM-4.7 正常可用，但子代理报告 `RemoteDisconnected` 或 `不可用`。预防：在 subagent context 中显式指定 fallback chain 或 provider 参数；不相信子代理的"LLM 不可用"报告而不验证。
 - **概念目录 prompt 审计** — 创建新 compiled 目录后必须同时创建 `prompts/{domain}/{目录名}.md` 覆盖层。审计命令：
   ```bash
   for d in $MACWIKI/{domain}/*/; do
