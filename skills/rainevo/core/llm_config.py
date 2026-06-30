@@ -519,7 +519,7 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
         return _env_model_chain(
             "RAINEVO_BASIC_COMPILE_MODEL_CHAIN",
             "WIKI_BASIC_COMPILE_MODEL_CHAIN",
-        ) or [_DEFAULT_MODEL]
+        ) or [_DEFAULT_MODEL, _DEEPSEEK_FALLBACK_MODEL]
     if normalized in {_FINAL_COMPILE_ROUTE, "compile_gate", "finality", "judge", "quality_gate"}:
         return _env_model_chain(
             "RAINEVO_FINAL_COMPILE_MODEL_CHAIN",
