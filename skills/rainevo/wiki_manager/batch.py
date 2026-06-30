@@ -730,8 +730,12 @@ def _process_raw_file(
                 "llm_route": llm_route_result,
             }
 
-        if config.domain == "finance" and _finance_category_is_pending(resolved_category):
-            print(f"[compile] SKIP: {_wiki_relative(raw_path)} reason=finance_category_unresolved", flush=True)
+        if _finance_category_is_pending(resolved_category):
+            # ai/finance 域 pending 标记值相同（均为 "__pending__"）。此前仅 finance
+            # 域在此 return 跳过，ai 域的 pending 会继续走到 _compiled_target_path 并
+            # ensure_dir，导致 macwiki/ai/__pending__/ 被创建并落盘（违反"pending 不
+            # 落盘"设计，见 normalizers.py:1496 注释）。此判断不再限定 domain。
+            print(f"[compile] SKIP: {_wiki_relative(raw_path)} reason=category_unresolved", flush=True)
             return None
         target_path = _compiled_target_path(target_root, config.domain, resolved_category, raw_path, subcategory)
         ensure_dir(target_path.parent)
@@ -1082,10 +1086,10 @@ def _process_raw_batch(
 
         title = markdown_title(fm, body, raw_path.stem)
         resolved_category = _resolve_category(config, raw_path, source_root, title, fm, body, category)
-        if config.domain == "finance" and _finance_category_is_pending(resolved_category):
+        if _finance_category_is_pending(resolved_category):
             file_data.append({
                 "raw_path": raw_path,
-                "skip_reason": "finance_category_unresolved",
+                "skip_reason": "category_unresolved",
             })
             continue
 
