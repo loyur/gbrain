@@ -13,21 +13,26 @@ LOGGER = logging.getLogger(__name__)
 
 WORKSPACE_ROOT = Path(__file__).resolve().parents[4]
 
+# gbrain query/search output: [score] slug -- title\nbody...
+_RESULT_LINE_RE = re.compile(r"^\[([0-9.]+)\]\s+(\S+)\s+--\s+(.+)$")
+
 
 class GbrainClient:
-    """封装 gbrain CLI 调用，模拟 MCP 接口语义。
+    """封装 gbrain CLI 调用。
 
-    通过 subprocess 调用 gbrain 命令行工具，将输出解析为结构化数据。
-    所有方法都内置异常安全性，返回空列表而非抛出异常。
+    通过 subprocess 调用 gbrain_exec.sh 命令行工具。
+    gbrain 的 query/search 输出是文本格式（非 JSON），get 输出是 YAML
+    frontmatter + markdown。本类统一解析为结构化 dict。
     """
 
     def __init__(self, timeout: int = 30):
         self._bin = engine_bin()
         self._timeout = timeout
-        self._workspace_root = WORKSPACE_ROOT
+
+    # ── 公共 API ────────────────────────────────
 
     def query(
-        self, question: str, limit: int = 10, **kwargs
+        self, question: str, limit: int = 10, **kwargs: Any
     ) -> List[Dict[str, Any]]:
         """gbrain query — 混合搜索（向量+关键词）。"""
         cmd = [
@@ -36,10 +41,8 @@ class GbrainClient:
             question,
             "--limit",
             str(limit),
-            "--json",
-            "--no-expand",
         ]
-        return self._run_and_parse(cmd)
+        return self._parse_search_output(self._run(cmd))
 
     def search(self, keyword: str, limit: int = 10) -> List[Dict[str, Any]]:
         """gbrain search — 关键词搜索。"""
@@ -49,51 +52,46 @@ class GbrainClient:
             keyword,
             "--limit",
             str(limit),
-            "--json",
         ]
-        return self._run_and_parse(cmd)
+        return self._parse_search_output(self._run(cmd))
 
     def get(self, slug: str) -> Optional[Dict[str, Any]]:
-        """gbrain get — 读取完整页面。"""
-        cmd = [self._bin, "get", slug, "--json"]
-        results = self._run_and_parse(cmd)
-        return results[0] if results else None
+        """gbrain get — 读取完整页面（YAML frontmatter + markdown body）。"""
+        cmd = [self._bin, "get", slug]
+        text = self._run(cmd)
+        if not text:
+            return None
+        return self._parse_get_output(text)
 
-    def list_facts(
-        self, entity_slug: str, limit: int = 20
-    ) -> List[Dict[str, Any]]:
-        """gbrain facts list — 查询实体关联事实。"""
-        cmd = [
-            self._bin,
-            "facts",
-            "list",
-            "--entity",
-            entity_slug,
-            "--limit",
-            str(limit),
-            "--json",
-        ]
-        return self._run_and_parse(cmd)
+    def get_page_facts(self, slug: str) -> List[Dict[str, Any]]:
+        """从 gbrain get 输出中提取页面关键信息作为「事实」。
 
-    def recall(self, entity_slug: str) -> Optional[Dict[str, Any]]:
-        """gbrain recall — 热记忆召回。"""
-        cmd = [
-            self._bin,
-            "recall",
-            "--entity",
-            entity_slug,
-            "--json",
+        读取完整页面后，将 frontmatter（标题/类型/标签）和 body 内容
+        合并为一条事实条目，供 SAG 的 stage1/stage2 消费。
+        """
+        page = self.get(slug)
+        if not page:
+            return []
+        return [
+            {
+                "slug": page.get("slug") or slug,
+                "title": page.get("title") or slug,
+                "type": page.get("type", ""),
+                "domain": page.get("domain", ""),
+                "tags": page.get("tags", []),
+                "content": page.get("content", ""),
+                "kind": "page_summary",
+            }
         ]
-        results = self._run_and_parse(cmd)
-        return results[0] if results else None
 
     # ── 内部方法 ─────────────────────────────────
 
-    def _run_and_parse(self, cmd: List[str]) -> List[Dict[str, Any]]:
+    def _run(self, cmd: List[str]) -> str:
+        """执行 gbrain 命令，返回原始 stdout。"""
         try:
             proc = subprocess.run(
                 cmd,
-                cwd=str(self._workspace_root),
+                cwd=str(WORKSPACE_ROOT),
                 capture_output=True,
                 text=True,
                 timeout=self._timeout,
@@ -103,7 +101,7 @@ class GbrainClient:
             LOGGER.warning(
                 "gbrain command failed: %s | %s", " ".join(cmd), exc
             )
-            return []
+            return ""
 
         if proc.returncode != 0:
             LOGGER.warning(
@@ -112,66 +110,114 @@ class GbrainClient:
                 " ".join(cmd),
                 proc.stderr[:500],
             )
+            return ""
+
+        return proc.stdout.strip()
+
+    @staticmethod
+    def _parse_search_output(text: str) -> List[Dict[str, Any]]:
+        """解析 gbrain query/search 文本输出。
+
+        格式：
+            [0.8960] slug/path -- Title line
+            Body line 1
+            Body line 2
+
+            [0.8840] slug2/path2 -- Title 2
+            ...
+        """
+        if not text:
             return []
 
-        stdout = proc.stdout.strip()
-        if not stdout:
-            return []
+        results: List[Dict[str, Any]] = []
+        current: Optional[Dict[str, Any]] = None
 
-        # Try JSON parse
-        try:
-            parsed = json.loads(stdout)
-        except json.JSONDecodeError:
-            # Fallback: plain text lines
-            return [
-                {"text": line.strip()}
-                for line in stdout.splitlines()
-                if line.strip()
-            ]
+        for line in text.splitlines():
+            stripped = line.strip()
+            m = _RESULT_LINE_RE.match(stripped)
+            if m:
+                if current:
+                    results.append(current)
+                current = {
+                    "score": float(m.group(1)),
+                    "slug": m.group(2).strip(),
+                    "title": m.group(3).strip(),
+                    "excerpt": "",
+                }
+            elif current and stripped:
+                if current["excerpt"]:
+                    current["excerpt"] += "\n" + stripped
+                else:
+                    current["excerpt"] = stripped
 
-        # Normalize list vs dict
-        if isinstance(parsed, list):
-            return parsed
-        if isinstance(parsed, dict):
-            # Many gbrain commands wrap results in a key
-            for key in ("results", "hits", "data", "items", "pages"):
-                val = parsed.get(key)
-                if isinstance(val, list):
-                    return val
-            return [parsed]
-        return []
+        if current:
+            results.append(current)
 
+        return results
 
-def format_entity_context(
-    entities: List[Any], facts: List[Any]
-) -> str:
-    """将实体+事实格式化为结构化上下文文本（用于 LLM 注入）。
+    @staticmethod
+    def _parse_get_output(text: str) -> Dict[str, Any]:
+        """解析 gbrain get 输出（YAML frontmatter + markdown body）。
 
-    Args:
-        entities: 实体引用列表
-        facts: 事实行列表
+        格式：
+            ---
+            type: stock_wiki
+            title: xxx
+            tags: [a, b]
+            ---
+            body...
+        """
+        result: Dict[str, Any] = {
+            "title": "",
+            "type": "",
+            "domain": "",
+            "tags": [],
+            "content": "",
+            "slug": "",
+        }
 
-    Returns:
-        格式化的上下文文本
-    """
-    lines = ["## SAG Multi-Hop Retrieved Context", ""]
-    for entity in entities:
-        lines.append(
-            f"### Entity: {entity.name} (slug={entity.slug}, "
-            f"domain={entity.domain or 'unknown'})"
-        )
-        entity_facts = [
-            f
-            for f in facts
-            if f.entity_slug == (entity.slug or entity.name)
-        ]
-        for fact in entity_facts[:10]:
-            lines.append(
-                f"- [{fact.kind}] {fact.fact[:300]} "
-                f"(hop={fact.hop}, src={fact.source_title})"
-            )
-        lines.append("")
-    return "\n".join(lines)
+        # Split on ---
+        parts = text.split("---", 2)
+        if len(parts) < 3:
+            result["content"] = text.strip()
+            return result
 
+        # Parse YAML frontmatter (simple line-by-line parser, no yaml dep)
+        body = parts[2].strip()
+        frontmatter_text = parts[1].strip()
+        current_key: Optional[str] = None
+        current_list: List[str] = []
 
-__all__ = ["GbrainClient", "format_entity_context"]
+        for line in frontmatter_text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+
+            # List item continuation
+            list_match = re.match(r"^\s*-\s+(.+)$", stripped)
+            if list_match and current_key:
+                current_list.append(list_match.group(1).strip())
+                continue
+
+            # Save previous list
+            if current_key is not None and current_list:
+                result[current_key] = current_list
+                current_list = []
+                current_key = None
+
+            # Key: value
+            kv_match = re.match(r"^([\w_]+):\s*(.*)", stripped)
+            if kv_match:
+                current_key = kv_match.group(1)
+                raw_val = kv_match.group(2).strip().strip("'\"")
+                if raw_val:
+                    result[current_key] = raw_val
+                else:
+                    # List follows on next lines
+                    result[current_key] = []
+
+        if current_key is not None and current_list:
+            result[current_key] = current_list
+
+        result["content"] = body
+        return result

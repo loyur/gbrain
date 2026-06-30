@@ -39,100 +39,59 @@ def mock_client() -> MagicMock:
     def search_side_effect(keyword: str, limit: int = 10):
         mapping = {
             "DeepMind": [
-                {
-                    "slug": "deepmind",
-                    "title": "DeepMind",
-                    "domain": "ai",
-                }
+                {"slug": "deepmind", "title": "DeepMind", "domain": "ai"}
             ],
             "Google": [
-                {
-                    "slug": "google",
-                    "title": "Google",
-                    "domain": "tech",
-                }
+                {"slug": "google", "title": "Google", "domain": "tech"}
             ],
             "Microsoft": [
-                {
-                    "slug": "microsoft",
-                    "title": "Microsoft",
-                    "domain": "tech",
-                }
+                {"slug": "microsoft", "title": "Microsoft", "domain": "tech"}
+            ],
+            "Anthropic": [
+                {"slug": "anthropic", "title": "Anthropic", "domain": "ai"}
             ],
         }
         return mapping.get(keyword, [])
 
     client.search.side_effect = search_side_effect
 
-    # get returns page data
+    # get returns page data with content that has trigger words for regex
     def get_side_effect(slug: str):
         mapping = {
             "deepmind": {
                 "slug": "deepmind",
                 "title": "DeepMind",
                 "domain": "ai",
-                "content": "DeepMind is an AI research lab.",
+                "type": "company",
+                "tags": ["ai", "research"],
+                "content": "Google 收购了 DeepMind. DeepMind is an AI research lab.",
             },
             "google": {
                 "slug": "google",
                 "title": "Google",
                 "domain": "tech",
-                "content": "Google is a tech giant.",
+                "type": "company",
+                "content": "Google 投资了 DeepMind. Google is a tech giant.",
             },
             "microsoft": {
                 "slug": "microsoft",
                 "title": "Microsoft",
                 "domain": "tech",
-                "content": "Microsoft invests in AI.",
+                "type": "company",
+                "content": "Microsoft invested billions in OpenAI.",
+            },
+            "anthropic": {
+                "slug": "anthropic",
+                "title": "Anthropic",
+                "domain": "ai",
+                "type": "company",
+                "tags": ["ai", "safety"],
+                "content": "Anthropic develops safe AI systems.",
             },
         }
         return mapping.get(slug)
 
     client.get.side_effect = get_side_effect
-
-    # list_facts returns facts
-    def list_facts_side_effect(
-        entity_slug: str, limit: int = 20
-    ):
-        mapping = {
-            "deepmind": [
-                {
-                    "slug": "deepmind-alpha",
-                    "title": "AlphaGo",
-                    "fact": "收购了 DeepMind",
-                    "kind": "fact",
-                    "score": 0.9,
-                },
-                {
-                    "slug": "deepmind-gemini",
-                    "title": "Gemini",
-                    "fact": "Google 旗下 DeepMind 和 Google Brain 合并",
-                    "kind": "fact",
-                    "score": 0.8,
-                },
-            ],
-            "google": [
-                {
-                    "slug": "google-deepmind",
-                    "title": "Google DeepMind",
-                    "fact": "Google 投资了 DeepMind",
-                    "kind": "fact",
-                    "score": 0.95,
-                }
-            ],
-            "microsoft": [
-                {
-                    "slug": "msft-openai",
-                    "title": "Microsoft OpenAI",
-                    "fact": "Microsoft invested billions in OpenAI",
-                    "kind": "fact",
-                    "score": 0.9,
-                }
-            ],
-        }
-        return mapping.get(entity_slug, [])
-
-    client.list_facts.side_effect = list_facts_side_effect
 
     # query returns supplement
     client.query.return_value = []

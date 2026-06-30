@@ -38,24 +38,10 @@ def mock_client() -> MagicMock:
         "slug": "openai",
         "title": "OpenAI",
         "domain": "ai",
+        "type": "company",
+        "tags": ["ai", "research"],
         "content": "OpenAI is an AI research organization.",
     }
-    client.list_facts.return_value = [
-        {
-            "slug": "openai-gpt4",
-            "title": "GPT-4",
-            "fact": "GPT-4 is a multimodal LLM.",
-            "kind": "fact",
-            "score": 0.95,
-        },
-        {
-            "slug": "openai-dall-e",
-            "title": "DALL-E 3",
-            "fact": "DALL-E 3 generates images from text.",
-            "kind": "fact",
-            "score": 0.85,
-        },
-    ]
     client.query.return_value = [
         {
             "slug": "openai-investments",
@@ -177,7 +163,10 @@ class TestEntityResolution:
     def test_resolve_with_slug(
         self, mock_client: MagicMock, extractor: Stage1Extractor
     ) -> None:
-        """Should use slug directly if provided."""
+        """Should resolve via search (slug is found by search)."""
+        mock_client.search.return_value = [
+            {"slug": "anthropic", "title": "Anthropic", "domain": "ai"}
+        ]
         mock_client.get.return_value = {
             "slug": "anthropic",
             "title": "Anthropic",
@@ -187,7 +176,6 @@ class TestEntityResolution:
         result = asyncio.run(extractor._resolve_entity(entity))
         assert result is not None
         assert result.slug == "anthropic"
-        mock_client.get.assert_called_once_with("anthropic")
 
     def test_resolve_with_search(
         self, mock_client: MagicMock, extractor: Stage1Extractor
@@ -211,6 +199,7 @@ class TestEntityResolution:
     ) -> None:
         """Should return None if entity cannot be resolved."""
         mock_client.search.return_value = []
+        mock_client.query.return_value = []
         entity = {"name": "UnknownCorp", "slug": None, "domain": None}
         result = asyncio.run(extractor._resolve_entity(entity))
         assert result is None
@@ -222,15 +211,15 @@ class TestFactFetching:
     def test_fetch_facts(
         self, mock_client: MagicMock, extractor: Stage1Extractor
     ) -> None:
-        """Should fetch facts from gbrain and query for supplement."""
+        """Should fetch content from get() and query()."""
         entity = EntityRef(
             name="OpenAI", slug="openai", domain="ai"
         )
-        facts = asyncio.run(extractor._fetch_entity_facts(entity))
+        facts = asyncio.run(extractor._fetch_entity_content(entity))
         assert len(facts) > 0
-        # Should have facts from list_facts
-        assert any(f.kind == "fact" for f in facts)
-        # Should have supplement from query
+        # Should have page_meta from get()
+        assert any(f.kind == "page_meta" for f in facts)
+        # Should have supplement from query()
         assert any(f.kind == "page_excerpt" for f in facts)
         # All facts should be hop=0
         assert all(f.hop == 0 for f in facts)
