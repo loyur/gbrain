@@ -48,6 +48,10 @@ Before starting a daily loop:
     - archive same-day `trace_*.json` from prior `daily_cron` runs into `daily_cron_HHMMSS/` subdir
     - dry-run `scripts/review_gate.sh` on clean state to confirm GLM + Codex reviewers are 200 OK
     - if either reviewer is unavailable, escalate to Zhuque (see §3 of that reference) before round 1 starts; **never let 27B self-decide** to bypass a failing gate.
+9b. **Preflight 每轮假设检查**: `bash ~/.hermes/scripts/preflight_per_round_check.sh --brief <brief-file>`
+    - 在每个 brief 写入后、派工前执行
+    - 确认 brief 包含「本轮假设」和「本轮不碰」字段
+    - FAIL 时不得跳过派工
 
 ## Run Modes
 
@@ -102,7 +106,7 @@ A single 27B subagent session has a hard context-window limit. Empirical evidenc
   - After dispatch, check `git log --oneline -N` against `N` expected commits. If short, the session died early; re-dispatch the missing rounds.
   - **For heavy review_gate work** (GLM + Codex + crystallize), plan for ≥10 min per round wall time. A 7-round manual_multi_round with high-tier review per round is realistically 2-3 hours minimum, not 30 min.
 
-If 主公 explicitly says "全部 N 项逐项落地" (N≥4), do **not** dispatch all N in one brief. Pre-write N separate `/tmp/qingshe_F{N}_brief.md` files and dispatch one at a time. Use the sequence: write brief → dispatch → wait for notify_on_complete → write next brief → dispatch next. The orchestration cost (each dispatch ~30 s) is trivial compared to the cost of restarting from a 4-hour context-crash.
+If 主公 explicitly says "全部 N 项逐项落地" (N≥4), do **not** dispatch all N in one brief. Pre-write N separate `/tmp/qingshe_F{N}_brief.md` files and dispatch one at a time. Use the sequence: write brief → preflight check (bash ~/.hermes/scripts/preflight_per_round_check.sh --brief <file>) → dispatch → wait for notify_on_complete → write next brief → preflight next → dispatch next. The orchestration cost (each dispatch ~30 s) is trivial compared to the cost of restarting from a 4-hour context-crash.
 
 ## Path Classification
 
@@ -307,6 +311,56 @@ Baihu (dispatcher target) defaults to deepseek-v4-flash (opencode-go, 2026-06-27
 12. **【派工后立即 review+commit · 时效铁律，主公 2026-06-20 固化】** Subagent 回执 1 turn 内立即触发 review_gate + auto-commit + trace+wiki。**不堆**——产物在 working tree 堆着不收 = governance violation。回执 polling 不算"立即"（notify_on_complete 触发的同一 turn 内执行 review_gate + commit 即合规）。反例：subagent 跑完报告"已 DONE"但大象等下一会话才 review_gate → governance violation。
 
 Task notes live under `ai/autoresearch/tasks/`. Runtime artifacts go under `run/autoresearch/` or `reports/agent_artifacts/`.
+
+## 每轮一个主假设（操作纪律）
+
+每轮派工 Brief 必须遵守「一轮一个主假设」纪律。这是防止 subagent 上下文膨胀、越界执行、多假设混合 commit 的根本约束。
+
+### 纪律规则
+
+1. **每轮 Brief 必须包含**：
+   - `## 本轮假设` — 本轮唯一的主假设（待验证的猜想 / 待修复的根因 / 待实现的变更）
+   - `## 本轮不碰` — 本轮被排除的范围（文件、模块、功能、副作用）
+2. **一轮只验证一个假设**。即使有多个相关猜想，也只选一个主假设进本轮 Brief。
+   - 其他候选假设写到 `pending_hypotheses` 段供下轮使用，**不在本轮执行**。
+   - 例外：AE-5 场景（subagent 发现根因 fix 超出 brief 字面但路径在 allowed_files 内）→ 接受并标注。
+3. **排他性约束**：`本轮不碰` 列出的路径/模块/操作，subagent 不得触碰。
+   - 大象派工前必须用 `scripts/preflight_per_round_check.sh` 验证两个字段都存在。
+   - 如果 Brief 通过了 preflight 但 subagent 仍碰了「本轮不碰」的内容 → governance violation，按 Pitfall AE-5 处置。
+
+### Brief 模板格式
+
+```markdown
+## 本轮假设
+<一句话描述本轮的主假设。如：>
+- 候选池未考虑 30 分钟 K 线信号 → 本轮加入该特征后验证收益提升
+- dispatcher parse_baihu_output 无法识别 HTTP 429 → 本轮加正则匹配
+
+## 本轮不碰
+- <本轮绝对不改的文件/模块>
+- <本轮绝对不做的操作>
+- <即使相关也留给下轮的内容>
+- 本轮不改：provider 配置、cron 定义、权限、DB
+- 本轮不做：架构变更、模型替换、数据迁移
+```
+
+### 派工前 preflight 检查（必执行）
+
+大象派工前（或 dispatcher 生成 brief 后）必须调用：
+
+```bash
+bash ~/.hermes/scripts/preflight_per_round_check.sh --brief /tmp/qingshe_brief.md
+```
+
+- 返回 0 = PASS → 可以派工
+- 返回 1 = FAIL → 补写缺失字段后重试，不得跳过
+
+如果 dispatcher 自动生成 brief，应在 brief 写入后立即调用此脚本检查；检查 FAIL 时 dispatcher 应终止本轮派工并在 wiki record 记录 `blocked`，注明原因。
+
+### 参考
+- 实现脚本：`~/.hermes/scripts/preflight_per_round_check.sh`
+- 本纪律来源：主公 2026-06-30 P0#2 —「每轮一个主假设」操作纪律
+- 反例：历史 multi_round 中 27B 同时修 dispatcher + trace + brief 三个问题 → 上下文膨胀、误标 failure_type → 需要回想哪个假设驱动了哪个变更
 
 ## Structured Evaluation
 
