@@ -33,6 +33,18 @@ FINANCE_STOCK_REF_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:(?:\d{5,6})\.(?:SZ|SH|BJ|HK)|[A-Z]{1,6}\.US|(?:sz|sh|bj|hk)\d{5,6})(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
+# 港股/北交所/无后缀个股代码的补充强信号 (FINANCE_STOCK_REF_RE 要求 .SZ/.HK 等后缀,
+# 匹配不到 01651 / 04335 这类纯数字代码):
+#   - stem 整体为纯 4-6 位数字 (个股文件名, 如 04335.md / 002877.md)
+#   - 括号内 4-6 位数字 (港股/A股/北交所), 如 "津上机床中国 (01651)"
+#   - .HK / .US 后缀代码 (无前缀边界要求, 文件名/stem 常见), 如 00856.HK
+# 不认括号内纯字母 (美股代码在 title 里会被 OECD/IGN 等机构缩写污染,
+# 美股个股靠 related_stocks 字段里的 .US 后缀或字母代码兜住)。
+FINANCE_STOCK_LOOSE_RE = re.compile(
+    r"(?:\(([0-9]{4,6})(?:\.(?:SZ|SH|BJ|HK|US))?\))|(?<![A-Za-z0-9])([0-9]{4,6})\.(?:HK|US)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+FINANCE_STOCK_DIGIT_STEM_RE = re.compile(r"^[0-9]{4,6}$")
 
 LOGGER = logging.getLogger(__name__)
 
@@ -960,6 +972,11 @@ def _finance_has_stock_signal(raw_path: Path, title: str, fm: dict[str, Any] | N
         )
     )
     if FINANCE_STOCK_REF_RE.search(strong_text):
+        return True
+    # 港股/北交所/无后缀纯数字代码 (01651/04335 等): stem 整体纯数字, 或括号/后缀形态
+    if FINANCE_STOCK_DIGIT_STEM_RE.match(raw_path.stem):
+        return True
+    if FINANCE_STOCK_LOOSE_RE.search(strong_text):
         return True
     source_type = str(fm.get("source_type") or fm.get("type") or "").lower()
     if "stock" in source_type or "个股" in source_type:
