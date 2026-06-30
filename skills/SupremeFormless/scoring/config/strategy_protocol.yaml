@@ -1,0 +1,136 @@
+# =============================================================================
+# 策略协议 — SupremeFormless Strategy Protocol
+# 基于华泰金工「自进化Skill」方法论
+# =============================================================================
+# 本文件是整个策略系统的"宪法"：策略内核不可变、可调参数有边界
+# =============================================================================
+
+strategy_core:
+  description: "SupremeFormless 三维评分体系不可变投资假设"
+  scoring_dimensions:
+    required:
+      - key: "fund_score"
+        label: "基本面评分"
+        source: "parallel_score._calculate_fund_score"
+        invariance: "必须总是由_factor向量通过欧氏距离映射到0-100区间"
+        immutable: true
+      - key: "tech_score"
+        label: "技术评分"
+        source: "parallel_score._calculate_tech_score"
+        invariance: "必须总是由成交量/价格动量等多因子合成到0-100区间"
+        immutable: true
+      - key: "pnl_score"
+        label: "PnL 评分"
+        source: "pnl_score.calc_pnl_score"
+        invariance: "必须总是通过到三类历史原型（盈利/震荡/亏损）的欧氏距离映射到0-100区间"
+        immutable: true
+    forbidden:
+      - "任何评分维度不得被静默移除"
+      - "任何评分维度不得被单一维度替代"
+      - "评分区间必须锁定在 [0, 100]，不得偏移或缩放"
+  total_score_formula:
+    description: "三维评分合成总分"
+    invariants:
+      - "维度权重之和必须等于 1.0"
+      - "总分必须 clamp 到 [0.0, 100.0]"
+    immutable: true
+  pool_rules_invariants:
+    invariants:
+      - "晋升推荐池：必须至少 2 个独立维度同时突破阈值"
+      - "降级出推荐池：必须至少 2 个独立维度同时低于阈值"
+  validation_invariants:
+    invariants:
+      - "IC 验证：每日验证评分与后续 20 日收益的 rank IC"
+      - "分档验证：每 10 分一档统计胜率"
+      - "调池阈值 sweep：每周在 [70,75,80,85,90] 上做只读 sweep"
+
+tunable_parameters:
+  - id: "tech_weight"
+    label: "技术评分权重"
+    current_value: 0.30
+    min: 0.05
+    max: 0.60
+    step: 0.01
+    scope: "scoring/three_dimension/parallel_score.py"
+    constraints:
+      - "tech + fund + data + factor_weight_active ≤ 1.0"
+      - "任一维度权重不得为 0"
+  - id: "fund_weight"
+    label: "基本面评分权重"
+    current_value: 0.40
+    min: 0.05
+    max: 0.60
+    step: 0.01
+    scope: "scoring/three_dimension/parallel_score.py"
+    constraints:
+      - "权重变更后需验证 IC 不下降超过 0.02"
+  - id: "data_weight"
+    label: "数据源评分权重"
+    current_value: 0.10
+    min: 0.05
+    max: 0.30
+    step: 0.01
+    scope: "scoring/three_dimension/parallel_score.py"
+  - id: "factor_weight_default"
+    label: "外部因子默认权重"
+    current_value: 0.20
+    min: 0.00
+    max: 0.40
+    step: 0.01
+    scope: "scoring/three_dimension/parallel_score.py"
+    constraints:
+      - "外部因子不可用时权重自动归 0"
+  - id: "recommend_threshold"
+    label: "推荐池阈值"
+    current_value: 80
+    min: 70
+    max: 95
+    step: 5
+    scope: "scoring/pool/constants.py"
+    constraints:
+      - "修改后需 sweep 验证 [70,75,80,85,90]"
+      - "阈值必须 ≥ 备选池阈值 + 10"
+  - id: "candidate_threshold"
+    label: "备选池阈值"
+    current_value: 50
+    min: 40
+    max: 70
+    step: 5
+    scope: "scoring/pool/constants.py"
+    constraints:
+      - "不得 ≥ 推荐池阈值 - 10"
+
+path_protection:
+  immutable_paths:
+    - description: "评分核心逻辑"
+      paths:
+        - "scoring/three_dimension/parallel_score.py"
+      note: "权重值可调，但评分公式和维度合成逻辑不可改"
+    - description: "调池规则内核"
+      paths:
+        - "scoring/pool_rules.py"
+      note: "阈值可调，分类逻辑不可改"
+    - description: "核心工具函数"
+      paths:
+        - "core/**/*.py"
+    - description: "回测引擎核心"
+      paths:
+        - "backtest/core/**/*.py"
+  tunable_paths:
+    - description: "评分权重常量"
+      paths:
+        - "scoring/three_dimension/parallel_score.py"
+      note: "仅限修改权重值"
+    - description: "评分阈值"
+      paths:
+        - "scoring/pool/constants.py"
+      note: "仅限修改 SCORE_THRESHOLDS 字典值"
+    - description: "回望反馈配置"
+      paths:
+        - "backtest/feedback_loop.py"
+      note: "仅限修改参数值"
+  forbidden_paths:
+    - patterns:
+        - "**/live_trading/**"
+        - "**/.env*"
+        - "**/credentials/**"

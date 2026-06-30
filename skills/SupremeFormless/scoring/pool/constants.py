@@ -6,7 +6,17 @@
 重构后：推荐/备选 使用独立表（pool_recommend / pool_candidate）。
 持仓池仍使用 stock_pool（pool_type='持仓'）。
 代码层统一使用英文常量，通过 POOL_TABLE_MAP 映射到数据库表名。
+
+阈值从 YAML 读取（向后兼容：YAML 不存在时 fallback 到默认值）。
 """
+
+from __future__ import annotations
+
+# ── YAML 驱动的可调阈值（向后兼容 fallback） ──
+from skills.SupremeFormless.scoring.config import (
+    get_recommend_threshold as _yaml_recommend_threshold,
+    get_candidate_threshold as _yaml_candidate_threshold,
+)
 
 # === 英文常量（代码层统一使用） ===
 POOL_RECOMMENDED = 'recommended_pool'   # 推荐池
@@ -35,10 +45,10 @@ DB_POOL_MAP = {v: k for k, v in POOL_DB_MAP.items()}
 # === CLI choices（同时接受英文和中文） ===
 POOL_CLI_CHOICES = list(POOL_DB_MAP.keys()) + list(POOL_DB_MAP.values())
 
-# === 评分阈值 ===
+# === 评分阈值（从 YAML 读取，向后兼容） ===
 SCORE_THRESHOLDS = {
-    POOL_RECOMMENDED: 80,   # >=80分进入推荐池
-    POOL_CANDIDATE: 50,     # 50-70分进入备选池
+    POOL_RECOMMENDED: _yaml_recommend_threshold(),   # >=此分进入推荐池
+    POOL_CANDIDATE: _yaml_candidate_threshold(),     # 备选池阈值
 }
 
 

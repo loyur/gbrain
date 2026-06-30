@@ -25,10 +25,24 @@ NEWS_BONUS_LOOKBACK_DAYS = 14
 NEWS_BONUS_LIMIT = 8
 NEWS_BONUS_NEUTRAL_MIN_SCORE = 45.0
 NEWS_BONUS_NEUTRAL_MAX_SCORE = 55.0
-BASE_TECH_WEIGHT = 0.30
-BASE_FUND_WEIGHT = 0.40
-BASE_DATA_WEIGHT = 0.10
-DEFAULT_FACTOR_WEIGHT = 0.20
+# ── YAML 驱动的可调参数（向后兼容 fallback） ──
+from skills.SupremeFormless.scoring.config import (
+    get_tech_weight as _yaml_tech_weight,
+    get_fund_weight as _yaml_fund_weight,
+    get_data_weight as _yaml_data_weight,
+    get_factor_weight_default as _yaml_factor_weight_default,
+)
+
+_BASE_TECH_WEIGHT = _yaml_tech_weight()
+_BASE_FUND_WEIGHT = _yaml_fund_weight()
+_BASE_DATA_WEIGHT = _yaml_data_weight()
+_DEFAULT_FACTOR_WEIGHT = _yaml_factor_weight_default()
+
+# ── 旧的模块级常量（保留供外部引用，值已从 YAML 读取） ──
+BASE_TECH_WEIGHT = _BASE_TECH_WEIGHT
+BASE_FUND_WEIGHT = _BASE_FUND_WEIGHT
+BASE_DATA_WEIGHT = _BASE_DATA_WEIGHT
+DEFAULT_FACTOR_WEIGHT = _DEFAULT_FACTOR_WEIGHT
 NEWS_BONUS_SYSTEM_PROMPT = (
     "你是A股股票消息面评分器。只判断近期新闻对指定股票短线交易的影响。"
     "必须输出JSON对象，不要输出额外文本。sentiment只能是bullish、bearish、neutral；"
