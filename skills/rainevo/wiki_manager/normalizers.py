@@ -1092,7 +1092,13 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
             return "个股分析"
         if any(token in haystack for token in ("商业航天", "火箭", "卫星", "船舶")):
             return "高端制造"
-        if "ai" in haystack and "应用" in haystack:
+        # AI应用 → AI算力 仅在 raw 来源本身就是 AI算力/AI板块, 或标题明确为
+        # "AI应用" 时才强制归并; 否则交给下方 parent_category 分支按 raw 目录强映射
+        # 分类 (避免正文偶现 "ai"+"应用" 字样的无关新闻被劫持进 AI算力,
+        # 2026-06-30 修复)。
+        title_ai_app = "ai应用" in title.lower() or ("ai" in title.lower() and "应用" in title)
+        path_ai_src = ("AI算力" in path_text) or ("AI板块" in path_text)
+        if path_ai_src and (("ai" in haystack and "应用" in haystack) or title_ai_app):
             return "AI算力"
     if category:
         if config.domain == "finance":
@@ -1132,13 +1138,20 @@ def _resolve_category(config: DomainConfig, raw_path: Path, raw_root: Path, titl
             if parent_category == "个股分析" and _finance_has_stock_signal(raw_path, title, fm, body):
                 return parent_category
             parent_subcategory = _infer_subcategory(raw_path, parent_category, title, body)
+            # 非概念页板块 (每日信息汇总/政策/散户情绪/方法论/个股分析 等, 无 concept_wikis)
+            # 的 parent 一旦由 source_category_map 强映射确定, 不应被正文弱命中的
+            # concept_candidate 覆盖 —— 否则正文偶现 "算力"/"芯片" 的新闻会被劫持进
+            # AI算力 等概念板块 (2026-06-30 修复: 概念弱匹配不覆盖强映射 parent)。
+            parent_is_concept_category = bool(
+                get_classification_rules().finance_subcategories().get(parent_category)
+            )
+            if parent_subcategory or not parent_is_concept_category:
+                return parent_category
             concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
             if _finance_subcategory_strong_match(raw_path, title, parent_subcategory, parent_category):
                 return parent_category
             if concept_candidate and concept_candidate[0] != parent_category:
                 return concept_candidate[0]
-            if parent_subcategory or not get_classification_rules().finance_subcategories().get(parent_category):
-                return parent_category
             if concept_candidate:
                 return concept_candidate[0]
             return parent_category
