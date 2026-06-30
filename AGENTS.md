@@ -16,11 +16,11 @@
 |---|---|---|---|
 | 大象 | `main` | `default` | 问答、分类、派工、汇总、门禁调度 |
 | 青龙 | `qinglong` | `qinglong` | L2 中等执行直派；L3 困难执行调用 zcode 并负责闭环 |
-| 朱雀 | `zhuque` | `zhuque` | 研究、方案、根因、技术取舍；不执行、不默认执行代码修改 |
+| **朱雀** | `zhuque` | `zhuque` | **研究、方案、根因、审查、排查**；不执行代码修改 |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
-| 白虎 | `baihu` | `baihu` | 问题审查、风险排查、疑难验证 + 简单 repo-contained 执行 |
+| **白虎** | `baihu` | `baihu` | **L1 简单 repo-contained 执行** |
 
-> 白虎是合并角色（2026-06-21 主公明确，原青蛇 `qingshe` 已物理合并并删除）。单一 `baihu` profile：主模型 qwen27b（本地 Ollama:11434，SmallCode CLI 执行），fallback deepseek-v4-flash（云端 opencode-go，审查/兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。模型/fallback 的实际配置以 `profiles/baihu/config.yaml` 为准。
+> 白虎是单一执行角色（2026-06-21 原青蛇 `qingshe` 已物理合并）。模型/fallback 以 `profiles/baihu/config.yaml` 为准。原审查职责已移交朱雀。
 
 角色边界、失败升级和白虎介入条件以 `rules/roles.md` 为准。
 
