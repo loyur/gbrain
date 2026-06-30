@@ -24,7 +24,24 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; /Users/loyuruan/.hermes/skills/rainevo/scripts/bin/gbrain dream --source default && echo HERMES_CRON_OK rainevo-gbrain-dream-fallback'
+# ── Dream cycle ──────────────────────────────────────────────
+# dream 做 sync + embed + extract(增量) + backlinks + orphans
+# 注意：dream 的 extract phase 只接收上游 sync 的 changedSlugs。
+# 当 sync 无变化（典型场景）时，extract _at IS NULL 的历史 backlog
+# 会被跳过，详见 gbrain/src/core/cycle.ts。
+# 因此需在 dream 后补一次 bounded stale sweep（下方步骤）。
+#
+# ── Extract --stale ──────────────────────────────────────────
+# gbrain extract --stale 是 DB-source 的补偿提取，扫瞄所有
+# links_extracted_at IS NULL 的页面。batch 25，预算 10 分钟（600s
+# 环境变量）。不会影响 dream 的正常循环。
+#
+# ── 分工说明 ─────────────────────────────────────────────────
+# - fallback cron (本脚本): dream + extract --stale（本次修改）
+# - autopilot: sync + global maintenance（未改）
+# - 独立 extract cron: 未新增（短期依赖 fallback cron 的追加步骤）
+# ──────────────────────────────────────────────────────────────
+/bin/zsh -lc 'set -euo pipefail; /Users/loyuruan/.hermes/skills/rainevo/scripts/bin/gbrain dream --source default && GBRAIN_EXTRACT_TIME_BUDGET_MS=600000 /Users/loyuruan/.hermes/skills/rainevo/scripts/bin/gbrain extract --stale --json && echo HERMES_CRON_OK rainevo-gbrain-dream-fallback'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

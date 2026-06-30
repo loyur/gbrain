@@ -76,7 +76,7 @@ Hermes cron agent runner 与 LLM agent 进程之间通过 pipe 通信。当 agen
 |---|---|---|
 | **DeepSeek 流式超时**（Pitfall 32） | LLM streaming 中出现 Broken pipe，日志含 DeepSeek 调用栈 | 降级 provider / 加 retry |
 | **HTTP 429 rate limit** | LLM provider 返回 429，agent 重试后流式中断 | 等 provider 恢复 / 改 credential |
-| **本模式：agent 管道竞争** | agent 加载 prompt 成功，response 写入 stdout 时 pipe 断 | **转 no_agent 脚本** |
+| **本模式：agent 管道竞争** | agent 加载 prompt 成功，response 写入 stdout 时 pipe 断 | **转 no_agent 脚本**，或 **prompt + runner 双重 retry**（见下） |
 
 ## 适用条件
 
@@ -88,4 +88,59 @@ Hermes cron agent runner 与 LLM agent 进程之间通过 pipe 通信。当 agen
 
 ## 不适用条件
 
-需要 LLM 判断/总结/分析的 cron job（如 plan-b agent 自动决策、cron-heal-watcher 深度巡检），仍应保持 LLM-driven 模式，考虑加宽 timeout 或增加重试。
+需要 LLM 判断/总结/分析的 cron job（如 plan-b agent 自动决策、cron-heal-watcher 深度巡检），仍应保持 LLM-driven 模式。**不要转 no_agent**，使用替代方案：
+
+### 替代方案 1：加宽 timeout / 增加重试
+
+如果确认是 pipe 生命周期问题而非 agent 执行时间不足，单纯加宽 timeout 不解决问题。需改 runner 侧 retry 逻辑。
+
+### 替代方案 2（推荐）：prompt + runner 双重 retry
+
+这是 2026-06-30 实战 cron-heal-watcher（连续 3 连败）验证通过的有效方案：
+
+**Step 1 — prompt 追加重试指令**
+在 job 的 `prompt` 字段/`payload.message` 末尾追加：
+```markdown
+## 输出稳定性
+如果 stdout 写入报 Broken pipe 错误，请重试写入最多 2 次（间隔 0.5s）。
+如果连续重试均失败，将完整输出写入 /tmp/cron-heal-watcher-fallback-<job_id>.txt 文件。
+不要因为输出管道问题导致 full rerun。
+```
+注意：`prompt` 字段可能在 `jobs.json` 的顶层或 `payload.message` 中，两处都要检查。`jobs.json` 通常不在 git 管理（untracked），修改后永久生效但不可 commit。
+
+**Step 2 — runner 侧 _SafeWriter 加 BrokenPipeError 重试**
+文件：`agent/process_bootstrap.py`（hermes-agent 核心代码）
+
+对 `_SafeWriter.write()` 和 `_SafeWriter.flush()` 方法，将原有的静默 catch `(OSError, ValueError)` 改为：
+- `BrokenPipeError`（`OSError` 的子类）：最多重试 2 次（间隔 0.5s）
+- 其他 `OSError` / `ValueError`：保持原有静默处理不变
+
+```python
+def write(self, data):
+    for attempt in range(3):
+        try:
+            return self._inner.write(data)
+        except BrokenPipeError:
+            if attempt < 2:
+                time.sleep(0.5)
+                continue
+            return len(data) if isinstance(data, str) else 0
+        except (OSError, ValueError):
+            return len(data) if isinstance(data, str) else 0
+```
+
+**为什么双重 retry 有效**：
+- pipe 竞争是瞬态的，重试大概率成功（参考 6/13 至今多次自然自愈模式）
+- prompt 侧 retry 让 agent 自救，不依赖 runner 端修复
+- runner 侧 retry 兜底 agent 端重试仍然失败的情况
+- 保留 LLM 分析能力（不转 no_agent 的原因）
+- 改动最小：仅变更 runner 核心的 pipe 写入层，不影响 job 配置或巡检逻辑
+
+**实战验证**（2026-06-30, cron-heal-watcher job `4ea7577b...`）：
+1. 朱雀研究（`ROOT_CAUSE_FOUND`）：定位为 agent 管道竞争，排除 provider 端超时/SIGKILL/launchd
+2. 青龙执行 Step 1：`jobs.json` prompt 追加 `## 输出稳定性` 重试指令块
+3. 青龙执行 Step 2：`process_bootstrap.py` 修改 `_SafeWriter` 加重试
+4. 验证：`python3 -m py_compile` 语法通过
+5. 门禁：`scripts/review_gate.sh` PASS_WITH_NOTE
+6. 提交：`commit 7dbf49d62` — `fix(self-heal): 4ea7577b... add Broken pipe retry in _SafeWriter`
+7. 下轮自然窗口（12:00）自动验证

@@ -12,6 +12,42 @@
       "last_executed": "2026-06-29T16:25:50.324813+08:00",
       "skip_count": 0,
       "last_skipped": null
+    },
+    "crawl-05-evening": {
+      "file_sha256": "3aa8f1d363a0cdbd6c6289b6f380ddc2888e1e10fec50bae91ac54745fbae41d",
+      "last_executed": "2026-06-29T20:04:12.374936+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "postcrawl-refine-crawl-05": {
+      "file_sha256": "707689cc2d7df674c88150dce34a12a5a2fe259031519c59f07021c26b938e4a",
+      "last_executed": "2026-06-29T20:56:47.395459+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "crawl-01-midnight": {
+      "file_sha256": "195a15ad1bc3c6f4fc9df24dbaf9845f68671d60cb24fd36bbd52e2b2e7ab195",
+      "last_executed": "2026-06-30T00:00:48.401988+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "postcrawl-refine-crawl-01": {
+      "file_sha256": "5670b4d7d46b1267539196ad66db25bc8b7f0041df337e729f028eb13f5b8c46",
+      "last_executed": "2026-06-30T03:52:24.418488+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "postcrawl-refine-crawl-02": {
+      "file_sha256": "e42d7760584eb6480b0c6c44fbab5c4787986e7ba25ebd3ff4f70e6235e2be7c",
+      "last_executed": "2026-06-30T07:35:57.305189+08:00",
+      "skip_count": 0,
+      "last_skipped": null
+    },
+    "crawl-02-morning": {
+      "file_sha256": "ffdc78c8b2f057a4734144066fdd68c28fa45b9c872821f4213f61d13483f467",
+      "last_executed": "2026-06-30T08:00:59.538675+08:00",
+      "skip_count": 0,
+      "last_skipped": null
     }
   }
 }

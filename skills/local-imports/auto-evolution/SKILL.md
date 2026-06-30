@@ -1146,6 +1146,69 @@ python3 -m skills.rainevo.cli crystallize --conclusions "<5 atom>"
 
 ---
 
+### AE-22: dispatcher parse_baihu_output 未区分 HTTP 429 / 4xx → trace 误标 failure_type（2026-06-30 实战）
+
+**坑**：当 baihu 的 default 模型（qwen27b 因 thinking bug 返回空 content）触发 fallback 到 opencode-go（deepseek-v4-flash），若 opencode-go 返回 HTTP 429 Rate Limit，`BAIHU_OUTPUT` 为 `"API call failed after 1 retries: HTTP 429: Rate limit reached for requests"`。但 `parse_baihu_output()` 未识别此模式——不匹配 DONE/BLOCKED/NO_CHANGE/Broken pipe 任意正则 → 落入 `else` 分支（unrecognized output）。同时 `check_dispatcher_evidence` 因无 trace/commit 证据返回 false → outcome = `blocked`, no_commit_reason = `"unrecognized baihu output, no execution evidence"`。
+
+随后 `write_minimal_trace()` 硬编码 `"failure_type": "model_empty_content"` —— **完全错误**。真实根因是 **HTTP 429 限速**（AE-21 qwen27b 空 content 只是触发 fallback 的诱因，非阻塞根因）。
+
+**诊断关键**：
+- 读 `RAW_LOG`（`baihu_raw.log`）而非仅看 `trace.json`——RAW_LOG 记录 `"API call failed after 1 retries: HTTP 429"`（真实错误）
+- trace.json 的 `failure_type` 字段不可靠——`write_minimal_trace()` 对所有 blocked 写 `"model_empty_content"` 而非真实原因
+- `baihu_exit=0`（hermes CLI 自身正常退出，不表示模型调用成功）
+
+**症状对**（2026-06-30 实战）：
+- status.json: `phase: final_blocked`, `baihu_exit: 0`, `outcome: blocked`
+- trace_01.json: `failure_type: "model_empty_content"`（**误标**——实际是 429）
+- baihu_raw.log: `"API call failed after 1 retries: HTTP 429: Rate limit reached for requests"`（真实根因）
+- brief.md: Baihu Output 含 `API call failed after 1 retries: HTTP 429`
+- **没有** `⚠️ No reply: the model returned empty content`（AE-21 特有症状——证明 qwen27b 空 content 已走 fallback，没暴露给用户）
+
+**触发的完整失败链**：
+```
+baihu 启动 → hermes CLI 走 default (qwen27b) → 空 content (thinking bug)
+  → hermes CLI fallback 到 opencode-go (deepseek-v4-flash) → HTTP 429
+    → hermes CLI 重试 1 次后仍然 429 → 输出到 stdout
+      → dispatcher parse_baihu_output → 无法识别 → outcome=blocked → trace 误标
+```
+
+**根因**：
+1. **`parse_baihu_output()`（dispatcher.sh ~L308-376）缺少 HTTP 4xx 模式匹配**。函数仅匹配 DONE / DONE_WITH_CONCERNS / BLOCKED / NO_CHANGE / Broken pipe。HTTP 429/4xx 落入 unrecognized 分支。
+2. **`write_minimal_trace()`（~L382-407）硬编码 `failure_type`**，不反映真实错误类型。
+3. **AE-21 未执行**——profiles/baihu/config.yaml 仍以 qwen27b 为 default，2026-06-30 时仍未按 AE-21 建议修改。
+
+**修法**：
+1. **[配置层·2026-06-30 已执行]** `profiles/baihu/config.yaml` 交换 default/fallback：default = deepseek-v4-flash (opencode-go), fallback = qwen27b (ollama)。（AE-21 方案已存在，本次才落地。）
+2. **[脚本改进·建议未来 dispatch]** `parse_baihu_output()` 加 HTTP 4xx/5xx 模式匹配：
+   ```bash
+   elif echo "$BAIHU_OUTPUT" | grep -qiE 'HTTP [45][0-9][0-9]' 2>/dev/null; then
+       OUTCOME="blocked"
+       NO_COMMIT_REASON="baihu API returned HTTP error: $(echo "$BAIHU_OUTPUT" | grep -oE 'HTTP [45][0-9][0-9][^\\n]*' | head -1)"
+   ```
+3. **[脚本改进·建议未来 dispatch]** `write_minimal_trace()` 不再硬编码 `failure_type`，改为：
+   ```bash
+   local fail_type="model_unrecognized"
+   if echo "${NO_COMMIT_REASON:-}" | grep -qi "429\\|rate limit"; then fail_type="provider_rate_limited"
+   elif echo "${NO_COMMIT_REASON:-}" | grep -qi "401\\|unauthorized"; then fail_type="provider_auth_error"
+   elif echo "${NO_COMMIT_REASON:-}" | grep -qi "empty content"; then fail_type="model_empty_content"
+   elif echo "${NO_COMMIT_REASON:-}" | grep -qi "unrecognized baihu output"; then fail_type="unrecognized_output"
+   fi
+   ```
+
+**不接受"改 dispatcher 脚本"被 blocker**：dispatcher.sh 当前由 no_agent cron runner 直接执行，改动需走 review_gate + commit 流程（业务脚本改动）。本 pitfall 供未来 青龙/朱雀 修 dispatch 时参考。
+
+**反例信号**（命中其一是 AE-22）：
+- 读 trace_01.json 看到 `failure_type: "model_empty_content"` 但 baihu_raw.log 实际是 `HTTP 429`/`4xx`/`5xx`
+- status.json `baihu_exit: 0` + `outcome: blocked` + `phase: final_blocked`
+- BAIHU_OUTPUT 含 `API call failed`/`HTTP 4xx`/`rate limit` 但 classify 为 unrecognized
+- brief.md 的 Baihu Output 段落开头是 API error 而非 DONE/DONE_WITH_CONCERNS/BLOCKED/NO_CHANGE
+
+**实战案例**：2026-06-30 05:00 dispatcher 运行 → AE-21(未修复) + 429 → blocked。大象手动修复：profiles/baihu/config.yaml 交换 default/fallback → 手动 background 补跑 dispatcher。
+
+**后续改进**：若 dispatcher 再次因 opencode-go 429 失败，应加 opencode-go 重试前等待（sleep+retry）或 baihu 派工前 `curl opencode.ai` 检查配额。
+
+---
+
 ## 朱雀方案→自动进化候选池工作流（主公 2026-06-27 纠正）
 
 **用户期望的工作流（主公原创指令）**：

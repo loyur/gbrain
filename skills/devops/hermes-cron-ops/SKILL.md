@@ -31,8 +31,36 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **Venv 瞬态 ModuleNotFoundError** | 模块已安装但 Python 瞬态找不到（stale pycache / 并发 venv 操作） | 1 | `references/venv-transient-import-failure.md` |
 | **LLM-driven agent 启动失败**（非 no_agent） | cron output 只有 HTTP 429 无检查结果；目标服务（如 Rainevo）直测正常 | N/A（agent 未启动） | `references/llm-agent-cron-provider-rate-limit.md` |
 | **LLM-driven agent 间歇性 Broken pipe** | 大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
+| **no_agent 子脚本指向过期路径（假绿）** | wrapper exit 0，但子脚本因引用迁移后的路径而处理 0 条数据；cron 报告 ok 但无实际产出 | 0（错绿） | `references/no_agent-stale-path-false-green.md` |
+| **gbrain doctor --fast 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
 
 完整诊断流程见各 reference 文件。
+
+## ⚠️ 反模式：Cron ⚠️ 结构性报警 — 不要静默，要修管道（2026-06-29 主公纠正）
+
+当 cron 输出显示 **⚠️ 关注**（非 🔴 异常）且 exit code 正常（0）时，**不要直接暂停/静默 cron**。⚠️ 状态通常意味着 cron 的检查项背后存在真实 pipeline backlog，只是不构成 crash 而已。
+
+**正确路径：**
+1. 诊断 cron 检查的指标背后是否存在结构性 backlog（extract lag / missing phase / stale data）
+2. 如果发现结构性 backlog → **派朱雀出修复方案**
+3. 方案确认 → **派青龙落地修复管道脚本**
+4. 验证修复后 cron 自动恢复 ✅ 状态
+
+**典型判断：**
+- exit=0 + 检查项全部正常 + 结论 ⚠️ ≈ cron 的判定逻辑敏感，但指标真实偏低
+- 此时 pause cron = 掩盖症状，不是根治
+- 朱雀诊断 → 青龙修管道 = 正确路径
+
+**反例（2026-06-29 实战）：**
+- `rainevo-provider-full-check` 显示 ⚠️ 停滞，brain_score 45/100，但 cron 本身无故障
+- 大象错误：pause cron → 主公纠正"不是，朱雀出方案+青龙修复归档脚本"
+- 根因：dream cycle 的 extract phase 只处理 sync 增量，3,552 页 links_extraction_lag backlog 从未被扫
+- 修法：青龙在 dream fallback 脚本追加 `gbrain extract --stale`
+
+**`gbrain doctor --fast` 陷阱：** cron 脚本用 `--fast` 时跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查，可能显示 100/100 而真实 score 仅 45/100。诊断时始终用完整 `--json`：
+```bash
+gbrain doctor --json | python3 -c "import json,sys;d=json.load(sys.stdin);print('score:',d.get('brain_checks_score'),'health:',d.get('health_score'));[print(f'{c[\"name\"]:35s} {c[\"status\"]:8s} {c[\"message\"][:80]}') for c in d.get('checks',[]) if c['name'] in ['links_extraction_lag','graph_signals_coverage','brain_score']]"
+```
 
 ## ⚠️ 反模式警示（2026-06-23 踩坑）
 
@@ -473,7 +501,23 @@ python3 -m skills.rainevo.cli retry_pending
 grep -nE '未修|立项派|待修|haven.t been' <skill>.md
 
 # 悬空引用检查（reference 文件指针是否真实存在）
-grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## Reference Files\n\n- `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
+grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时段调度铁律
+
+主公定义的高峰时段：**工作日 09:00-12:00, 14:00-18:00**。
+
+所有非实时（非主公直接交互）的 LLM 调用 cron 任务必须避开这两个时段：
+- 早高峰 09-12：只保留主公交互
+- 午高峰 14-18：只保留主公交互
+
+调整策略（2026-06-29 实战落地 commit `6e7e36a0`）：
+1. **前移**：盘前任务移到 08:00 前完成（每日信息汇总、星选资讯、健康检查等）
+2. **后移**：盘后任务移到 18:00 后（refine、散户情绪、白虎审查、GitHub热点等）
+3. **合并**：Wiki 编译 09:20 和 17:20 窗口合并到 05:20/13:20/22:20
+4. **降频**：rainevo-maintain 从每2h改为每4h
+
+迁移 14 个 cron 后，高峰 LLM 调用从 ~20+~25 次降至 ~5+~5 次。
+
+## Reference Files\n\n- `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
 ```
 
 **立项文档收口**（C5 类型）：在 `incidents/...md` 末尾追加 §9-§12：
