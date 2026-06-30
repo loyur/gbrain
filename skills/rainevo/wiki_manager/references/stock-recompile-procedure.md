@@ -40,9 +40,9 @@
 
 ```bash
 # 按 stock code 的专用目录
-ls ~/.hermes/skills/rainevo/memory/macraw/finance/raw/stock/{代码}/
+ls ~/.hermes/skills/rainevo/memory/macraw/finance/stock/{代码}/
 # 个股分析/ 目录下所有含该代码/名称的文件
-ls ~/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析/ | grep -E "{代码}|{名称}"
+ls ~/.hermes/skills/rainevo/memory/macraw/finance/个股分析/ | grep -E "{代码}|{名称}"
 ```
 
 ### 3. 读取 V3 模板

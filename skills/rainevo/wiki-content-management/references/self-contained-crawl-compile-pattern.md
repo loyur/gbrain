@@ -6,7 +6,7 @@
 
 | 脚本 | 功能 | raw 路径 | compiled 路径 |
 |------|------|---------|-------------|
-| `scripts/crawlers/retail_sentiment_a_share.py` | 爬小红书+雪球散户情绪 | `macraw/finance/raw/散户情绪/{date}_{window}.json` | `macwiki/finance/散户情绪/{date}.md` |
+| `scripts/crawlers/retail_sentiment_a_share.py` | 爬小红书+雪球散户情绪 | `macraw/finance/散户情绪/{date}_{window}.json` | `macwiki/finance/散户情绪/{date}.md` |
 
 ## 特征判断
 
@@ -23,7 +23,7 @@
 
 | 旧路径 | 新路径 |
 |--------|--------|
-| `macwiki/finance/raw/{category}/` | `macraw/finance/raw/{category}/` |
+| `macwiki/finance/raw/{category}/` | `macraw/finance/{category}/` |
 | `macwiki/finance/compiled/{category}/` | `macwiki/finance/{category}/` |
 
 自包含脚本的 `RAW_ROOT` 和 `COMPILED_ROOT` 必须手动同步到新路径，不会自动迁移。

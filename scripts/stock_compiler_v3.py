@@ -18,7 +18,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-RAW_DIR = Path("/Users/loyuruan/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析")
+RAW_DIR = Path("/Users/loyuruan/.hermes/skills/rainevo/memory/macraw/finance/个股分析")
 COMPILED_DIR = Path("/Users/loyuruan/.hermes/skills/rainevo/memory/macwiki/finance/个股分析")
 PROGRESS_FILE = Path("/Users/loyuruan/.hermes/reports/agent_artifacts/stock_compiler_v3_progress.json")
 

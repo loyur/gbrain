@@ -67,7 +67,7 @@
 
 这些任务仍然运行，作为后置汇总（跨来源整合），但不再需要承担"从爬虫到 Wiki 的第一步桥接"职责。
 
-此外，`scripts/daily_news_to_knowledge.py` 是独立的桥接脚本（从 PostgreSQL news_data → macraw/finance/raw/宏观分析/），但**不是定时任务的一部分**。
+此外，`scripts/daily_news_to_knowledge.py` 是独立的桥接脚本（从 PostgreSQL news_data → macraw/finance/宏观分析/），但**不是定时任务的一部分**。
 
 ## 各个 Wiki 编译窗口实际在编译什么
 
@@ -155,7 +155,7 @@ A：macwiki/finance/ 下的个股 raw 文件存在于 `finance/raw/`（相对于
 
 ### Q: daily_news_to_knowledge.py 和每日信息汇总的区别？
 
-A：`daily_news_to_knowledge.py` 是一个独立脚本，从 news_data 写入 `macraw/finance/raw/宏观分析/`，不是定时任务。每日信息汇总（08:45/12:25/20:30）是定时 cron 任务，写入 `macwiki/finance/每日信息汇总/`。两者都被 `postcrawl_refine.py` 的新管道替代了桥接职责，但保留作为兜底。
+A：`daily_news_to_knowledge.py` 是一个独立脚本，从 news_data 写入 `macraw/finance/宏观分析/`，不是定时任务。每日信息汇总（08:45/12:25/20:30）是定时 cron 任务，写入 `macwiki/finance/每日信息汇总/`。两者都被 `postcrawl_refine.py` 的新管道替代了桥接职责，但保留作为兜底。
 
 ### Q: 个股 raw 文件是怎么进入 macwiki 的？
 

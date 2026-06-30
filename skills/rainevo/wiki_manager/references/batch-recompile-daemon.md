@@ -15,7 +15,7 @@ cd ~/.hermes/skills/SupremeFormless && source .env && \
 ~/.hermes/skills/SupremeFormless/venv/bin/python3 -c "
 import json, os
 WIKI = os.path.expanduser('~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析')
-MACRAW = os.path.expanduser('~/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析')
+MACRAW = os.path.expanduser('~/.hermes/skills/rainevo/memory/macraw/finance/个股分析')
 stocks = []
 for f in sorted(os.listdir(WIKI)):
     if not f.endswith('.md'): continue

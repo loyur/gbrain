@@ -7,7 +7,7 @@
 
 **主公指出：`subdir_path.mkdir(parents=True, exist_ok=True)` 会自动创建不存在的目录，视为 bug。**
 
-**删除两条硬编码（它们对应目录在 macraw/finance/raw/ 中不存在）：**
+**删除两条硬编码（它们对应目录在 macraw/finance/ 中不存在）：**
 - `({"jiuyan"}, set(), "韭研公社")` — jiuyan 数据不再强制进不存在目录
 - `({"jinfutou_zsxq"}, set(), "金斧头")` — jinfutou 不再强制进不存在目录
 
@@ -112,7 +112,7 @@ cd /Users/loyuruan/.hermes
 ### 验证路由不越界
 ```bash
 # 确认没有写入不存在的目录
-ls -la skills/rainevo/memory/macraw/finance/raw/
+ls -la skills/rainevo/memory/macraw/finance/
 # 检查最新 marker
 cat state/refine/marker.json
 ```

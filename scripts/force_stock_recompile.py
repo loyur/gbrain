@@ -20,7 +20,7 @@ from pathlib import Path
 WORKSPACE = Path(__file__).resolve().parents[1]
 STATE_PATH = WORKSPACE / "skills/rainevo/memory/.state/compiled_state_finance.json"
 COMPILED_DIR = WORKSPACE / "skills/rainevo/memory/macwiki/finance/个股分析"
-RAW_DIR = WORKSPACE / "skills/rainevo/memory/macraw/finance/raw"
+RAW_DIR = WORKSPACE / "skills/rainevo/memory/macraw/finance"
 RAW_STOCK_DIR = RAW_DIR / "个股分析"
 LOG_DIR = WORKSPACE / "logs"
 VENV_PY = WORKSPACE / ".venv/bin/python"

@@ -83,7 +83,7 @@ sectors: [医药生物, 化学制药]
 
 写入路径：
 ```
-skills/rainevo/memory/macraw/finance/raw/个股分析/300723.SZ-一品红.md
+skills/rainevo/memory/macraw/finance/个股分析/300723.SZ-一品红.md
 ```
 
 #### 路径 B：按 postcrawl_refine 格式（走自动化管道）
@@ -151,4 +151,4 @@ gbrain query "300723 一品红"
 
 - [postcrawl-refine-pipeline-2026-06-26.md](postcrawl-refine-pipeline-2026-06-26.md) — 自动化管道细节
 - [zsxq-topic-search 参考](../../../local-imports/zsxq-topic/references/zsxq-topic-search.md) — zsxq CLI 搜索用法
-- 已有 macraw stock 文件示例：`skills/rainevo/memory/macraw/finance/raw/个股分析/000001.SZ-平安银行.md`
+- 已有 macraw stock 文件示例：`skills/rainevo/memory/macraw/finance/个股分析/000001.SZ-平安银行.md`

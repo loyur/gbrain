@@ -209,7 +209,7 @@ done
 **步骤：**
 
 1. **提取内容** — 用 `web_extract` 获取文章全文 Markdown
-2. **保存原始资料到 macraw** — 写入 `macraw/finance/raw/群围观记录/<标题>_YYYY-MM-DD.md` 或同类 raw 目录
+2. **保存原始资料到 macraw** — 写入 `macraw/finance/群围观记录/<标题>_YYYY-MM-DD.md` 或同类 raw 目录
    - 记录原始 URL 在正文开头或 frontmatter
 3. **编译到每日信息汇总** — 追加摘要到已有 `finance/每日信息汇总/YYYY-MM-DD.md`（在 `AUTO-GENERATED:WIKI-MANAGER END` 之后），以新章节插入
 4. **编译到概念题材 wiki** — 提取文章涉及的核心主线，更新/创建对应概念页面（必须属于 index 允许的分类）：
@@ -221,7 +221,7 @@ done
 
 | 用途 | 正确做法 |
 |------|---------|
-| RAW 源 | `macraw/finance/raw/群围观记录/<标题>_YYYY-MM-DD.md` |
+| RAW 源 | `macraw/finance/群围观记录/<标题>_YYYY-MM-DD.md` |
 | 每日信息汇总 | 追加新章节到已有 `finance/每日信息汇总/YYYY-MM-DD.md` |
 | 概念页 | 追加到已有概念页，或新建（必须 `type: concept`，分类属于 index） |
 | 个股页 | 只追加到已有页面，不新建 |

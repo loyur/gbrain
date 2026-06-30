@@ -8,8 +8,8 @@ Mode 2: --list JSON file with stock entries [{file, name, raw_files, ...}]
 import json, os, re, sys, subprocess
 
 MACWIKI = os.path.expanduser("~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析")
-MACRAW = os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析")
-STOCK_RAW = os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/raw/stock")
+MACRAW = os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/个股分析")
+STOCK_RAW = os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/stock")
 
 V3_TEMPLATE = """严格按以下 Markdown 结构输出，不要代码块包裹：
 

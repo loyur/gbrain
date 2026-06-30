@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # news_data 保留清理：删除 supremeformless.news_data 中超过 2 个月的行。
 #
-# 清理依据：news 提炼结果已落入 macraw（skills/rainevo/memory/macraw/finance/raw/），
+# 清理依据：news 提炼结果已落入 macraw（skills/rainevo/memory/macraw/finance/），
 # PG 库里的原始 news_data 行属于爬虫快照，按 2 个月滚动保留即可。
 # 顺序约束：本任务排在 pg-db-backup-weekly(01:17) 之后，保证"先备份、后清理"。
 #

@@ -23,8 +23,8 @@ for p in [SKILLS_PARENT, RAINEVO, WIKI_MGR]:
 
 # ── Constants ────────────────────────────────────────────────────
 MACWIKI = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析"))
-MACRAW = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析"))
-STOCK_RAW = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/raw/stock"))
+MACRAW = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/个股分析"))
+STOCK_RAW = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/stock"))
 LIST_FILE = Path("/tmp/stock_recompile_list.json")
 PROGRESS_FILE = Path("/tmp/stock_recompile_progress.json")
 LOG_FILE = Path(f"/tmp/stock_recompile_{os.getpid()}.log")

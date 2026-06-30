@@ -2,7 +2,7 @@
 """
 wiki_finance_quality_gate.py — Wiki Finance 质量门禁脚本
 
-扫描 skills/rainevo/memory/macraw/finance/raw/个股分析/ 下所有 .md 文件，识别低质量文件并输出报告。
+扫描 skills/rainevo/memory/macraw/finance/个股分析/ 下所有 .md 文件，识别低质量文件并输出报告。
 低质量判定标准：
   1. 总字数 < 300 且无分析类关键词（研报/深度/分析/策略/框架）
   2. 所有时间线条目均为新闻类（无研报/深度/纪要/调研关键词）
@@ -25,7 +25,7 @@ from typing import Optional
 
 # ── 路径 ──────────────────────────────────────────────────────────────
 WORKSPACE = Path(os.environ.get("HERMES_HOME", Path(__file__).resolve().parents[3]))
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw" / "个股分析"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "个股分析"
 ARCHIVE_DIR = RAW_DIR.parent / "archive"
 
 # ── 关键词 ─────────────────────────────────────────────────────────────

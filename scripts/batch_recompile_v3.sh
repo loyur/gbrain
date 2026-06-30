@@ -4,8 +4,8 @@
 
 set -e
 WIKI_DIR="$HOME/.hermes/skills/rainevo/memory/macwiki/finance/个股分析"
-RAW_DIR="$HOME/.hermes/skills/rainevo/memory/macraw/finance/raw/个股分析"
-STOCK_RAW="$HOME/.hermes/skills/rainevo/memory/macraw/finance/raw/stock"
+RAW_DIR="$HOME/.hermes/skills/rainevo/memory/macraw/finance/个股分析"
+STOCK_RAW="$HOME/.hermes/skills/rainevo/memory/macraw/finance/stock"
 PROGRESS_FILE="/tmp/stock_recompile_progress.txt"
 LIST_FILE="/tmp/stock_recompile_list.json"
 REPO="$HOME/.hermes/skills/SupremeFormless"

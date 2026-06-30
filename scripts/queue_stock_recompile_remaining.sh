@@ -13,12 +13,12 @@ echo "[$(date '+%H:%M:%S')] Queueing remaining stock recompile batches..."
 
 # Step 1: Touch all raw stock files to trigger recompile (force compiler to see them as newer)
 echo "[$(date '+%H:%M:%S')] Touching raw stock files..."
-find skills/rainevo/memory/macraw/finance/raw/个股分析/ -name "*.md" -exec touch {} \; 2>/dev/null
+find skills/rainevo/memory/macraw/finance/个股分析/ -name "*.md" -exec touch {} \; 2>/dev/null
 echo "[$(date '+%H:%M:%S')] Touched raw files in raw/个股分析/"
 
 # Also touch stock/ subdir files
-if [ -d "skills/rainevo/memory/macraw/finance/raw/stock" ]; then
-    find skills/rainevo/memory/macraw/finance/raw/stock/ -name "*.md" -exec touch {} \; 2>/dev/null
+if [ -d "skills/rainevo/memory/macraw/finance/stock" ]; then
+    find skills/rainevo/memory/macraw/finance/stock/ -name "*.md" -exec touch {} \; 2>/dev/null
     echo "[$(date '+%H:%M:%S')] Touched raw files in raw/stock/"
 fi
 
@@ -48,7 +48,7 @@ print(f'Removed {len(keys)} stock state entries, remaining: {len(sources)}')
 echo "[$(date '+%H:%M:%S')] Starting full stock recompile batch 2..."
 /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager compile \
   --domain finance --category 个股分析 \
-  --raw-dir "skills/rainevo/memory/macraw/finance/raw/个股分析" \
+  --raw-dir "skills/rainevo/memory/macraw/finance/个股分析" \
   --workers 4 --batch-size 3 \
   --max-jobs 999999 \
   --peak-behavior normal \

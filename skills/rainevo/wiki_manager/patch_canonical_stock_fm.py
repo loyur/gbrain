@@ -16,7 +16,7 @@ import yaml
 # ── Config ────────────────────────────────────────────────────────────────
 
 COMPILED_DIR = Path("skills/rainevo/memory/macwiki/finance/个股分析")
-RAW_DIR = Path("skills/rainevo/memory/macraw/finance/raw/个股分析")
+RAW_DIR = Path("skills/rainevo/memory/macraw/finance/个股分析")
 WIKI_ROOT = Path("skills/rainevo/memory/macwiki")
 
 STOCK_FILENAME_RE = re.compile(

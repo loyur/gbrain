@@ -6,11 +6,11 @@ from pathlib import Path
 from .base_collector import RawItem, SourceItem, WORKSPACE_ROOT
 
 SOURCE_GLOBS = [
-    "skills/rainevo/memory/macraw/finance/raw/**/*.md",
+    "skills/rainevo/memory/macraw/finance/**/*.md",
     "skills/rainevo/memory/macwiki/note/**/*.md",
 ]
 
-RAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/raw"
+RAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance"
 
 NOTE_CATEGORY_MAP = {
     "个股": ("个股分析", "manual_note_stock"),

@@ -201,7 +201,7 @@ find ~/.hermes/skills/rainevo/wiki_manager/ -type f 2>/dev/null | head -20
 find ~/ -path "*/wiki_manager/*.py" -maxdepth 5 2>/dev/null | head -10
 
 # 5. Raw 数据源目录是否存在
-ls -d ~/macraw/finance/raw 2>/dev/null
+ls -d ~/macraw/finance 2>/dev/null
 # 注意：raw 目录是编译的前提条件
 
 # 6. 全面巡检 — gateway 日志和 cron output

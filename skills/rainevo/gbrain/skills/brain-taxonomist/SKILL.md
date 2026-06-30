@@ -208,7 +208,23 @@ The brain has an established index structure. Before creating ANY new page (incl
 - Correction attempt (❌): `finance/raw/方法论/ht-self-evolving-skill-2026-0527` — `raw/` is not an index directory either
 - Correct (✅): `finance/方法论/ht-self-evolving-skill-2026-05` — filed under existing `finance/方法论/` directory, frontmatter type distinguishes raw source from compiled analysis
 
-> ⚠️ **The existence of a directory on disk does NOT make it index-compliant.** `finance/raw/` was created during a prior correction but is not listed in the `finance/` index. Verify destinations against the actual directory listing (`ls ~/macwiki/finance/`), not against what "exists" or what a skill table lists.
+> ⚠️ **The existence of a directory on disk does NOT make it index-compliant.** `finance/raw/` was created during a prior correction but is not listed in the `finance/` index. Verify destinations against the actual directory listing (`ls ~/macwiki/finance/`), not against what exists or what a skill table lists.
+
+### ❌ The layered violation trap — fixing one violation often reveals another
+
+**Symptom (2026-06-30 实战):** A directory audit was triggered because `finance/research/` was found to be non-index. The agent moved the file to `finance/raw/方法论/` — only to be told `finance/raw/` is also non-index. Then moved the file up to `macraw/` (inside macwiki) — only to be told `macraw/` itself should be a sibling of `macwiki`, not a subdirectory. Three rounds of correction for one misfile.
+
+**Root cause:** Directory violations are often layered. Fixing the most visible violation by moving to a directory that merely exists on disk without verifying the destination against the actual index.
+
+**Prevention (mandatory when correcting a misfile):**
+
+1. **Fix one level, then re-scan from the top.** After moving a file out of a non-index directory, list the parent directory and verify every subdirectory matches the index.
+2. **Verify the destination against the actual index listing** (`ls ~/macwiki/`), not against what exists or what a skill table says.
+3. **Check macraw/ separately:** `macraw/` is a peer of `macwiki/`, not a subdirectory.
+4. **Delete empty source directories** immediately after moving files.
+5. **Don't assume skill table examples are correct** if the skill hasn't been updated to the parallel layout.
+
+**The fix:** After every corrective move, re-list the top-level directory and verify every entry against the index. A single pass is insufficient — violations cascade.
 
 ### Different content types → different raw storage locations
 

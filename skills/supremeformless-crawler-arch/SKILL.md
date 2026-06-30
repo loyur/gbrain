@@ -75,7 +75,7 @@ grep -rn "SF_CRAWLER_PREPROCESS_ENABLED" ~/.hermes/skills/SupremeFormless/data/c
 **架构澄清（A 工单 ac2a25ee 自报）**：
 - zsxq CLI 直写 PostgreSQL `news_data` 表（msg_id `zsxq:<group_id>:<topic_id>`），**不写 macwiki raw markdown**
 - macwiki raw markdown 同步由独立 ingestion pipeline（玄武）处理，下个 cycle 自动吸收 news_data → raw
-- 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `macraw/finance/raw/jych/` 路径
+- 下次派工涉及"补抓"时，brief 验证命令应直接查 PostgreSQL `news_data`，不要假设 `macraw/finance/jych/` 路径
 
 **详细证据与 fix brief**：`references/preprocess-lock-deadlock-2026-06-22.md`
 
@@ -233,18 +233,18 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 
 | source | category | macraw 子目录 |
 |---|---|---|
-| `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/raw/宏观分析/` |
-| `zsxq` | 个股分析 | `finance/raw/个股分析/` |
-| `zsxq` | 其他/空 | `finance/raw/知识星球/` |
+| `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/宏观分析/` |
+| `zsxq` | 个股分析 | `finance/个股分析/` |
+| `zsxq` | 其他/空 | `finance/知识星球/` |
 | `jiuyan` | 匹配已有目录名 | 按 category 精确匹配已有目录 |
-| `jiuyan` | 不匹配/无 | `finance/raw/其他新闻/` |
-| `eastmoney_news` | 任何 | `finance/raw/宏观分析/` |
-| `jinfutou_zsxq` | 任何 | `finance/raw/其他新闻/` |
-| `xueqiu` | 任何 | `finance/raw/雪球/` |
-| 情绪/retail | — | `finance/raw/散户情绪/` |
-| 其他/未知 | — | `finance/raw/其他新闻/` |
+| `jiuyan` | 不匹配/无 | `finance/其他新闻/` |
+| `eastmoney_news` | 任何 | `finance/宏观分析/` |
+| `jinfutou_zsxq` | 任何 | `finance/其他新闻/` |
+| `xueqiu` | 任何 | `finance/雪球/` |
+| 情绪/retail | — | `finance/散户情绪/` |
+| 其他/未知 | — | `finance/其他新闻/` |
 
-**⚠️ 路由硬约束：`subdir_path.mkdir(parents=True, exist_ok=True)` 会自动创建不存在的目录，主公视为 bug。修改路由时目标子目录必须先存在于 `macraw/finance/raw/` 下。** 2026-06-26 主公两次纠正：①删除 jiuyan→韭研公社 和 jinfutou→金斧头 的硬编码；②让 LLM 做好分类归类，按已有目录路由。jiuyan 已改为 category 匹配已有目录或 fallback 到"其他新闻"。**不做 LLM 摘要时也要确保路由准确，不新建目录。**
+**⚠️ 路由硬约束：`subdir_path.mkdir(parents=True, exist_ok=True)` 会自动创建不存在的目录，主公视为 bug。修改路由时目标子目录必须先存在于 `macraw/finance/` 下。** 2026-06-26 主公两次纠正：①删除 jiuyan→韭研公社 和 jinfutou→金斧头 的硬编码；②让 LLM 做好分类归类，按已有目录路由。jiuyan 已改为 category 匹配已有目录或 fallback 到"其他新闻"。**不做 LLM 摘要时也要确保路由准确，不新建目录。**
 
 ### Cron 调度（5 个 refine job）
 
@@ -329,7 +329,7 @@ python scripts/postcrawl_refine.py --window crawl-03-noon --dry-run
 python scripts/postcrawl_refine.py --window crawl-02-morning --limit 100
 
 # 验证
-ls -la skills/rainevo/memory/macraw/finance/raw/*/
+ls -la skills/rainevo/memory/macraw/finance/*/
 cat state/refine/marker.json
 
 # 去重验证（连续两次，第二次 fetched=0）

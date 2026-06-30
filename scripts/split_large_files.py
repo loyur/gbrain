@@ -14,7 +14,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 WORKSPACE_ROOT = SCRIPT_DIR.parent
-DEFAULT_BASE_DIR = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/raw/finance_raw"
+DEFAULT_BASE_DIR = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/finance_raw"
 TARGET_BYTES = 819200  # 800KB - max output file size
 TSVECTOR_LIMIT = 65535  # files exceeding this need splitting
 

@@ -2,7 +2,7 @@
 """
 wiki_finance_link_builder.py — 板块-个股链接构建脚本
 
-扫描 skills/rainevo/memory/macraw/finance/raw/ 下所有目录，识别板块页面和个股页面的关联关系，
+扫描 skills/rainevo/memory/macraw/finance/ 下所有目录，识别板块页面和个股页面的关联关系，
 更新 frontmatter 添加双向链接。
 
 用法:
@@ -21,7 +21,7 @@ from pathlib import Path
 
 # ── 路径 ──────────────────────────────────────────────────────────────
 WORKSPACE = Path(os.environ.get("HERMES_HOME", Path(__file__).resolve().parents[3]))
-RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance" / "raw"
+RAW_DIR = WORKSPACE / "skills" / "rainevo" / "memory" / "macraw" / "finance"
 STOCKS_DIR = RAW_DIR / "个股分析"
 
 # ── 板块-关键词映射（硬编码初步）─────────────────────────────────────────
