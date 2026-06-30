@@ -944,8 +944,11 @@ def _ai_normalize_category(category: str, config: DomainConfig) -> str:
 
 def _finance_has_stock_signal(raw_path: Path, title: str, fm: dict[str, Any] | None = None, body: str = "") -> bool:
     fm = fm or {}
-    for key in ("stock_code", "security_code", "ticker", "code"):
-        if FINANCE_STOCK_REF_RE.search(str(fm.get(key) or "")):
+    for key in ("stock_code", "security_code", "ticker", "code", "related_stocks", "related_stock", "stocks"):
+        value = fm.get(key)
+        if isinstance(value, (list, tuple)):
+            value = " ".join(str(item or "") for item in value)
+        if FINANCE_STOCK_REF_RE.search(str(value or "")):
             return True
     strong_text = " ".join(
         str(item or "")
