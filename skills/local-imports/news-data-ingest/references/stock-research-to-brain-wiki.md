@@ -155,6 +155,9 @@ bun run src/cli.ts sync --source default
 3. **长文本 inline 注意事项**：shell 传参对特殊字符敏感（中文引号、长破折号、反引号等）。文件系统写入不受此限制。
 4. **wiki markdown 表格格式**：文件中的表格可能含 `||`（双竖线开头）表示首列为空。修改时保持一致性，不要引入 `|||`（三竖线）导致渲染错乱。
 5. **追加来源锚点**：附录新增来源时，编号顺延（[S5]、[S6]...），内容注明 raw slug 以便溯源。
+6. **不得新建目录**：不论 macraw 还是 macwiki，slug 必须使用 index 中已存在的分类目录（如 `个股分析/`、`AI算力/`、`每日信息汇总/`、`新能源/`、`金融地产/`），禁止创建 `research/` 等 index 中不存在的顶层分类。方法论/金工类研报若无对应分类，归入 `macraw/finance/` 作为原始素材，不上 `wiki/analysis/` 或 `finance/research/` 等新目录。判断依据：看 macwiki/finance/ 下已有哪些一级子目录。
+7. **Slug 禁用中文**：`put_page` 的 slug 含中文会导致 `addTag failed: page not found` 错误。slug 统一用英文/拼音 kebab-case（如 `ht-self-evolving-skill-2026-0527`）。前端的 `title` 字段正常写中文，不受影响。
+8. **macraw 页面统一 type: media**：原始文章/研报存入 macraw 时，frontmatter type 固定为 `media`（不是 `analysis`、`compiled`、`note`）。`analysis` 类型的 schema 要求前缀为 `wiki/analysis/` 或 `analysis/`，与 macraw 目录不兼容。
 
 ## 群聊/情绪观察类文章 → 散户情绪 wiki 编译
 

@@ -462,18 +462,42 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+FRONTMATTER_TEMPLATE = """---
+title: "{date} 散户情绪"
+type: analysis
+tags: [散户情绪, retail-sentiment, "{date_tag}"]
+category: 散户情绪
+domain: finance
+created: {iso_date}
+provenance:
+  workflow: self-contained-crawl
+  source:
+    - 小红书主站正文/评论
+    - 雪球热门动态/热股讨论
+---
+
+"""
+
+
 def upsert_section(page_path: Path, target_date: date, section: str, window: str) -> str:
-    header = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站正文/评论与雪球热门动态/热股讨论；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
+    header_no_fm = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站正文/评论与雪球热门动态/热股讨论；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
+    fm = FRONTMATTER_TEMPLATE.format(
+        date=target_date.isoformat(),
+        date_tag=target_date.isoformat().replace("-", ""),
+        iso_date=target_date.isoformat(),
+    )
     marker_re = re.compile(
         rf"<!-- retail-sentiment:{re.escape(window)}:start -->.*?<!-- retail-sentiment:{re.escape(window)}:end -->\n?",
         flags=re.S,
     )
     if page_path.exists():
         current = page_path.read_text(encoding="utf-8")
-        if marker_re.search(current):
-            return marker_re.sub(section + "\n", current)
-        return current.rstrip() + "\n\n" + section + "\n"
-    return header + section + "\n"
+        has_fm = current.startswith("---")
+        body = current if has_fm else fm + current
+        if marker_re.search(body):
+            return marker_re.sub(section + "\n", body)
+        return body.rstrip() + "\n\n" + section + "\n"
+    return fm + header_no_fm + section + "\n"
 
 
 def has_usable_data(raw: dict[str, Any]) -> bool:

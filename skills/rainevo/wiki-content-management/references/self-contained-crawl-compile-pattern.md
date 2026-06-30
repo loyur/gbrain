@@ -35,6 +35,26 @@
 - 不会自动从模板升级中获得格式更新
 - 需要手动维护输出格式
 
+## ✅ Frontmatter 合规问题（2026-06-30 修复）
+
+自包含脚本（如 `retail_sentiment_a_share.py`）此前通过 brain page 写入时 frontmatter 不符合 wiki 页面结构标准：
+
+| 违规项 | 修复状态 | 修复值 |
+|--------|---------|--------|
+| `type: note`（无效类型） | ✅ 已修复 | `type: analysis` |
+| 缺 `title` | ✅ 已修复 | `title: "{date} 散户情绪"` |
+| 缺 `tags` | ✅ 已修复 | `tags: [散户情绪, retail-sentiment, "{date_tag}"]` |
+| 缺 `category` | ✅ 已修复 | `category: 散户情绪` |
+| 缺 `provenance` | ✅ 已修复 | `provenance.workflow: self-contained-crawl` |
+
+修复在 `scripts/crawlers/retail_sentiment_a_share.py` 的 `FRONTMATTER_TEMPLATE` 常量中实现，详见该文件行 465-479。
+
+**此后不再自动产生不合规 page。** 每日 cron 生成的页面将带有合规 frontmatter。
+
+### 前沿维护提醒
+
+自包含脚本的 frontmatter 合规问题**不会自动修复**（已经修复的除外）。如果未来修改该脚本的写入逻辑，必须确保 `FRONTMATTER_TEMPLATE` 仍包含合规字段：`type` 为有效值（当前 `analysis`）、`title`/`tags`/`category`/`domain`/`provenance` 必需字段完整。
+
 ### Cron 自检
 
 自包含脚本的 cron 通常配为 `no_agent` + `exit 0` 静默成功模式。排障步骤：

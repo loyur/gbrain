@@ -25,6 +25,11 @@ writes_to:
 > filing rules. Article pages live under `media/articles/` for raw ingest;
 > personalized one-of-one synthesis output uses the sanctioned
 > `media/articles/<slug>-personalized.md` exception.
+>
+> **⚠️ Index rule (2026-06-30):** ALL brain writes including `macraw/` MUST
+> follow the existing index directory structure. Before picking a slug, search
+> for similar pages and check schema `path_prefixes`. Do NOT create new
+> directories — the index IS the taxonomy. See `repo-architecture` skill §Phase 0.
 
 ## What this does
 

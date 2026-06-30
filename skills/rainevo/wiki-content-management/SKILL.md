@@ -62,16 +62,15 @@ _load_prompt(domain, category)
 
 ## macwiki 知识库目录治理
 
-### 法定目录（仅此 4 个，根目录不允许其他顶级目录）
+### 法定目录（仅此 3 个，根目录不允许其他顶级目录）
 
 | 目录 | 域 | 内容边界 |
 |------|---|---------|
 | `ai/` | AI 技术 | 模型架构、Agent 系统、工程工具链、Hermes 基础设施 |
 | `finance/` | 金融投资 | 市场知识、个股分析、行业研究、交易经验 |
 | `reading/` | 阅读笔记 | 读书笔记、文章评论、产品评测 |
-| `note/` | 杂项 | 运维经验、决策记录、临时笔记（finance 的补充 raw 源） |
 
-> 根目录允许保留：4 个法定目录 + `.git/` + `.obsidian/`（Obsidian 配置，需 gitignore 动态文件）。
+> 根目录允许保留：3 个法定目录 + `.git/` + `.obsidian/`（Obsidian 配置，需 gitignore 动态文件）。
 > meta 文件（`hot.md`、`index.md`、`log.md`）由 `update_hot_index.py` 系统维护，**保留**，不手动清除。
 
 ### 法定板块枚举（compiled/ 子目录，权威源 = `macwiki/<domain>/index.md`，yaml 必须与 index 严格一致）
@@ -85,7 +84,6 @@ _load_prompt(domain, category)
 | `ai` | AI技术与模型、Agent与自动化系统、AI工程与工具链、记忆系统、AI产品与应用、AI基础设施、治理安全与评测、Agent运行经验、AI热点与信息、自动进化、工作流程（11） |
 | `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、每日简报、消费医药、行业基本面研究、金融地产、高端制造（15） |
 | `reading` | 个人成长、人文历史、商业管理、投资理财、科技前沿、跨分类随机、archive（7） |
-| `note` | 不参与编译，无 compiled 板块。法定子目录见下 |
 
 ### 板块内容边界（各目录应只包含什么）
 
@@ -173,20 +171,9 @@ done
 
 **效果**：港股走 `_load_prompt('finance', '港股')` 加载 `港股.md`，北交所加载 `北交所.md`，美股加载 `美股和其他.md`，A 股保持 `个股分析.md`。
 
-### note 法定子目录（4 个，由 `wiki_compile_router.py` 的 `NOTE_SOURCES_BY_DOMAIN` 硬编码映射）
-
-| 子目录 | 内容 | 编译去向 |
-|--------|------|---------|
-| `个股/` | 个股调研纪要 | → finance/compiled/个股分析 |
-| `行业/` | 行业板块逻辑 | → finance/compiled/行业基本面研究 |
-| `投资笔记/` | 交易复盘 | → finance/compiled/投资复盘 |
-| `运维/` | 运维经验/决策记录 | 不编译（纯归档） |
-
-> note 的 `index.md` 是**手工维护**（note 不被 `update_hot_index.py` 覆盖）。
-
 ### Git 跟踪边界
 
-**`.gitignore` 排除了所有 wiki 生成物目录**（`ai/`、`finance/`、`reading/`、`rainevo/`）。这些目录由坚果云同步，**不入 git**。git 只跟踪 `note/`、`.obsidian/`（部分）和根目录 meta 文件。
+**`.gitignore` 排除了所有 wiki 生成物目录**（`ai/`、`finance/`、`reading/`）。这些目录由坚果云同步，**不入 git**。git 只跟踪 `.obsidian/`（部分）和根目录 meta 文件。
 
 对 compiled 页面的删除/修改/归档操作，不要执行 `git add + commit`——坚果云会自动同步。
 
@@ -200,7 +187,7 @@ done
 4. **移动**：`cp` + `git rm`（不用 `git mv`）
 5. **删除原目录** + 清理缓存（`.state/`、`.quarantine/`、`.DS_Store`、嵌套 `.git/`）
 6. **git add + commit**（拆 commit 如果变动大）
-7. **验证**：根目录只剩 4 个法定目录 + `.git/` + `.obsidian/` + `.DS_Store`
+7. **验证**：根目录只剩 3 个法定目录 + `.git/` + `.obsidian/` + `.DS_Store`
 
 ### rainevo/ 自动结论文件特征
 
@@ -516,7 +503,7 @@ macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模
 | R7 prompts 覆盖 | warning | 每个 compiled 板块有对应 prompt 模板 | prompt_template_audit |
 | R8 manifest 新鲜度 | info | `finance_compiled_manifest.json` age（>7d 提示，非门禁） | 新写 |
 
-> **note 域债务**：SKILL 历史把 note 列为第 4 法定域，但代码（`_shared`/`core`/`cleanup_orphans`）与磁盘均无 note。巡检以代码三元组为准，并在 R1 的 `detail` 报告此文档债务，不自行拍板法定性。
+> **note 域债务已清理（2026-06-30）**：此前 SKILL 历史把 note 列为第 4 法定域，已从法定目录和板块枚举中移除。巡检以代码三元组为准。`note/` 如仍存在于磁盘，按「非法目录清理工作流」处理。
 
 ### 处置策略（主公 2026-06-29 选定）
 
@@ -580,7 +567,8 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   (C) `delegate_task` 分批定向喂 raw + V3 模板，每批 5-10 只，可控可中断
 - **概念题材文件必须 `type: concept`** — 这是管线识别概念页的唯一标记，缺少则不会被自动更新。
 - **概念文件名含特殊字符** — DRG/DIP 含 `/`，创建前需 `re.sub(r'[/\\\\:*?\"<>|]', '_', name)` 否则 FileNotFoundError。
-- **自包含爬虫+编译脚本**（如散户情绪 `retail_sentiment_a_share.py`）不走中心管线，其 `RAW_ROOT` 和 `COMPILED_ROOT` 路径必须手动对齐 Dual Vault 布局（macraw/macwiki），不会自动迁移。详见 `references/self-contained-crawl-compile-pattern.md`。
+- **自包含爬虫+编译脚本**（如散户情绪 `retail_sentiment_a_share.py`）不走中心管线，其 `RAW_ROOT` 和 `COMPILED_ROOT` 路径必须手动对齐 Dual Vault 布局（macraw/macwiki）。2026-06-30 已修复 frontmatter 合规问题：`FRONTMATTER_TEMPLATE` 现生成 `type: analysis` + `title`/`tags`/`category`/`domain`/`provenance` 完整前置元数据。详见 `references/self-contained-crawl-compile-pattern.md`。新建类似脚本时参考 `references/frontmatter-template-for-self-contained-scripts.md`。
+- **⚠️ Brain page cleanup 必须精确定位问题范围，禁止过度清理**（2026-06-30 实战教训：主公让清理违规页，我误删了同目录下合规的 06-28/06-29 页）。铁律：① 先确认哪些 page 有问题（查 type/frontmatter 判断合规性），只删有问题的；② 同目录下的合规脑页不动；③ 脑页 soft-delete（72h 可恢复）和文件系统 `.md` 删除是两回事——不确定时优先只删脑页，不动文件系统文件；④ 不要默认"同目录全删"。
 - **compiled manifest 清理路径** — 批量删除 compiled 文件后，必须清理 `~/.hermes/state/rainevo_reading/finance_compiled_manifest.json` 中的对应 entries，否则管线可能跳过重新编译（state 中仍记录 mtime/content_hash 匹配）。清理方法：
   ```python
   import json
