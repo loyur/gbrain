@@ -1042,8 +1042,33 @@ def record_trade(
         # Consume pending carry if same-day buyback before 15:00
         if _is_before_t0_deadline(trade_time):
             # First, gather pending carry from dedicated table
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("""
+            # When old_shares==0 (full-clear buyback), load ALL pending carries
+            # regardless of date — the new position must inherit the cumulative
+            # floating PnL, not just today's sell batch carry.
+            # When old_shares>0 (partial buyback), only same-day carries apply.
+            # Two hardcoded queries (no f-string SQL) to avoid injection risk.
+            if old_shares == 0:
+                pending_query = """
+                    SELECT
+                        pc.id,
+                        pc.carry_shares,
+                        pc.carry_amount,
+                        sol.shares_before AS sell_shares_before,
+                        sol.cost_before AS sell_cost_before,
+                        sol.price AS sell_price,
+                        sol.net_proceeds AS sell_net_proceeds,
+                        sol.shares AS original_carry_shares
+                    FROM public.pending_carry pc
+                    LEFT JOIN public.stock_operation_log sol
+                      ON sol.source_trade_id = pc.source_trade_id
+                    WHERE pc.ts_code=%s
+                      AND pc.status='pending'
+                    ORDER BY COALESCE(pc.sell_trade_time, pc.created_at) ASC, pc.id ASC
+                    FOR UPDATE OF pc
+                """
+                pending_params: list[Any] = [ts_code]
+            else:
+                pending_query = """
                     SELECT
                         pc.id,
                         pc.carry_shares,
@@ -1061,7 +1086,10 @@ def record_trade(
                       AND DATE(COALESCE(pc.sell_trade_time, pc.created_at))=%s
                     ORDER BY COALESCE(pc.sell_trade_time, pc.created_at) ASC, pc.id ASC
                     FOR UPDATE OF pc
-                """, (ts_code, trade_time.date()))
+                """
+                pending_params = [ts_code, trade_time.date()]
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(pending_query, pending_params)
                 pending_rows = [dict(r) for r in cur.fetchall()]
 
             # Also check portfolio_capital_events for same-day realized carry on same ts_code.

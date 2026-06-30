@@ -334,3 +334,55 @@ def test_timestamp_guard_equality():
     assert cost_with_fix > INITIAL_COST, (
         f"With fix, cost ({cost_with_fix}) should be > old cost ({INITIAL_COST}) since deferred loss from larger sell dominates"
     )
+
+
+def test_intraday_t0_cost_with_multi_day_carry():
+    """Full-clear buyback inherits cumulative floating PnL from multi-day carries.
+
+    Scenario:
+      - Day 1: Sold 500 shares @ 12 (initial cost 10), no buyback. carry=1000.
+      - Day 2: Sold remaining 700 shares @ 14, bought back 500 @ 13.
+      - The buy should inherit BOTH carries (1000 + 2800 = 3800).
+    """
+    # Day 1 sell: 500 shares @ 12, cost=10
+    day1_sell_net = _sell_net_proceeds(500, Decimal("12.00"))
+    day1_removed = Decimal("500") * Decimal("10.00")
+
+    # Day 2 sell: 700 shares @ 14, cost=10
+    day2_sell_net = _sell_net_proceeds(700, Decimal("14.00"))
+    day2_removed = Decimal("700") * Decimal("10.00")
+
+    total_sell_net = day1_sell_net + day2_sell_net
+    total_removed = day1_removed + day2_removed
+
+    # Buy 500 @ 13
+    buy_shares = 500
+    buy_price = Decimal("13.00")
+    buy_gross = Decimal(str(buy_shares)) * buy_price
+
+    cost = _calculate_intraday_t0_cost(
+        existing_total_cost=Decimal("0"),
+        existing_shares=0,
+        buy_gross_amount=buy_gross,
+        buy_shares=buy_shares,
+        total_sell_net_proceeds=total_sell_net,
+        total_sell_removed_cost=total_removed,
+    )
+
+    # Formula: cost = (0 + buy_gross + total_removed - total_sell_net) / buy_shares
+    # Day1 sell_net = 500*12 - fee(0.81) - stamp(3.00) = 5996.19
+    # Day2 sell_net = 700*14 - fee(1.32) - stamp(4.90) = 9793.78
+    # total_sell_net = 5996.19 + 9793.78 = 15789.97
+    # total_removed = 5000 + 7000 = 12000
+    # cost = (0 + 6500 + 12000 - 15789.97) / 500 = 2710.03 / 500 = 5.42006 → 5.4201
+    # Without multi-day carry (only day2): cost = (0+6500+7000-9793.78)/500 = 3706.22/500 = 7.4124
+    expected = Decimal("5.4201")
+    assert cost == expected, (
+        f"Multi-day carry: got {cost}, expected {expected}. "
+        f"Multi-day carry should be LOWER than single-day-only cost (~7.41)"
+    )
+
+    # Verify cost is below the buy price (profit carry reduces cost basis)
+    assert cost < buy_price, (
+        f"Multi-day carry profit should reduce cost below buy price, got {cost} vs {buy_price}"
+    )
