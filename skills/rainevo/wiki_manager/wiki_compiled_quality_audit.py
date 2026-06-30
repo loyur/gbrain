@@ -28,14 +28,20 @@ def audit_compiled_paths(paths_by_domain: dict[str, Iterable[Path]], sample_limi
         for path in paths:
             frontmatter, body = load_markdown(Path(path))
             page_issues: list[dict] = []
-            if frontmatter.get("page_kind") == "canonical_stock" and (
-                "## 摘要" not in body or ("## 来源" not in body and "## 资料来源" not in body)
-            ):
-                page_issues.append({"type": "missing_required_section", "path": str(path), "domain": domain})
+            if frontmatter.get("page_kind") == "canonical_stock":
+                # 必备 section：接受 V3 模板(## 一、~五、 + ## 来源锚点) 或旧模板(## 摘要 + ## 来源/资料来源)
+                # V3 模板 2026-06-12 生效（prompts/finance/个股分析.md），audit 标准 2026-06-30 同步对齐
+                has_v3 = "## 一、" in body and "## 来源锚点" in body
+                has_legacy = "## 摘要" in body and ("## 来源" in body or "## 资料来源" in body)
+                if not has_v3 and not has_legacy:
+                    page_issues.append({"type": "missing_required_section", "path": str(path), "domain": domain})
             provenance = frontmatter.get("provenance") if isinstance(frontmatter.get("provenance"), dict) else {}
             raw_files = provenance.get("raw_files") or []
-            if frontmatter.get("page_kind") == "canonical_stock" and raw_files and "source:" not in body.lower():
-                page_issues.append({"type": "canonical_missing_source_anchor", "path": str(path), "domain": domain})
+            # source 锚点：接受 V3 的 ## 来源锚点 章节 或 旧的 source: 行
+            if frontmatter.get("page_kind") == "canonical_stock" and raw_files:
+                body_lower = body.lower()
+                if "## 来源锚点" not in body and "source:" not in body_lower and "## 来源" not in body:
+                    page_issues.append({"type": "canonical_missing_source_anchor", "path": str(path), "domain": domain})
             if page_issues:
                 review_paths.add(str(path))
                 if len(samples) < sample_limit:

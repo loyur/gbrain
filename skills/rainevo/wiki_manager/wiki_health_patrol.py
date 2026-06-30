@@ -96,6 +96,21 @@ ALLOWED_ROOT_DIRS = (
 # 每规则 issues 截断上限（报告里只保留样本，避免 JSON 膨胀；完整统计在 counts）
 ISSUES_SAMPLE_LIMIT = 20
 
+# 个股分析下的市场子目录（commit 0b7d656 设计，与 state_index.py 第 208 行同源）
+# 这些是 个股分析/ 的合法二级结构，其文件 category=<市场名> 是正确的 prompt 分流标记
+FINANCE_STOCK_MARKET_SUBDIRS = frozenset({"港股", "北交所", "美股和其他", "台湾股"})
+
+# 历史废弃 raw 分类目录（已物理删除/合并）→ canonical_stock 的 raw 实际都在 个股分析/
+# frontmatter 里残留的这些路径是假缺失，下次重编会自动修复。
+# 巡检层做别名解析避免假阳性刷屏，但会单独统计 legacy_alias_resolved 提示债务。
+LEGACY_RAW_DIR_ALIAS = {
+    "投资复盘": "个股分析",
+    "archive": "个股分析",
+    "archive/个股分析_empty": "个股分析",
+    "研报政策": "个股分析",
+    "行业研究": "个股分析",
+}
+
 
 # ── 数据结构 ──────────────────────────────────────────────────────────────
 @dataclass
@@ -241,6 +256,28 @@ def rule_r2_classification_alignment(domains: list[str]) -> RuleResult:
     )
 
 
+def _is_market_subdir_exception(issue: dict[str, Any]) -> bool:
+    """判断一个 linter category mismatch 是否属于市场子目录合法例外。
+
+    linter issue 形如 {"path": "个股分析/北交所/x.md", "issue": "category mismatch: fm=北交所 dir=个股分析"}。
+    合法例外：path 在 个股分析/<市场>/ 下，且 fm 值（frontmatter category）== 该市场名。
+    """
+    path = str(issue.get("path", ""))
+    issue_text = str(issue.get("issue", ""))
+    # 仅 个股分析/<市场>/ 路径
+    parts = path.split("/")
+    if len(parts) < 2 or parts[0] != "个股分析":
+        return False
+    market = parts[1]
+    if market not in FINANCE_STOCK_MARKET_SUBDIRS:
+        return False
+    # 解析 fm 值：issue 文本 "category mismatch: fm=<val> dir=<dir>"
+    m = re.search(r"fm=(\S+)", issue_text)
+    if not m:
+        return False
+    return m.group(1) == market
+
+
 def rule_r3_category_matches_dir(domains: list[str]) -> RuleResult:
     """R3: compiled 文件 category 字段 == 所在目录名。复用 linter.lint_domain。
 
@@ -256,6 +293,15 @@ def rule_r3_category_matches_dir(domains: list[str]) -> RuleResult:
             i for i in result.get("issues", [])
             if "category mismatch" in str(i.get("issue", ""))
         ]
+        # 排除 market subdir 例外：个股分析/<市场>/x.md 的 category=<市场> 是
+        # 合法的二级结构（commit 0b7d656 设计，state_index.py 第 208 行同源定义）。
+        # linter 用 rel_parts[0]=个股分析 比对，会把 category=北交所 误判为 mismatch。
+        cat_issues = [i for i in cat_issues if not _is_market_subdir_exception(i)]
+        market_excluded = (
+            len([i for i in result.get("issues", [])
+                 if "category mismatch" in str(i.get("issue", ""))
+                 and _is_market_subdir_exception(i)])
+        )
         # 按不匹配模式聚合计数（如 fm=概念题材 dir=AI算力 的文件数）
         from collections import Counter
         pattern_counts = Counter(
@@ -265,6 +311,7 @@ def rule_r3_category_matches_dir(domains: list[str]) -> RuleResult:
             "ok": result.get("ok", False),
             "total_issues": len(result.get("issues", [])),
             "category_mismatch_count": len(cat_issues),
+            "market_subdir_exempt": market_excluded,
             "mismatch_patterns": dict(pattern_counts.most_common(10)),
         }
         grand_mismatch_count += len(cat_issues)
@@ -282,26 +329,52 @@ def rule_r3_category_matches_dir(domains: list[str]) -> RuleResult:
     )
 
 
-def _raw_ref_exists_with_macraw(raw_ref: str, ctx: "_ConsistencyCtx") -> bool:
-    """raw_ref_exists 的本地包装：在原候选路径基础上补 macraw 实际布局。
+def _resolve_raw_ref(raw_ref: str, ctx: "_ConsistencyCtx") -> tuple[bool, str]:
+    """解析 raw_ref 是否存在，返回 (exists, how)。
 
-    原函数（wiki_consistency_check.raw_ref_exists）只试 macwiki 下的路径，但 raw
-    文件实际在 macraw/finance/raw/... 下，导致大量假阳性。这里追加 macraw 候选。
-    不修改共享函数以免影响其他调用方。
+    how ∈ {"direct", "macraw", "legacy_alias", "missing"}：
+      direct       — 共享函数原候选命中
+      macraw       — 补 macraw 实际布局后命中
+      legacy_alias — 废弃目录别名解析后命中（投资复盘/archive→个股分析，债务）
+      missing      — 真缺失
     """
     if raw_ref_exists(raw_ref, ctx):
-        return True
-    # 补 macraw 候选：raw_ref 形如 "finance/raw/个股分析/x.md"，实际在 macraw/<该路径>
+        return True, "direct"
     path = Path(raw_ref).expanduser()
     if path.is_absolute():
-        return False
-    # macraw 根 = RAW_ROOT；raw_ref 通常是 "<domain>/raw/<cat>/<file>"
+        return False, "missing"
+    ref_str = str(path)
+    # macraw 实际布局候选
     candidates = [
         RAW_ROOT / path,
-        RAW_ROOT / path.name,                       # 扁平化兜底
-        RAW_ROOT.parent / "macraw" / path,          # 防御 RAW_ROOT 已含 macraw
+        RAW_ROOT / path.name,
+        RAW_ROOT.parent / "macraw" / path,
     ]
-    return any(c.exists() for c in candidates)
+    if any(c.exists() for c in candidates):
+        return True, "macraw"
+    # 废弃目录别名（仅 canonical_stock 场景，raw 实际在 个股分析/）
+    for legacy, real in LEGACY_RAW_DIR_ALIAS.items():
+        seg = f"raw/{legacy}/"
+        if seg in ref_str:
+            aliased = ref_str.replace(seg, f"raw/{real}/")
+            aliased_path = Path(aliased)
+            alias_candidates = [
+                RAW_ROOT / aliased_path,
+                RAW_ROOT / aliased_path.name,
+            ]
+            if any(c.exists() for c in alias_candidates):
+                return True, "legacy_alias"
+    return False, "missing"
+
+
+def _raw_ref_exists_with_macraw(raw_ref: str, ctx: "_ConsistencyCtx") -> bool:
+    """raw_ref_exists 的本地包装：兼容 macraw 布局 + 废弃目录别名。
+
+    原函数只试 macwiki 路径；这里补 macraw 候选 + 历史废弃目录别名解析，
+    避免 canonical_stock 的假阳性刷屏（废弃路径下次重编自动修复）。
+    """
+    exists, _ = _resolve_raw_ref(raw_ref, ctx)
+    return exists
 
 
 def rule_r4_raw_integrity(domains: list[str]) -> RuleResult:
@@ -329,6 +402,7 @@ def rule_r4_raw_integrity(domains: list[str]) -> RuleResult:
             state=None,
         )
         domain_missing_total = 0
+        domain_legacy_alias = 0
         scanned = 0
         files_with_missing = 0
         for path in compiled_files:
@@ -337,30 +411,46 @@ def rule_r4_raw_integrity(domains: list[str]) -> RuleResult:
                 continue
             scanned += 1
             refs = collect_raw_refs(fm, body)
-            missing = [r for r in refs if not _raw_ref_exists_with_macraw(r, ctx)]
-            if missing:
-                domain_missing_total += len(missing)
+            # 用 _resolve_raw_ref 区分真缺失 vs 废弃路径别名
+            truly_missing = []
+            for r in refs:
+                exists, how = _resolve_raw_ref(r, ctx)
+                if not exists:
+                    truly_missing.append(r)
+                elif how == "legacy_alias":
+                    domain_legacy_alias += 1
+            if truly_missing:
+                domain_missing_total += len(truly_missing)
                 files_with_missing += 1
                 if len(issues) < ISSUES_SAMPLE_LIMIT:
                     issues.append({
                         "domain": domain,
                         "compiled": str(path.relative_to(WORKSPACE_ROOT)) if WORKSPACE_ROOT in path.parents else str(path),
-                        "missing_count": len(missing),
-                        "sample_missing": missing[:3],
+                        "missing_count": len(truly_missing),
+                        "sample_missing": truly_missing[:3],
                     })
         grand_missing_total += domain_missing_total
         per_domain[domain] = {
             "canonical_stock_scanned": scanned,
             "files_with_missing_refs": files_with_missing,
             "missing_ref_files_total": domain_missing_total,
+            "legacy_alias_resolved": domain_legacy_alias,
         }
     passed = grand_missing_total == 0
+    total_legacy = sum(d.get("legacy_alias_resolved", 0) for d in per_domain.values())
+    detail = ""
+    if total_legacy > 0:
+        detail = (
+            f"{total_legacy} 个 raw 引用指向历史废弃目录(投资复盘/archive等)，"
+            f"raw 实际在 个股分析/ —— 假缺失，下次重编自动修复，已从 missing 排除"
+        )
     return RuleResult(
         rule="R4_raw_integrity",
         severity="warning",
         passed=passed,
         issues=issues,
         counts={"per_domain": per_domain},
+        detail=detail,
     )
 
 
