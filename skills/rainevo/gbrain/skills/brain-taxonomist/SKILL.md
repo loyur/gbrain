@@ -173,6 +173,57 @@ When the active pack has NO matching type, signal to EIIRP Phase 3
   Even high-confidence suggestions need user approval — this skill is a
   GATE, not an automator.
 
+## Pitfalls (field experience)
+
+### `macraw/` 与 `macwiki/` 是平行目录
+
+> 🔗 **`macraw/`（原始文档）与 `macwiki/`（编译后 wiki）是同级平行目录**，都位于 `~/.hermes/skills/rainevo/memory/` 下。`macraw/` 存放源素材，`macwiki/` 存放 `macraw/` 的 LLM 编译输出。从 macwiki 内引用 raw 源时路径为 `../macraw/<slug>`。
+
+### `macraw/` is not a free-for-all zone
+
+`../macraw/` is a valid media prefix, but the **sub-path under it must still follow the existing index structure**. Do not assume any `../macraw/<category>/<slug>` is acceptable — check whether `<category>` exists in the current index first.
+
+- ✅ General web article → `../macraw/<slug>` (flat, no subcategory)
+- ❌ `../macraw/finance/<slug>` if `macraw/finance/` doesn't already exist
+- ✅ Sector-level research → `finance/<板块>/券商研报-<板块>` (type: compiled)
+- ✅ Finance research report (methodology) → `finance/方法论/<slug>` (under existing index directory, frontmatter type distinguishes raw vs compiled)
+- ❌ `finance/research/<slug>` — creates new non-index directory
+- ❌ `finance/raw/<板块>/<slug>` — `finance/raw/` is not an index directory
+
+**Rule of thumb:** Before filing any raw source material, search the brain for an existing page with similar content/type to discover the correct prefix chain. Do not invent a new path segment unless you've verified it's already used.
+
+### "按照 index 目录归类放置" — never create new directories
+
+The brain has an established index structure. Before creating ANY new page (including raw sources in `../macraw/` — the parallel raw directory):
+
+1. Search the brain for pages of the same type/content area (`gbrain search "<category>"`)
+2. Note the slug pattern of existing pages
+3. If no existing page of that type/subject exists, check whether a parent directory already contains similar content
+4. Only create a new directory if you've exhausted existing patterns AND confirmed via brain-taxonomist that no active pack prefix matches
+
+**Real-world example (2026-06-30):**
+- Content: 华泰金工深度报告「自进化Skill」
+- First attempt (❌): `finance/research/ht-self-evolving-skill-2026-05` — created new directory
+- Second attempt (❌): `macraw/finance/ht-self-evolving-skill-2026-0527` — invented sub-path under macraw
+- Correction attempt (❌): `finance/raw/方法论/ht-self-evolving-skill-2026-0527` — `raw/` is not an index directory either
+- Correct (✅): `finance/方法论/ht-self-evolving-skill-2026-05` — filed under existing `finance/方法论/` directory, frontmatter type distinguishes raw source from compiled analysis
+
+> ⚠️ **The existence of a directory on disk does NOT make it index-compliant.** `finance/raw/` was created during a prior correction but is not listed in the `finance/` index. Verify destinations against the actual directory listing (`ls ~/macwiki/finance/`), not against what "exists" or what a skill table lists.
+
+### Different content types → different raw storage locations
+
+| Content type | Location | Type |
+|---|---|---|
+| General web article / browser-harness | `../macraw/<slug>` | `media` |
+| Finance sector research report (研报) | `finance/<板块>/券商研报-<板块>` | `compiled` |
+| Individual stock research | `finance/个股分析/<ts_code>-<name>` | `compiled` or `stock_wiki` |
+| Quantitative methodology research | `finance/方法论/<slug>` | `compiled` or `media` (frontmatter distinguishes) |
+| Daily info summary | `finance/每日信息汇总/<date>` | `compiled` |
+
+> ⚠️ **Do NOT use `finance/raw/` or `finance/research/`** — these are not index-compliant directories. The raw-vs-compiled distinction is a frontmatter `type` attribute, not a directory path.
+
+This list is illustrative — always verify against the existing index by searching first.
+
 ## Hard Rules
 
 - **Never hardcode a directory table in this skill.** Every decision goes

@@ -56,7 +56,7 @@ What would you search for to find this page?
 - A reusable concept/framework → `concepts/{slug}.md`
 - An original idea → `originals/{slug}.md`
 - A meeting → `meetings/{slug}.md`
-- Raw source article → `macraw/{topic}/{slug}.md`
+- Raw source article → `../macraw/{topic}/{slug}.md` (parallel directory — see below)
 - Reading notes → `reading/{category}/{slug}.md`
 
 **Finance domain (existing directory structure — do NOT deviate):**
@@ -70,11 +70,13 @@ What would you search for to find this page?
 | `finance/金融地产/` | Finance & real estate | `finance/金融地产/保险` |
 | `finance/每日信息汇总/` | Daily info compilation | `finance/每日信息汇总/2026-06-25` |
 | `finance/周期行业/` | Cyclical sector | `finance/周期行业/化工` |
-| `finance/raw/方法论/` | Raw source for methodology | `finance/raw/方法论/评分体系方法论.from_sources` |
 
-**Raw source articles go under `macraw/` or `finance/raw/` (must also follow index):**
-- `macraw/browser-harness-2026-06-29` (generic tech article)
-- `finance/raw/方法论/ht-self-evolving-skill-2026-0527` (finance methodology raw)
+> 🔗 **`macraw/` 是 `macwiki/` 的平行目录**（同级，不在 `macwiki/` 内部）。`macraw/` 存放原始文档（源素材），`macwiki/` 存放 `macraw/` 的 LLM 编译后 wiki。从 macwiki 内引用 raw 源时路径为 `../macraw/<slug>`。
+>
+> **Raw source articles go under `../macraw/` (must also follow index):**
+> - `../macraw/browser-harness-2026-06-29` (generic tech article)
+
+> ⚠️ **`finance/raw/` is NOT an index-compliant directory.** The distinction between "raw source" and "compiled analysis" is a frontmatter `type` attribute, not a directory. All finance content — raw or compiled — belongs directly under one of the existing index directories above. Never create `raw/` or `research/` sub-directories under `finance/`.
 
 ### Phase 3: Cross-link
 
@@ -96,13 +98,33 @@ See `skills/conventions/quality.md` notability gate.
 1. Before creating any page, run Phase 0 directory discovery
 2. If no existing directory matches the content, check the schema pack `path_prefixes` — the page type determines valid paths
 3. Only create a new directory if the page type's `path_prefixes` explicitly allows it AND it doesn't collide with existing structure
-4. When in doubt (e.g. a methodology research report that doesn't fit a sector), look for analogous content: existing research-type pages use `finance/方法论/` or `finance/raw/方法论/` or `macraw/`
+4. When in doubt (e.g. a methodology research report that doesn't fit a sector), look for analogous content: existing research-type pages use `finance/方法论/` or `macraw/`
+
+### ❌ The re-filing trap: corrective moves can land in another non-index directory
+
+**Symptom**: A file was misfiled (e.g. `finance/research/...`), so the agent moves it to `finance/raw/方法论/...` — believing this is correct because "it already exists" or "the skill table listed it."
+
+**Root cause**: The existence of a directory on disk does NOT mean it's in the index. `finance/raw/` was created during a previous correction attempt but was never part of the legitimate index. The agent must verify against the **actual index listing** (from `finance/index` or `ls` of the parent), not against what "exists" or what a skill table says.
+
+**Prevention**:
+1. When correcting a misfile, verify the DESTINATION directory is in the index — don't just pick a directory that "exists"
+2. Run `ls ~/macwiki/finance/` and compare against the index page to confirm the target is listed
+3. After moving the file, **delete the empty source directory** — don't leave it as a trap for the next agent
+4. If the destination itself is not in the index, file under a real index directory (e.g. `finance/方法论/` for methodology content)
+
+**Example (2026-06-30):**
+| Action | Result |
+|---|---|
+| ❌ First misfile: `finance/research/...` | New non-index directory |
+| ❌ Corrective move: `finance/raw/方法论/...` | Another non-index directory — `raw/` not in index |
+| ✅ Correct: `finance/方法论/ht-self-evolving-skill-2026-05` | Under existing `finance/方法论/` |
 
 **Examples of correct vs incorrect filing from 2026-06-30 session:**
 | Content type | ❌ Wrong | ✅ Correct |
 |---|---|---|
-| 华泰金工方法论研报 | `finance/research/...` (new dir) | `finance/raw/方法论/...` (existing `finance/raw/方法论/`) |
-| Same article retry | `macraw/finance/...` (new macraw subdir) | Ditto |
+| 华泰金工方法论研报 | `finance/research/...` (new dir) | `finance/方法论/ht-self-evolving-skill-2026-05` (existing `finance/方法论/`) |
+| Same article retry | `macraw/finance/...` (new macraw subdir) | Ditto — `finance/方法论/` is the correct index directory |
+| Also wrong: | `finance/raw/方法论/...` (another new dir) | Ditto — `raw/` is not in the finance index either |
 
 ### ❌ Filing by format or source alone
 
@@ -112,6 +134,8 @@ See `skills/conventions/quality.md` notability gate.
 ### ❌ Skipping slug collision check
 
 Always run `gbrain query "existing pages like <slug>"` before creating — two pages on the same topic confuse retrieval.
+
+> 实操案例（2026-06-30 清理 `finance/raw/` + `finance/research/`）：`references/2026-06-30-finance-raw-research-cleanup.md`
 
 ## Output Format
 
