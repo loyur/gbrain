@@ -15,16 +15,6 @@ run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
 start=$SECONDS
 cd "$HERMES_HOME"
 
-# ============================================================
-# D1: 预防性扩展重启，消除长期运行退化
-# ============================================================
-echo "[maintenance] 强重启 Chrome 扩展..."
-opencli daemon restart 2>/dev/null || true
-# 终止旧扩展进程
-for pid in $(ps aux | grep -E "[C]odex for Chrome|[e]xtension-host" | grep -v grep | awk '{print $2}'); do
-  kill -9 "$pid" 2>/dev/null || true
-done
-sleep 5
 
 # ============================================================
 # A: 强化版 chrome_guard — 带 opencli doctor 实际验证
@@ -36,15 +26,8 @@ chrome_guard() {
     echo "[guard] 初始状态: $(echo "$status_before" | grep 'Extension:' || echo 'unknown')"
 
     if echo "$status_before" | grep -q "Extension: connected"; then
-      # 即使显示 connected，也做一次实际验证
-      local test_result
-      test_result=$(opencli doctor 2>&1 || echo "doctor_failed")
-      echo "[guard] doctor 验证: ${test_result:0:100}"
-      if ! echo "$test_result" | grep -qi "fail\|error\|disconnect"; then
-        echo "[guard] doctor 验证正常 ✓"
-        return 0
-      fi
-      echo "[guard] doctor 显示异常，启动修复流程"
+      echo "[guard] 扩展已连接 ✓"
+      return 0
     fi
 
     echo "[guard] 启动修复流程..."
@@ -59,14 +42,8 @@ chrome_guard() {
       st=$(opencli daemon status 2>&1)
       echo "[guard] 第${i}轮状态: $(echo "$st" | grep 'Extension:' || echo 'disconnected')"
       if echo "$st" | grep -q "Extension: connected"; then
-        sleep 2
-        local test2
-        test2=$(opencli doctor 2>&1 && echo "OK" || echo "FAIL")
-        if [ "$test2" = "OK" ]; then
-          echo "[guard] 扩展已重连且 doctor 验证通过 ✓"
-          return 0
-        fi
-        echo "[guard] 扩展虽显示 connected 但 doctor 失败，继续修复"
+        echo "[guard] 扩展已重连 ✓"
+        return 0
       fi
       opencli daemon restart 2>/dev/null || true
     done
