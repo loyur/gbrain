@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 大象 | `main` | `default` | 问答、分类、派工、汇总、门禁调度 |
 | 青龙 | `qinglong` | `qinglong` | L2 中等执行直派；L3 困难执行调用 zcode 并负责闭环 |
-| **朱雀** | `zhuque` | `zhuque` | **研究、方案、根因、审查、排查**；不执行代码修改 |
+| **朱雀** | `zhuque` | `zhuque` | **研究、方案、根因、审查、排查**；不默认执行代码修改 |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
 | **白虎** | `baihu` | `baihu` | **L1 简单 repo-contained 执行** |
 
