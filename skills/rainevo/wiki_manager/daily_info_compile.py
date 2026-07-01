@@ -1002,14 +1002,29 @@ def main_batched(args: argparse.Namespace) -> int:
         page_path = page_root / f"{target_date}.md"
         final_page = preserve_append_sections(page_path, final_page)
 
-        if args.dry_run:
-            out_path = write_dry_run_page(output_state_root, target_date, final_page)
-            print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)",
-                  file=sys.stderr)
-        else:
-            atomic_write_text(page_path, final_page)
-            print(f"[daily_info_compile] Wrote compiled page: {page_path} ({len(final_page)} chars)",
-                  file=sys.stderr)
+        # ── Empty-content protection ──────────────────────────────────────
+        # Don't overwrite a substantial existing page with near-empty output
+        # (e.g. when data source temporarily has no items).
+        _skip_write = False
+        if page_path.exists() and len(final_body) < 500:
+            _existing_len = len(page_path.read_text(encoding="utf-8"))
+            if _existing_len > 10000:
+                print(
+                    f"[daily_info_compile] WARNING: output too short ({len(final_body)} chars) "
+                    f"vs existing page ({_existing_len} chars) — preserving existing content",
+                    file=sys.stderr,
+                )
+                _skip_write = True
+
+        if not _skip_write:
+            if args.dry_run:
+                out_path = write_dry_run_page(output_state_root, target_date, final_page)
+                print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)",
+                      file=sys.stderr)
+            else:
+                atomic_write_text(page_path, final_page)
+                print(f"[daily_info_compile] Wrote compiled page: {page_path} ({len(final_page)} chars)",
+                      file=sys.stderr)
 
     # Report
     report = {
