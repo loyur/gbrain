@@ -23,13 +23,6 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
   exit 0
 fi
 
-# --- FINGERPRINT SKIP ---
-FP_SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-if python3 "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/fingerprint.py" check --job-id "$JOB_ID" --script "$FP_SCRIPT" 2>/dev/null; then
-  echo "[SKIPPED] fingerprint match, no change — $(date)" >> "$run_log"
-  exit 0
-fi
-# --- END FINGERPRINT SKIP ---
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc "mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/run/crawler_cron && CRAWLER_SOURCES='zsxq eastmoney_news jinfutou_zsxq' RUN_XUEQIU_STAGE=1 SF_CRAWLER_PREPROCESS_ENABLED=0 SF_CRAWLER_PREPROCESS_BATCH_BACKEND=remote SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL='http://127.0.0.1:8888/v1' SF_CRAWLER_PREPROCESS_REMOTE_API_KEY=\"$GLM_API_KEY\" SF_CRAWLER_PREPROCESS_REMOTE_MODEL=glm-4.7 CRAWLER_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_ZSXQ_SEC=600 CRAWLER_BROWSER_TIMEOUT_SEC=600 CRAWLER_SHELL_TIMEOUT_SEC=900 CRAWLER_FORWARD_TIMEOUT_SEC=300 CRAWLER_TIMEOUT_JINFUTOU_ZSXQ_SEC=900 CRAWLER_TIMEOUT_JIUYAN_SEC=600 /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_all_cron_launcher.sh crawl-03-noon"
@@ -44,9 +37,6 @@ elapsed=$((SECONDS - start))
 
 
 if [ "$rc" -eq 0 ]; then
-  # --- UPDATE FINGERPRINT ---
-  python3 "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/fingerprint.py" update --job-id "$JOB_ID" --script "$FP_SCRIPT" --rc 0 2>/dev/null || true
-  # --- END FINGERPRINT ---
   # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
   exit 0
 fi
