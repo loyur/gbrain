@@ -165,6 +165,36 @@ or compiled Wiki pages before crystallizing knowledge.
 
 ## System Maintenance Log
 
+### 2026-07-01 — ollama 升级 0.30.9 → 0.31.1 + gbrain 版本基线核对
+
+| 项目 | 变更前 | 变更后 | 说明 |
+|------|--------|--------|------|
+| ollama（`/Applications/Ollama.app`） | 0.30.9 | **0.31.1** | GitHub 最新 v0.31.1（2026-06-30 发布），落后 1 个小版本 |
+| gbrain（vendored 引擎） | 0.42.53.0 | **0.42.53.0**（无变化） | 已是上游 master 最新，7 天无新提交，无需升级 |
+| bge-m3 embedding 服务 | 在跑 | **已恢复** | 升级重启后由 keepalive 重新 warmup 加载 |
+
+**ollama 升级方式（.app 安装，非 brew 管理）：**
+- brew 显示 ollama "Not installed"——`/opt/homebrew/bin/ollama` 是指向 `/Applications/Ollama.app/Contents/Resources/ollama` 的软链，由 .app 提供，brew 不参与管理。**不能用 `brew upgrade`。**
+- 升级路径：`curl` 下载官方 `Ollama.dmg`（v0.31.1）→ `shasum -a 256` 校验与 release `sha256sum.txt` 一致（`a03d657c…`）→ 退出旧 app → `ditto` 覆盖 `/Applications/Ollama.app` → `open -a Ollama` 重启。
+- 关键：必须用 `open -a Ollama` 走 app 标准启动，**不要用 `nohup ollama serve` 裸起**。裸进程不继承 launchd 注入的 `OLLAMA_KEEP_ALIVE=5m` 和认证环境，导致 `ensure-keepalive.sh` 的 bge-m3 warmup 报"无 key 跳过"。app 启动带完整 launchd gui domain 上下文。
+
+**embedding 服务恢复机制（核对结论）：**
+- 常规 keepalive：`~/Library/LaunchAgents/com.ollama.env.plist`（`RunAtLoad` + `StartInterval=3600`）每小时跑 `~/.ollama/ensure-keepalive.sh`，向 launchd gui domain 注入 `OLLAMA_KEEP_ALIVE=5m` 并 warmup `bge-m3`（端口 11434，模型在 `~/.ollama/models`）。
+- openclaw embedding：按需调用型，`llama-server --embedding` 用 `~/.openclaw/workspace/model/ollama/models`，**动态端口**（非固定 59843），随 `ollama serve` 起来后自动重建。升级后已在跑，无需手动干预。
+
+**gbrain 版本核对结论（无需升级）：**
+- 本地 vendored 0.42.53.0 == GitHub master VERSION 0.42.53.0，最新 commit（2026-06-24）即该版本发布 commit，7 天无新提交。
+- `gbrain check-update` 报 `no_releases` 是正常现象：gbrain 不发 GitHub release，上游走 `bun install -g github:garrytan/gbrain`，本实例跑 vendored 源码（非编译二进制），升级走 rsync 覆盖上游改动文件（见 2026-06-24 记录的升级路径），不走 `gbrain upgrade`。
+- npm registry 上的 `gbrain@1.3.1` 是 stormcolor 的**同名无关项目**（GPU JS 库），不是本项目，勿被版本号差异误导。
+
+**验证方式：**
+- `ollama --version` → 0.31.1；`curl /api/version` → `{"version":"0.31.1"}`
+- `gbrain --version` → 0.42.53.0（VERSION 文件 / package.json / CLI 三处一致）
+- `gbrain doctor --fast` → 健康度 95/100，52 skills 全部 conformance 通过，无 FAIL
+- bge-m3 已加载进显存（664MB，`/api/ps` 可见），keepalive warmup 日志显示"bge-m3 warmup 完成"
+
+**下次升级 ollama 注意：** 升级前先用 `lsof -nP -iTCP:<port>` / `launchctl list | grep ollama` / 查 keepalive 脚本，完整测绘"谁在依赖它、怎么拉起"，不要升级中遇到进程消失才被动解释。
+
 ### 2026-06-24 — brain 孤儿数据清理 + embed 超时根治
 
 | 项目 | 变更前 | 变更后 | 说明 |
