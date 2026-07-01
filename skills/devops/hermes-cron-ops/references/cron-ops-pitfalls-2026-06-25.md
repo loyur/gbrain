@@ -1158,4 +1158,37 @@
       - Pitfall 20 = ...
       - **本 Pitfall 29 = "script 字段前缀陷阱 + 同 family 对比诊断"**(**配置层**)—— 3 个 pitfall 互补覆盖"升级阈值→元数据→配置"
 
+32. **Bash `$(cmd && echo "OK")` 命令替换标记追加 = 永远不等于纯标记**（2026-07-01 retail-sentiment-a-share-1700 guard 实战新增）—— 以下判断模式在修复前是常见的，但**总是 false negative**：
+
+    ```bash
+    test2=$(opencli doctor 2>&1 && echo "OK" || echo "FAIL")
+    if [ "$test2" = "OK" ]; then
+    ```
+
+    - **根因**：`$()` 命令替换会捕获括号内**所有 stdout 输出**，包括 `opencli doctor` 本身的报告文本 + `echo "OK"`。即使 doctor 成功退出，`test2` 的值是多行报告末尾附加 `OK`，**永远不等于纯字符串 `"OK"`**。
+    - **正确模式**：
+      - **A. 用 $? 捕获退出码**（最可靠）：
+        ```bash
+        opencli doctor 2>&1
+        local rc=$?
+        if [ "$rc" -eq 0 ]; then ...
+        ```
+      - **B. 用 heredoc/grep 匹配输出**（当需要检查内容时）：
+        ```bash
+        if echo "$test2" | grep -qi "OK"; then ...
+        ```
+      - **C. 用临时文件捕获退出码**（当 stdout 也重要时）：
+        ```bash
+        cmd > /tmp/doctor_report.txt; local rc=$?
+        if [ "$rc" -eq 0 ]; then ...
+        ```
+    - **全仓排查命令**（找所有含此模式的 no_agent wrapper）：
+      ```bash
+      grep -rnE '\$\([^)]+&& echo "[A-Z]+"' ~/.hermes/scripts/cron/no_agent/*.sh 2>/dev/null
+      # 或找 $() + echo "OK/FAIL" 的组合
+      grep -rnE 'test.*=\$\(.*&& echo "(OK|FAIL)"' ~/.hermes/scripts/cron/no_agent/*.sh
+      ```
+    - **不烂尾**：2026-07-01 commit `8bf7deb3` 已根治两个 wrapper 的此问题。同模式在其他 wrapper 中若存在也应按 A 方案统一修正。
+    - **实战案例**：`references/cron-browser-bridge-disconnected.md` §2026-07-01 真实根因分析
+
     ### 31. **`cronjob` `script` 字段不要带 `scripts/` 前缀**（2026-06-19 rainees-finance-daily-brief 已记）—— 详见上方工作流 §30。

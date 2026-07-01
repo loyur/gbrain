@@ -57,7 +57,24 @@ YYYY-MM-DD HH:MM:SS ERROR   → API call failed after 1 retries.
 
 从 agent.log 提取 `context=~N tokens` 字段。若 N >= 40_000 则大概率命中 stale 阈值缺口。
 
-### 3. 排除其他假设
+**关键陷阱**：即使 context 只有 ~14.8k tokens，仍可能 TTFB > 300s（2026-07-01 18:00 实战）。此时问题不在 prompt 大小，而在于 LLM provider 延迟。诊断步骤：
+
+```bash
+# 查 agent.log 中该 job 的 stale stream 记录
+grep "Stream stale" /Users/loyuruan/.hermes/logs/agent.log | grep "<job-id-fragment>"
+# 观察 context=~N tokens 值 —— 若 N < 20k 仍 stale，说明是 provider TTFB 瓶颈
+```
+
+### 3. 判断 MCP tool 加载量
+
+cron scheduler 在进程启动时统一加载 default config 中所有 MCP server 的工具：
+```text
+Job '<job-id>': 138 MCP tool(s) available
+```
+
+此工具量不可 per-job 过滤（`enabled_toolsets` 只限制 Hermes 内置工具，不影响 MCP 工具）。若有 agentTurn job 反复 Broken pipe，先确认是否加载了过多 MCP 工具。
+
+### 4. 排除其他假设
 
 - ``_cron_inactivity_limit`` (900s+) >> 失败时间 (180s) → 不是 scheduler 超时
 - 其他 job 同时间段成功 → 不是 provider 全局故障

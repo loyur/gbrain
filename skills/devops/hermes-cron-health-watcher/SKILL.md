@@ -688,15 +688,31 @@ cron-heal-watcher 自身报 `last_error: RuntimeError: [Errno 32] Broken pipe`�
 
 **⚠️ 关键认知：这是一个移动靶心**——cron-heal-watcher 的 prompt 会随 MCP 工具/插件增加而持续膨胀。每次修好阈值后，context 大小会继续增长，可能再次逼近新阈值。**不能认为一次阈值调整就根治了**——需要每轮巡检注意 agent.log 中的 `context=~N tokens` 是否逼近当前阈值桶的上沿。
 
-### 三次修正记录
+**先决认知：enabled_toolsets vs MCP 工具**（2026-07-01 实战发现）
+- `enabled_toolsets` 只限制 Hermes **内置工具**（terminal/file/skills/delegation 等）
+- **MCP 工具**由 cron scheduler 进程级加载（`discover_mcp_tools()`），与 per-job `enabled_toolsets` 无关
+- 即使 `enabled_toolsets` 设到最简，MCP 工具（138+ 个定义）仍全量加载
+- 这意味着 agentTurn cron job 的 prompt 大小主要由 MCP 工具定义决定，不受 per-job toolset 限制
+- 诊断：`Job '<id>': N MCP tool(s) available` 日志行显示实际加载量
 
-| 轮次 | commit | 时间 | context 当时值 | 改了什么 | 为什么不够 |
+### 五次修正记录
+
+| 轮次 | commit / 方法 | 时间 | context 当时值 | 改了什么 | 为什么不够 / 结论 |
 |---|---|---|---|---|---|
 | 1 | `141dda72b` | 06-30 13:12 | ~44k | 新增 40k→240s / 20k→210s 档位 | context 几小时后膨胀到 ~92k |
 | 2 | `b8bdbdaa1` | 06-30 18:18 | ~92k | >80k→300s（原 >100k） | 40k→240s 档在 44k context 下实际未命中（旧 `.pyc` 缓存） |
-| 3 | `d5c9d6aba` | 07-01 07:57 | ~44k | >40k→300s / >20k→270s / else→210s；所有分支都用 `max()` | 第 2 轮后 ~44k 仍落在 180s 档 |
+| 3 | `d5c9d6aba` | 07-01 07:57 | ~44k | >40k→300s / >20k→270s / else→210s；所有分支都用 `max()` | `.pyc` 具有正确常量（210/270/300），但运行时仍显示 180s。**代码修正因 Python 缓存机制未生效** |
+| 4 | `hermes config set` → config.yaml | 07-01 12:30+ | 无关 | 给 opencode-go/deepseek-v4-flash 配 `stale_timeout_seconds: 300` | 配置层持久化，绕过代码路径和 `.pyc` 缓存问题。**推荐为首选修复方案** |
+| 5 | 精简 prompt + stale_timeout 300→600 + job timeout 900→1200 | 07-01 18:30+ | ~14.8k (enabled_toolsets 限制后) | prompt 3262→553 chars；stale_timeout 300→600s；job timeout 900→1200s | 300s stale_timeout 在 14.8k context 下仍不够（TTFB > 300s）；**精简 prompt 效果微弱，核心是 stale_timeout 翻倍。组合修复：Option A + 必要 timeout 补充** |
 
-**核心教训**：不要依赖精确档位匹配——阈值缩放逻辑可能因 `.pyc` 缓存、代码路径差异等原因不生效。改为**全量预留余量策略**：所有分支都用 `max(_stream_stale_timeout_base, X)`，且 X 值预留 30%+ 余量。当前阈值表（2026-07-01 起）：
+**关键转折（轮次 5 的发现）**：`enabled_toolsets: ["terminal","file","skills","delegation"]` 从 92k 降至 14.8k，但 138 MCP tools 仍被 cron scheduler 进程级加载（`discover_mcp_tools()` at line 1797 of `cron/scheduler.py` — 在所有 agentTurn job 创建前统一初始化）。MCP 工具定义占 prompt 主要部分，且无法 per-job 过滤。
+
+**核心教训**：三个层级叠加问题：
+1. **Hermes 内置工具** — `enabled_toolsets` 可控（已最简）
+2. **MCP 服务器工具** — cron scheduler 进程级加载，无法 per-job 过滤（框架约束）
+3. **LLM provider TTFB** — 即使 14.8k context，deepseek-v4-flash 首 chunk 仍需 >300s。**非 prompt 大小问题，是 provider 延迟瓶颈**
+
+**核心教训**：不要依赖精确档位匹配——阈值缩放逻辑可能因 `.pyc` 缓存、代码路径差异等原因不生效。改为**配置层固定阈值**：在 config.yaml 中给具体模型设 `stale_timeout_seconds`，直接生效且不受代码重新编译影响。
 
 ```python
 if _est_tokens > 80_000:    300.0    # 极端大 context
@@ -705,12 +721,12 @@ elif _est_tokens > 20_000:  270.0    # 中 context
 else:                         210.0   # 小 context，也明显高于 base 180s
 ```
 
-### `.pyc` 缓存陷阱（第 3 轮关键诊断发现）
+### `.pyc` 缓存陷阱（第 3→4 轮关键诊断发现）
 
 当 `.py` 文件已更新正确的阈值逻辑但 agent.log 仍显示旧阈值时，**先查 `.pyc` 缓存**：
 
 ```bash
-# 1. 比对 .pyc 与 .py 的时间戳
+# 1. 比对 .pyc 与 .py 的时间戳（注意 macOS 文件系统 1 秒精度可能导致误判）
 ls -la /path/to/hermes-agent/agent/__pycache__/chat_completion_helpers.cpython-311.pyc
 ls -la /path/to/hermes-agent/agent/chat_completion_helpers.py
 # 若 .py 更新时间 > .pyc，说明缓存已旧
@@ -722,7 +738,61 @@ rm -f /path/to/hermes-agent/agent/__pycache__/chat_completion_helpers*.pyc
 python3 -c "import agent.chat_completion_helpers"
 ```
 
-**预防**：修改 `chat_completion_helpers.py` 的阈值逻辑后，**必须**主动删除对应的 `.pyc` 并重新编译，不能依赖 Python 自动检测（`.pyc` 时间戳恰好比 `.py` 新时会跳过重编译）。
+**关键诊断发现（2026-07-01 第 4 轮）**：即便 `.pyc` 与 `.py` 时间戳一致、且 `.pyc` 包含正确的编译后常量（如 `210.0`、`270.0`、`300.0`），运行时仍可能使用旧阈值。原因：
+- `.pyc` 可能在 `.py` 修改前最后一次编译生成，时间戳恰好落在同一秒
+- macOS APFS 的 `mtime` 精度问题导致 Python 的 `check_source` 机制误判为"缓存已是最新"
+- `.pyc` 的 `mtime-based` 标志（`Flags: 0`）下，Python 只比较秒级时间戳，无法区分同秒内的先后顺序
+
+**更可靠的判定方法**（不依赖时间戳比对）：
+```python
+# 直接反编译 .pyc 验证常量
+import marshal, struct
+with open('<pyc_path>', 'rb') as f:
+    f.read(8)  # skip magic+flags (or magic+mtime+size)
+    code = marshal.load(f)
+def find_consts(code_obj):
+    results = set()
+    for const in code_obj.co_consts:
+        if isinstance(const, float) and const in (180.0, 210.0, 240.0, 270.0, 300.0):
+            results.add(const)
+        if hasattr(const, 'co_code'):
+            results.update(find_consts(const))
+    return results
+# 检查是否包含 210.0（新代码）而不含 240.0（旧代码）
+```
+
+**纯代码修正不可靠**：即使 `.pyc` 反编译确认常量正确，运行进程仍可能从内存中已有模块缓存加载旧值。**推荐方案**：改用 config.yaml `stale_timeout_seconds` 配置层设置，完全绕过代码路径（见下文「推荐修复方案：config.yaml stale_timeout_seconds」）。
+
+**预防**：修改 `chat_completion_helpers.py` 的阈值逻辑后，**必须**主动删除对应的 `.pyc` 并重新编译，不能依赖 Python 自动检测。
+
+### 推荐修复方案：config.yaml stale_timeout_seconds
+
+**配置层覆盖是最可靠的修复方式**，完全绕过代码路径和 `.pyc` 缓存问题。这是当前（2026-07-01）为止的有效唯一方案。
+
+**原理**：`agent/chat_completion_helpers.py` line 2507 调用 `get_provider_stale_timeout(agent.provider, agent.model)`，该函数从 config.yaml 读取 `providers.<provider>.models.<model>.stale_timeout_seconds`。若配置存在，`_stream_stale_timeout_base` 被设为该值，后续所有 `max(base, X)` 分支至少输出 base 值。
+
+**修复命令**：
+```bash
+hermes config set providers.opencode-go.models.deepseek-v4-flash.stale_timeout_seconds 300
+```
+
+**验证**：
+```bash
+/Users/loyuruan/hermes-agent/venv/bin/python3 -c "
+import sys; sys.path.insert(0, '/Users/loyuruan/hermes-agent')
+from hermes_cli.timeouts import get_provider_stale_timeout
+print(get_provider_stale_timeout('opencode-go', 'deepseek-v4-flash'))
+"
+# 应输出 300.0
+```
+
+**优势**：
+- 持久化：随 config.yaml 存在，不受 git pull / update 覆盖
+- 无需创建/删除 `.pyc`
+- 不依赖 Python 缓存加载时机
+- 可独立为每个 provider+model 设定不同阈值
+
+**适用场景**：所有 agentTurn cron job 的 stale stream Broken pipe 优先用此方案。仅当问题属于代码逻辑 bug（非超时配置）时才改 `chat_completion_helpers.py`。
 
 ### 根因
 

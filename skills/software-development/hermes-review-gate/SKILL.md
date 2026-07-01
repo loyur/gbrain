@@ -526,6 +526,65 @@ bash scripts/review_gate.sh --tier low
 - ❌ `query = query + " AND ..."` — 字符串拼接同样被标记
 - ❌ 手动 override review FAIL（不经过 review gate）— f-string 假阳性不该用 manual override 绕过，它太好修了（改 if/else 即可），不值得留一个审查盲区
 
+### CRG+27B 假阳性：将 no_agent cron 设计意图误判为缺陷（2026-07-01 实战）
+
+**症状**：CRG+27B 返回 FAIL，全部 reason 针对 no_agent cron 包装器的**故意设计**，非真实缺陷。典型模式：
+
+| 误判 | 实际是设计意图 | 说明 |
+|------|---------------|------|
+| `rm -rf` 无安全校验 | 固定硬编码路径 + `find -mindepth -type d -mtime +30` 强约束 | cron 日志清理，路径不可变、约束充分，不可能误伤 |
+| 缺失依赖脚本（不在 diff 中） | 脚本文件在磁盘上存在（只是不在本次 git diff 中） | CRG+27B 检查 git diff 范围，不验证文件系统存在性 |
+| `exit 0` 掩盖失败 | no_agent cron 标准模式：成功静默（空 stdout），失败输出到 stdout。cron scheduler 靠 stdout 非空判失败，不依赖 exit code | 整个代码库 50+ no_agent 脚本统一使用此模式 |
+
+**根因**：CRG+27B 对 no_agent 脚本的**全局设计模式**缺乏理解——它分析每个文件时看不到 50+ 同类文件都用相同模式，导致将默认实现误判为风险。
+
+**判断树**（review FAIL 但疑似 no_agent 设计意图误判时）：
+
+```
+1. 所有 FAIL reason 是否都指向 no_agent cron 包装器？
+   ├── ✅ 是 → 走步骤 2
+   └── ❌ 否 → 有 pathspec 内文件的真实问题，只修真实问题
+2. 逐条检查每条 reason 是否对应以下三种已知误判模式：
+   ├── rm -rf + find 约束 + 固定路径 → 误判
+   ├── 脚本文件存在但不在 diff 中 → 误判
+   └── exit 0 + stdout 分发 → 误判（需确认 cron scheduler 行为）
+3. 如果全部是误判模式 → 走手动 override
+4. 如果有任何一条不是已知模式 → 先朱雀排查再决定
+```
+
+**处理**：
+
+```bash
+# 1. 验证各条 reason 确实是设计意图
+#    - rm -rf: grep 目标路径确认硬编码 + find 约束
+#    - 缺失脚本: ls 确认文件在磁盘上存在
+#    - exit 0: 确认 cron scheduler delivery.mode 用 stdout 判异常
+#
+# 2. 确认全部可认定为误判后，手动 commit + 标注
+cd ~/.hermes
+head -5 scripts/cron/no_agent/crawl-01-midnight.sh  # 确认标准 exit 0 模式
+git commit -m "feat(xxx): xxx
+
+[review: CRG+27B FAIL, false positive — all reasons are
+intentional no_agent cron design patterns confirmed by 主公]"
+```
+
+**判断标准**（是否可手动 override）：
+- ✅ 全部 FAIL reason 对应已知误判模式 + 主公已确认 → 手动 commit + 标注
+- ✅ 部分 reason 是已知误判模式，另部分是真正问题 → 只修真正问题，不理会已知误判
+- ❌ 主公未确认的设计意图争议 → 先派朱雀排查再处理
+- ❌ 涉及高风险路径（`.env` / `secrets` / `provider` / SQL / 实盘）→ 即使误判也重跑高 tier review
+
+**预防**：
+- 平时通过朱雀排查快速确认误判模式，累积到本 pitfall 中，减少重复排查
+- 跑 review_gate 前尽量清理工作树：`git stash push -m "stash"`，减少工作树无关文件污染评审上下文
+
+**关联**：
+- pitfall "27B false positive：将标准 HERMES_HOME fallback 模式误报为硬编码绝对路径"：同类问题——CRG+27B 不理解脚本体系的全局约定
+- pitfall "CRG+27B 假阳性：将工作树中未 stage 的非相关文件误判为本次改动问题"：同类问题——27B 不区分 review scope vs 工作树文件
+- `hermes-cron-ops` §核心 invariant：no_agent 静默退出=成功的完整原理
+- 本模式已在 2026-07-01 实战中由主公确认所有三条 blocker 均为误判
+
 ### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
 
 **症状**：`git status --short` 出现 delegate_task brief scope 之外的文件。

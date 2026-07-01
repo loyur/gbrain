@@ -53,7 +53,8 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 
 | 模式 | 症状 | exit code | 参考 |
 |---|---|---|---|
-| Browser Bridge 断连 | opencli 爬虫全空，`no_usable_data: true` | 3 | `references/cron-browser-bridge-disconnected.md` |
+| **Browser Bridge 断连** | opencli 爬虫全空，`no_usable_data: true` | 3 | `references/cron-browser-bridge-disconnected.md` |
+| **opencli doctor 假阳性**（直连 guard 中） | `opencli daemon status` 显示 `Extension: connected` 但 `opencli doctor` 持续失败（3 轮重启无效）；实际采集成功（ok=true, llm_ok=true, exit_code=0） | 0（错绿） | `references/opencli-doctor-false-positive-guard.md` |
 | AgentTurn 幻觉假绿 | LLM 绕过脚本执行直接编造输出（如 unified-upgrader 代替 regression 报告） | 0（错绿） | `references/cron-agent-turn-false-green.md` |
 | bash 3.2 `set -euo pipefail` × `grep` 命令替换 | exit 1, duration=0，日志只有 WARN 无 HEALED | 1 | `references/cron-no_agent-bash-grep-exit-pattern.md` |
 | **`set -euo pipefail` × grep Broken pipe 呈现** | **Python `[Errno 32] Broken pipe`，但手动跑 exit 0** | **N/A（Python 级 error）** | `references/cron-no_agent-bash-grep-exit-pattern.md` §变种:Broken pipe |
@@ -63,6 +64,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **LLM-driven agent 间歇性 Broken pipe** | **大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段。若连续 ≥2 个交易日（或 ≥2 个 schedule tick）同一 job 以此错误失败，不再作为偶发处理 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window。**转换阈值**：连续 ≥2 次失败 → 转为 no_agent 脚本模式（不走 LLM），参考 `supremeformless-trading-day-summary` skill §执行模式的 Mode B 实现 | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
 | **no_agent 子脚本指向过期路径（假绿）** | wrapper exit 0，但子脚本因引用迁移后的路径而处理 0 条数据；cron 报告 ok 但无实际产出 | 0（错绿） | `references/no_agent-stale-path-false-green.md` |
 | **gbrain doctor --fast 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
+| **指纹跳过（静默致死）** | 所有 crawl-*/postcrawl-refine 脚本第 1 次成功后永久被跳过。日志只有 `[SKIPPED] fingerprint match, no change`；数据库持续无新数据；用户以为爬虫正常但实际已静默停机数日 | 0（假绿） | `references/fingerprint-skip-bug-2026-07-01.md` |
 
 完整诊断流程见各 reference 文件。
 
@@ -217,6 +219,7 @@ Script exited with code N
 | `Script timed out after Xs` | 超时 | 补跑试试（原耗时超限可能是偶发） |
 | `exit_code=78` + `cookies 已过期`（>432000s） | huben_health_check cookie 文件 mtime 超 5 天；**health check 已内置 auto-refresh**（commit 531098f1：cookies > 4 天时自动从 Chrome 刷新），此错误应极少触发。触发时说明 browser_cookie3 不可用且 cookies 真 >5 天 | 先确认 health check 版本（grep `auto_refresh_threshold`）：新版→browser_cookie3 可能异常；旧版→手动提取（见 `references/huben-cookie-expiry-false-positive-2026-06-18.md`） |
 | `exit_code=78` + `rate_state` / `zsxq-cli 不在 PATH` / 其他 health check 失败 | huben_health_check 基础设施/配置问题 | 需青龙/朱雀修，不适合直接补跑 |
+| **虎贲发帖 rate_state 假阳性（last_success > 24h）** | `huben_health_check.sh` 检查 `rate_state.last_success`，超过 24h 无记录时报错拒发。当爬虫连续跳过（如指纹Bug）时触发，但不是真正的系统故障 | 78 | 临时绕过：`HUBEN_SKIP_RATE_CHECK=1` 环境变量；根治：补爬虫让数据流动即可自愈 |
 
 ### 4. 补跑
 
@@ -258,7 +261,18 @@ cat ~/.hermes/cron/output/<job_id>/<newest-file>.md
 
 这是独立的子任务。当主公问"今天爬虫运行正常吗？爬了多少"时，需要查多个数据源。
 
-### 爬虫分类
+### 爬虫分类与数据源映射
+
+| 脚本 | 时间 | 来源 | 备注 |
+|---|---|---|---|
+| `crawl-01-midnight` | 00:00 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
+| `crawl-02-morning` | 08:00 | zsxq, jiuyan, sina_finance, eastmoney_report, eastmoney_news, **fxbaogao**, jinfutou_zsxq | **唯一包含 fxbaogao 的爬虫** |
+| `crawl-03-noon` | 11:40 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
+| `crawl-04-post-market` | 16:00 | zsxq, jiuyan, eastmoney_report, eastmoney_news, jinfutou_zsxq | |
+| `crawl-05-evening` | 20:04 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
+| `dd274ee2-...` (雪球独立) | 20:00 | xueqiu | 单独窗口，仅跑雪球 |
+
+> **注意**：`crawl-02-morning` 是 fxbaogao（发现报告）的唯一爬虫窗口。如果它被跳过，fxbaogao 当天数据全无。
 
 ```
 综合爬虫（统一引擎, crawl-01~06）：superformless 爬虫
@@ -580,6 +594,8 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时
 
 **坑：patch 工具无法匹配超长 truncated 字段**。当 `jobs.config.json` 的 `message` 或 `prompt` 字段 >1000 字符时，`read_file` 截断显示 `...[truncated]`，`patch` 工具找不到 literal `[truncated]` 导致替换失败。**正确做法**：用 `python3 -c "import json; ..."` 脚本直接修改 JSON 并写回，不要用 patch 工具。备份建议：`cp jobs.config.json jobs.config.json.bak.$(date +%Y%m%d_%H%M%S)`。完整命令模板见 `references/cron-agent-turn-false-green.md §变种B` 的「配置修改注意事项」。
 - **同一角色连续失败 ≥3 次 → 升级朱雀复盘**（AGENTS.md 红线 9）。
+
+**指纹跳过陷阱**：`fingerprint.py` 比较脚本文件自身 SHA256 而非爬回内容。爬虫脚本第 1 次成功运行后后续永久被跳过。症状：日志 `[SKIPPED] fingerprint match, no change`，数据库无新数据。爬虫类脚本**不适用**此机制（它们已有 content_hash 去重）。参考：`references/fingerprint-skip-bug-2026-07-01.md`。
 
 **完整陷阱清单**：
 - 陷阱 1~31（no_agent 静默、补跑核验、SIGKILL、投递规则、mktemp、ps etime 误读、cookie 过期、marker-only 误判、script 前缀等）→ `references/cron-ops-pitfalls-2026-06-25.md`
