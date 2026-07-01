@@ -592,6 +592,8 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   done
   ```
 - **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
+- **⚠️ gbrain `put_page` 可覆盖编译管线输出** — 外部的 gbrain `put_page` 调用（如 `capture-cli`）会覆盖每日信息汇总编译管道写入的文件。2026-06-30 实际发生：晚间编译成功产出 23KB，但随后 `capture-cli` 在 00:17 导入时覆盖为 1.5KB 空壳。空内容保护（commit `4bae0afd`）只能防范**编译脚本自身**产出空内容，**无法防范非编译写入**（如 gbrain `put_page`）。如果 compiled 页面突然变空，检查 frontmatter 的 `captured_at` 和 `source` — 若显示 gbrain/capture-cli 来源，说明覆盖来自外部。详见 `references/gbrain-put-page-overwrite-2026-07-01.md`。
+- **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 
