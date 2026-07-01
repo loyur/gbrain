@@ -334,7 +334,11 @@ PORTFOLIO_HOLDING_ACTIVE_TS_CODE_UNIQUE = "uq_portfolio_holding_active_ts_code"
 
 
 def _is_before_t0_deadline(value: datetime) -> bool:
-    return value.time() < T0_BUYBACK_DEADLINE
+    """Check if trade time is before (or at) the T+0 buyback deadline.
+    
+    15:00 及之前触发的买入视为 T+0 买回（含收盘集合竞价兼容）。
+    """
+    return value.time() <= T0_BUYBACK_DEADLINE
 
 
 def _ensure_holding_lifecycle_columns(conn) -> None:
