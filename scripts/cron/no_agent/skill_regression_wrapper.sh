@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # skill_regression_wrapper.sh — no_agent wrapper for skill-regression-gate-daily cron
 # Runs the regression script and outputs structured output only on failure.
-set -euo pipefail
+set -uo pipefail
 
 cd "$(dirname "$0")/../../.."  # scripts/cron/no_agent/ → ~/.hermes/
 

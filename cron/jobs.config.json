@@ -964,7 +964,7 @@
       "agentId": "baihu",
       "schedule": {
         "kind": "cron",
-        "expr": "20 3 * * *",
+        "expr": "25 3 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1942,10 +1942,10 @@
       "context_from": null,
       "schedule": {
         "kind": "cron",
-        "expr": "20 3 * * *",
-        "display": "20 3 * * *"
+        "expr": "25 3 * * *",
+        "display": "25 3 * * *"
       },
-      "schedule_display": "20 3 * * *",
+      "schedule_display": "25 3 * * *",
       "repeat": {
         "times": null
       },
