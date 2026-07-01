@@ -8,7 +8,72 @@ cron 报 `last_status=error`，`last_error` 含 `RuntimeError: [Errno 32] Broken
 output 文件大小 `6234` 字节（= prompt 模板大小，无 agent 分析内容）。
 `last_status` 在 agentTurn job（非 no_agent）上反复出现。
 
-## 与 no_agent 各种陷阱的关键区别
+## 🎯 关键认知：gateway 进程缓存陷阱（2026-07-01 实战发现）
+
+### 问题
+
+即使 `.py` 文件已更新、`.pyc` 已删除、`config.yaml` 已写入 `stale_timeout_seconds: 600`，cron-heal-watcher 仍然失败，agent.log 显示 `threshold 300s` 而非 `600s`。
+
+### 根因
+
+**两重缓存叠加，任何一个都可能让你的修复不生效：**
+
+#### 缓存 1：Python 模块缓存（代码变更）
+
+Gateway 进程 `KeepAlive=true`，自 2026-06-28 18:08 以来未重启（PID 76316）。Python `import` 机制在进程启动时加载 `chat_completion_helpers.py`，后续 `.py` 文件更新不影响已加载的模块。即使 `.pyc` 是最新的，当前进程的内存中仍是旧版本。
+
+**诊断**：`ps -o pid,lstart,etime -p $(pgrep -f 'hermes.*gateway')` 检查 gateway 启动时间。如果早于最新代码 commit 时间 → 代码改动未加载。
+
+#### 缓存 2：`load_config_readonly` 进程内 config 缓存（配置变更）
+
+`hermes_cli/config.py` 的 `load_config_readonly()` 调用 `_load_config_impl(want_deepcopy=False)`，该函数返回**进程内缓存的 config dict**（不是每次从磁盘读取）。因此 `config.yaml` 写入 `stale_timeout_seconds: 600` 后，gateway 进程中正在运行的 cron scheduler 看不到这个新字段。
+
+**诊断**：
+```bash
+/Users/loyuruan/hermes-agent/venv/bin/python3 -c "
+import sys; sys.path.insert(0, '/Users/loyuruan/hermes-agent')
+from hermes_cli.timeouts import get_provider_stale_timeout
+print(get_provider_stale_timeout('opencode-go', 'deepseek-v4-flash'))
+"
+```
+如果在新终端中返回 600.0 但 agent.log 仍显示旧阈值 → 缓存未刷新。
+
+### 修复
+
+**必须重启 gateway 进程**，同时消除两个缓存：
+
+```bash
+# 方案 1：launchctl kickstart
+launchctl kickstart -k gui/501/ai.hermes.gateway
+
+# 方案 2：hermes CLI
+hermes gateway restart
+```
+
+重启后验证：
+1. 再次运行 `get_provider_stale_timeout` 验证（新终端）
+2. 下一次 cron 调度窗口检查 agent.log：`threshold 600s` ✓
+3. cron 输出文件大小 > 7000 byte 且无 `## Error` 段
+
+### 实战验证（2026-07-01 18:00 vs 18:49）
+
+| 时间 | Job | Context | Threshold | config.yaml 有 600s? | 结果 |
+|---|---|---|---|---|---|
+| 18:00 | cron-heal-watcher (agentTurn) | ~14.8k | 300s | ❌ (18:19 才写入) | Broken pipe |
+| 18:49 | `cron_44239524` (agentTurn) | ~52.5k | **600s** | ✅ | 通过（虽慢但没断） |
+
+旁证：18:49 的另一个 cron job 用 `threshold 600s` 成功运行，说明只要 config 被正确读取，600s 足够覆盖 deepseek-v4-flash 的 TTFB。
+
+### 预防
+
+在 `hermes-cron-health-watcher` 巡检中增加一项检查：
+```bash
+# 检查 gateway uptime 是否 > 1 天，且 config.yaml 最近有更新
+GATEWAY_START=$(ps -o lstart -p $(pgrep -f 'hermes.*gateway run') 2>/dev/null | tail -1)
+CONFIG_MTIME=$(stat -f "%Sm" ~/.hermes/config.yaml)
+# 如果 gateway 启动早于 config 修改时间 → 提示重启
+```
+
 
 | 特征 | 本模式 | no_agent 陷阱 |
 |---|---|---|
@@ -86,7 +151,9 @@ Job '<job-id>': 138 MCP tool(s) available
 
 修改 `agent/chat_completion_helpers.py` ~line 2525-2530 的阈值档位。**需要持续监控 context 大小，每 2-3 轮巡检检查一次 agent.log 中的 `context=~N tokens` 是否逼近当前阈值档位。**
 
-#### 当前状态（commit 141dda72b + b8bdbdaa1）
+同时，**必须重启 gateway 进程才能加载新代码和新配置**——详见下文「🎯 关键认知：gateway 进程缓存陷阱」。
+
+#### 当前状态（commit 141dda72b + b8bdbdaa1 + 50d50b67）
 
 ```python
 if _est_tokens > 80_000:     300.0    ← 92k 落这里（警戒：余量小）

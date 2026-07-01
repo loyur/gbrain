@@ -712,7 +712,7 @@ cron-heal-watcher 自身报 `last_error: RuntimeError: [Errno 32] Broken pipe`�
 2. **MCP 服务器工具** — cron scheduler 进程级加载，无法 per-job 过滤（框架约束）
 3. **LLM provider TTFB** — 即使 14.8k context，deepseek-v4-flash 首 chunk 仍需 >300s。**非 prompt 大小问题，是 provider 延迟瓶颈**
 
-**核心教训**：不要依赖精确档位匹配——阈值缩放逻辑可能因 `.pyc` 缓存、代码路径差异等原因不生效。改为**配置层固定阈值**：在 config.yaml 中给具体模型设 `stale_timeout_seconds`，直接生效且不受代码重新编译影响。
+**核心教训**：不要依赖精确档位匹配——阈值缩放逻辑可能因 `.pyc` 缓存、代码路径差异等原因不生效。改为**配置层固定阈值**：在 config.yaml 中给具体模型设 `stale_timeout_seconds`。
 
 ```python
 if _est_tokens > 80_000:    300.0    # 极端大 context
@@ -789,8 +789,43 @@ print(get_provider_stale_timeout('opencode-go', 'deepseek-v4-flash'))
 **优势**：
 - 持久化：随 config.yaml 存在，不受 git pull / update 覆盖
 - 无需创建/删除 `.pyc`
-- 不依赖 Python 缓存加载时机
 - 可独立为每个 provider+model 设定不同阈值
+- 不依赖 Python 模块缓存（但在 `load_config_readonly` 进程缓存中——见下文「⚠️ 致命陷阱」）
+
+**⚠️ 致命陷阱：`load_config_readonly` 使用进程内缓存，配置变更需要重启 gateway 才能生效**
+
+`hermes_cli/config.py` 的 `load_config_readonly()` 函数（line 5548）调用 `_load_config_impl(want_deepcopy=False)`，该函数**缓存已解析的 config dict 在进程内存中**。后续所有调用返回同一份缓存，不会重新读取磁盘上的 config.yaml。
+
+Gateway 进程是 long-lived 的（通过 launchd `KeepAlive=true` 保活）。实测 gateway PID 76316 自 2026-06-28 18:08 以来连续运行超过 3 天未重启。因此：
+- `.py` 文件更新 → ❌ 不生效（Python 模块缓存）
+- `.pyc` 删除 → ❌ 不生效（进程不重新 import）
+- `config.yaml` 写入 `stale_timeout_seconds` → ❌ **不生效**（`load_config_readonly` 进程缓存未刷新）
+
+**三步验证**：
+```bash
+# 1. 确认 stale_timeout_seconds 已写入 config.yaml
+grep stale_timeout_seconds ~/.hermes/config.yaml
+
+# 2. 验证 get_provider_stale_timeout 返回正确值
+/Users/loyuruan/hermes-agent/venv/bin/python3 -c "
+import sys; sys.path.insert(0, '/Users/loyuruan/hermes-agent')
+from hermes_cli.timeouts import get_provider_stale_timeout
+print(get_provider_stale_timeout('opencode-go', 'deepseek-v4-flash'))
+"
+
+# 3. 检查 gateway 进程是否正在使用老配置
+ps -o pid,lstart,etime -p $(pgrep -f 'hermes.*gateway run') 2>/dev/null
+# 如果 uptime > 5min 且 config.yaml 的 mtime > gateway start time → 需要重启
+```
+
+**重启 gateway 使配置生效**（必须执行！）：
+```bash
+launchctl kickstart -k gui/501/ai.hermes.gateway
+# 或
+hermes gateway restart
+```
+
+重启后再次运行 step 2 确认返回值正确。然后等下次 cron 调度窗口或手动触发 `hermes cron run <job-id>` 验证。
 
 **适用场景**：所有 agentTurn cron job 的 stale stream Broken pipe 优先用此方案。仅当问题属于代码逻辑 bug（非超时配置）时才改 `chat_completion_helpers.py`。
 
