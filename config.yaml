@@ -72,6 +72,7 @@ providers:
       deepseek-v4-flash:
         context_length: 1048576
         max_output_tokens: 32768
+        stale_timeout_seconds: 600
       deepseek-v4-pro:
         context_length: 1048576
         max_output_tokens: 32768
@@ -79,8 +80,8 @@ providers:
         context_length: 200000
         max_output_tokens: 32768
 fallback_providers:
-  - deepseek
-  - minimax
+- deepseek
+- minimax
 credential_pool_strategies: {}
 toolsets:
 - hermes-cli
@@ -678,33 +679,12 @@ mcp_servers:
       Authorization: Bearer ${RAINEVO_MCP_TOKEN}
     connect_timeout: 30
     timeout: 180
-  glm-web-reader:
-    url: https://open.bigmodel.cn/api/mcp/web_reader/mcp
-    headers:
-      Authorization: Bearer ${GLM_API_KEY}
-    connect_timeout: 30
-    timeout: 120
   glm-web-search-prime:
     url: https://open.bigmodel.cn/api/mcp/web_search_prime/mcp
     headers:
       Authorization: Bearer ${GLM_API_KEY}
     connect_timeout: 30
     timeout: 120
-  glm-zread:
-    url: https://open.bigmodel.cn/api/mcp/zread/mcp
-    headers:
-      Authorization: Bearer ${GLM_API_KEY}
-    connect_timeout: 30
-    timeout: 180
-  code-review-graph:
-    command: uvx
-    args:
-    - code-review-graph
-    - serve
-    cwd: /Users/loyuruan/.hermes
-    timeout: 120
-    connect_timeout: 60
-    enabled: true
   codebase-memory:
     command: /Users/loyuruan/.local/bin/codebase-memory-mcp
     args:
