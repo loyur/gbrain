@@ -24,6 +24,33 @@ export LC_ALL=en_US.UTF-8
 export PYTHONIOENCODING=utf-8:replace
 set -euo pipefail
 
+# --- Stale state file path ---
+STALE_STATE_FILE="$HOME/.hermes/reports/agent_artifacts/stale_state.json"
+
+# --- Stale state helpers ---
+read_stale_state() {
+    if [ -f "$STALE_STATE_FILE" ]; then
+        STALE_COUNT=$(python3 -c "import json; d=json.load(open('$STALE_STATE_FILE')); print(d.get('stale_count',0))" 2>/dev/null || echo "0")
+        STALE_SINCE=$(python3 -c "import json; d=json.load(open('$STALE_STATE_FILE')); print(d.get('stale_since',''))" 2>/dev/null || echo "")
+    else
+        STALE_COUNT=0
+        STALE_SINCE=""
+    fi
+}
+
+write_stale_state() {
+    local ts
+    ts=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+    cat > "$STALE_STATE_FILE" << EOF
+{
+  "stale_count": ${STALE_COUNT},
+  "stale_since": "${STALE_SINCE}",
+  "last_update": "${ts}"
+}
+EOF
+    log "Stale state written: stale_count=${STALE_COUNT}, stale_since=${STALE_SINCE}"
+}
+
 # --- Config ---
 TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
 TODAY_NUM=$(TZ=Asia/Shanghai date +%d | sed 's/^0//')
@@ -89,23 +116,24 @@ next_trace_number() {
 }
 
 # --- stdout output helper: print real status first line ---
+# Writes to stderr by default; callers redirect with >&1 for cron stdout.
 print_status() {
     local status="$1"
-    echo "$status"
-    echo ""
-    echo "Run: ${RUN_ID}"
-    echo "Outcome: ${status}"
-    echo "Mode: ${MODE}"
-    echo "Commit: ${COMMIT_HASH:-none}"
+    echo "$status" >&2
+    echo "" >&2
+    echo "Run: ${RUN_ID}" >&2
+    echo "Outcome: ${status}" >&2
+    echo "Mode: ${MODE}" >&2
+    echo "Commit: ${COMMIT_HASH:-none}" >&2
     if [ -n "$NO_COMMIT_REASON" ] && [ "$status" != "DONE" ] && [ "$status" != "DONE_WITH_CONCERNS" ]; then
-        echo "No commit reason: ${NO_COMMIT_REASON}"
+        echo "No commit reason: ${NO_COMMIT_REASON}" >&2
     fi
-    echo ""
-    echo "Trace dir: ${BRIEF_DIR}"
-    echo "Raw log: ${RAW_LOG}"
-    echo "Wiki: ${WIKI_FILE}"
-    echo "Brief: ${BRIEF_FILE}"
-    echo "Log: ${BAIHU_LOG}"
+    echo "" >&2
+    echo "Trace dir: ${BRIEF_DIR}" >&2
+    echo "Raw log: ${RAW_LOG}" >&2
+    echo "Wiki: ${WIKI_FILE}" >&2
+    echo "Brief: ${BRIEF_FILE}" >&2
+    echo "Log: ${BAIHU_LOG}" >&2
 }
 
 # --- Runtime phase/status artifact ---
@@ -160,6 +188,10 @@ export TRACE_NUM
 # traces proposes better next targets than one reading only scores/summaries.
 # Inject "read recent 3 days of trace_*.json" into the brief so baihu picks a
 # target informed by the most recent failure mode, not a green path.
+
+# Read stale state for prompt injection (STALE_COUNT, STALE_SINCE)
+read_stale_state
+
 BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 你是白虎(baihu)。今天 ${TODAY} 是${MODE}。
 
@@ -174,6 +206,11 @@ BRIEF_PROMPT="[cron:auto-evolution-dispatcher]
 7. **每轮写 trace** 到 $HOME/.hermes/reports/agent_artifacts/${TODAY}/trace_<NN>.json（schema 见 SKILL.md §Execution Trace Capture），完整 stdout 进 sibling .log，不截断
 8. 写入 AI wiki record 到 .hermes/skills/rainevo/memory/macwiki/ai/自动进化/${TODAY}.md，含 trace_dir 指针字段
 9. 更新 index.md
+
+## 停滞状态
+- 当前连续无进展轮数: ${STALE_COUNT}（自 ${STALE_SINCE} 起）
+$(if [ "${STALE_COUNT:-0}" -ge 2 ]; then echo "- ⚠️ 已连续 ${STALE_COUNT} 轮无进展，建议自动转向：换一个完全不相关的方向/策略"; fi)
+$(if [ "${STALE_COUNT:-0}" -ge 4 ]; then echo "- 🚨 已连续 ${STALE_COUNT} 轮无进展，请考虑是否需要上报人类介入"; fi)
 
 ## Trace 编号规则（防覆盖/防冲突）
 
@@ -483,6 +520,19 @@ write_status "baihu_wait_done"
 # --- Step 3: Parse result ---
 parse_baihu_output
 
+# --- Stale count tracking ---
+if [ "$OUTCOME" = "no_change" ]; then
+    STALE_COUNT=$((STALE_COUNT + 1))
+    if [ -z "$STALE_SINCE" ] && [ "$STALE_COUNT" -gt 0 ]; then
+        STALE_SINCE=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+    fi
+    log "Stale count incremented: stale_count=${STALE_COUNT}, stale_since=${STALE_SINCE}"
+else
+    STALE_COUNT=0
+    STALE_SINCE=""
+fi
+write_stale_state
+
 # Always persist the full baihu stdout as the raw trace log, untruncated.
 # Meta-Harness (arXiv 2603.28052): full execution trace is the proposer's memory;
 # a head-only summary loses the root cause every future run needs.
@@ -516,6 +566,7 @@ cat > "$WIKI_FILE" << WIKI_END
 - trace_dir: ${BRIEF_DIR}
 - raw_log: ${RAW_LOG}
 - outcome: ${OUTCOME}
+- stale_count: ${STALE_COUNT:-0}
 - source_changes: ${COMMIT_HASH:+see commit ${COMMIT_HASH}}${COMMIT_HASH:-none}
 - source_commits: ${COMMIT_HASH:-none}
 - no_commit_reason: ${NO_COMMIT_REASON:-none}
@@ -577,32 +628,29 @@ BRIEF_END
     log "Brief file written: ${BRIEF_FILE}"
 fi
 
-# --- Deliver to stdout (cron will capture) ---
-# First line is the real status: DONE / DONE_WITH_CONCERNS / BLOCKED / NO_CHANGE
+# --- Deliver to stdout (cron will capture) — success silent, failure only ---
+# Rule: DONE/DONE_WITH_CONCERNS/NO_CHANGE → silent stdout
+#       BLOCKED → print error summary to stdout + exit 0
 if [ "$OUTCOME" = "success" ]; then
     write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\""
-    # Determine if DONE or DONE_WITH_CONCERNS
-    if echo "$BAIHU_OUTPUT" | grep -qE '(^|[^a-zA-Z0-9_])DONE_WITH_CONCERNS($|[^a-zA-Z0-9_])'; then
-        print_status "DONE_WITH_CONCERNS"
-    else
-        print_status "DONE"
-    fi
+    # Silent exit — no stdout output for success
+    :
 elif [ "$OUTCOME" = "blocked" ]; then
     write_status "final_blocked"
-    print_status "BLOCKED"
-    exit 1
+    print_status "BLOCKED" >&1
+    exit 0
 else
     # no_change — check evidence to avoid false negatives
     if check_dispatcher_evidence; then
         # baihu actually ran but output parsing fell through
         log "WARN: outcome no_change but execution evidence exists — upgrading to success"
         write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\",\"note\":\"upgraded_from_no_change\""
-        print_status "DONE"
-        exit 0
+        # Silent exit — no stdout output for success
+        :
     else
         write_status "final_no_change"
-        print_status "NO_CHANGE"
-        exit 0
+        # Silent exit — no stdout output for no_change
+        :
     fi
 fi
 
