@@ -64,6 +64,7 @@ is the canonical source and curation layer.
 | `heal/` | Conservative cron, system, and Wiki healing entry points. |
 | `agent_ops/` | Cross-Agent ops orchestration, interface contracts, checklists, and ops diagnostics. |
 | `scripts/` | Rainevo command implementations for wiki, index, active recall, eval, governance, audit, and migration helpers. |
+| `sag_retrieval/` | SAG 三阶段多跳检索子模块。通过 gbrain CLI 封装模拟多跳语义。纯 Python 模块，可被 import 或 CLI 调用。入口：`build_sag_arm()` 异步函数 + `python3 -m skills.rainevo.sag_retrieval.cli`。设计文档：`docs/sag-multi-hop-retrieval-rainbow.md`。测试用 `MagicMock(spec=GbrainClient)` 模式见 `references/sag-testing-patterns.md`。 |
 
 ## Routing
 
@@ -77,6 +78,8 @@ is the canonical source and curation layer.
 | Run cron self-heal | `python3 -m skills.rainevo.cli heal cron` |
 | Run system self-heal | `python3 -m skills.rainevo.cli heal system` |
 | Index compiled Wiki to Rainevo memory | `python3 -m skills.rainevo.cli index ...` |
+| SAG multi-hop retrieval (Python API) | `await build_sag_arm("query", opts=SagOpts())` |
+| SAG multi-hop retrieval (CLI) | `python3 -m skills.rainevo.sag_retrieval.cli "query" --json` |
 | Cleanup raw/state/index after compiled deletion | `python3 skills/rainevo/scripts/wiki.py cleanup-orphans --domain finance --dry-run` |
 | Discover gaps/stale knowledge | `python3 -m skills.rainevo.cli evolve audit ...` |
 | Build dispatch seed with active recall | `python3 -m skills.rainevo.cli evolve seed --task "<task>"` |

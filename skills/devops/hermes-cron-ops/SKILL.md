@@ -5,6 +5,35 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 
 # Hermes Cron Ops — 大象手动运维
 
+## 全局政策：成功静默，失败推送（2026-06-30 主公确立）
+
+**所有 cron 任务必须遵循：成功时不产生任何 stdout 输出（静默），失败时才输出错误摘要到飞书。**
+
+### 适用范围
+
+| 类型 | 行为 | 实现方式 |
+|---|---|---|
+| **no_agent 脚本** | 成功时 `exit 0` + **空 stdout**；失败时输出错误摘要 + `exit 0`（stdout 自动投递） | 脚本末尾加成功判断逻辑后静默退出 |
+| **复杂编排脚本（含 `print_status` 函数）** | 同上，但输出函数改写为 `>&2`，仅在失败路径显式 `>&1` 写回 stdout | 见 `references/complex-script-silent-refit-pattern.md` |
+| **Agent 驱动** | 成功时 agent 不输出任何内容；失败时仅输出错误摘要 | prompt 尾部追加「成功静默，失败才输出」指令 |
+
+> **2026-06-30 实战**：`auto-evolution-dispatcher.sh`（609 行编排脚本）完成该改造。关键手法：`print_status()` 改 `>&2`、成功静默、BLOCKED 路径 `>&1` 写回 stdout、所有文件写入不动。
+
+### 例外（设计上需要推送的）
+
+- `trading-day-summary` — 交易日日报
+- `skill-index-weekly` — 技能索引周报
+- `rainevo-finance-daily-brief` — 金融域简报（已有内容过滤，无内容时已静默）
+
+### 新建 cron 铁律
+
+```
+成功 → 静默（空 stdout）
+失败 → 输出错误摘要
+```
+
+这条在创建所有新 cron 时默认应用。
+
 ## 角色边界
 
 你是大象(main)。**主公主动提问时**走模式 A（诊断-补跑-核验）；**被 cron 唤醒无指定 job 时**走模式 B（轻量健康检查）。不做自动巡检（那是玄武的事），不做代码修复（那是青龙/朱雀的事），不做 Wiki 编译（那是玄武的事）。
@@ -30,7 +59,8 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **`set -euo pipefail` × grep Broken pipe 呈现** | **Python `[Errno 32] Broken pipe`，但手动跑 exit 0** | **N/A（Python 级 error）** | `references/cron-no_agent-bash-grep-exit-pattern.md` §变种:Broken pipe |
 | **Venv 瞬态 ModuleNotFoundError** | 模块已安装但 Python 瞬态找不到（stale pycache / 并发 venv 操作） | 1 | `references/venv-transient-import-failure.md` |
 | **LLM-driven agent 启动失败**（非 no_agent） | cron output 只有 HTTP 429 无检查结果；目标服务（如 Rainevo）直测正常 | N/A（agent 未启动） | `references/llm-agent-cron-provider-rate-limit.md` |
-| **LLM-driven agent 间歇性 Broken pipe** | 大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
+| **LLM-driven agent prompt 含内联代码 → Broken pipe/假绿**（与间歇性Broken pipe区分） | **output 含 prompt 无 response，prompt 内含 `python -c "..."` 或 `venv/bin/python -c` 等内联可执行代码块**。LLM 无法实际执行内联代码，表现为：①假绿（LLM编造报告 exit 0）或 ②Broken pipe（管道崩溃）。**转换阈值**：连续 ≥2 次 run 无实质输出（假绿/Broken pipe 交替出现）→ 转为 no_agent 脚本模式（提取代码为 standalone .py + wrapper） | `references/cron-agent-turn-false-green.md §变种B` |
+| **LLM-driven agent 间歇性 Broken pipe** | **大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段。若连续 ≥2 个交易日（或 ≥2 个 schedule tick）同一 job 以此错误失败，不再作为偶发处理 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window。**转换阈值**：连续 ≥2 次失败 → 转为 no_agent 脚本模式（不走 LLM），参考 `supremeformless-trading-day-summary` skill §执行模式的 Mode B 实现 | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
 | **no_agent 子脚本指向过期路径（假绿）** | wrapper exit 0，但子脚本因引用迁移后的路径而处理 0 条数据；cron 报告 ok 但无实际产出 | 0（错绿） | `references/no_agent-stale-path-false-green.md` |
 | **gbrain doctor --fast 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
 
@@ -518,6 +548,7 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时
 迁移 14 个 cron 后，高峰 LLM 调用从 ~20+~25 次降至 ~5+~5 次。
 
 ## Reference Files\n\n- `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
+- `references/cron-noagent-log-accumulation.md` — logs/cron/no_agent/ 小文件无限积累问题（housekeep 10MB 阈值不到，1800+ 子目录，方案 A/B/C）
 ```
 
 **立项文档收口**（C5 类型）：在 `incidents/...md` 末尾追加 §9-§12：
@@ -545,7 +576,9 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时
 - **cronjob(action='run') 立即返回**：不等任务跑完，用 log 大小轮询 + output 目录变化判断，不盲 sleep。
 - **补跑不要同时起多个同类型长任务**：会冲突。
 - **SIGKILL 三件套（A1+A2+A3）**：launchd/运行期 OOM/commit 末端三类，通用修法模式可复用，详见 reference 陷阱 14/18/19/24。
-- **新建 no_agent cron 后验证 `no_agent` flag**：`cronjob action=create` 传 `script` 参数不会自动设 `no_agent=true`，默认为 LLM-driven 模式。创建/更新后必须在 job 字段确认 `\"no_agent\": true`。错误模式表现为 job 用 LLM agent 跑 wrapper 脚本而非直接 no_agent 执行，浪费 token 且行为不同。
+- **新建 no_agent cron 后验证 `no_agent` flag**：`cronjob action=create` 传 `script` 参数不会自动设 `no_agent=true`，默认为 LLM-driven 模式。创建/更新后必须通过 `cronjob action=list` 在 job 字段确认 `\"no_agent\": true`。错误模式表现为 job 用 LLM agent 跑 wrapper 脚本而非直接 no_agent 执行，浪费 token 且行为不同。**配置修改必须通过 `cronjob action=update` API**——直接编辑 `jobs.config.json` 文件不会被调度器读取（2026-06-30 实战：青龙直接 patch JSON 未生效，需通过 cronjob API 才真正更新）。如果走直接 JSON 编辑路径，必须同时更新 `jobs.json`（runtime 生效源）和 `jobs.config.json`（git 跟踪配置源）；只改其一调度器或 git 会丢失改动。
+
+**坑：patch 工具无法匹配超长 truncated 字段**。当 `jobs.config.json` 的 `message` 或 `prompt` 字段 >1000 字符时，`read_file` 截断显示 `...[truncated]`，`patch` 工具找不到 literal `[truncated]` 导致替换失败。**正确做法**：用 `python3 -c "import json; ..."` 脚本直接修改 JSON 并写回，不要用 patch 工具。备份建议：`cp jobs.config.json jobs.config.json.bak.$(date +%Y%m%d_%H%M%S)`。完整命令模板见 `references/cron-agent-turn-false-green.md §变种B` 的「配置修改注意事项」。
 - **同一角色连续失败 ≥3 次 → 升级朱雀复盘**（AGENTS.md 红线 9）。
 
 **完整陷阱清单**：

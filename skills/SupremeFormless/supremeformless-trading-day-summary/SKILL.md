@@ -7,6 +7,25 @@ description: 当需要生成每个交易日 16:00 的中文 A 股盘后交易摘
 
 `trading-day-summary` 是 SF 工作日 16:00 触发的 cron（agentId=main, default profile），由大象主会话直接产出 markdown 简报投递飞书。本 skill 固化执行路径、数据时差陷阱与 schema 兜底。
 
+## 执行模式
+
+本任务支持两种执行模式：
+
+**模式 A：LLM-driven cron（备用）**
+- 由大象主会话 agent 执行，加载本 skill + prompt，跑 DB 查询后生成 markdown
+- 用于 ad-hoc 手动调用（主公问"今天盘面怎么样"）或模式 B 故障时的应急回退
+
+**模式 B：no_agent Python 脚本（当前默认）**
+- 脚本直接查询 DB，按固定模板输出 markdown，stdout 由 cron 框架直接投递
+- 优点：2 秒完成 vs LLM 的 3 分钟；无 Broken pipe；输出格式一致
+- 已部署为 trading-day-summary cron 的实际执行方式（2026-06-30 迁移）
+- 入口：`~/.hermes/scripts/cron/no_agent/trading_day_summary.py`
+- wrapper：`~/.hermes/scripts/cron/no_agent/trading_day_summary.sh`（含 cron_guard 加固）
+- 使用 venv：`~/.hermes/skills/SupremeFormless/venv/bin/python`，PYTHONPATH 含 skills/SupremeFormless
+- 切换为模式 B 的命令：`cronjob action=update job_id=ed38ffb5 no_agent=true script=cron/no_agent/trading_day_summary.sh skills=[]`
+
+**什么时候切到模式 B**：LLM-driven cron 连续 ≥2 个交易日失败（Broken pipe 或超时），应转为模式 B，不反复重试。
+
 ## 触发条件
 
 - `trading-day-summary` cron（`0 16 * * 1-5`）触发
@@ -142,6 +161,11 @@ ORDER BY trade_date DESC LIMIT 1;
 8. **涨跌家数在 schema 不一致时无法精确计算**：宁可写"涨跌家数不可得（DB 字段缺失）"也不要硬凑——主公铁律"严禁杜撰数据"。
 9. **L1/L2 行情无成交额**：CB（可转债）/ ETF / 指数在 stock_daily 里 amount 字段可能为空或异常低，做"两市成交额"叙述时只统计有 amount 数据的股票，避免被低值污染。
 10. **Decimal vs float 混合运算**：moneyflow_mkt_dc 字段为 Decimal 类型；除以 1e8 前要 `float(r[1])` 显式转换，否则 TypeError。
+11. **LLM-driven cron Broken pipe (Errno 32)**：LLM-driven 模式下 agent 生成输出时可能遇到 `RuntimeError: [Errno 32] Broken pipe`。这是低层管道错误——cron 框架在 agent 还在写 stdout 时就关闭了读取端。常见原因：
+    - agent 生成耗时过长（>3min），cron 框架超时关闭管道
+    - LLM API 返回大段输出，缓冲区溢出
+    - 模型内部错误导致输出流中断
+    **处理**：确认此错误不是偶发后再重试。如果连续 ≥2 个交易日同一任务以 Broken pipe 失败，**转为 no_agent 脚本模式**（见上方「执行模式」），不要反复重试 LLM 模式。
 
 ## 禁止事项
 

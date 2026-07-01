@@ -418,6 +418,114 @@ git log --oneline -3
 - ❌ 代码本身有质量缺陷（未处理异常、SQL 注入风险、凭据泄露、逻辑错误）→ 必须修复后重跑 review
 - ❌ 涉及高风险路径（`.env` / `secrets` / `provider` / `SQL` / 实盘）→ 即使假阳性也要重跑高 tier review 确认
 
+### CRG+27B 假阳性：将工作树中未 stage 的非相关文件误判为本次改动问题（2026-06-30 实战）
+
+**症状**：CRG+27B 返回 FAIL，但所有 FAIL reason 引用的文件**不在 `CODEX_REVIEW_PATHS` 范围内**。例如：
+
+```
+=== Review Gate ===
+Review paths: skills/rainevo/sag_retrieval/gbrain_bridge.py,stage1_extract.py
+
+CRG+27B Review:
+```
+{"verdict": "FAIL", "reasons": [
+  "The change modifies cron/jobs.config.json ...",
+  "Missing script files: scripts/cron/no_agent/trading_day_summary.sh ...",
+  "Inconsistent keys in cron/jobs.config.json ..."
+]}
+```
+
+而 review pathspec 中全是 `sag_retrieval/` 下的 Python 文件，跟 cron 无关。
+
+**根因**：CRG+27B 的 `crg_27b_review.sh` 将完整的 `git diff`（含未 stage 的 working-tree changes）喂给 27B。当工作树中有遗留的 ` M` 文件时，27B **不区分**这些文件是否在 `CODEX_REVIEW_PATHS` 范围内——它看到 diff 中有改动就评论。review_gate.sh 自身只将 `CODEX_REVIEW_PATHS` 用于 auto-commit 的范围限定，**不用于过滤 27B 的审查上下文**。
+
+**判断树**（review FAIL 但疑似被工作树无关文件污染时）：
+
+1. 逐条检查 FAIL reason，确认所有引用的**文件名/路径**都不在 `CODEX_REVIEW_PATHS` 中
+2. 用 `git diff --stat` 确认 staged 改动确实只包含 pathspec 内的文件
+3. 用 `git diff --name-only` 确认 working-tree 中确有被 27B 引用的文件
+4. 用 `git status --porcelain` 确认那些文件标记为 ` M`（unstaged modification）
+
+**处理**：
+
+```bash
+# 确认确实是假阳性后，手动 commit + 标注
+cd ~/.hermes
+git diff --cached --stat      # 确认 staged 文件与 pathspec 一致
+git commit -m "feat(xxx): xxx
+
+[review: CRG+27B FAIL, false positive — all reasons referenced
+<cron/jobs.config.json> which is outside the review pathspec]"
+```
+
+**判断标准**（是否可手动 override）：
+- ✅ 所有 FAIL reason 均引用 pathspec 之外的文件 → 可手动 commit + 标注
+- ✅ 只有部分 reason 引用外部文件，其他 reason 涉及 pathspec 内文件的真实问题 → 只修真实问题，不理会外部文件噪声
+- ❌ 任何 FAIL reason 引用 pathspec 内文件且有实质内容（非截断、非假阳性模式）→ 必须修复后重跑
+
+**预防**：
+- 跑 review_gate 前尽量清理工作树：`git stash push -m "stash for clean review" -- <unrelated-files>` 或先提交无关改动
+- 遗留 ` M` 文件无法避免时，记住 review gate 不自动过滤——理解 FAIL reason 前先对比 review paths
+
+**关联**：
+- pitfall "工作区遗留 M 文件"：auto-commit 会因未 stage 被拒，但 review 本身会扫描到它们
+- 与 `--uncommitted` 模式下的路径解析盲区互补——前者是路径解析失败，这里是解析成功但 27B 不遵守 scope
+
+### CRG+27B 标记 SQL f-string 为注入风险（2026-06-30 实战）
+
+**症状**：CRG+27B 返回 FAIL：
+```json
+{"verdict": "FAIL", "reasons": [
+  "The change introduces a SQL Injection vulnerability. The variable is constructed as ... and then interpolated directly into the query string using an f-string.",
+  "Mixing parameterized placeholders (%s) with string interpolation for clauses is a known anti-pattern."
+], "risks": ["SQL Injection: Interpolating SQL fragment via f-string."]}
+```
+
+**实际情况**：interpolated 变量只有两个硬编码静态值——空字符串 `""` 或完整 SQL 子句 `"AND DATE(...)=%s"`，均不含用户输入。
+
+**根因**：CRG+27B 做静态分析时，看到 `cur.execute(f"...{var}...", params)` 模式就判定为动态 SQL 拼接，无法区分变量是否只取安全值。不是真漏洞，但 review gate 会阻断。
+
+**标准修法**：将 f-string + 条件片段改为 if/else 分支 + 两条完全硬编码的 SQL 字符串：
+
+```python
+# ❌ 被标记：f-string + 条件 SQL 片段
+pending_date_filter = "" if old_shares == 0 else "AND DATE(...)=%s"
+cur.execute(f"SELECT ... WHERE ... {pending_date_filter} ...", params)
+
+# ✅ 通过：if/else + 两条硬编码 SQL
+if old_shares == 0:
+    query = "SELECT ... WHERE ts_code=%s AND status='pending' ..."
+    params = [ts_code]
+else:
+    query = "SELECT ... WHERE ts_code=%s AND status='pending' AND DATE(...)=%s ..."
+    params = [ts_code, trade_time.date()]
+cur.execute(query, params)
+```
+
+**验证**：
+```bash
+git add <files>
+bash scripts/review_gate.sh --tier low
+# 应输出: "Verdict: PASS" — no more SQL injection flags
+```
+
+**判断树**（review FAIL 但疑似 f-string 假阳性时）：
+
+1. 确认 FAIL reason 是否明确指向 `f"...{var}..."` 模式（搜索 `f-string` / `interpolated` / `string interpolation`）
+2. 确认 `var` 是否确实只取静态值（空字符串 / 固定 SQL 子句 / 不允许用户输入）
+3. 如果两者都成立 → 用 if/else + 硬编码 SQL 重写后重跑 review
+4. 如果变量取值含用户输入或动态拼接 → **真缺陷**，必须修复（用纯参数化查询）
+
+**为什么必须走 if/else 而非继续用 f-string**：
+- review gate 的规则是静态分析的，无法理解 Python 条件分支里的值域。即使这段代码安全，下一个人可能往 `pending_date_filter` 加一个不安全分支。
+- 两条独立硬编码 SQL 让 review gate 验证到所有执行路径都用了纯参数化查询。
+- 用 if/else 没有代码重复问题——SQL 查询的主体是相同的，只有 WHERE 子句末尾的日期过滤不同。
+
+**反例**（不要用这些替代方案）：
+- ❌ `query = f"...col=%s and {safe_var}"` — 即使 safe_var 是常量，f-string 本身就被标记
+- ❌ `query = query + " AND ..."` — 字符串拼接同样被标记
+- ❌ 手动 override review FAIL（不经过 review gate）— f-string 假阳性不该用 manual override 绕过，它太好修了（改 if/else 即可），不值得留一个审查盲区
+
 ### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
 
 **症状**：`git status --short` 出现 delegate_task brief scope 之外的文件。

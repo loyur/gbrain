@@ -52,6 +52,14 @@ triggers:
 ### Step 1: 获取内容
 用 `web_extract` 或 `mcp_glm_web_reader_webReader` 获取全文。保留来源标题和 URL。
 
+### Step 1.5: 一键派朱雀（AI/技术/方法论文章）
+如果文章属于 **AI/技术/方法论/架构/综述** 类，在保存 raw 的同时或之后，立即派 **朱雀** 做深度研究：
+- `delegate_task(background=true, goal="深度研究...", context="原始文章已入库 brain: macraw/ai/{slug}", toolsets=["file","search","web"])`
+- 评估内容对我们 Hermes Agent 体系是否有借鉴价值
+- 产出中文评估报告（结论 + 对比分析 + 可借鉴改进点 + 路线图）
+- 朱雀完成后结果自动回传，大象不需要等待或轮询
+- **slug 前缀**：AI/技术类文章无论来自微信还是网页，统一用 `macraw/ai/{英文标识}-{date}`
+
 ### Step 2: 重复内容检测
 
 在用 MCP 写入之前，先检查是否已有同日期同来源的内容入库。

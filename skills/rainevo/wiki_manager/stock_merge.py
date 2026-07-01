@@ -904,10 +904,30 @@ def _stock_identity_from_raw_content(
     )
     strong_codes = _stock_codes_in_text(strong_text)
     if len(strong_codes) == 1:
-        canonical = _canonical_stock_by_code(target_root, strong_codes[0])
+        code = strong_codes[0]
+        code_prefix = code.split(".")[0]
+        canonical = _canonical_stock_by_code(target_root, code)
         if canonical is not None:
             return canonical[0], canonical[1]
-        return strong_codes[0], strong_codes[0]
+        # Fallback: try to extract company name from frontmatter fields
+        # (stock_name, security_name, title pattern "公司名 (CODE)")
+        name = str(fm.get("stock_name") or fm.get("security_name") or "").strip()
+        if not name:
+            # Try to extract from title like "华洋赛车 (920058.BJ)"
+            title_text = str(fm.get("title") or raw_title or "")
+            title_match = re.search(rf"^(.+?)\s*\(\s*{re.escape(code_prefix)}\b", title_text)
+            if title_match:
+                name = title_match.group(1).strip()
+        if not name:
+            # Try to extract from the body's first heading line
+            body_line = (raw_body or "").split("\n")[0] if raw_body else ""
+            body_match = re.search(rf"^#\s*(.+?)\s*[\(（]\s*{re.escape(code_prefix)}\b", body_line)
+            if body_match:
+                name = body_match.group(1).strip()
+        if not name:
+            # Still no name — safe fallback to avoid code-code duplication
+            return code, f"stock_{code.replace('.', '_')}"
+        return code, name
 
     strong_name_matches: list[tuple[str, str]] = []
     seen_name_matches: set[tuple[str, str]] = set()

@@ -73,6 +73,8 @@ What would you search for to find this page?
 
 > 🔗 **`macraw/` 是 `macwiki/` 的平行目录**（同级，不在 `macwiki/` 内部）。`macraw/` 存放原始文档（源素材），`macwiki/` 存放 `macraw/` 的 LLM 编译后 wiki。从 macwiki 内引用 raw 源时路径为 `../macraw/<slug>`。
 >
+> ⚠️ **`macraw/` 本身即代表 raw**，因此 `macraw/` 内部**不得再有 `raw/` 子目录**。`macraw/finance/raw/` 是冗余的，正确路径是 `macraw/finance/<slug>`。2026-06-30 主公明确此规则。
+>
 > **Raw source articles go under `../macraw/` (must also follow index):**
 > - `../macraw/browser-harness-2026-06-29` (generic tech article)
 

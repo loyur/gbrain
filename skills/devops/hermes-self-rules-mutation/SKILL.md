@@ -143,7 +143,12 @@ Daily Skill Regression Gate 失败不是 exit != 0 故障，而是**内容漂移
 1. **读报告**（`~/.hermes/reports/skill_regression_gate/latest.md` + `latest.json`）→ 列所有失败 case 的期望模式
 2. **读各文件**（一次性并发 read_file 所有命中文件——rules/*.md、AGENTS.md、config/*.json 等）
 3. **批量 patch**（同时发出多个独立 patch 调用；互不依赖的多个文件用同一回合并发 patch）
-4. **批量 verify**（一次性 grep 所有期望模式 + 跑 `scripts/check_hermes_layout.py --strict`）
+4. **批量 verify**（一次性 grep + layout gate + **重跑回归门禁本身**）
+   ```bash
+   # 跑回归门禁确认所有 pattern 已修复
+   python3 scripts/skill_regression_gate.py --json | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'PASS: {d[\"passed\"]}/{d[\"caseCount\"]}') if d['status']=='pass' else [print(f'FAIL: {r[\"id\"]} ({r[\"description\"][:40]})') for r in d['results'] if r['status']!='pass'] or sys.exit(1)"
+   ```
+   **必须确认 `"status": "pass"`** 才算 verify 通过。grep 可能命中注释或无关行，重跑脚本是唯一权威验证。
 5. **走 review_gate**（同常规元规则变更，paths 限定到只改文件）
 6. **auto-commit**（或手动 + `git log -1` 验真）
 
@@ -414,6 +419,7 @@ cd ~/.hermes && \
 - [ ] 列跨文件清单（5-6 个文件）
 - [ ] 列落地点清单（表格 + 待确认边界，默认假设写明）
 - [ ] **AGENTS.md 角色入口表 + 红线 + SKILL.md + memory 多点同步**（参 P11，rg 旧表述 0 匹配）
+- [ ] **重跑回归门禁** — `python3 scripts/skill_regression_gate.py --json` 返回 `"status": "pass"`（grep 可能命中注释行，重跑门禁是唯一权威验证）
 - [ ] 改后 grep 旧版本关键短语 0 匹配
 - [ ] profiles/<x>/SOUL.md 改了但**不**入 commit（.gitignore）
 - [ ] review_gate 用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 pathspec

@@ -178,6 +178,8 @@ When the active pack has NO matching type, signal to EIIRP Phase 3
 ### `macraw/` 与 `macwiki/` 是平行目录
 
 > 🔗 **`macraw/`（原始文档）与 `macwiki/`（编译后 wiki）是同级平行目录**，都位于 `~/.hermes/skills/rainevo/memory/` 下。`macraw/` 存放源素材，`macwiki/` 存放 `macraw/` 的 LLM 编译输出。从 macwiki 内引用 raw 源时路径为 `../macraw/<slug>`。
+>
+> ⚠️ **`macraw/` 本身即代表 raw（原始文档）**，因此 `macraw/` 内部各域目录下**不得再有 `raw/` 子目录**。`macraw/finance/raw/` 是冗余的，正确是 `macraw/finance/`。2026-06-30 主公明确：macraw 的目录名已包含 raw 语义，`raw/` 嵌套是多余结构。
 
 ### `macraw/` is not a free-for-all zone
 

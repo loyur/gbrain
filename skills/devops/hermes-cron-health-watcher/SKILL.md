@@ -1,6 +1,6 @@
 ---
 name: hermes-cron-health-watcher
-description: 当需要执行 Hermes cron 健康巡检与自愈派工时使用（jobs.json 中 cron-heal-watcher 的 agentId 为白虎 baihu，schedule `0 */6 * * *`）。覆盖读取 jobs.json、识别需修复项、按 SILENT/异常规则输出报告、避免重复派工已修复问题。修复链路固定为青龙执行；青龙失败后朱雀研究方案；再交青龙按方案落地。
+description: 当需要执行 Hermes cron 健康巡检与自愈派工时使用（jobs.json 中 cron-heal-watcher 的 agentId 为白虎 baihu，schedule `0 */6 * * *`）。覆盖读取 jobs.json、识别需修复项、按 SILENT/异常规则输出报告、避免重复派工已修复问题。修复链路按难度分流：L1简单（脚本改造/wrapper修复/参数调整）→白虎(baihu)；L2+困难（多模块/根因复杂/跨profile）→青龙。青龙失败后朱雀研究方案；再交青龙按方案落地。
 ---
 
 # Hermes Cron Health Watcher
@@ -681,6 +681,119 @@ zai transient error (attempt 3/4): TimeoutError: The read operation timed out
 | 修复 | 改 wrapper 脚本 | 查 credential / 等 provider 恢复 / 改审计规则 |
 
 详见 `references/llm-provider-cascade.md`。
+
+## AgentTurn stale stream kill → [Errno 32] Broken pipe（2026-06-30 实战：cron-heal-watcher）
+
+cron-heal-watcher 自身报 `last_error: RuntimeError: [Errno 32] Broken pipe`，output 文件大小 6234 字节（= prompt 模板，无 agent 分析内容）。**这是 agentTurn job 失败的独特模式，与 no_agent 各类陷阱无关。**
+
+**⚠️ 关键认知：这是一个移动靶心**——cron-heal-watcher 的 prompt 会随 MCP 工具/插件增加而持续膨胀。每次修好阈值后，context 大小会继续增长，可能再次逼近新阈值。**不能认为一次阈值调整就根治了**——需要每轮巡检注意 agent.log 中的 `context=~N tokens` 是否逼近当前阈值桶的上沿。
+
+### 三次修正记录
+
+| 轮次 | commit | 时间 | context 当时值 | 改了什么 | 为什么不够 |
+|---|---|---|---|---|---|
+| 1 | `141dda72b` | 06-30 13:12 | ~44k | 新增 40k→240s / 20k→210s 档位 | context 几小时后膨胀到 ~92k |
+| 2 | `b8bdbdaa1` | 06-30 18:18 | ~92k | >80k→300s（原 >100k） | 40k→240s 档在 44k context 下实际未命中（旧 `.pyc` 缓存） |
+| 3 | `d5c9d6aba` | 07-01 07:57 | ~44k | >40k→300s / >20k→270s / else→210s；所有分支都用 `max()` | 第 2 轮后 ~44k 仍落在 180s 档 |
+
+**核心教训**：不要依赖精确档位匹配——阈值缩放逻辑可能因 `.pyc` 缓存、代码路径差异等原因不生效。改为**全量预留余量策略**：所有分支都用 `max(_stream_stale_timeout_base, X)`，且 X 值预留 30%+ 余量。当前阈值表（2026-07-01 起）：
+
+```python
+if _est_tokens > 80_000:    300.0    # 极端大 context
+elif _est_tokens > 40_000:  300.0    # 大 context（~44k cron-heal-watcher 落此）
+elif _est_tokens > 20_000:  270.0    # 中 context
+else:                         210.0   # 小 context，也明显高于 base 180s
+```
+
+### `.pyc` 缓存陷阱（第 3 轮关键诊断发现）
+
+当 `.py` 文件已更新正确的阈值逻辑但 agent.log 仍显示旧阈值时，**先查 `.pyc` 缓存**：
+
+```bash
+# 1. 比对 .pyc 与 .py 的时间戳
+ls -la /path/to/hermes-agent/agent/__pycache__/chat_completion_helpers.cpython-311.pyc
+ls -la /path/to/hermes-agent/agent/chat_completion_helpers.py
+# 若 .py 更新时间 > .pyc，说明缓存已旧
+
+# 2. 删除 .pyc 强制重新编译
+rm -f /path/to/hermes-agent/agent/__pycache__/chat_completion_helpers*.pyc
+
+# 3. 触发重新编译（import 一下即可）
+python3 -c "import agent.chat_completion_helpers"
+```
+
+**预防**：修改 `chat_completion_helpers.py` 的阈值逻辑后，**必须**主动删除对应的 `.pyc` 并重新编译，不能依赖 Python 自动检测（`.pyc` 时间戳恰好比 `.py` 新时会跳过重编译）。
+
+### 根因
+
+Hermes Agent 内置 stale stream 检测器在 180s 未收到 LLM provider 的 chunk 时主动 kill TCP 连接，流读取线程随之报 Broken pipe。cron-heal-watcher 的 prompt 含 138 个 MCP tool（~44,724 tokens），opencode-go (deepseek-v4-flash) 首 chunk TTFB 有时 > 180s → 阈值缺口。
+
+代码缩放逻辑缺口：
+```
+>100k → 300s
+>50k  → 240s    ← 原阈值
+other → 180s    ← 44,724 落此，不够
+```
+
+### 诊断特征
+
+- `last_error` 含 `[Errno 32] Broken pipe`，output 文件≈6234 字节
+- **agent.log 搜索** `Stream stale for 180s (threshold 180s)` + `context=~44,724 tokens` + `stale_stream_kill`
+- 同时间段其他 agentTurn job 正常运行 → 不是全局 provider 故障
+- 与 no_agent 陷阱的关键差异：无 `Script not found` / 无 `Script exited with code -9` / 无路径重复
+
+### 修复
+
+**两步修正（同一天，同一根因）：**
+
+#### Step 1（commit `141dda72b`）— 降低阈值档位 + 新增中间档
+
+改动 `agent/chat_completion_helpers.py` ~line 2525-2530，原 100k/50k/other 三档改为四档：
+
+```python
+# 修改前（缺口：~44k 落在 180s）:
+if _est_tokens > 100_000:    300.0
+elif _est_tokens > 50_000:   240.0
+else:                         180.0       ← 44,724 落在这里
+
+# 修改后:
+if _est_tokens > 100_000:    300.0
+elif _est_tokens > 40_000:   240.0       ← 44,724 落在这里 ✓
+elif _est_tokens > 20_000:   210.0       ← 新中间档
+else:                         180.0
+```
+
+#### Step 2（commit `b8bdbdaa1`）— 发现 prompt 已膨胀，继续降低 300s 档
+
+同一文件、同一函数——仅数小时后 context 已从 44k 膨胀至 **~92k tokens**（MCP 工具增长），240s 仍不够：
+
+```python
+# 修改前（92k 落在 240s 档，不够）:
+if _est_tokens > 100_000:    300.0    ← 92k 没达到
+elif _est_tokens > 40_000:   240.0    ← 92k 落这里，不够
+
+# 修改后:
+if _est_tokens > 80_000:     300.0    ← 92k 落在这里 ✓
+elif _est_tokens > 40_000:   240.0
+elif _est_tokens > 20_000:   210.0
+else:                         180.0
+```
+
+**教训：阈值档位应预留余量**。80k 阈值对 92k context 已无余量，下次膨胀到 100k+ 需再次调整。考虑进一步降为 60k→300s 或改用线性公式。
+
+#### 可选环境变量方案
+
+也可设 `HERMES_STREAM_STALE_TIMEOUT=240` 环境变量临时提 base（line 2511 已支持）
+- 完整诊断/修复/验证细节见 `references/cron-agentturn-stale-stream-broken-pipe.md`
+
+### 与 LLM provider 级联失败的区别
+
+| 维度 | Stale stream kill | LLM provider 级联 |
+|---|---|---|
+| 日志 | `Stream stale for 180s` + `stale_stream_kill` | `HTTP 401/403` + `no choices` |
+| 错误 | `[Errno 32] Broken pipe` | 空 content / auth 失败 |
+| 复现性 | 大 context (40k+) 稳定复现 | 依赖 provider 瞬时负载 |
+| 修复 | 改 stale timeout 阈值 | 查 credential / 等 provider 恢复 |
 
 ## 数据源时效性问题：合理使用 live 和 stale 数据
 

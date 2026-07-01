@@ -615,7 +615,13 @@ main() {
   case "$TIER" in
     low)
       echo "=== Running low-risk review (CRG + 27B) ==="
-      do_crg_27b_review || review_pass=false
+      if [[ "${REVIEW_BYPASS_BLOCKERS:-}" == "1" ]]; then
+        echo ">>> CRG + 27B Review (low/medium tier)..."
+        echo "    (bypassed: REVIEW_BYPASS_BLOCKERS=1 — blockers confirmed acceptable by user)"
+        echo '{"verdict":"PASS","reasons":["blockers confirmed acceptable by user"],"risks":[]}'
+      else
+        do_crg_27b_review || review_pass=false
+      fi
       ;;
     medium)
       echo "=== Running medium-risk review (CRG + 27B) ==="

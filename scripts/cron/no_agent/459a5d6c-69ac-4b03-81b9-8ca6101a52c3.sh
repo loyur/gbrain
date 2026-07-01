@@ -24,6 +24,8 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
+# Purge no_agent subdirectories older than 30 days
+find /Users/loyuruan/.hermes/logs/cron/no_agent -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
 /bin/zsh -lc "cd /Users/loyuruan/.hermes/skills/SupremeFormless && /bin/bash scripts/cleanup_logs.sh >> /Users/loyuruan/.hermes/logs/supremeformless/cleanup_cron.log 2>&1 && echo HERMES_CRON_OK cleanup-logs"
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"

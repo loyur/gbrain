@@ -188,6 +188,9 @@ skills/unified_upgrader/
 /bin/
 auth/
 
+# Sensitive files — do not commit
+perplexity_cookies.json
+
 # Cron scripts with secrets/references
 /scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh
 /scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh

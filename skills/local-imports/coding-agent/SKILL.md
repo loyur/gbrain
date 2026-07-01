@@ -229,6 +229,7 @@ codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","patter
 - 跨模块联动回归（改动 dxwx 数据格式后 dayinxisheng 消费端未同步适配）
 - 测试覆盖不足（改动路径未被现有测试覆盖，需手动补充验证）
 - 超时（复杂重构或跨文件联动时，默认 1200s 可能不够，需提前申请上浮）
+- **Import 路径陷阱**：`~/.hermes/skills/` 下的 Python 代码依赖 `skills` 包路径，详见 `references/hermes-skills-import-paths.md`
 
 - Python：遵循 PEP 8，使用 f-string，类型注解推荐
 - 数据库：模块内部可用 SQL，但对外入口必须通过 record_trade.py 等封装

@@ -562,7 +562,7 @@
     {
       "id": "ed38ffb5-def6-474c-8872-4c1c2de426e3",
       "name": "trading-day-summary",
-      "description": "【中文注释】trading-day-summary：交易日摘要；启用；执行角色 白虎(baihu)；调度 cron `0 16 * * 1-5`，时区 未标注时区；payload 类型 `agentTurn`。",
+      "description": "【中文注释】trading-day-summary：交易日摘要；启用；no_agent 脚本模式；调度 cron `0 16 * * 1-5`，时区 Asia/Shanghai；deliver feishu。",
       "enabled": true,
       "createdAtMs": 1778118197660,
       "agentId": "main",
@@ -575,9 +575,9 @@
       "wakeMode": "now",
       "payload": {
         "kind": "agentTurn",
-        "message": "你是一个交易日摘要报告生成 Agent。你的任务是在每个交易日 16:00 生成一份简洁的中文交易日摘要，投递给主公。\n\n## 执行步骤\n\n1. 使用以下命令获取当日 A 股行情数据：\n```bash\ncd /Users/loyuruan/.hermes/skills/SupremeFormless && PYTHONPATH=/Users/loyuruan/.hermes venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 1')\ntoday = cur.fetchone()[0]\nprint(f'交易日期: {today}')\nfor idx in ['000001.SH', '399001.SZ', '399006.SZ', '000688.SH']:\n    cur.execute('SELECT ts_code, trade_date, open, high, low, close, pre_close, vol, amount FROM public.stock_daily WHERE ts_code=%s AND trade_date=%s', (idx, today))\n    r = cur.fetchone()\n    if r:\n        chg_pct = round((r[5]/r[6]-1)*100, 2)\n        print(f'{r[0]}: close={r[5]:.2f} chg={chg_pct}% vol={r[7]} amount={r[8]}')\ncur.execute('SELECT count(*) FILTER (WHERE pct_chg>0), count(*) FILTER (WHERE pct_chg<0), count(*) FILTER (WHERE pct_chg=0) FROM (SELECT ts_code, (close/pre_close-1)*100 as pct_chg FROM public.stock_daily WHERE trade_date=%s) t', (today,))\nr = cur.fetchone()\nprint(f'涨:{r[0]} 跌:{r[1]} 平:{r[2]}')\ncur.execute('SELECT sum(amount/1e8) FROM public.stock_daily WHERE trade_date=%s', (today,))\nr = cur.fetchone()\nprint(f'两市成交额: {round(r[0] if r[0] else 0, 0):.0f}亿')\nconn.close()\n\"\n```\n\n2. 基于获取的数据输出交易摘要，格式如下：\n```\n📅 交易日摘要 — YYYY-MM-DD\n\n📊 大盘表现\n- 上证综指: xxxx.xx (x.xx%)\n- 深证成指: xxxx.xx (x.xx%)\n- 创业板指: xxxx.xx (x.xx%)\n- 科创50: xxxx.xx (x.xx%)\n\n📈 市场情绪\n- 涨跌家数: 涨 xxx / 跌 xxx\n- 两市成交额: xxxx 亿\n- 较昨日: 放量/缩量 xxx 亿\n\n📝 简要点评\n<基于数据的 2-3 句总结，不臆测>\n```\n\n3. 如果数据库查询失败，回退到旧脚本：\n```bash\ncd /Users/loyuruan/.hermes && python3 scripts/trading_day_summary.py 2>&1\n```\n读取输出后包装为 markdown 报告。\n\n注意：严禁杜撰数据。所有数字必须来自实际查询结果。输出要清晰、适合飞书阅读。",
+        "message": "no-agent script: scripts/cron/no_agent/trading_day_summary.sh",
         "thinking": "off",
-        "timeoutSeconds": 1800
+        "timeoutSeconds": 600
       },
       "delivery": {
         "mode": "errors",
@@ -585,6 +585,10 @@
         "bestEffort": true
       },
       "deliver": "feishu",
+      "no_agent": true,
+      "script": "cron/no_agent/trading_day_summary.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/trading_day_summary.sh",
+      "fire_claim": null,
       "skills": [],
       "skill": null
     },
@@ -1454,11 +1458,14 @@
         "bestEffort": true
       },
       "payload": {
-        "kind": "agentTurn",
-        "message": "你是 SupremeFormless 评分效果验证闭环 agent。每晚评分再平衡（20:30）跑完后，自动分析新旧评分与实际涨跌的相关性，输出结构化验证报告。\n\n## 步骤\n\n1. 连接数据库获取最新评分和行情数据：\n```python\ncd ~/.hermes/skills/SupremeFormless && venv/bin/python -c \"\nfrom core.settings import get_db_url\nimport psycopg2\nconn = psycopg2.connect(get_db_url())\ncur = conn.cursor()\n\n# 找最近 2 个交易日的 trade_date\ncur.execute('SELECT DISTINCT trade_date FROM public.stock_daily ORDER BY trade_date DESC LIMIT 5')\ndates = [r[0] for r in cur.fetchall()]\nd_today = dates[0]  # 最新\nd_prev = dates[1]   # 前一个\n\n# 最新评分\ncur.execute('''\nSELECT DISTINCT ON (ts_code) ts_code, total_score, tech_score, fund_score, data_score, created_at\nFROM public.stock_score ORDER BY ts_code, created_at DESC\n''')\nscores = {r[0]: {'total': r[1], 'tech': r[2], 'fund': r[3], 'data': r[4]} for r in cur.fetchall()}\n\n# 1日、2日、4日涨跌\nfor label, d1, d2 in [('1日', d_prev, d_today), ('2日', dates[2] if len(dates)>2 else d_prev, d_today), ('4日', dates[4] if len(dates)>4 else dates[2] if len(dates)>2 else d_prev, d_today)]:\n    cur.execute('''\n    SELECT a.ts_code, ROUND(((b.close - a.close) / a.close * 100)::numeric, 2)\n    FROM public.stock_daily a JOIN public.stock_daily b ON a.ts_code = b.ts_code\n    WHERE a.trade_date = %s AND b.trade_date = %s\n    ''', (d1, d2))\n    prices = dict(cur.fetchall())\n    \n    # 相关性\n    from numpy import corrcoef, nanmean, nanstd, array, clip, isnan\n    import numpy as np\n    common = [c for c in scores if c in prices and prices[c] is not None]\n    if len(common) < 50:\n        print(f'{label}: 样本不足 ({len(common)})')\n        continue\n    \n    for dim in ['total', 'tech', 'fund', 'data']:\n        vals = array([scores[c][dim] for c in common], dtype=float)\n        pcts = array([float(prices[c]) for c in common], dtype=float)\n        mask = ~(isnan(vals) | isnan(pcts))\n        if mask.sum() < 50:\n            continue\n        corr = np.corrcoef(vals[mask], pcts[mask])[0,1]\n        print(f'{label} {dim}_corr={corr:.4f} n={mask.sum()}')\n    \n    # 分桶胜率\n    print(f'\\n{label} 分桶胜率:')\n    for lo, hi, label_b in [(0,40,'E:<40'),(40,50,'D:40-50'),(50,60,'C:50-60'),(60,70,'B:60-70'),(70,101,'A:70+')]:\n        bucket = [c for c in common if lo <= scores[c]['total'] < hi]\n        if len(bucket) < 3: continue\n        pcts_b = [float(prices[c]) for c in bucket]\n        wins = sum(1 for p in pcts_b if p > 0)\n        avg = sum(pcts_b)/len(pcts_b)\n        print(f'  {label_b}: n={len(bucket)} win={wins/len(bucket)*100:.0f}% avg={avg:.2f}%')\n\n# 评分分布\nprint('\\n评分分布:')\nfor dim in ['total','tech','fund','data']:\n    vals = [scores[c][dim] for c in scores if scores[c][dim] is not None]\n    import statistics\n    print(f'  {dim}: mean={statistics.mean(vals):.1f} std={statistics.stdev(vals):.1f} min={min(vals):.1f} max={max(vals):.1f}')\n\n# 回望表状态\nprint('\\n回望表行数:')\nfor t in ['hindsight_claim','hindsight_task','hindsight_validation']:\n    try:\n        cur.execute(f'SELECT count(*) FROM hindsight.{t}')\n        print(f'  {t}: {cur.fetchone()[0]}')\n    except: print(f'  {t}: ERROR')\n\nconn.close()\n\"\n```\n\n2. 输出格式：\n```\n📊 评分效果验证报告（{日期}）\n\n## 相关性（对比基准：旧评分 1日=0.029, 4日=0.355）\n| 窗口 | total | tech | fund | data |\n|------|-------|------|------|------|\n| 1日  | ... | ... | ... | ... |\n| 2日  | ... | ... | ... | ... |\n| 4日  | ... | ... | ... | ... |\n\n## 分桶胜率（{最新窗口}）\n| 桶 | n | 胜率 | 均涨 |\n|----|---|------|------|\n| A:70+ | ... | ... | ... |\n...\n\n## 评分分布\n| 维度 | 均值 | 标准差 | 范围 |\n|------|------|--------|------|\n...\n\n## 回望状态\n- hindsight_claim: N行\n- hindsight_task: N行\n\n## 结论\n{一句话总结：改善/持平/退步，关键指标变化}\n```\n\n3. 对比基准（2026-06-12 改动前的旧数据）：\n- 1日 total_corr = -0.004, tech=-0.024, fund=+0.061\n- 4日 total_corr = +0.355, tech=+0.438, fund=-0.030, data=-0.107\n- 高分桶(60+) 4日胜率=88.9%, 均涨=+7.41%\n\n如果 total_corr 持续低于 0.10 超过 3 个交易日，在结论中标注 ⚠️ 需要调优。\n如果回望表仍为 0 行，标注 ⚠️ 回望闭环未启动。",
-        "thinking": "off",
-        "timeoutSeconds": 1200
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/scoring-validate-closed-loop.sh without LLM.",
+        "scriptPath": "scripts/cron/no_agent/scoring-validate-closed-loop.sh",
+        "timeoutSeconds": 900
       },
+      "no_agent": true,
+      "script": "cron/no_agent/scoring-validate-closed-loop.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/scoring-validate-closed-loop.sh",
       "agentId": "baihu",
       "fire_claim": null
     },
@@ -1818,14 +1825,14 @@
     {
       "id": "d9ff8cf23b33",
       "name": "rainevo-provider-full-check",
-      "prompt": "## Rainevo Memory Provider 健康检查（完整版 · 工作日 09:00）\n\n检查 Rainevo Memory Provider 是否正常运行，生成完整健康报告。\n\n### 检查项（7 项）\n\n1. **gbrain 基础查询**\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh query --query \"hermes-session crystallization\" --limit 5\n   ```\n   验证 gbrain 能正常响应，检查返回结果的 score / slug 格式是否正常。\n\n2. **hermes-session 页面统计**\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh stats\n   ```\n   从 pages_by_type 中提取 \"hermes-session\" 的计数，记录当前页面总量。\n\n3. **日志检查**\n   ```\n   ls -lt ~/.hermes/logs/ | head -5\n   grep \"rainevo\\|RainevoMemoryProvider\\|prefetch\\|sync_turn\" ~/.hermes/logs/ 2>/dev/null | tail -20\n   ```\n   检查最近日志文件，验证 prefetch/sync_turn 调用痕迹。\n\n4. **gbrain 自身健康检查**\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh doctor 或 gbrain health\n   ```\n   运行 gbrain 自检命令，检查 gbrain 自身是否健康。\n\n5. **3 日 hermes-session 页面增长趋势**\n   统计最近 3 天（前天→昨天→今天）hermes-session 页面数的变化趋势：\n   - 对比每日 pages_by_type 中 hermes-session 计数\n   - 判断是否有连续无增长的情况\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh stats | grep hermes-session\n   ```\n\n6. **日志异常统计（最近 24h）**\n   ```\n   grep -c \"Rainevo.*failed\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   grep -c \"Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null || echo \"0\"\n   ```\n   分别统计 failed / error / warning 数量。\n\n7. **日志中最近 5 条异常详情**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### 结论标准\n- ✅ **正常**：页面数 > 0，最近 24h 有写入，异常数 == 0，gbrain health 正常\n- ⚠️ **关注**：连续 3 天无增长，或异常数 1-5\n- 🚨 **异常**：连续失败数 > 5，或 gbrain health 异常\n- 结论中列出：页面数 / 最近写入时间 / 3日趋势 / 异常数 / gbrain 状态",
+      "prompt": "no-agent script: cron/no_agent/rainevo-provider-full-check.sh",
       "skills": [],
       "skill": null,
       "model": null,
       "provider": null,
       "base_url": null,
-      "script": null,
-      "no_agent": false,
+      "script": "cron/no_agent/rainevo-provider-full-check.sh",
+      "no_agent": true,
       "context_from": null,
       "schedule": {
         "kind": "cron",
@@ -1857,14 +1864,14 @@
     {
       "id": "3676c1c8c9c3",
       "name": "rainevo-provider-quick-check",
-      "prompt": "## Rainevo Provider 快速检查（每 6h）\n\n简短健康检查，只查 3 项核心指标。\n\n### 检查项\n\n1. **hermes-session 页面数**\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh stats | grep hermes-session\n   ```\n\n2. **最近写入**\n   ```\n   ~/.hermes/skills/rainevo/scripts/gbrain_exec.sh query --query \"hermes-session crystallization\" --limit 3\n   ```\n\n3. **异常日志（最近 24h）**\n   ```\n   grep \"Rainevo.*failed\\|Rainevo.*error\\|Rainevo.*warning\" ~/.hermes/logs/gateway.log 2>/dev/null | tail -5\n   ```\n\n### 结论\n- 页面数 / 最近写入日期 / 异常数\n- ✅ 正常 / ⚠️ 异常（描述）\n- 简短一句话判断即可",
+      "prompt": "no-agent script: cron/no_agent/rainevo-provider-quick-check.sh",
       "skills": [],
       "skill": null,
       "model": null,
       "provider": null,
       "base_url": null,
-      "script": null,
-      "no_agent": false,
+      "script": "cron/no_agent/rainevo-provider-quick-check.sh",
+      "no_agent": true,
       "context_from": null,
       "schedule": {
         "kind": "cron",
@@ -1997,7 +2004,7 @@
     {
       "id": "9d76dc1a74b2",
       "name": "wiki-review-notify",
-      "prompt": "你是 wiki-review 自动闭环 agent。每次运行执行以下步骤：\n\n1. 运行检测命令获取 stale 页面：\ncd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>/dev/null\n\n2. 解析 JSON 输出，检查 total_stale 字段。\n\n3. 如果 total_stale == 0 或命令失败：\n   输出\"今日无待审 wiki 页面\"即可（cron 会静默不推送）。\n\n4. 如果 total_stale > 0：\n   a. 将 stale 页面列表写入 Brief 文件 /tmp/xuanwu_wiki_review_brief.md，格式如下：\n\n## Brief: 审查 wiki compiled 待审页面（>14天未审）\n\n你是玄武(xuanwu)。请审查以下 wiki compiled 页面。\n\n## 待审页面\n{从 JSON 的 top_stale 解析，每条包含 domain、path、stale_days、updated}\n\n## 审查要求\n- 读每篇 compiled 页面内容，判断是否仍准确有效\n- 有效：更新 frontmatter updated 为今天，添加 reviewed_at: <用实际运行日期>\n- 过时：标记需重编并说明原因\n- raw 缺失：不删 compiled，标\"raw 缺失，保留为历史\"\n\n## 边界\n- 只改 frontmatter 时间戳，不改正文\n- macwiki 数据不走 git\n- 中文回复\n- 汇报格式：每页路径 + 状态emoji(✅已审/🔄需重编/⏭️跳过) + 理由 + 总计\n\n   b. 派玄武执行：运行 hermes --profile xuanwu chat -Q -q \"$(cat /tmp/xuanwu_wiki_review_brief.md)\"\n   c. 等玄武完成，读取结果\n   d. 生成摘要输出（N 篇待审，各状态计数），作为 cron 最终消息推送到飞书",
+      "prompt": "【通知规则】\n- 无待审页面时：静默，不输出任何内容\n- 有待审页面且审查通过后：输出简要汇总（各状态计数）\n- 失败时：仅输出错误摘要\n\n你是 wiki-review 自动闭环 agent。每次运行执行以下步骤：\n\n1. 运行检测命令获取 stale 页面：\ncd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>/dev/null\n\n2. 解析 JSON 输出，检查 total_stale 字段。\n\n3. 如果 total_stale == 0 或命令失败：\n   静默退出，不输出任何内容（cron delivery mode=errors 会自动抑制推送）。\n\n4. 如果 total_stale > 0：\n   a. 将 stale 页面列表写入 Brief 文件 /tmp/xuanwu_wiki_review_brief.md，格式如下：\n\n## Brief: 审查 wiki compiled 待审页面（>14天未审）\n\n你是玄武(xuanwu)。请审查以下 wiki compiled 页面。\n\n## 待审页面\n{从 JSON 的 top_stale 解析，每条包含 domain、path、stale_days、updated}\n\n## 审查要求\n- 读每篇 compiled 页面内容，判断是否仍准确有效\n- 有效：更新 frontmatter updated 为今天，添加 reviewed_at: <用实际运行日期>\n- 过时：标记需重编并说明原因\n- raw 缺失：不删 compiled，标\"raw 缺失，保留为历史\"\n\n## 边界\n- 只改 frontmatter 时间戳，不改正文\n- macwiki 数据不走 git\n- 中文回复\n- 汇报格式：每页路径 + 状态emoji(✅已审/🔄需重编/⏭️跳过) + 理由 + 总计\n\n   b. 派玄武执行：运行 hermes --profile xuanwu chat -Q -q \"$(cat /tmp/xuanwu_wiki_review_brief.md)\"\n   c. 等玄武完成，读取结果\n   d. 生成摘要输出（N 篇待审，各状态计数），作为 cron 最终消息推送到飞书",
       "skills": [],
       "skill": null,
       "model": null,

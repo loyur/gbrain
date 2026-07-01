@@ -1,6 +1,6 @@
 ---
 name: perplexity-search
-version: 1.0.0
+version: 1.1.0
 description: 当需要执行网络搜索、查询实时信息、搜索新闻或市场数据时激活。使用 Perplexity Pro Cookie 复用 Pro 额度进行高质量搜索。
 triggers:
   - "perplexity search"
@@ -21,10 +21,10 @@ triggers:
 | 优先级 | 工具 | 条件 |
 |--------|------|------|
 | 🥇 首选 | `perplexity-search`（`scripts/perplexity_search.py`） | 正常可用，Cookie 有效 |
-| 🥈 备用 | `zhipu-web-search__web_search_prime`（MCP） | Perplexity Cookie 过期或脚本异常时 fallback |
+| 🥈 备用 | `mcp_glm_web_search_prime_web_search_prime`（MCP） | Perplexity Cookie 过期或脚本异常时 fallback |
 | 🔗 辅助 | `zhipu-web-reader__webReader`（MCP） | 需要读取指定 URL 的完整网页内容 |
 
-- 当 Perplexity Cookie 过期（脚本提示后运行 `python3 scripts/perplexity_refresh_cookies.py` 刷新）或脚本异常时，自动 fallback 到 `zhipu-web-search__web_search_prime` MCP 工具。
+- 当 Perplexity Cookie 过期（脚本提示后运行 `python3 scripts/perplexity_refresh_cookies.py` 刷新）或脚本异常时，自动 fallback 到 `mcp_glm_web_search_prime_web_search_prime` MCP 工具。
 - `zhipu-web-reader__webReader` 作为网页内容读取的辅助工具，在已有 URL 需解析内容时使用。
 
 ## CLI 用法
@@ -76,8 +76,45 @@ Cookie 失效时，`scripts/perplexity_search.py` 会自动提示。优先运行
 
 **Cookie 过期后的 fallback 流程：**
 1. 尝试 `python3 scripts/perplexity_refresh_cookies.py` 刷新
-2. 刷新失败 → 使用 `zhipu-web-search__web_search_prime` MCP 工具作为替代
+2. 刷新失败 → 使用 `mcp_glm_web_search_prime_web_search_prime` MCP 工具作为替代
 3. 刷新成功 → 继续使用 Perplexity
+
+## 首次设置（First-time Setup）
+
+首次使用前需完成以下步骤，否则脚本会报 `ModuleNotFoundError` 或 `CookieRefreshError`。
+
+### 依赖安装
+
+```bash
+# Playwright（CDP 连接 Chrome 用）
+python3 -m pip install playwright
+# 无需安装 Chromium 二进制——refresh 脚本只连接已运行的 Chrome，不需要自己的浏览器。
+
+# curl_cffi（Perplexity SSE API 调用用）
+python3 -m pip install curl_cffi
+```
+
+### Cookie 初始化
+
+1. 在 Chrome 中登录 https://www.perplexity.ai （需 Pro 订阅）
+2. Chrome 必须已启用远程调试（DevToolsActivePort 在 `~/Library/Application Support/Google/Chrome/`）
+3. 运行：
+   ```bash
+   cd ~/.hermes && python3 scripts/perplexity_refresh_cookies.py
+   ```
+4. 验证搜索：
+   ```bash
+   python3 scripts/perplexity_search.py "测试查询" --model auto
+   ```
+
+### 常见故障
+
+| 现象 | 原因 | 修复 |
+|------|------|------|
+| `ModuleNotFoundError: No module named 'playwright'` | 未安装 playwright | `pip install playwright` |
+| `ModuleNotFoundError: No module named 'curl_cffi'` | 未安装 curl_cffi | `pip install curl_cffi` |
+| `没有可用 Chrome 上下文` / `403 Forbidden` | Chrome 未运行或远程调试未开启 | 确认 Chrome 正在运行，且 DevToolsActivePort 存在 |
+| `缺少 __Secure-next-auth.session-token` | Chrome 中未登录 Perplexity Pro | 登录后重新运行 refresh 脚本 |
 
 ## 触发短语
 

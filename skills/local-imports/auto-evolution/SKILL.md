@@ -37,7 +37,9 @@ Before starting a daily loop:
 2. Check last cron result with `python3 scripts/hermes_cron_lookup.py --include-crontab`.
 3. Verify target not in excluded high-consequence set.
 4. **Check tools.** Need at least one of: `delegate_task`, `terminal`, `cronjob`, or Kanban dispatcher. Without these: write-only mode (Brief + wiki `blocked`).
-5. Codex OAuth health: `bash scripts/cron/no_agent/codex_health_check.sh`
+5. **Stale count preflight.** Read `~/.hermes/reports/agent_artifacts/stale_state.json`. If `stale_count >= 2` the next brief should enforce an auto-pivot (different target class entirely); if `stale_count >= 4` flag human intervention in the wiki record.
+5b. **Direction dedup.** If the target candidate matches a past attempt (check via `python3 ~/.hermes/scripts/query_tried_directions.py --keyword <target-keyword> --days 30`), skip it and pick a fresh direction.
+6. Codex OAuth health: `bash scripts/cron/no_agent/codex_health_check.sh`
 6. **Hermes binary stability**: 在派长 subagent (`hermes --profile X chat -q ...`) 前快照 `hermes --version`。**任何 in-flight subagent 期间若 hermes 二进制被替换（brew upgrade / hermes update / 系统更新触发重启），subagent 会被 SIGKILL**。若主公已知即将升级，要么 (a) 等 subagent 完成，要么 (b) 用 snapshot 二进制派工，要么 (c) 接受 subagent 中断 + 重派。检测：`pgrep -fl "hermes.*chat.*--yolo" | grep -v grep` 列当前 in-flight subagent；如有 + 主公宣布升级 → 主动告诉主公 subagent 会被 kill。
 6. Name allowed files, baseline, metric/repro, risk/model/review tiers before any write.
 7. Prefer `init-run` scaffolds; only sweep after brief sets bounds and rollback files.
@@ -1296,6 +1298,7 @@ baihu 启动 → hermes CLI 走 default (qwen27b) → 空 content (thinking bug)
 
 ## References
 
+- [references/deli-autoresearch-phase1-stale-tracking.md](references/deli-autoresearch-phase1-stale-tracking.md) — Phase 1: stale_count tracking + auto-pivot in dispatcher + direction dedup query script (Deli_AutoResearch eval, 2026-07-01)
 - [references/candidate-pool-workflow.md](references/candidate-pool-workflow.md) — 朱雀方案→候选池→auto-evolution 拣选执行工作流（主公 2026-06-27 纠正）
 - [references/cron-false-green-hardening.md](references/cron-false-green-hardening.md) — agentTurn → no_agent wrapper conversion to eliminate model hallucination risk (P1.1 skill-regression-gate-daily, 2026-06-27)
 - [references/dispatcher-empty-content-impl-2026-06-27.md](references/dispatcher-empty-content-impl-2026-06-27.md) — dispatcher-side fix implementation pattern for AE-21 (write_minimal_trace, empty content classification, prewarm best-effort, naming)
