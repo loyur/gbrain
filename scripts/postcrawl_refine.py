@@ -61,6 +61,7 @@ ROUTING_MATRIX: list[tuple[set[str], set[str], str]] = [
     ({"zsxq"}, set(), "每日信息汇总"),          # 其他/空 fallback for zsxq
     ({"eastmoney_news"}, set(), "宏观研究"),
     ({"xueqiu"}, set(), "个股分析"),
+    ({"发现报告"}, set(), "宏观研究"),
 ]
 
 FALLBACK_SUBDIRS: dict[str, str] = {
@@ -393,6 +394,11 @@ def route_category(source: str | None, category: str | None) -> str:
     # jinfutou/金斧头: fallback 到每日信息汇总
     if "jinfutou" in source or "金斧头" in source:
         return "每日信息汇总"
+
+    # 发现报告(fxbaogao): 统一路由到宏观研究，避免误入每日信息汇总
+    # 覆盖 source 形如 "发现报告(X)" 的各种机构变体
+    if "发现报告" in source:
+        return "宏观研究"
 
     return DEFAULT_FALLBACK_SUBDIR
 
