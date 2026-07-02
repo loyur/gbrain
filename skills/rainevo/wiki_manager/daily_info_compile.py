@@ -309,6 +309,20 @@ def preserve_append_sections(page_path: Path, final_page: str) -> str:
             continue
         preserved.append(section)
 
+    # Also preserve content after AUTO-END marker (legacy compiled body)
+    auto_end_marker = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+    if auto_end_marker in existing:
+        after_end = existing.split(auto_end_marker, 1)[1].strip()
+        if after_end and after_end not in final_page:
+            if len(after_end) > _MAX_PRESERVE_CHARS:
+                print(
+                    f"[daily_info_compile] WARNING: "
+                    f"AUTO-END content {len(after_end)} chars exceeds {_MAX_PRESERVE_CHARS} limit — truncating",
+                    file=sys.stderr,
+                )
+                after_end = after_end[:_MAX_PRESERVE_CHARS]
+            preserved.append(after_end)
+
     if not preserved:
         return final_page
     return final_page.rstrip() + "\n\n" + "\n\n".join(preserved) + "\n"
