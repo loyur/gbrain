@@ -231,6 +231,7 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
 - 理由：09:30 集合竞价槽位拥挤（多只股同时成交） + 避免 1 分钟偏差争议（9:30 vs 9:31 对账务无影响但引起无谓核验）
 - 大象派工 brief 默认 `--trade-time="2026-06-23 10:00:00"`，主公未指定时**不再询问**
 - 例外：主公在指令中明确指定时间（如 "09:30 集合竞价"），按主公原意
+- ⚠️ **幂等约束退避**：`stock_operation_log` 有 `(ts_code, operation_type, trade_time)` 唯一约束。同标的同秒已有同 `operation_type` 记录时，**默认时间自动递进秒数**（`10:00:00` → `10:00:01`），不需要询问主公。详见 Pitfall 8。
 
 ### Pitfall 7 — record_trade.py partial sell+buyback T+0 累加公式与 SKILL.md 描述不一致（2026-06-23 实战高测股份 4 笔 buyback 11.76-11.80 bug）
 
@@ -254,6 +255,50 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
 **影响范围**：
 - 所有 partial sell+buyback 场景（old_shares > 0 + T+0 模式）当前 cost 偏低
 - 6-22 / 6-23 已有交易是否需要回溯：等朱雀方案决定
+
+### Pitfall 8 — stock_operation_log 幂等约束：同 (ts_code, operation_type, trade_time) 触发 UniqueViolation（2026-07-02 实战）
+
+**坑**：`stock_operation_log` 表有唯一约束 `idx_stock_op_log_idempotency` 在 `(ts_code, operation_type, trade_time)` 三列上。当为同一只股票在同秒录两笔**同操作类型**的交易时，第二笔报：
+
+```
+psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "idx_stock_op_log_idempotency"
+DETAIL:  Key (ts_code, operation_type, trade_time)=(300840.SZ, buy, 2026-07-02 10:00:00) already exists.
+```
+
+**关键映射**（action → operation_type）：
+- `margin-buy` → `buy`（与普通 `buy` 共用）
+- `margin-sell` → `sell`（与普通 `sell` 共用）
+- `sell` → `sell`
+- `buy` → `buy`
+
+**融资买入和普通买入在同秒会互相碰撞**，因为它们都落 `operation_type='buy'`。不同 `operation_type`（buy vs sell）不会碰撞。
+
+**实战场景**（2026-07-02 酷特智能 1000@23.40）：当天已有 `buy` 记录 `10:00:00`（23.55）。再录 `margin-buy 1000@23.40` 用同时间戳 → UniqueViolation。
+
+**修法**：
+1. **录前侦查**——检查 `stock_operation_log` 已有 entry：
+   ```sql
+   SELECT trade_time, operation_type
+   FROM stock_operation_log
+   WHERE ts_code = '300840.SZ' AND trade_time::date = '2026-07-02'
+   ORDER BY trade_time;
+   ```
+   确认目标秒无同 `operation_type` 记录。
+
+2. **错开秒数**——默认 `10:00:00` 被占时按顺序递进秒数：
+   - 第 1 笔：`--trade-time "2026-07-02 10:00:00"`
+   - 第 2 笔：`--trade-time "2026-07-02 10:00:01"`
+   - 第 3 笔：`--trade-time "2026-07-02 10:00:02"`
+   秒数偏移足够避免约束碰撞，不用跳到分钟级。
+
+3. **验证**——运行后确认新行：
+   ```sql
+   SELECT id, operation_type, shares, price, trade_time, shares_before, shares_after
+   FROM stock_operation_log
+   WHERE ts_code = '300840.SZ' AND price = 23.40;
+   ```
+
+4. **碰撞后**——`conn.rollback()` 自动回滚，账务无半写入。直接调秒重跑即可。
 
 ### Schema quick-facts — 大象 3 件核验 SQL 必踩字段（2026-06-23 实战）
 

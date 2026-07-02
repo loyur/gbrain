@@ -1,6 +1,6 @@
 ---
 name: content-to-wiki
-version: 1.1.0
+version: 1.2.0
 description: 外部内容（微信文章、网页文章、市场日报等）→ macraw raw → macwiki compiled 通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
 triggers:
   - 微信文章
@@ -45,7 +45,7 @@ triggers:
 | **知识星球附件** | `zsxq-attachment-ingestion`（自动 pipeline） |
 | **读书笔记** | `daily-reading-note`（豆瓣+Perplexity） |
 | **群聊汇总/情绪观察** | 派玄武编译到 `macwiki/finance/compiled/散户情绪/` |
-| **其他通用内容** | 走本 skill，按内容分类定目标目录 |
+| **行业/产业分析文章**（算力/半导体/新能源等产业链深度） | 走本 skill → `macraw/{前缀}-{标识}-{date}` raw → **双路由 compiled**：① 所属行业板块页 + ② `finance/每日信息汇总/{date}` 追加章节 |
 
 ## 工作流
 
@@ -160,8 +160,27 @@ tags: [标签1, 标签2]
 [[macraw/{slug}|原始文档]]
 ```
 
+#### Step 4a: 交叉编译到每日信息汇总（行业/产业分析文章必须执行）
+
+当文章属于 **行业/产业分析** 类（算力、半导体、新能源、IDC、消费、医药等产业链深度），或涵盖 **重大市场信号**（涨价、政策、巨头战略转变等）时，除了编译到行业板块页外，**还必须在** `finance/每日信息汇总/{date}` 追加一节。
+
+**操作要点：**
+- 检查目标日期页面是否存在：`mcp_rainevo_get_page(slug="finance/每日信息汇总/{date}")`
+- 不存在 → 新建整页（参照 Step 4 compiled 模板，含完整章节结构）
+- 已存在 → `mcp_rainevo_get_page` 读取现有内容，追加新章节在末尾（新增章节编号接续）
+- 每章节标注来源：`[Source: {source_name}, {date}]`
+- 末尾追加 `[[macraw/{slug}|原始文档]]` wikilink
+- 保持与现有每日信息汇总相同的 frontmatter 格式（domain: finance, category: 每日信息汇总）
+- 不重复 raw 全文，仅保留核心论点、关键数据、因果关系链
+
+**判断标准（满足任一即应交叉编译）：**
+1. 涉及头部科技公司战略（Meta、字节、微软、英伟达等）
+2. 国内/海外重要政策变化（能耗指标、关税、补贴等）
+3. 产业链价格或供需出现拐点信号（IDC涨价、MLCC涨价等）
+4. 有明确的可投资标的映射（光模块、液冷、IDC、GPU等）
+5. 主公明确要求「也要放进每日信息汇总」
 ### Step 5: 验证
-用 `mcp_rainevo_get_page` 确认两个页面均可读取。
+用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。
 
 ## 参考
 

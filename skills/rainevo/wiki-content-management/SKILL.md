@@ -535,6 +535,19 @@ macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模
 
 > **不阻塞编译**：巡检独立于 `wiki_compile_router`，只读不争资源，不阻塞任何编译 cron。
 
+## Wiki Repair Tools (2026-07-02 第一批落地)
+
+第一批 wiki 修复新增了三个工具，位于 `~/.hermes/scripts/rainevo_reading/`：
+
+| 工具 | 用途 | 创建/改造于 |
+|------|------|------------|
+| `fix_wikilinks.py` | 断裂 wikilink 修复（dry-run / --apply） | P5 |
+| `finance_manifest.py --domain` | 多域 manifest 生成（ai/finance/reading/raw/all） | P0 |
+| `classify_temp_dirs.py` | 暂存目录自动归类（按关键词匹配添加 category） | P1 |
+| `filter_zsxq.py` | 知识星球/雪球 NLP 内容筛选（关键词+启发式过滤） | P3 |
+
+详见 `references/wiki-remediation-tools-2026-07-02.md`。
+
 ## Manual Compiled Page Write (when put_page isn't available)
 
 When an agent must write a compiled wiki page but lacks `put_page` MCP access (e.g. only `skill_manage`/`skill_view`/`skills_list` tools are available), the canonical path is the macwiki vault filesystem. The full procedure, frontmatter format, and fallback flow are documented in `references/manual-compiled-page-write.md`.
@@ -560,7 +573,8 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`  
   2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`  
   3. Resume cron only after manual compile is fully done  
-  Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops, (c) 9+ hour runs that never complete.  
+  Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops, (c) 9+ hour runs that never complete.
+- **delegate_task 做编译会超时** — `delegate_task` 默认 600s 超时，而 `wiki_manager compile` 扫描 5000+ raws 就需要 ~7 分钟。派青龙/玄武做编译任务时，要么用 `background=true` + `notify_on_complete` 走异步模式，要么依赖 cron 管线自动编译。不要派同步 `delegate_task` 执行全量编译——必然超时。如果编译进度已由 cron 覆盖，不应手动派编译任务浪费 token。  
 - **库存编译不自动重编** — V3 模板上线后，存量 compiled 页面（69% 仍为旧格式）不会自动刷新。管线只对"新 raw 进来"触发增量编译。批量重编存量页的方式：  
   (A) 删 old compiled + 清 compiled_state → 跑全量 `compile`。2849 个股 ≈ 24h 连续编译
   (B) 用 `~/.hermes/scripts/batch_recompile_v3_daemon.py` 后台脚本（2026-06-24 实战）。按 raw 数据量降序，每只 ~20-30s，666 只 ≈ 3.5-5.5h。日志 `/tmp/stock_recompile_{PID}.log`，进度 `/tmp/stock_recompile_progress.json`，支持 `--resume` 断点续跑。
@@ -593,7 +607,9 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   ```
 - **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
 - **⚠️ gbrain `put_page` 可覆盖编译管线输出** — 外部的 gbrain `put_page` 调用（如 `capture-cli`）会覆盖每日信息汇总编译管道写入的文件。2026-06-30 实际发生：晚间编译成功产出 23KB，但随后 `capture-cli` 在 00:17 导入时覆盖为 1.5KB 空壳。空内容保护（commit `4bae0afd`）只能防范**编译脚本自身**产出空内容，**无法防范非编译写入**（如 gbrain `put_page`）。如果 compiled 页面突然变空，检查 frontmatter 的 `captured_at` 和 `source` — 若显示 gbrain/capture-cli 来源，说明覆盖来自外部。详见 `references/gbrain-put-page-overwrite-2026-07-01.md`。
+- **⚠️ `_run_structure_audit` 是死代码 — daily_info_compile 无 LLM 审阅收尾** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但无人调用。`main_batched` 流程最后一步是 `preserve_append_sections()`（纯 Python 脚本内容拼接），不经 LLM 审阅即落地。如果收到关于模板漂移/内容质量的问题，审计未生效是首要排查方向。重新挂入需要派朱雀出方案修改 `main_batched` 流程。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
+- **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 
@@ -620,7 +636,24 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 
 See `references/daily-info-template-drift-2026-06-15.md` for the full case study.
 
-## LLM Audit 兜底审查模式 (2026-06-15 落地)
+## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-02 确认死代码)
+
+### ⚠️ 当前状态：`_run_structure_audit` 是死代码
+
+`_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但 **当前未被任何生产流程调用**。grep 全项目仅有单元测试引用它，无 cron/编排/main_batched 流程调用它。原编排载体 `daily_info_daily_cron.py` 已不存在于磁盘。
+
+**`main_batched` 流程（当前 daily_info_compile 主力入口）无 LLM 审阅环节：**
+
+```
+compile_shard (LLM) → reduce_source_batch → reduce_final_batches (LLM)
+→ preserve_append_sections() (Python 脚本内容拼接) → write file
+```
+
+`preserve_append_sections()` 是纯 Python 内容保留逻辑，不经 LLM 审阅即落地。这意味着 commit c6e79b54 等脚本级修改可直接改动 compiled 文件，没有第二 LLM 兜底。
+
+**如果需要重新挂入审计**: 修改 `main_batched` 流程，在 `preserve_append_sections()` → `atomic_write_text()` 之间插入 `_run_structure_audit()` 调用；或重建编排脚本。派朱雀出方案。
+
+以下为历史设计和主公决策记录，供参考但**不要假设审计当前实际在运行**。
 
 LLM 编译产物的"LLM 自由发挥"风险无法靠 prompt 硬约束完全消除（Xunfei 等模型在 10 章骨架上仍偶发"编号格式"而非"章节格式"漂移）。**class-level 解法是双 LLM 架构：生成 LLM 写，第二 LLM 审**。
 

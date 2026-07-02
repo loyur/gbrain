@@ -152,6 +152,19 @@ pdftotext input.pdf output.txt
 
 目标目录：`~/.hermes/skills/rainevo/memory/macwiki/finance/`
 
+### 爬虫入库 → news_data → refine pipeline 路由
+
+fxbaogao 爬虫写入 `news_data` 后，经 `postcrawl_refine.py` 的 `route_category()` 路由到 macraw 子目录。2026-07-02 修复后：
+
+| source 模式 | refine 路由目标 | 适用场景 |
+|---|---|---|
+| `发现报告(X)` | `宏观研究` | 所有 fxbaogao 研报（2026-07-02 起） |
+| 其他未匹配 source | `每日信息汇总`（⚠️ 高风险） | — |
+
+> ⚠️ **重要**：`DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"` 意味着任何新增 source 如果不在 ROUTING_MATRIX 中，会污染每日信息汇总目录。新增爬虫 source 时必须同步添加路由规则。详见 `news-data-refine` skill。
+
+### 直接入库路径（非 refine pipeline）
+
 | 路径 | 入库位置 | 适用场景 |
 |---|---|---|
 | paragraph summary（推荐） | `compiled/市场热点/` | 每日精选、快速摘要、高信噪比 |

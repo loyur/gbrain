@@ -53,6 +53,25 @@ triggers:
 
 `write_macraw_file()` 有 `subdir_path.mkdir(parents=True, exist_ok=True)`，会**自动创建不存在的目录**。添加新路由规则前必须验证目标目录已存在于 `macraw/finance/raw/` 下。
 
+## ⚠️ CRITICAL PITFALL: 默认 fallback 污染每日信息汇总（2026-07-02 事故）
+
+`DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"`，任何不匹配 ROUTING_MATRIX 的 source 都会 fallthrough 到 `每日信息汇总` 子目录。后果：
+
+1. 单篇研报/非汇总内容被写入 `macraw/finance/raw/每日信息汇总/`
+2. wiki_manager 编译时将其当作每日信息汇总的一部分，**覆盖当日编译位**
+3. 每日信息汇总 cron 的 finality_scan + deepseek_audit 全部失败（格式不合规）
+
+**教训**：
+- 每新增一个爬虫 source，必须同步在 `route_category()` 或 `ROUTING_MATRIX` 中添加路由规则
+- `DEFAULT_FALLBACK_SUBDIR` 不应直接指向 `每日信息汇总`（风险面太大），理想目标是 `其他新闻` 或 `宏观研究`
+- 验证方式：`grep -c "每日信息汇总" scripts/postcrawl_refine.py` 检查 fallback 指向
+
+### 已修复的路由条目（2026-07-02 commit 92d64265）
+
+- `ROUTING_MATRIX` 新增 `({"发现报告"}, set(), "宏观研究")` — fxbaogao 研报精确路由
+- `route_category()` 末尾新增 guard clause：`"发现报告" in source → "宏观研究"`（双保险）
+- 验证：`dry-run` 确认所有 `发现报告(X)` 变体路由到 `宏观研究`
+
 **已有目录列表**（2026-06-26 验证）:
 AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learnings, procedures, stock, 个股分析, 交易规则, 其他新闻, 半导体板块, 参考杂项, 宏观分析, 宏观研究, 市场热点, 投资复盘, 散户情绪, 新能源, 新能源板块, 方法论, 材料, 消费医药, 知识星球, 研报政策, 系统运维, 群围观记录, 行业研究, 雪球
 
@@ -459,3 +478,4 @@ SELECT source, COUNT(*) FROM news_data WHERE id > 某值 GROUP BY source ORDER B
 | LLM provider 空 content 根因诊断（DeepSeek/讯飞/GLM thinking 问题） | `references/llm-provider-thinking-empty-content-2026-06-27.md` |
 | 2026-06-26 多模型无声失效 + 并发手动进程事故 | `references/multi-model-silent-failure-2026-06-26.md` |
 | 路由规则演化历史 | `references/routing-model-history.md` |
+| 编译管道写入模式审计（覆盖 vs 追加排查，2026-07-02） | `references/compile-pipeline-write-mode-2026-07-02.md` |
