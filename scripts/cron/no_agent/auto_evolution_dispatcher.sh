@@ -398,6 +398,13 @@ parse_baihu_output() {
             OUTCOME="blocked"
             NO_COMMIT_REASON="baihu API Broken pipe after retry; no fresh trace/commit evidence for this run"
         fi
+    elif echo "$BAIHU_OUTPUT" | grep -qiE 'HTTP [45][0-9][0-9]'; then
+        # HTTP 4xx/5xx error — rate limit, auth error, etc.
+        # Must come after Broken pipe (more actionable) but before fallthrough "unrecognized"
+        OUTCOME="blocked"
+        local http_error_line
+        http_error_line=$(echo "$BAIHU_OUTPUT" | grep -oE 'HTTP [45][0-9][0-9][^"]*' | head -1 || echo "unknown HTTP error")
+        NO_COMMIT_REASON="baihu API returned HTTP error: ${http_error_line}"
     else
         # No recognized status in output — check evidence before concluding no_change
         if check_dispatcher_evidence; then
@@ -416,8 +423,17 @@ parse_baihu_output() {
 # Even when baihu didn't write its own trace, dispatcher records the failure
 # so the meta-harness proposer has concrete evidence of what went wrong.
 write_minimal_trace() {
-    local ts
+    local ts fail_type
     ts=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+    # Classify failure type from the actual error reason
+    fail_type="model_unrecognized"
+    if echo "${NO_COMMIT_REASON:-}" | grep -qi "429\|rate limit"; then fail_type="provider_rate_limited"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qi "401\|unauthorized"; then fail_type="provider_auth_error"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qi "empty content"; then fail_type="model_empty_content"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qi "unrecognized baihu output"; then fail_type="unrecognized_output"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qiE "HTTP [45]"; then fail_type="provider_http_error"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qi "Broken pipe"; then fail_type="broken_pipe"
+    fi
     local trace_file="${BRIEF_DIR}/trace_${TRACE_NUM}.json"
     cat > "$trace_file" << TRACE_END
 {
@@ -426,7 +442,7 @@ write_minimal_trace() {
   "ts": "${ts}",
   "mode": "daily_cron",
   "outcome": "blocked",
-  "failure_type": "model_empty_content",
+  "failure_type": "${fail_type}",
   "failure_detail": "${NO_COMMIT_REASON}",
   "baihu_exit": ${BAIHU_EXIT:-null},
   "prewarm_ok": true,
