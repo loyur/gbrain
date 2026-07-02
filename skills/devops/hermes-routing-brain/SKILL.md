@@ -544,7 +544,24 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 - 高后果：<有/无；若有，范围、回滚、证据要求>
 - **wiki/git 范围**（如涉及 `wiki_manager/` / `MacClaw/` / `.gitignore` / commit 消息）：**逐文件**声明"走 git / 不走 git" + 依据（`macwiki` 数据 + `wiki_manager/prompts/` 不走 git；其它 `wiki_manager/` 子目录都走 git）。禁止用"wiki 范畴"等模糊措辞。`cron/jobs.config.json` 走 git；`cron/jobs.runtime.json` 不走 git；legacy `cron/jobs.json` 配置字段可走 git，禁止提交 `next_run_at / last_run_at / last_status / last_error / last_delivery_error / updated_at / paused_at / paused_reason / state` 等 runtime 字段。
 - **commit 段硬约束**（如要 commit）：**(1) 每改动独立 commit**（brief 写明 `commit 1: <msg> | commit 2: <msg>`）+ **(2) 指定 commit message 字符串**（照抄 brief，不允许 `chore:` 缩写）+ **(3) `CODEX_REVIEW_PATHS` 必须逐路径列出本 commit 允许 review 的文件**（逗号分隔，如 `path1,path2`）+ **(4) `CODEX_REVIEW_AUTO_COMMIT_PATHS` 必须逐路径列出本 commit 允许 auto commit 的文件**，默认应与 `CODEX_REVIEW_PATHS` 完全一致 + **(5) `CODEX_REVIEW_AUTO_COMMIT=1`**（默认已开启）+ **(6) `CODEX_REVIEW_AUTO_COMMIT_MESSAGE`** 设置 commit message（不设则 fallback 到默认可选）+ **(7) 禁止 `git add -A` / `--all` / `.` / 未解释的大范围 pathspec** + **(8) 大象派工后必跑 2 件套**（角色汇报 + path 抽查，见下方 §"派工后 fresh verification 2 件套"）。参考 `references/dispatch-pitfalls-2026-06-14.md`Pitfall 11 与 `references/dispatch-carrier-decision.md` 6-15 brief commit 段硬约束。
-### 验收
+### 验收标准声明（2026-07-02 借鉴官方 Completion Contract 5 字段）
+
+> 借鉴 Hermes v0.18.0 官方 Completion Contract 结构化声明思路，将验证标准从隐式变为显式。
+> 不替代 execution_receipt 6 件套，仅作为 Brief 中可审计的补充描述。
+
+执行类 Brief **验收段**建议显式填写以下 5 字段（可选，但鼓励填写）：
+
+```markdown
+### 验收标准声明（可选补充）
+- **outcome**（预期产出）：本次任务完成后的具体交付物（文件路径、数据变更、配置生效等）
+- **verification**（验证方式）：用什么命令/证据证明 outcome 已达成（命令行、文件内容、运行状态等）
+- **constraints**（约束条件）：不允许越界的路径/操作/副作用
+- **boundaries**（边界声明）：scope 内外明确分界（哪些在本次任务内、哪些不在）
+- **stop_when**（停止条件）：任务在什么具体条件下算完成（避免"差不多了就交"的模糊判定）
+```
+
+填写后由执行角色逐项对照回传，大象 path 抽查时也可用 stop_when 判定"是否已收口"。
+
 - Fresh verification：<命令或证据>
 - Review gate：执行角色按 `rules/gates.md` 跑 `scripts/review_gate.sh`
 - **结晶（满足 gates.md 第 102 行任一条件即必跑，详见 Pitfall 53；本任务满足哪些条件须在 brief 显式列出）**：

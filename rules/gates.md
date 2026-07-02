@@ -10,6 +10,23 @@
 - 缺件、exit_code != 0、验证命令未执行或证据无法对应最终 diff，门禁视为 fail，退回执行角色补齐。
 - 大象只调度门禁和汇总证据，不做二次 review、不直接 commit。
 
+### 验证标准声明（Completion Contract 补充，2026-07-02）
+
+> 借鉴 Hermes v0.18.0 官方 Completion Contract 5 字段思路，鼓励在 Brief 中显式声明验证标准，提升可审计性。
+> 本段**不替代** execution_receipt 6 件套，仅作为补充描述层。
+
+鼓励（非强制）在执行类 Brief 中包含以下声明：
+
+| 字段 | 含义 | 示例 |
+|---|---|---|
+| **outcome** | 预期交付物 | "修改 `cron/no_agent/X.sh`，添加静默逻辑" |
+| **verification** | 验证方式 | "脚本成功时 stdout 为空，失败时输出 【ERROR】 前缀" |
+| **constraints** | 约束条件 | "不修改 cron job schedule" |
+| **boundaries** | scope 内外分界 | "仅改 wrapper 脚本，不改 Python 主逻辑" |
+| **stop_when** | 停止条件 | "review_gate verdict=PASS 且 path 抽查无越界" |
+
+有声明时执行角色逐项对照回传；无声明时按原有 evidence-only 模式执行。
+
 ## Fresh Verification (Verification Before Completion)
 
 任何源代码、测试、配置、规则、脚本、SQL 或数据文件修改后，执行角色必须在最后一次文件改动之后至少跑一次 fresh verification，不得复用之前缓存或早前的验证结果。

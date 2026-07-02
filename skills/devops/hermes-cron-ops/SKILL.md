@@ -19,11 +19,37 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 
 > **2026-06-30 实战**：`auto-evolution-dispatcher.sh`（609 行编排脚本）完成该改造。关键手法：`print_status()` 改 `>&2`、成功静默、BLOCKED 路径 `>&1` 写回 stdout、所有文件写入不动。
 
+### 全局政策强制落地：全量 cron 改造模板（2026-07-02 实战）
+
+**场景**：主公指令"所有 cron 统一通知模式，成功静默，出错报告"——需对全部 ~60 个活跃 cron 做强制落地。
+
+**并行改造模式**（3 路 subagent 并行，实测 5min 完工 58 个）：
+
+1. **分类**：
+   - **A 类（~42 个）**：已有 if/else 模式的 no_agent 脚本（末尾 `exit "$rc"` 的 batch template）. → 仅改 `exit "$rc"` → `exit 0`
+   - **B 类（~12 个）**：无静默逻辑的 no_agent 脚本（postcrawl-refine、健康检查、评分循环等）. → 添加静默逻辑：成功时写入日志文件 + exit 0 + 空 stdout；失败时 echo `【ERROR】` 到 stdout
+   - **C 类（4 个）**：LLM 驱动任务（有 prompt/skills）. → 更新 prompt 添加「成功静默，失败才输出」指令
+   - **D 类（~2 个）**：已符合规范的脚本 → 跳过
+
+2. **派工分配**（3 路）：
+   - **Task A**：cron/no_agent/ 前半 UUID 名脚本 → 改 exit 码
+   - **Task B**：cron/no_agent/ 后半描述名脚本 → 改 exit 码 + 重写无静默逻辑的
+   - **Task C**：其他目录（cron/*.sh、rainevo_reading/*、scripts/*.py） + LLM prompt 更新 → 完整重写 + cronjob action=update
+
+3. **修改要点**：
+   - no_agent 脚本用 `set -euo pipefail` + `exit 0`（成功静默不依赖 exit code）
+   - 失败信息必须 echo `【ERROR】` 前缀到 stdout（scheduler 检测 stdout 非空 → 推送）
+   - 日志统一写入 `/tmp/cron_logs/<script_name>/` 而非 stdout（既保留历史日志又保证成功空 stdout）
+   - LLM 驱动任务的 prompt 尾部追加通知规则，不用改 skill
+
+4. **核验**：
+   - `grep -rn 'exit \\$rc' ~/.hermes/scripts/cron/no_agent/` → 应为空（所有 `exit $rc` 已改 `exit 0`）
+   - `cronjob action=list` 检查各 job 的 `deliver` 字段（成功空 stdout 时保持 "feishu" 即可，不做额外改动）
+
 ### 例外（设计上需要推送的）
 
 - `trading-day-summary` — 交易日日报
 - `skill-index-weekly` — 技能索引周报
-- `rainevo-finance-daily-brief` — 金融域简报（已有内容过滤，无内容时已静默）
 
 ### 新建 cron 铁律
 
@@ -33,6 +59,35 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 ```
 
 这条在创建所有新 cron 时默认应用。
+
+## 新建 cron 高级特性指南（v0.18.0+）
+
+> Hermes v0.18.0 引入 `context_from`（job chaining）和 `attach_to_session`（cron 续接对话）。以下为按需使用的最佳实践，非强制。
+
+### `context_from` — Job Chaining（数据传递）
+
+当新 job B 需要消费 job A 的产出时，用 `context_from` 替代文件系统约定：
+
+```python
+cronjob(action='create', prompt='...', context_from=['job-A-id'])
+```
+
+- 仅适用于 **agent 驱动 job**（有 prompt/skills 的）。no_agent 脚本不走 prompt 注入。
+- 注入的是 A 最近一次完成的 output，非实时。
+- 现有 chaining 需求（如 crawl→refine）已通过时间调度 + 文件系统约定稳定运行，**不强制改造**。
+- **新 job 建设时优先考虑** `context_from`，更优雅且可审计。
+
+### `attach_to_session` — 可续接交互型 Job
+
+少数需要主公交互追问的 job（如每日简报、周报）可按需开启：
+
+```python
+cronjob(action='create', ..., attach_to_session=True)
+```
+
+- 效果：job 投递后，主公可直接在该 thread 继续对话追问。
+- **不全局开启**：大多数 no_agent 脚本和静默 job 不需要此特性。
+- 开启条件：主公明确要求"可以追问"的交互型 job。
 
 ## 角色边界
 
@@ -65,6 +120,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **no_agent 子脚本指向过期路径（假绿）** | wrapper exit 0，但子脚本因引用迁移后的路径而处理 0 条数据；cron 报告 ok 但无实际产出 | 0（错绿） | `references/no_agent-stale-path-false-green.md` |
 | **gbrain doctor --fast 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
 | **指纹跳过（静默致死）** | 所有 crawl-*/postcrawl-refine 脚本第 1 次成功后永久被跳过。日志只有 `[SKIPPED] fingerprint match, no change`；数据库持续无新数据；用户以为爬虫正常但实际已静默停机数日 | 0（假绿） | `references/fingerprint-skip-bug-2026-07-01.md` |
+| **postcrawl-refine 超时（逐条 LLM 处理）** | postcrawl-refine 对每条新数据调用 deepseek 提炼个股分析，每条 ~2s，462 条 → ~15min。常因子代理 600s timeout 截断，但后台进程仍在跑。日志显示 `Written:` 不断追加即正常 | 124（前台超时） | 用 `process(action='poll')` 或直接 `tail -f` 日志确认仍在处理；不要重复派工 |
 
 完整诊断流程见各 reference 文件。
 
@@ -216,10 +272,12 @@ Script exited with code N
 | `exit_code=-9` + **run_log 0 字节** + **wrapper 不用 mktemp**（用 `date +%Y%m%d_%H%M%S` 或类似） | **macOS launchd 偶发 SIGKILL**（非 OOM，memory_pressure 正常；Python 启动期被 launchd 杀） | 手动跑同命令确认脚本 OK → 直接补跑；详见 `references/launchd-sigkill-0byte-run-log-2026-06-17.md`；同 fingerprint 一周 ≥3 次再立项 |
 | `exit_code=-9` + **run_log 非零字节**（通常 200-500 字节，单行 bash 报 `<pid> Killed: 9`）+ **wrapper 用了 mktemp 且 X 未替换**（路径中字面出现 `XXXXXX`） | **wrapper mktemp 字面路径陷阱的第三种失败模式**（2026-06-17 形态选股 I001）：cmd_file 内容已成功 cat heredoc 写入并执行，但 Python 子进程在执行中被 SIGKILL；log 显示 bash 报告 `Killed: 9`（pid 来自 cmd_file 启动的 python） | **不是 mktemp File exists**（run_log 非空证明 cmd_file 写入成功）；先排除 OOM（`sysctl kern.memorystatus_vm_pressure_level=1` 即正常）；再判断是否 launchd 偶发 SIGKILL；同 fingerprint 立项阈值同上一行；**坑 8a 描述的"X 未替换 → File exists → cmd_file 空"只是该 fingerprint 的一种失败模式，不应作为唯一判定依据** |
 | `exit_code=1` + `compile (rc=1)` + 审计未通过 | LLM 流水线编译失败 | 补跑重试（provider 临时问题可能自愈） |
+| `exit_code=1` + **preprocess row_count=0** + compile **`No items to compile`** (rc=0) + finality_scan / deepseek_audit blocking | **每日信息汇总 morning 窗口数据源为空**：`daily_info_daily_cron.py --window morning` (07:45) 始终早于 `crawl-02-morning` (08:00) 和 `refine-crawl-02-morning` (07:35)，永远收不到当天早上的新数据。compile 空转（rc=0 但无写入），后续校验对**现有文件**（凌晨自动摄入的单篇研报）做 provenance/格式检查 → blocking 报错 | **结构性时间编排问题**，非瞬态故障：补跑无效（仍收不到数据）。参考 `references/daily-info-morning-window-timing.md` 的 Option A/B/C 修复方向 |
+| `exit_code=1` + **compile rc=0 "No items to compile"** + finality_scan/deepseek_audit blocking **但文件内容为单篇研报/单个内容** | **文件污染叠加时序盲区**：凌晨其他管道（wiki_manager auto-compile）将单篇内容（如发现报告研报）写入了每日信息汇总路径。morning 窗口本身空转，但校验步骤对**被污染的现有文件**做检查 → blocking | **先恢复后根治**：①备份被污染文件 ②写入干净模板占位 ③验证 midday/evening 窗口有数据（参考: references/daily-info-morning-window-timing.md §污染恢复） ④根治: 修 wiki_manager 路由规则，阻止单篇内容写入每日信息汇总目录 |
 | `Script timed out after Xs` | 超时 | 补跑试试（原耗时超限可能是偶发） |
 | `exit_code=78` + `cookies 已过期`（>432000s） | huben_health_check cookie 文件 mtime 超 5 天；**health check 已内置 auto-refresh**（commit 531098f1：cookies > 4 天时自动从 Chrome 刷新），此错误应极少触发。触发时说明 browser_cookie3 不可用且 cookies 真 >5 天 | 先确认 health check 版本（grep `auto_refresh_threshold`）：新版→browser_cookie3 可能异常；旧版→手动提取（见 `references/huben-cookie-expiry-false-positive-2026-06-18.md`） |
 | `exit_code=78` + `rate_state` / `zsxq-cli 不在 PATH` / 其他 health check 失败 | huben_health_check 基础设施/配置问题 | 需青龙/朱雀修，不适合直接补跑 |
-| **虎贲发帖 rate_state 假阳性（last_success > 24h）** | `huben_health_check.sh` 检查 `rate_state.last_success`，超过 24h 无记录时报错拒发。当爬虫连续跳过（如指纹Bug）时触发，但不是真正的系统故障 | 78 | 临时绕过：`HUBEN_SKIP_RATE_CHECK=1` 环境变量；根治：补爬虫让数据流动即可自愈 |
+| **虎贲发帖 rate_state 假阳性（last_success > 24h）** | `huben_health_check.sh` 检查 `rate_state.last_success`，超过 24h 无记录时报错拒发。当爬虫连续跳过（如指纹Bug→无新数据→无转发记录→rate_state过期）级联触发 | 78 | 临时绕过：`HUBEN_SKIP_RATE_CHECK=1` 环境变量；根治：补爬虫让数据流动即可自愈。**注意**：绕过后常规轮会发帖但也会撞 3000s 超时兜底（挂后台跑完即可） |
 
 ### 4. 补跑
 
@@ -545,7 +603,9 @@ python3 -m skills.rainevo.cli retry_pending
 grep -nE '未修|立项派|待修|haven.t been' <skill>.md
 
 # 悬空引用检查（reference 文件指针是否真实存在）
-grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时段调度铁律
+grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}
+
+## 高峰时段调度铁律
 
 主公定义的高峰时段：**工作日 09:00-12:00, 14:00-18:00**。
 
@@ -561,7 +621,9 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时
 
 迁移 14 个 cron 后，高峰 LLM 调用从 ~20+~25 次降至 ~5+~5 次。
 
-## Reference Files\n\n- `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
+## Reference Files
+
+- `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
 - `references/cron-noagent-log-accumulation.md` — logs/cron/no_agent/ 小文件无限积累问题（housekeep 10MB 阈值不到，1800+ 子目录，方案 A/B/C）
 ```
 
@@ -596,6 +658,16 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}\n\n## 高峰时
 - **同一角色连续失败 ≥3 次 → 升级朱雀复盘**（AGENTS.md 红线 9）。
 
 **指纹跳过陷阱**：`fingerprint.py` 比较脚本文件自身 SHA256 而非爬回内容。爬虫脚本第 1 次成功运行后后续永久被跳过。症状：日志 `[SKIPPED] fingerprint match, no change`，数据库无新数据。爬虫类脚本**不适用**此机制（它们已有 content_hash 去重）。参考：`references/fingerprint-skip-bug-2026-07-01.md`。
+
+**no_agent 脚本静默改造模式**：批量将 ~50 个 no_agent 脚本改为「成功静默，出错报告」时，大多数脚本已使用标准 batch template（以 `rc=$?` 判断 + `exit "$rc"` 结尾），仅需将末尾 `exit "$rc"` → `exit 0` 即可。少数无静默逻辑的脚本需重写：从直接 `cat`/`echo` 到 stdout 改为写入 `/tmp/cron_logs/<name>/` + 失败时 `echo "【ERROR】..."` 到 stdout。不要在 exit 码上做文章（no_agent scheduler 不看 exit code，只检查 stdout 是否非空）。
+
+**LLM 驱动任务 prompt 静默规则嵌入**：在有 skills 的 cronjob 中，prompt 可以很简短——只需「通知规则 + 功能指令」，具体功能逻辑由 skill 加载。规则格式：
+
+```markdown
+【通知规则】
+- 成功：静默，不输出任何内容
+- 失败：仅输出错误摘要
+```
 
 **完整陷阱清单**：
 - 陷阱 1~31（no_agent 静默、补跑核验、SIGKILL、投递规则、mktemp、ps etime 误读、cookie 过期、marker-only 误判、script 前缀等）→ `references/cron-ops-pitfalls-2026-06-25.md`
