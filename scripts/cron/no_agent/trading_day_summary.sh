@@ -37,19 +37,8 @@ if [ "$rc" -eq 0 ]; then
   exit 0
 fi
 
-echo "job_id=$JOB_ID"
-echo "job_name=$JOB_NAME"
-echo "mode=no_agent"
-echo "log=$run_log"
-echo "started_at=$(date -Iseconds)"
-echo "finished_at=$(date -Iseconds)"
-echo "duration_seconds=$elapsed"
-echo "status=failed"
-echo "exit_code=$rc"
+echo "【ERROR】${JOB_ID} (${JOB_NAME}) failed, exit=$rc, log=$run_log"
 if [ -s "$run_log" ]; then
-  echo "--- output_tail ---"
-  tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
-else
-  echo "output=(empty)"
+  tail -20 "$run_log"
 fi
 exit "$rc"

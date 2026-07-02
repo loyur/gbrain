@@ -21,8 +21,8 @@ fi
 
 # Run codex doctor
 DOCTOR_OUTPUT="$(env -u CODEX_API_KEY codex doctor 2>&1)" || {
-    echo "{\"status\":\"FAIL\",\"reason\":\"codex doctor exited non-zero\",\"detail\":\"$DOCTOR_OUTPUT\"}" | tee "$OUT_JSON"
-    exit 1
+    echo "【ERROR】codex doctor exited non-zero: $DOCTOR_OUTPUT"
+    exit 0
 }
 
 # Parse key fields
@@ -40,7 +40,12 @@ if printf "%s" "$DOCTOR_OUTPUT" | grep -qE "stored ChatGPT tokens.*true|ChatGPT.
     STORED_CHATGPT_TOKENS="true"
 fi
 
-# Verdict
+# Deliver to stdout (cron will capture)
+# Mode: 成功静默，出错报告
+CRON_LOG_DIR="/tmp/cron_logs/codex_health_check"
+mkdir -p "$CRON_LOG_DIR"
+CRON_LOG_FILE="$CRON_LOG_DIR/$(date +%Y%m%d).log"
+
 if [[ "$AUTH_CONFIGURED" == "true" ]] && [[ "$WEBSOCKET_CONNECTED" == "true" ]] && [[ "$STORED_CHATGPT_TOKENS" == "true" ]]; then
     STATUS="PASS"
     REASON="all checks passed"
@@ -51,7 +56,8 @@ else
     EXIT_CODE=1
 fi
 
-cat <<EOF | tee "$OUT_JSON"
+# Always write JSON to local log file
+cat > "$CRON_LOG_FILE" <<EOF
 {
   "status": "$STATUS",
   "reason": "$REASON",
@@ -62,4 +68,11 @@ cat <<EOF | tee "$OUT_JSON"
 }
 EOF
 
-exit $EXIT_CODE
+if [ "$EXIT_CODE" -eq 0 ]; then
+    # 成功静默
+    exit 0
+fi
+
+# 出错时输出 ERROR 到 stdout
+echo "【ERROR】Codex Health Check FAILED: $REASON (log: $CRON_LOG_FILE)"
+exit 0

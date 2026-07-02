@@ -146,16 +146,20 @@ except Exception:
     echo "" >> "$tmpfile"
 fi
 
-# ---- Output: silence if no real content ----
-# Filter out lines that are purely whitespace
+# ---- Output: save to file, silence stdout ----
+# Success → exit 0 with empty stdout (no feishu delivery)
+# Error → output error to stdout (will be pushed as error notification)
 content_lines=$(grep -c -E '[^[:space:]]' "$tmpfile" 2>/dev/null || echo 0)
 if [ "$content_lines" -le 2 ]; then
     exit 0
 fi
 
-mkdir -p "$BRIEF_DIR"
-cat "$tmpfile"
-if [ "$content_lines" -gt 2 ]; then
-    cp "$tmpfile" "$BRIEF_DIR/$BRIEF_DATE.md"
-fi
+mkdir -p "$BRIEF_DIR" 2>/dev/null || {
+    echo "【ERROR】finance_daily_brief: 无法创建简报目录 $BRIEF_DIR"
+    exit 0
+}
+cp "$tmpfile" "$BRIEF_DIR/$BRIEF_DATE.md" 2>/dev/null || {
+    echo "【ERROR】finance_daily_brief: 无法保存简报至 $BRIEF_DIR/$BRIEF_DATE.md"
+    exit 0
+}
 exit 0

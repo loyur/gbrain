@@ -47,10 +47,11 @@ echo "started_at=$(date -Iseconds)"
 echo "finished_at=$(date -Iseconds)"
 echo "duration_seconds=$elapsed"
 echo "status=failed"
+echo "exit_code=$rc"
 if [ -s "$run_log" ]; then
   echo "--- output_tail ---"
   tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
 else
   echo "output=(empty)"
 fi
-exit "$rc"
+exit 0

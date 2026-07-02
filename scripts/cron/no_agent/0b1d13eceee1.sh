@@ -113,4 +113,4 @@ if [ -s "$run_log" ]; then
 else
   echo "output=(empty)"
 fi
-exit "$rc"
+exit 0

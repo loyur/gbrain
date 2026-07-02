@@ -46,21 +46,10 @@ case "$patrol_rc" in
     exit 0
     ;;
   2)
-    # 致命故障：透传，输出诊断块让 scheduler 推飞书
-    echo "job_id=$JOB_ID"
-    echo "job_name=$JOB_NAME"
-    echo "mode=no_agent"
-    echo "log=$run_log"
-    echo "started_at=$(date -Iseconds)"
-    echo "finished_at=$(date -Iseconds)"
-    echo "duration_seconds=$elapsed"
-    echo "status=fatal_patrol_error"
-    echo "exit_code=$patrol_rc"
+    # 致命故障：透传，输出错误摘要
+    echo "【ERROR】${JOB_ID} (${JOB_NAME}): fatal patrol error, exit_code=$patrol_rc, log=$run_log"
     if [ -s "$run_log" ]; then
-      echo "--- output_tail ---"
-      tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
-    else
-      echo "output=(empty)"
+      tail -20 "$run_log"
     fi
     exit "$patrol_rc"
     ;;
@@ -85,17 +74,8 @@ PY
     # 静默成功（warning/info only）：报告已落盘到 $REPORT_DIR
     [ "$high_count" = "PARSE_ERROR" ] && high_count=0
     if [ "${high_count:-0}" -gt 0 ] 2>/dev/null; then
-      # 有 high 异常 → 推飞书
-      echo "job_id=$JOB_ID"
-      echo "job_name=$JOB_NAME"
-      echo "mode=no_agent"
-      echo "log=$run_log"
-      echo "report_dir=$REPORT_DIR"
-      echo "started_at=$(date -Iseconds)"
-      echo "finished_at=$(date -Iseconds)"
-      echo "duration_seconds=$elapsed"
-      echo "status=high_anomalies_detected"
-      echo "high_rule_count=$high_count"
+      # 有 high 异常 → 报告错误
+      echo "【ERROR】${JOB_ID} (${JOB_NAME}): high_rule_count=$high_count, log=$run_log"
       echo "--- summary ---"
       "$PY" - "$run_log" <<'PY' 2>/dev/null || true
 import json, sys
@@ -119,16 +99,10 @@ PY
     fi
     ;;
   *)
-    # 其他意外 exit code：当作故障推飞书
-    echo "job_id=$JOB_ID"
-    echo "job_name=$JOB_NAME"
-    echo "mode=no_agent"
-    echo "log=$run_log"
-    echo "status=unexpected_exit_code"
-    echo "exit_code=$patrol_rc"
+    # 其他意外 exit code：当作故障报告
+    echo "【ERROR】${JOB_ID} (${JOB_NAME}): unexpected exit_code=$patrol_rc, log=$run_log"
     if [ -s "$run_log" ]; then
-      echo "--- output_tail ---"
-      tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
+      tail -20 "$run_log"
     fi
     exit "$patrol_rc"
     ;;

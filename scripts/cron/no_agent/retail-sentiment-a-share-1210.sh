@@ -83,18 +83,9 @@ if [ "$rc" -eq 3 ]; then
   fi
 fi
 
-echo "job_id=$JOB_ID"
-echo "job_name=$JOB_NAME"
-echo "mode=no_agent"
-echo "command_sha256=$COMMAND_SHA256"
-echo "started_at=$(date -Iseconds)"
-echo "finished_at=$(date -Iseconds)"
-echo "duration_seconds=$((SECONDS - start))"
-echo "exit_code=$rc"
+echo "【ERROR】${JOB_ID} (${JOB_NAME}) failed, exit=$rc, duration=$((SECONDS - start))s"
 if [ -s "$run_log" ]; then
   echo "--- output_tail ---"
-  cat "$run_log"
-else
-  echo "output=(empty)"
+  tail -20 "$run_log"
 fi
 exit "$rc"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # wiki-backup-weekly: 每周六 01:00 把 macwiki + macraw 备份到外置硬盘
 # 触发：cron job wiki-backup-weekly-sat-0100（no-agent）
-# 成功静默，失败才输出模式（参照 P0 改造规范）
+# 成功静默，出错报告模式
 set -euo pipefail
 
 WORKSPACE="/Users/loyuruan/.hermes"
@@ -10,6 +10,10 @@ EXTERNAL_DRIVE="/Volumes/OpenClawModelTuningData"
 BACKUP_ROOT="$EXTERNAL_DRIVE/hermes-archive/wiki-weekly-backups"
 TS="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="$BACKUP_ROOT/$TS"
+LOG_DIR="/tmp/cron_logs"
+mkdir -p "$LOG_DIR"
+stamp="$(date +%Y%m%d_%H%M%S)"
+LOG_FILE="$LOG_DIR/wiki-backup-weekly_${stamp}.log"
 
 # 外置硬盘未挂载 → 静默退出（无 stdout，cron 自动吞掉）
 if [ ! -d "$EXTERNAL_DRIVE" ]; then

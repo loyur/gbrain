@@ -24,34 +24,25 @@ fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 cd /Users/loyuruan/.hermes && PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python -m skills.SupremeFormless.scripts.hindsight_scoring_feedback_cron 2>&1
+echo "SCR_EXIT=$?"
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
 
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
+output=$(/bin/bash "$cmd_file" 2>&1)
 rc=$?
 elapsed=$((SECONDS - start))
+scr_exit="$(echo "$output" | grep '^SCR_EXIT=' | tail -1 | cut -d= -f2)"
+output="$(echo "$output" | grep -v '^SCR_EXIT=')"
 
-
-if [ "$rc" -eq 0 ]; then
-  # success: stdout 由 scheduler 按规则处理（有输出则推送，无输出则静默）
+if [ "$rc" -eq 0 ] && [ "${scr_exit:-0}" -eq 0 ]; then
+  # 成功：输出写入本地日志，stdout 为空
+  echo "$output" >> "$run_log"
   exit 0
 fi
 
-echo "job_id=$JOB_ID"
-echo "job_name=$JOB_NAME"
-echo "mode=no_agent"
-echo "log=$run_log"
-echo "started_at=$(date -Iseconds)"
-echo "finished_at=$(date -Iseconds)"
-echo "duration_seconds=$elapsed"
-echo "status=failed"
-echo "exit_code=$rc"
-if [ -s "$run_log" ]; then
-  echo "--- output_tail ---"
-  tail -n "${HERMES_CRON_TAIL_LINES:-80}" "$run_log"
-else
-  echo "output=(empty)"
-fi
+# 失败：输出错误摘要
+echo "$output" >> "$run_log"
+echo "【ERROR】${JOB_ID} (${JOB_NAME}) failed, exit=$rc, subprocess_exit=${scr_exit:-?}, log=$run_log"
 exit "$rc"

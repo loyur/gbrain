@@ -816,118 +816,74 @@ def main() -> int:
     t0 = time.time()
     args = parse_args()
 
-    # 加载矩阵
-    matrix = load_keyword_matrix(MATRIX_PATH)
-    industries = matrix.get("industries", {}) or {}
+    try:
+        # 加载矩阵
+        matrix = load_keyword_matrix(MATRIX_PATH)
+        industries = matrix.get("industries", {}) or {}
 
-    # 加载 MD5 历史（去重）
-    md5_history = load_md5_history(MD5_HISTORY_PATH)
-    log(f"Loaded MD5 history: {len(md5_history)} hashes (path: {MD5_HISTORY_PATH.relative_to(WORKSPACE_ROOT)})")
+        # 加载 MD5 历史（去重）
+        md5_history = load_md5_history(MD5_HISTORY_PATH)
 
-    # 机构白名单
-    org_wl_config = matrix.get("org_whitelist", {}) or {}
-    if org_wl_config.get("default_enabled", True) and not args.allow_all_orgs:
-        org_whitelist = org_wl_config.get("brokers", []) or []
-        log(f"Org whitelist: {len(org_whitelist)} brokers (default ON; --allow-all-orgs to disable)")
-    else:
-        org_whitelist = []
-        log(f"Org whitelist: DISABLED (--allow-all-orgs or default_enabled=false)")
+        # 机构白名单
+        org_wl_config = matrix.get("org_whitelist", {}) or {}
 
-    # 6 重门配置
-    gates_config = matrix.get("quality_gates", {}) or {}
+        if org_wl_config.get("default_enabled", True) and not args.allow_all_orgs:
+            org_whitelist = org_wl_config.get("brokers", []) or []
+        else:
+            org_whitelist = []
 
-    # 选择 industries
-    if args.industry == "all":
-        target_industries = list(industries.keys())
-    elif args.industry in industries:
-        target_industries = [args.industry]
-    else:
-        log(f"ERROR: unknown industry '{args.industry}'. Available: {list(industries.keys())}")
-        return 2
+        gates_config = matrix.get("quality_gates", {}) or {}
 
-    log(f"Target industries: {target_industries}")
-    log(f"Mode: {args.mode} | Dry-run: {args.dry_run} | Rate-limit: {args.rate_limit_ms}ms")
-    log(f"Compiled dir: {COMPILED_DIR.relative_to(WORKSPACE_ROOT)}")
-    log(f"State dir:    {SWEEP_STATE_DIR.relative_to(WORKSPACE_ROOT)}")
+        if args.industry == "all":
+            target_industries = list(industries.keys())
+        elif args.industry in industries:
+            target_industries = [args.industry]
+        else:
+            print(f"【ERROR】finance_industry_sweep: unknown industry '{args.industry}'")
+            return 2
 
-    # 跑 sweep — 顶层并发：维度并行
-    # 朱雀方案：max_workers 7 → 2（35 路 → 6 路，瞬时并发下降，避免 300013 限速）
-    all_written: List[Dict[str, Any]] = []
-    max_workers = 2 if args.industry == "all" else 1   # 单维度时不浪费线程
-    with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="industry-") as ex:
-        futures = {
-            ex.submit(
-                sweep_one_industry,
-                ind,
-                industries[ind],
-                matrix.get("metadata", {}),
-                args,
-                gates_config,
-                org_whitelist,
-                md5_history,
-            ): ind
-            for ind in target_industries
-        }
-        for fut in as_completed(futures):
-            ind = futures[fut]
+        # 跑 sweep
+        all_written: List[Dict[str, Any]] = []
+        max_workers = 2 if args.industry == "all" else 1
+        with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="industry-") as ex:
+            futures = {
+                ex.submit(sweep_one_industry, ind, industries[ind], matrix.get("metadata", {}), args, gates_config, org_whitelist, md5_history): ind
+                for ind in target_industries
+            }
+            for fut in as_completed(futures):
+                ind = futures[fut]
+                try:
+                    written = fut.result(timeout=540)
+                    all_written.extend(written)
+                except Exception as e:
+                    print(f"【ERROR】finance_industry_sweep: industry '{ind}' failed: {type(e).__name__}: {e}")
+
+        if not args.dry_run:
+            save_md5_history(MD5_HISTORY_PATH, md5_history)
+
+        elapsed = time.time() - t0
+        total_written = len(all_written)
+
+        if total_written > 0 or args.dry_run:
+            # 有产出时，输出概要供 cron 调度器投递
+            print(f"【RESULT】finance_industry_sweep: mode={args.mode}, industries={len(target_industries)}, written={total_written}, elapsed={elapsed:.1f}s")
+            for w in all_written:
+                print(f"  - {w['industry']}/{w['keyword']}: {w.get('filename', '?')}")
+
+        # 写入 report path 兜底
+        if args.report_path:
             try:
-                written = fut.result(timeout=540)  # 单维度硬超时 540s，留 60s 给汇总
-                all_written.extend(written)
+                report_path = Path(args.report_path)
+                report_path.parent.mkdir(parents=True, exist_ok=True)
+                summary_text = f"Mode: {args.mode}\nIndustries: {len(target_industries)}\nWritten: {total_written}\nElapsed: {elapsed:.1f}s\n"
+                report_path.write_text(summary_text + "\n", encoding="utf-8")
             except Exception as e:
-                log(f"INDUSTRY FAILED [{ind}]: {type(e).__name__}: {e}")
+                print(f"【ERROR】finance_industry_sweep: failed to write report to {args.report_path}: {e}")
 
-    # 持久化 MD5 历史（dry-run 不持久化：避免污染；只有实跑才记录实际入库的去重指纹）
-    if not args.dry_run:
-        save_md5_history(MD5_HISTORY_PATH, md5_history)
-
-    elapsed = time.time() - t0
-
-    # ====== 汇总（必须执行）======
-    by_industry: Dict[str, int] = {}
-    by_keyword: Dict[str, int] = {}
-    for w in all_written:
-        by_industry[w["industry"]] = by_industry.get(w["industry"], 0) + 1
-        by_keyword[f"{w['industry']}/{w['keyword']}"] = by_keyword.get(
-            f"{w['industry']}/{w['keyword']}", 0
-        ) + 1
-
-    summary_lines = [
-        "=== Sweep Summary ===",
-        f"Mode: {args.mode}",
-        f"Dry-run: {args.dry_run}",
-        f"Rate-limit: {args.rate_limit_ms}ms",
-        f"Industries swept: {len(target_industries)}",
-        f"Candidates written: {len(all_written)}",
-        f"MD5 history size: {len(md5_history)}",
-        f"Elapsed: {elapsed:.1f}s",
-        "By industry:",
-    ]
-    for ind, n in sorted(by_industry.items()):
-        summary_lines.append(f"  - {ind}: {n}")
-    if not by_industry:
-        summary_lines.append("  - (none)")
-    summary_lines.append("By keyword (top 20):")
-    for k, n in sorted(by_keyword.items(), key=lambda x: -x[1])[:20]:
-        summary_lines.append(f"  - {k}: {n}")
-    if not by_keyword:
-        summary_lines.append("  - (none)")
-
-    summary_text = "\n".join(summary_lines)
-
-    # 1) stdout（务必输出，便于直接抓取）
-    print(summary_text, flush=True)
-
-    # 2) tmp 文件（防止 stdout 丢失兜底）—— 玄武 2026-06-22 落地（朱雀方案 §7.2 改进）
-    if args.report_path:
-        try:
-            report_path = Path(args.report_path)
-            report_path.parent.mkdir(parents=True, exist_ok=True)
-            report_path.write_text(summary_text + "\n", encoding="utf-8")
-            log(f"Report also written to: {report_path}")
-        except Exception as e:
-            log(f"WARN: failed to write report to {args.report_path}: {e}")
-
-    return 0
+        return 0
+    except Exception as exc:
+        print(f"【ERROR】finance_industry_sweep: {type(exc).__name__}: {exc}")
+        return 2
 
 
 if __name__ == "__main__":

@@ -93,8 +93,11 @@ state/refine/
 /execution_receipt/
 /cron/output/
 /cron/jobs.json
+cron/jobs.json.bak.*
 cron/jobs.json.before_consistency_check
 /cron/jobs.runtime.json
+cron/ticker_heartbeat
+cron/ticker_last_success
 /cron/jobs.runtime.json.*.tmp
 /outputs/
 /backups/

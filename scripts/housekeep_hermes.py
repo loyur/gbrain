@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import sys
 import argparse
 import gzip
 import os
@@ -13,6 +14,16 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List
+
+LOG_DIR_LOCAL = Path("/tmp/cron_logs")
+LOG_DIR_LOCAL.mkdir(parents=True, exist_ok=True)
+_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+_LOG_FILE = LOG_DIR_LOCAL / f"housekeep_hermes_{_stamp}.log"
+
+
+def write_log(content: str) -> None:
+    with open(_LOG_FILE, "a", encoding="utf-8") as f:
+        f.write(content + "\n")
 
 HOME = Path.home()
 HERMES_HOME = HOME / ".hermes"
@@ -419,20 +430,23 @@ class Housekeeper:
         by_kind: dict[str, int] = defaultdict(int)
         for action in self.actions:
             by_kind[action.kind] += 1
-        print("=== Hermes housekeeping summary ===")
+        lines = ["=== Hermes housekeeping summary ==="]
         for kind in sorted(by_kind):
-            print(f"  {kind}: {by_kind[kind]}")
+            lines.append(f"  {kind}: {by_kind[kind]}")
 
         if self.warnings:
-            print(f"\n  Warnings ({len(self.warnings)}):")
+            lines.append(f"\n  Warnings ({len(self.warnings)}):")
             for w in self.warnings:
-                print(f"  - {w}")
+                lines.append(f"  - {w}")
 
         if not self.actions:
-            print("  (no changes)")
+            lines.append("  (no changes)")
 
         if self.actions and not self.dry_run:
-            print(f"\n  Total actions: {len(self.actions)}")
+            lines.append(f"\n  Total actions: {len(self.actions)}")
+
+        for line in lines:
+            write_log(line)
 
 
 def main() -> int:
@@ -448,13 +462,17 @@ def main() -> int:
                         help="Skip destructive actions (trash/remove), report only")
     args = parser.parse_args()
 
-    hk = Housekeeper(dry_run=args.dry_run)
-    if args.no_trash:
-        hk.trash_bin = None
-    if args.no_delete:
-        hk.dry_run = True
-    hk.run()
-    return 0
+    try:
+        hk = Housekeeper(dry_run=args.dry_run)
+        if args.no_trash:
+            hk.trash_bin = None
+        if args.no_delete:
+            hk.dry_run = True
+        hk.run()
+        return 0
+    except Exception as exc:
+        print(f"【ERROR】housekeep_hermes: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

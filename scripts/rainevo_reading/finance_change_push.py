@@ -148,99 +148,70 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Don't update last_seen")
     args = parser.parse_args()
 
-    # Load data
-    if not MANIFEST_PATH.exists():
-        print("Manifest not found; run finance_manifest.py first", file=sys.stderr)
-        return 1
+    try:
+        if not MANIFEST_PATH.exists():
+            print("【ERROR】finance_change_push: Manifest not found at %s" % MANIFEST_PATH)
+            return 1
 
-    with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
+        with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
 
-    watchlist = load_watchlist()
-    last_seen = load_last_seen()
+        watchlist = load_watchlist()
+        last_seen = load_last_seen()
 
-    entries = manifest.get("entries", [])
-    last_seen_ts = last_seen.get("timestamp", 0)
-    last_seen_paths = set(last_seen.get("paths", []))
+        entries = manifest.get("entries", [])
+        last_seen_ts = last_seen.get("timestamp", 0)
+        last_seen_paths = set(last_seen.get("paths", []))
 
-    now_ts = int(datetime.now().timestamp())
+        now_ts = int(datetime.now().timestamp())
+        scored: List[Tuple[int, Dict[str, Any], List[str]]] = []
 
-    # Find new/updated entries since last seen
-    scored: List[Tuple[int, Dict[str, Any], List[str]]] = []
+        for entry in entries:
+            mtime = entry.get("mtime", 0)
+            path = entry.get("path", "")
+            if mtime > last_seen_ts and path not in last_seen_paths:
+                score_val = score_entry(entry, watchlist)
+                reasons = []
+                stock_codes = watchlist.get("stock_codes", [])
+                themes = watchlist.get("themes", [])
+                risk_terms = watchlist.get("risk_terms", [])
+                entry_code = (entry.get("stock_code") or "").upper()
+                entry_category = entry.get("category", "")
+                entry_confidence = (entry.get("confidence") or "").lower()
+                entry_title = entry.get("title", "")
+                entry_tags = entry.get("tags", [])
 
-    for entry in entries:
-        mtime = entry.get("mtime", 0)
-        path = entry.get("path", "")
-
-        if mtime > last_seen_ts and path not in last_seen_paths:
-            score_val = score_entry(entry, watchlist)
-            reasons = []
-            # Recalculate reasons for display
-            stock_codes = watchlist.get("stock_codes", [])
-            themes = watchlist.get("themes", [])
-            risk_terms = watchlist.get("risk_terms", [])
-            entry_code = (entry.get("stock_code") or "").upper()
-            entry_category = entry.get("category", "")
-            entry_confidence = (entry.get("confidence") or "").lower()
-            entry_title = entry.get("title", "")
-            entry_tags = entry.get("tags", [])
-
-            if entry_code and entry_code in [s.upper() for s in stock_codes]:
-                reasons.append(f"持仓代码命中: {entry_code}")
-            for theme in themes:
-                if theme in entry_category or theme in entry_title or theme in path:
-                    reasons.append(f"主题命中: {theme}")
-                    break
-                for tag in (entry_tags if isinstance(entry_tags, list) else []):
-                    if theme in tag:
-                        reasons.append(f"标签主题命中: {theme}")
+                if entry_code and entry_code in [s.upper() for s in stock_codes]:
+                    reasons.append(f"持仓代码命中: {entry_code}")
+                for theme in themes:
+                    if theme in entry_category or theme in entry_title or theme in path:
+                        reasons.append(f"主题命中: {theme}")
                         break
-            for term in risk_terms:
-                if term in entry_title or term in path:
-                    reasons.append(f"风险词: {term}")
-                    break
-            if entry_confidence == "high":
-                if "高确定性" not in reasons:
+                    for tag in (entry_tags if isinstance(entry_tags, list) else []):
+                        if theme in tag:
+                            reasons.append(f"标签主题命中: {theme}")
+                            break
+                for term in risk_terms:
+                    if term in entry_title or term in path:
+                        reasons.append(f"风险词: {term}")
+                        break
+                if entry_confidence == "high" and "高确定性" not in reasons:
                     reasons.append("高确定性")
-            if entry_category == "个股分析" and entry_code in [s.upper() for s in stock_codes]:
-                if "个股分析+持仓" not in reasons:
+                if entry_category == "个股分析" and entry_code in [s.upper() for s in stock_codes] and "个股分析+持仓" not in reasons:
                     reasons.append("个股分析+持仓")
+                scored.append((score_val, entry, reasons))
 
-            scored.append((score_val, entry, reasons))
+        scored.sort(key=lambda x: x[0], reverse=True)
 
-    # Sort by score descending
-    scored.sort(key=lambda x: x[0], reverse=True)
+        if scored and not args.dry_run:
+            all_paths = set(entry.get("path", "") for entry in entries if entry.get("mtime", 0) > last_seen_ts)
+            save_last_seen(now_ts, list(all_paths))
 
-    # Output markdown
-    if not scored:
-        # Silent when no hits
+        # 成功静默
         return 0
-
-    print("# 金融域变更推送 — 新增/更新页面")
-    print(f"> 生成时间: {datetime.now().isoformat()}")
-    print(f"> 本次变更数: {len(scored)}")
-    print()
-
-    for score_val, entry, reasons in scored:
-        title = entry.get("title", "?")
-        path = entry.get("path", "")
-        category = entry.get("category", "")
-        updated = entry.get("updated", "?")
-        reason_str = ", ".join(reasons) if reasons else "常规更新"
-        print(f"[{score_val:3d}] {path} | {title} | {reason_str}")
-
-    print()
-    print("---")
-
-    # Update last_seen (unless dry-run)
-    if not args.dry_run:
-        all_paths = set(entry.get("path", "") for entry in entries if entry.get("mtime", 0) > last_seen_ts)
-        save_last_seen(now_ts, list(all_paths))
-        print(f"\n> last_seen 已更新至 {datetime.fromtimestamp(now_ts).isoformat()}")
-    else:
-        print(f"\n> [dry-run] last_seen 未更新")
-
-    return 0
+    except Exception as e:
+        print(f"【ERROR】finance_change_push: {e}")
+        return 1
 
 
 if __name__ == "__main__":
