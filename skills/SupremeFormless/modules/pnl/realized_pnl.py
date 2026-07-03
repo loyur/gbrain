@@ -1163,6 +1163,10 @@ def record_trade(
                 sell_price = pr.get('sell_price')
                 sell_net_proceeds = pr.get('sell_net_proceeds')
                 if sell_cost_before is not None and sell_price is not None:
+                    # 跨日 carry（old_shares > 0）：用当前持仓成本替代历史 sell_cost_before
+                    if old_shares > 0:
+                        effective_cost = float(old_cost)
+                        sell_cost_before = effective_cost
                     matched_original_cost += Decimal(str(sell_cost_before)) * Decimal(str(match_s))
                     # Use net proceeds (after fees+tax) pro-rated by original sell shares.
                     # pr['original_carry_shares'] is the sell op_log's shares column (original sell quantity),
