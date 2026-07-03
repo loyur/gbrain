@@ -1099,18 +1099,23 @@ def record_trade(
             # Also check portfolio_capital_events for same-day realized carry on same ts_code.
             # This handles the fully_cleared sell case where pending_carry was never created
             # but realized_profit / realized_loss was written to capital_events.
-            # Exclude events already consumed by a prior buyback ("consumed=true" marker).
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("""
-                    SELECT id, account_name, note, event_time FROM public.portfolio_capital_events
-                    WHERE account_name IN ('realized_profit', 'realized_loss')
-                      AND DATE(event_time) = %s
-                      AND note LIKE %s
-                      AND note NOT LIKE %s
-                    ORDER BY event_time ASC
-                    FOR UPDATE
-                """, (trade_time.date(), f'%ts_code={ts_code};%', r'%consumed=true%'))
-                carry_rows = [dict(r) for r in cur.fetchall()]
+            # ⚠️ Only query when pending_rows is empty to avoid double consumption:
+            #    when pending_carry table already has records, those already represent
+            #    all the realized carry for today's buyback, and appending capital_events
+            #    again would duplicate the carry.
+            carry_rows = []
+            if not pending_rows:
+                with conn.cursor(row_factory=dict_row) as cur:
+                    cur.execute("""
+                        SELECT id, account_name, note, event_time FROM public.portfolio_capital_events
+                        WHERE account_name IN ('realized_profit', 'realized_loss')
+                          AND DATE(event_time) = %s
+                          AND note LIKE %s
+                          AND note NOT LIKE %s
+                        ORDER BY event_time ASC
+                        FOR UPDATE
+                    """, (trade_time.date(), f'%ts_code={ts_code};%', r'%consumed=true%'))
+                    carry_rows = [dict(r) for r in cur.fetchall()]
 
             # Augment pending_rows with realized carry entries from capital_events.
             for cr in carry_rows:
