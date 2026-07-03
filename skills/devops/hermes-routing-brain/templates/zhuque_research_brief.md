@@ -1,14 +1,18 @@
 # 朱雀研究 Brief 模板
 
-> 派工给朱雀 (zhuque) profile 做**根因研究 / 方案设计 / 跨模块技术取舍 / 宏观扫描复盘**时使用。Brief 写到 `/tmp/zhuque_<scope>_<topic>_brief.md`，启动命令：
+> 派工给朱雀 (zhuque) profile 做**根因研究 / 方案设计 / 跨模块技术取舍 / 宏观扫描复盘**时使用。Brief 写到 `/tmp/zhuque_<scope>_<topic>_brief.md`。
 >
 > 本模板**强针对 SIGKILL 根因复盘**（证据 4-6、要求 5 段、SIGKILL 家族分类）。对于**宽泛的定期扫描复盘**（如"近一周可优化项"、"系统健康度大盘"）——见 `references/zhuque-weekly-scan-brief.md`，其证据结构更轻量、要求更多元。（2026-06-27 实战：朱雀研报近一周 8 项异常 + 7 项优化，产出 8 个子任务方案。）
 >
+> **派工方式（2026-06-28 验证）**：朱雀 profile 使用 OAuth 认证，`terminal(background=true)` 会静默失败（进程消失无输出），foreground 也因长任务 >10min 超时。**优先用 `delegate_task`** 派工——child agent 继承 parent OAuth 上下文，兼容认证。实测朱雀研究：terminal 失败 vs `delegate_task` 2.5min 完成。详见 skill §OAuth dispatch。
+>
 > ```bash
+> # 优先（推荐）
+> delegate_task(goal="<brief>", context="<补充背景>")
+>
+> # 仅当 delegate_task 不可用时才用 terminal
 > hermes --profile zhuque chat -q "$(cat /tmp/zhuque_<scope>_<topic>_brief.md)" --yolo
 > ```
->
-> 配合 `terminal(background=true) + notify_on_complete=true` 跑。朱雀 config 已 `disabled_toolsets: [code_execution, delegation, messaging, computer_use, cronjob, memory]`——朱雀只 research + 写文件，**不执行、不 commit、不外部副作用**。
 
 ---
 
@@ -93,7 +97,8 @@
   ```bash
   hermes --profile zhuque chat -q "$(cat /tmp/zhuque_<scope>_<topic>_brief.md)" --yolo
   ```
-- [ ] `terminal(background=true) + notify_on_complete=true`（auto-evolution skill 派工载体）
+- [ ] **派工方式**：朱雀 OAuth profile → `delegate_task` 优先（terminal 后台派工会静默失败）。详见模板头部 §派工方式
+- [ ] `delegate_task` 不可用时 → 走 `hermes --profile zhuque chat -q \"$(cat /tmp/zhuque_<scope>_<topic>_brief.md)\" --yolo` + 配 `terminal(background=true) + notify_on_complete=true`
 - [ ] trace_dir 已有 trace 时，brief 内**显式说明** trace 编号起点 + 强制不覆盖
 
 ---

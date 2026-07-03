@@ -233,11 +233,33 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 
 **根因三分类**：A = 源端真无新帖（正常静默）、B = 拉取环节静默失败（需修复）、C = 游标/状态文件异常前移。
 
-**无法区分 A/B 时 → L4 派朱雀研究**（root cause 不明确 + 连续 N≥5 轮的概率递减）。
+无法区分 A/B 时 → L4 派朱雀研究（root cause 不明确 + 连续 N≥5 轮的概率递减）。
 
 完整诊断链、JSON 字段解读、时间序列对比表、手动诊断命令、派工判定矩阵详见 `references/cron-silent-empty-output.md`。
 
-## 已知预期 error（不派工）：auto-evolution dispatcher BLOCKED + exit 1
+### 子型 D：路径迁移静默退化（candidates=0, skipped=true）——2026-07-03 新增
+
+`exit_code=0`、但管道脚本报告 `candidates=0`、所有 agent `skipped=true`、`raw_files=0`。
+与 API 级空输出（子型 A/B/C）不同——根因是**文件系统级硬编码路径过期**。
+
+**诊断三要素**：
+1. 日志全局 `sessions dir not found: ~/.hermes/agents/{agent}/sessions`（无任何 agent 成功）
+2. `ls ~/.hermes/agents/` → `No such file or directory`（旧路径整体消失）
+3. 新 session 数据在 `~/.hermes/sessions/sessions.json` + `~/.hermes/profiles/<role>/sessions/` 正常运转
+
+**与 API 级空输出的区别**：
+| 维度 | API 级（子型 A/B/C） | 路径级（子型 D） |
+|---|---|---|
+| 日志模式 | `queued=0, forwarded=0, errors=[]` | `skipped=true, sessions dir not found, candidates=0` |
+| elapsed | 秒回（~0s） | 秒回（~0s） |
+| 复现性 | 100%（每轮命中） | 100%（目录不存在则永不复现其他结果） |
+| 根因 | 上游 API/游标 | 硬编码路径过期 |
+| 修复 | API 适配 / 游标修复 | 更新脚本中硬编码路径 |
+| 派工 | L4 朱雀（A/B 难区分时） | L2 青龙直派（根因明确） |
+
+完整诊断链、脚本分析、修复方案详见 `references/cron-silent-path-migration-degradation.md`。
+
+## 已知预期 error
 
 `8ab3eccd-36a3-4099-a0b6-f1c702e31039`（自动进化任务 dispatcher）在多 phase 都可能因阻断条件报 `last_status=error` + `Script exited with code 1` + `Outcome: BLOCKED`。**所有 BLOCKED 子型都是预期行为**——dispatcher 主动检测到阻断条件后写 wiki record + brief + exit 1，**非运行时错误**。
 
@@ -394,6 +416,8 @@ Rainevo 健康检查中，使用 `gbrain query --query "hermes-session crystalli
 **正确做法**：用 `gbrain list --type <type>` 按日期排序，第一行就是最新写入。
 
 全量诊断 + 根因 + 纠正命令见 `references/rainevo-memory-provider-health-check.md` 的「⚠️ 重要：排序陷阱」。**这是设计级别的盲点**，任何 cron 检查涉及"时间序列指标"时都应注意——必须用按时间排序的查询，永远不要用语义搜索推断时态。
+
+**实战（2026-07-03 ~12:00 巡检）**：命中 `d9ff8cf23b33` (rainevo-provider-full-check)——wrapper 检查 4 用 `gbrain query --query "hermes-session crystallization"` 语义搜索查最近写入日期，得到 `latest=2026-06-24`（实际最新写入远晚于此）。根因：语义搜索按相关性排不按时间排，旧页面占据 top-N。**判定**：脚本检查逻辑 bug（非 provider 故障），需派青龙修复——将"最近写入日期"检查改为 `gbrain list --type hermes-session --limit 3`（按日期排序，第一行即最新）。停滞阈值应考虑周末不写入（工作日检查时 latest=上周五是合法的）。
 
 ### 7. 识别 no_agent 相对路径陷阱
 
@@ -669,6 +693,8 @@ zai transient error (attempt 3/4): TimeoutError: The read operation timed out
 | 处置 | P2，不派工，等下次窗口 | P0，派青龙/朱雀 |
 
 **实战（2026-06-23 12:00 巡检）**：命中 `68f17d30-5b09-471a-94bd-9087b67428e8` 每日信息汇总-08:45——last_error `zai transient error (attempt 1/4): TimeoutError`；但 `skills/rainevo/memory/macwiki/finance/每日信息汇总/2026-06-23.md` mtime 12:02（晚于 8:45 cron 失败），生成时间 11:55、compiled_at 12:02:35 → 脚本内置 retry 在后续 attempt 成功了；reports/`last_delivery_error=null`；consecutive_failures=0 → **不派工**；next_run_at 2026-06-24 08:45。
+
+**实战（2026-07-03 ~12:00 巡检）**：同一 job `68f17d30` 再次命中 LLM 瞬态故障，但错误类型不同——`zai/glm-4.7 failed: local provider failed; falling back: RemoteDisconnected: Remote end closed connection without response`（TCP 断连，非超时）。compile step rc=0 成功；产出文件 `2026-07-02.md` 存在（184KB，mtime 21:21 > cron 失败时间 07:46）→ 脚本后续 attempt 成功。**判定与 `TimeoutError` 一致**：P2 不派工，等下次窗口。**注意**：`RemoteDisconnected` 是 TCP 层断连（provider 服务端主动断或网络瞬断），与 `TimeoutError`（读取超时）不同，但处置相同——两者都是 provider 瞬态故障，脚本内置 retry 通常可覆盖。诊断时 `last_error` 含 `RemoteDisconnected` + 产出文件存在 → 同模式。
 
 **报告用词**：写"compile step LLM transient TimeoutError，retry 机制工作中" / "间歇性 LLM 瞬时超时，4 次重试后整体仍偶发失败；不属代码 bug" — 明确表达"已自愈"+"非代码可修"，避免主公误判为需要派工。
 

@@ -248,6 +248,72 @@ EOF
 - ✅ <红线 3 遵守>
 ```
 
+## 大象直做变体（主公给大象结构化 Brief 时）
+
+**触发场景**：主公直接对大象说"排查 N 个 modified + M 个 untracked，分类 review 后分批 commit"，含明确执行步骤。此时大象自己有 `terminal` / `read_file` / `patch` 工具，可直接执行，**不需要派白虎**。
+
+**与 6 步主流程的差异**：
+- 不需要 Step 2 派白虎（大象自己审查）
+- 不需要 Step 5/6 派朱雀或问主公确认（Brief 已锁定边界）
+- commit 由大象直接 `git add` + `git commit -m` 完成（不经过 review_gate.sh）
+
+**简化 5 步**：
+
+### Step 1：工作树画像
+
+```bash
+cd ~/.hermes
+git status --short | head -120   # 全貌
+git status --short | wc -l       # 总数
+git status --short | grep '^??'  # untracked 列表
+```
+
+### Step 2：分类 diff 抽查
+
+按路径前缀分 3–4 类（典型：cron 脚本 / skill 文档 / 新增工具 / 运行态文件），每类抽查 2–3 个代表：
+
+```bash
+git diff HEAD -- scripts/cron/no_agent/crawl-01-midnight.sh
+git diff HEAD -- skills/rainevo/wiki-content-management/SKILL.md | head -80
+```
+
+**判断标准**：改动是否符合预期类别（cron 静默改造 / 文档增强 / 新增功能）。发现越界改动 → 停下来问主公。
+
+### Step 3：untracked 三分法
+
+| 文件 | 判定 | 动作 |
+|---|---|---|
+| 有效新 skill / reference / script | add | `git add` |
+| 临时测试 / 一次性产物 | 删除 | `rm -rf` |
+| 运行态（heartbeat / bak / runtime state） | .gitignore | `patch .gitignore` |
+
+**pitfall**：`.gitignore` 里的通配符（如 `*.bak-*`）可能不匹配具体路径（如 `cron/jobs.json.bak.20260702_121601`），需显式添加精确条目。**验证**：
+
+```bash
+git check-ignore -v cron/jobs.json.bak.20260702_121601 cron/ticker_heartbeat
+```
+
+### Step 4：语义分批 commit
+
+按改动语义分 3 批（典型）：
+
+| 批 | 范围 | commit message 风格 |
+|---|---|---|
+| 1 | cron 脚本静默改造 | `chore: 全量 cron 静默改造 — ...` |
+| 2 | skill 文档更新 | `docs: skill 内容更新 — ...` |
+| 3 | 新增文件 + references | `feat: 新增 skill (X) + Y 参考文档` |
+
+**每批 commit 后跑 `git status --short`**（同主流程 Step 4 批间验证）。
+
+### Step 5：验证干净
+
+```bash
+git status --short   # 期望：空输出
+git log --oneline -5  # 确认 3 个 commit hash
+```
+
+汇报格式（给主公）：每批 hash + 文件数 + 抽查结论 + untracked 处理表。
+
 ## 关联 Skills
 
 - `hermes-multi-role-system` — 派工到 baihu / zhuque profile 的基础

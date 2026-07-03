@@ -133,7 +133,28 @@ hermes --profile <profile> chat -q "$(cat /tmp/<profile>_<target>_brief.md)" --y
 3. `rules/gates.md`：fresh verification、review gate、结晶、commit。
 4. `rules/memory.md`：memory / Rainevo / gbrain 写入边界。
 5. 本 skill：只做决策流程和 Brief 模板。
-6. `references/*.md`：历史事故、案例、长解释；只在规则不足或踩坑复盘时按需读取。
+改 review_gate / 鉴权/凭证类工具的派工必加 sentinel detection 步骤（2026-06-19 实战） | `references/dispatch-error-pitfalls-2026-06-25.md` Pitfall 72 |
+
+## 路由纪律：meta 变更不豁免路由
+
+> 2026-07-02 实战纠正：大象直接改 gates.md + 两个 SKILL.md，被主公纠正"不是应该按任务路由处理么？"
+
+AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则变更走 `rules/gates.md` 收口。
+**但授权走 gates 不等同于可以直接修改**。即使改动在大象权限范围内，也必须先按本 skill 路由流程走：
+
+1. **语义分类**：这是"执行"还是"研究"？——即使是 docs/skill 变更也是执行类。
+2. **难度判定**：按 §难度判定表（文件数/diff 行数/跨模块/风险）判定 L1-L4。
+3. **角色选择**：按 §角色速判选执行角色（L1 白虎/L2 青龙等），**不是直属大象**。
+4. **Brief 生成**：按 §Brief 模板写 brief。
+5. **派工**：按 §载体选择派执行角色。
+6. **收口**：按派工后 fresh verification 2 件套验收，按 `rules/gates.md` 收口。
+
+**不因"是大象自己的文件"而跳过路由直改**。违反本条等于预设大象自己才是合适的执行角色——违背路由设计的角色分离原则。
+
+**反例信号**：
+- 改了 gates.md 后自己跑 review_gate 提交——应派执行角色，大象只调度门禁和汇总
+- "这是 meta 变更"作为直改理由——应由路由判难度再派角色，不是按文件归属判
+- 文件少、diff 小 → 自己改更快——路由纪律不因工作量缩小豁免
 
 ## 30 秒自检
 
@@ -221,6 +242,11 @@ hermes --profile <profile> chat -q "$(cat /tmp/<profile>_<target>_brief.md)" --y
       - **增量 delta brief 不重写基线 brief**——只列 delta，引用已有 commit 为基线（避免 subagent 看到冗长基线描述后误以为要重做）
       - **核对结果**必须是**事实**（grep / git show 实证），**不是大象主观判断**（"我看 commit 好像覆盖了"）
       - **意图层核对**用"主公的 X"逐条列 + 对照 diff——避免大象凭印象"应该覆盖了"
+      - **⚠️ 派工前验证 bug 是否仍 open**：cron `last_status=error` 不等于当前 bug 仍 open。修复 commit 可能已落地但 cron 尚未跑出"成功"记录。派修复工单前先核实：
+        1. `git log --oneline --grep="<线索>" -- <target_file>` 看是否有修复 commit
+        2. 看文件当前内容是否已正确
+        3. 文件已正确 → bug 已修，**不派修复工单**
+        > 2026-07-02 实战：玄武发现周末清理 cron error → 派白虎修复 → 白虎发现已于 6 天前修复，文件已正确，白虎自述"fix commit"为幻觉（实际未产生任何变更）。
     - **反例信号**（命中其一就要警觉 + 立即跑 3 件套）：
       - 主公"按 X 落地"回执后大象**立即派工**（不查证）→ 重复派工 + 浪费 subagent
       - 派工 brief 重写完整任务（不引用基线）→ subagent 误以为要从 0 开始

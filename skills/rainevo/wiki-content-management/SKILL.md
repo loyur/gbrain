@@ -610,6 +610,8 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **⚠️ `_run_structure_audit` 是死代码 — daily_info_compile 无 LLM 审阅收尾** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但无人调用。`main_batched` 流程最后一步是 `preserve_append_sections()`（纯 Python 脚本内容拼接），不经 LLM 审阅即落地。如果收到关于模板漂移/内容质量的问题，审计未生效是首要排查方向。重新挂入需要派朱雀出方案修改 `main_batched` 流程。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
 - **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
+- **`fix_wikilinks.py` 需要 Python 3.10+** — 该脚本使用 `str | None` 语法（PEP 604，Python 3.10+），macOS 系统默认 Python 3.9 会报 `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`。运行时必须用 `python3.11` 或更高版本。检查：`python3 --version` 确认 >= 3.10，否则用 `python3.11 fix_wikilinks.py`。
+- **手动健康巡查不依赖 `wiki_health_patrol.py`** — 当需要手动做 ad-hoc 健康度检查（如巡检 cron 异常前的快速排查），可使用 4 项手检流程：① 查 wiki 编译 cron job 最近状态（`hermes cron list`）；② dry-run 运行 `fix_wikilinks.py` 查断裂链接；③ 检查各域 `index.md` 是否存在且非空；④ 扫描 compiled 目录下 <100 字节的疑似空文件。详见 `references/manual-health-patrol-reference.md`。
 
 ### Hardcoded `SYSTEM_PROMPT` drift pitfall (2026-06-15 case)
 
