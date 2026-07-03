@@ -34,10 +34,10 @@ export HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 cd "$HERMES_HOME"
 mkdir -p logs/session_archive
-/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python --version
-/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python /Users/loyuruan/.hermes/scripts/compact_session.py --agents main qinglong zhuque xuanwu baihu >> logs/session_archive/session_archive_weekly_cron.log 2>&1
-/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/session_archive_weekly.py --agents qinglong zhuque xuanwu baihu main >> logs/session_archive/session_archive_weekly_cron.log 2>&1
-echo HERMES_CRON_OK session-archive-weekly
+# session_archive_v2: 从 state.db 读取已完成的 session，写 hermes-session 原始页面到 macraw
+# 替代旧的 compact_session.py + session_archive_weekly.py（依赖已移除的 ~/.hermes/agents/*/sessions/）
+/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python /Users/loyuruan/.hermes/scripts/session_archive_v2.py --older-than 4 >> logs/session_archive/session_archive_v2_cron.log 2>&1
+echo HERMES_CRON_OK session-archive-weekly-v2
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

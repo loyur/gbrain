@@ -25,34 +25,48 @@ if query_out=$("$GRAIN_EXEC" query --query "hermes-session crystallization" --li
     fi
 fi
 
-# ---------- 2. hermes-session 页面统计 + 最近写入日期 ----------
-# 用 gbrain list --type hermes-session --limit 20 按日期降序取最新页面。
-# 输出格式: path<TAB>type<TAB>date<TAB>title  →  awk '{print $3}' 提取日期列。
-# 停滞阈值=4天：hermes-session 的 capture 是 weekly cron（周三/周六），
-# 4 天阈值既覆盖长周末（周一检查上周六写入），又能在真正停滞时及时报警。
+# ---------- 2. state.db session 写入统计 + 最近完成日期 ----------
+# Hermes 当前所有 session 存储在 ~/.hermes/state.db (SQLite)。
+# 检查最近完成的 session 是否在 4 天内，以确认系统正常运作。
+# 替代旧的 hermes-session gbrain 页面检查（2026-06-24 起停滞）。
 session_count=0
-session_out=""
 latest_write=""
 trend=""
-if session_out=$("$GRAIN_EXEC" list --type hermes-session --limit 20 2>/dev/null); then
-    session_count=$(echo "$session_out" | grep -c . || true)
-    if [ "${session_count:-0}" -gt 0 ] 2>/dev/null; then
-        # 提取日期列并按降序排列取最新
-        latest_write=$(echo "$session_out" | awk '{print $3}' | sort -ru | head -1)
-        if [ -n "${latest_write:-}" ]; then
-            # 计算距今天数（macOS BSD date 和 GNU date 兼容）
+state_db="$HERMES/state.db"
+if [ -f "$state_db" ]; then
+    # 查询最近完成的 session（ended_at NOT NULL）按结束时间降序取最新 5 条
+    session_data=$(python3 -c "
+import sqlite3, time, json
+db = sqlite3.connect('$state_db')
+cur = db.execute('SELECT id, title, ended_at, source FROM sessions WHERE ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 5')
+rows = [{'id': r[0], 'title': r[1], 'ended_at': r[2], 'source': r[3]} for r in cur.fetchall()]
+db.close()
+print(json.dumps({'count': len(rows), 'sessions': rows}))
+" 2>/dev/null) || session_data=""
+    if [ -n "$session_data" ]; then
+        session_count=$(echo "$session_data" | python3 -c "import sys,json; print(json.load(sys.stdin)['count'])" 2>/dev/null || echo 0)
+        latest_ts=$(echo "$session_data" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['sessions'][0]['ended_at'] if d['sessions'] else 0)" 2>/dev/null || echo 0)
+        if [ "$(echo "$latest_ts > 0" | bc 2>/dev/null)" = "1" ] 2>/dev/null; then
             today_epoch=$(date '+%s')
-            latest_epoch=$(date -j -f '%Y-%m-%d' "$latest_write" '+%s' 2>/dev/null || \
-                           date -d "$latest_write" '+%s' 2>/dev/null || true)
-            if [ -n "${latest_epoch:-}" ] && [ -n "${today_epoch:-}" ]; then
-                days_diff=$(( (today_epoch - latest_epoch) / 86400 ))
-                if [ "$days_diff" -le 4 ]; then
-                    trend="✅ 近期有增长 (${days_diff}天前)"
-                else
-                    trend="⚠️ 最近写入较早 (${days_diff}天前)，可能停滞"
-                fi
+            days_diff=$(( (today_epoch - $(printf "%.0f" "$latest_ts")) / 86400 ))
+            if [ "$days_diff" -le 4 ]; then
+                trend="✅ 近期有 session 写入 (${days_diff}天前)"
+            else
+                trend="⚠️ 最近 session 较早 (${days_diff}天前)，可能停滞"
             fi
         fi
+        # 提取最近 session 日期用于报错信息
+        latest_write=$(echo "$session_data" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+if d['sessions']:
+    ts = d['sessions'][0]['ended_at']
+    from datetime import datetime, timezone, timedelta
+    cst = timezone(timedelta(hours=8))
+    print(datetime.fromtimestamp(ts, tz=cst).strftime('%Y-%m-%d %H:%M'))
+else:
+    print('no sessions')
+" 2>/dev/null || echo "unknown")
     fi
 fi
 
