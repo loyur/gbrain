@@ -666,6 +666,8 @@ assert str(c) in VALID_CONFS, f"Bad confidence: {c}"
 | **跨行 flow mapping** | `provenance: {"long_key": "val", ...}` 跨多行 | ruamel round-trip 正常保留；safe_load 可能因行内未闭合引号报错。用 `typ='safe'` 读，round-trip 写 |
 | **0.95 数值类型** | `status: published` frontmatter 中 `confidence: 0.95` | ruamel 解析为 float，写入后仍是 `0.95`（YAML 合法），比较时 `str(0.95) != "0.95"` 需注意 |
 | **双 frontmatter 产生重复 status** | 如 body 中有第二个 `status: stub`，round-trip 写入后 body 会追加一个 `status: draft` | 无法通过本流程避免——事先 grep 排除有双 frontmatter 的文件 |
+| **YAML 损坏 276 文件分布（2026-07-04 全量扫描）** | 168 simple key / 89 block scalar / 13 quoted scalar / 4 alias / 2 block mapping | 根因：`_dump_yaml_item` 用 `json.dumps()` 写 dict 值。见 `references/frontmatter-json-dumps-root-cause-2026-07-04.md` |
+| **引号风格不对齐（3,226 页面统计）** | `status`: bare=198, quoted=1,741; `confidence`: bare=191, quoted=1,740 | 批量归一化时统一赋 bare 值（`published` / `draft` / `archive` 等不加引号）。YAML 语义等价但 `grep` 搜索需注意双风格 |
 
 ### 参考
 
@@ -692,7 +694,40 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
 - **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
 - **compiled state coverage < 20%** — `finance/state/compiled_state_finance.json` only tracks ~946 sources out of 5000+ raws. Most files recompile via mtime check. Deleting compiled file without clearing state may still skip recompile if state entry exists with matching content hash.
-- **🚨 `cross_references` YAML corruption in stock_merge.py** — `stock_merge.py` writes `cross_references` as a dict with list values using YAML flow-mapping style (e.g. `cross_references: {"related_topics": [...], "same_sector": [...]}`). When these lists get very long (50+ entries), the YAML serializer can produce **corrupted output** — list items appear as literal strings inside the flow mapping (e.g. `"PCB\"], \"same_sector\": \"[\\\"000001.SZ-平安银行\\\"`) instead of proper YAML arrays. This breaks ALL YAML parsing for lines below that field. Affected files like `300059.SZ-东方财富.md` have their frontmatter truncated. Diagnosis: `grep -rn 'cross_references.*\\\\"' <domain>/` to find broken files. Fix: either (a) switch `cross_references` to block-sequence format (indented lists, no flow-mapping) in the stock_merge YAML dumper, or (b) post-process with ruamel.yaml round-trip to force block-style for long sequences. <span>2026-07-04 audit found at least 4 corrupted files in `个股分析/`.</span>
+- **🚨 `cross_references` YAML corruption — root cause is `_shared.py::_dump_yaml_item()`** — The bug is NOT in stock_merge.py per se. `_shared.py::_dump_yaml_item()` (line 200) uses `json.dumps(value, ensure_ascii=False, sort_keys=True)` for **all dict values** in frontmatter (both `cross_references` and `provenance`). This produces JSON-style inline strings like:
+  ```
+  provenance: {"compiled_at": "2026-06-23T21:21:27+00:00", "final_compile": "llm", ...
+    "llm_attempts": [...], ...
+  ```
+  When the JSON line wraps across multiple lines (natural in editors + pipelines), YAML's parser interprets the continuation lines as a block scalar until it hits a line starting at column 1 (like `<!-- AUTO-GENERATED...`) — which triggers "while scanning a simple key" error. The bug manifests in ALL dict-type frontmatter fields, not just `cross_references`.
+
+  **Fix** (`_shared.py`, 2026-07-04): Replace `json.dumps()` with `_yaml_dump_flow()` using `ruamel.yaml YAML(typ='safe', default_flow_style=True)` to produce genuine YAML flow mapping. Compared to JSON output:
+  - JSON: `{"key": "val", "list": ["a", "b"]}` → fragile to line wrapping, escapes `"` differently
+  - YAML flow: `{key: val, list: [a, b]}` → valid YAML, parsable even when wrapped
+
+  **Diagnosis**: 276 files have YAML-broken frontmatter from this bug (168 "simple key", 89 "block scalar", 13 "quoted scalar", 4 "alias", 2 "block mapping"). The 168 simple-key failures are all caused by `provenance: {json}` being multi-line, with the body's `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` at column 1 triggering the simple-key parse error. Run:
+  ```bash
+  grep -rn 'provenance: {' macwiki/ | grep -P '.\n' | head
+  ```
+  To confirm multi-line provenance JSON.
+
+  **Fix verification**: After patching `_dump_yaml_item`, re-run the broken file scanner:
+  ```python
+  import pathlib, yaml
+  bad = []
+  for f in pathlib.Path('$MACWIKI').rglob('*.md'):
+      if 'index.md' in f.name or 'log.md' in f.name: continue
+      try:
+          content = f.read_text()
+          parts = content.split('---', 2)
+          if len(parts) < 3: continue
+          yaml.safe_load(parts[1])
+      except yaml.YAMLError:
+          bad.append(str(f))
+  print(f'Remaining broken: {len(bad)}')
+  ```
+
+  See `references/frontmatter-json-dumps-root-cause-2026-07-04.md` for full scan breakdown.
 - **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
 - **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**  
   1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`  
@@ -732,7 +767,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   ```
 - **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
 - **⚠️ gbrain `put_page` 可覆盖编译管线输出** — 外部的 gbrain `put_page` 调用（如 `capture-cli`）会覆盖每日信息汇总编译管道写入的文件。2026-06-30 实际发生：晚间编译成功产出 23KB，但随后 `capture-cli` 在 00:17 导入时覆盖为 1.5KB 空壳。空内容保护（commit `4bae0afd`）只能防范**编译脚本自身**产出空内容，**无法防范非编译写入**（如 gbrain `put_page`）。如果 compiled 页面突然变空，检查 frontmatter 的 `captured_at` 和 `source` — 若显示 gbrain/capture-cli 来源，说明覆盖来自外部。详见 `references/gbrain-put-page-overwrite-2026-07-01.md`。
-- **⚠️ `_run_structure_audit` 是死代码 — daily_info_compile 无 LLM 审阅收尾** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但无人调用。`main_batched` 流程最后一步是 `preserve_append_sections()`（纯 Python 脚本内容拼接），不经 LLM 审阅即落地。如果收到关于模板漂移/内容质量的问题，审计未生效是首要排查方向。重新挂入需要派朱雀出方案修改 `main_batched` 流程。
+- **⚠️ `_run_structure_audit` 跑在错误的时间点 — daily_info_compile 无写入前 LLM 审阅** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码——`daily_info_daily_cron.py` 实际存在于 `~/.hermes/scripts/daily_info_daily_cron.py`（原分析误称已不存在），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地。需要将审计调入 `atomic_write_text()` 之前才能发挥阻断作用。
 - **⚠️ 每日信息汇总体积超标** — `每日信息汇总/` 下 compiled 页面常远超过 50KB 上限。2026-07-04 审计实测：`2026-06-28.md` = 534KB，`2026-06-29.md` = 176KB，`2026-07-03.md` = 295KB。14 个文件中 5 个超过 100KB。单页太大导致 LLM 读取时 token 耗尽（AI 编译目的受损）。根本原因：每日累计追加（`preserve_append_sections`）未设体积门禁，交易日数据堆积不触发自动分片。需要`daily_info_compile` 加 `--max-page-bytes` 参数，超限时自动拆为早间/午间/晚间或按日分页。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
 - **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
@@ -783,9 +818,9 @@ Even after the SYSTEM_PROMPT was fixed (rule 6: "不要输出板块归类"), act
 - B) Replace `preserve_append_sections()` with `_run_structure_audit()` → auto-clean approach: audit flags forbidden sections, a deterministic clean step removes them
 - C) Short-term: manually purge all `板块归类` and `Manual Notes` from existing daily info pages, then deploy fix A to prevent re-entry.
 
-## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-02 确认死代码)
+## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-04 朱雀验证纠正)
 
-`_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但 **当前未被任何生产流程调用**。grep 全项目仅有单元测试引用它，无 cron/编排/main_batched 流程调用它。原编排载体 `daily_info_daily_cron.py` 已不存在于磁盘。
+`_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码。`daily_info_daily_cron.py` 实际存在于 `~/.hermes/scripts/daily_info_daily_cron.py`（原分析误称\"已不存在于磁盘\"），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地——效果上等价于没有有效审计。
 
 **`main_batched` 流程（当前 daily_info_compile 主力入口）无 LLM 审阅环节：**
 

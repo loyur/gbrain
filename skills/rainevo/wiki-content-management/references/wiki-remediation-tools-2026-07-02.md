@@ -6,25 +6,46 @@
 
 **路径**: `~/.hermes/scripts/rainevo_reading/fix_wikilinks.py`
 
-修复 macwiki 下已编译 .md 文件中的断裂 wikilink（指向不存在的 raw 路径等）。
-
-### 使用方法
-
-```bash
-# dry-run（默认模式，只输出修改计划不修改文件）
-python3 ~/.hermes/scripts/rainevo_reading/fix_wikilinks.py
-
-# 实际执行（备份原文件，加 .bak.wikilink 后缀）
-python3 ~/.hermes/scripts/rainevo_reading/fix_wikilinks.py --apply
-```
+修复 macwiki 下已编译 .md 文件中的断裂 wikilink（指向不存在的 raw 路径或跨仓库断裂链接）。
 
 ### 修复规则
 
-1. 扫描 `[[domain/raw/xxx]]` 格式的 wikilink
-2. 如果 `macwiki/domain/xxx.md` 存在 → 改写为 `[[domain/xxx|xxx]]`
-3. 如果不存在 → 删除 wikilink 标记，保留纯文本（链接文字）
+1. 扫描 `[[domain/raw/xxx]]` / `[[macraw/xxx]]` / 指向不存在页面的 wikilink
+2. 如果 `macwiki/domain/xxx.md` 存在 → 改写为 `[[domain/xxx|xxx]]`（修复）
+3. 如果不存在 → 删除 wikilink 标记，保留纯文本（链接文字）（drop）
 
-### 2026-07-02 实测结果
+### ⚠️ 重要：脚本接口说明
+
+| 意图 | 命令 | 说明 |
+|------|------|------|
+| **dry-run（预览）** | `python3 fix_wikilinks.py` | **无参数就是 dry-run**，`--dry-run` 不是有效参数 |
+| **执行修复** | `python3 fix_wikilinks.py --apply` | 实际修改文件 |
+| 白名单跳过 | `python3 fix_wikilinks.py --whitelist file1.md,file2.md` | 保护特定文件不改 |
+| 单文件处理 | `python3 fix_wikilinks.py --file path/rel/to/macwiki` | 调试/局部修复 |
+
+### 执行工作流
+
+每次使用遵循四步流程：
+
+```bash
+# Step 1: 确认 Python 版本（脚本要求 3.10+）
+python3 --version  # macOS 默认 3.9，需用 python3.11
+
+# Step 2: dry-run 预览修改计划
+python3.11 scripts/rainevo_reading/fix_wikilinks.py
+# 输出含每个文件的逐行修改明细 + 汇总统计
+
+# Step 3: 执行修复
+python3.11 scripts/rainevo_reading/fix_wikilinks.py --apply
+
+# Step 4: 验证——再次 dry-run 确认断裂链接数为 0
+python3.11 scripts/rainevo_reading/fix_wikilinks.py
+# 应输出 "没有发现断裂 wikilink！"
+```
+
+### 实测结果
+
+#### 2026-07-02 首次全量修复
 
 | 指标 | 数值 |
 |------|------|
@@ -34,11 +55,37 @@ python3 ~/.hermes/scripts/rainevo_reading/fix_wikilinks.py --apply
 | 修复为正常链接 | 5,578 |
 | 保留为纯文本 | 3,872 |
 
+#### 2026-07-04 增量修复（新增 compiled 文件中的断裂链接）
+
+| 指标 | 数值 |
+|------|------|
+| 扫描文件数 | 3,773（+180） |
+| 含断裂链接的文件 | 299 |
+| 找到的断裂链接 | 781 |
+| 修复为正常链接 | 9（`ai/raw/...` → `ai/...`，目标文件存在） |
+| 保留为纯文本 | 772（多数为 `finance/raw/...` 和 `macraw/...`） |
+| 二次验证 | 0 残留断裂链接 ✅ |
+
+### 典型断裂链接分布
+
+| 模式 | 目标是否可修复 | 说明 |
+|------|-------------|------|
+| `[[finance/raw/每日信息汇总/xxx.md]]` | ❌ 大部分 drop | raw 源文件在 macraw 仓库，macwiki 中无 compiled 对应文件 |
+| `[[finance/raw/宏观研究/xxx.md]]` | ❌ 大部分 drop | 同上 |
+| `[[finance/raw/AI算力/xxx.md]]` | ❌ 大部分 drop | 同上 |
+| `[[ai/raw/hermes-session/2026-06-11/xxx]]` | ❌ drop | hermes session 日志未编译到 macwiki |
+| `[[ai/raw/经验沉淀/xxx]]` | ❌ drop | raw 经验结晶文件未在 ai/ 下有 compiled 副本 |
+| `[[ai/raw/AI技术与模型/xxx]]` | ✅ 可修复 | 目标 compiled 文件存在（如 `ai/AI技术与模型/xxx`） |
+| `[[macraw/reading/xxx]]` | ❌ drop | macraw 阅读 raw 未编译到 reading/ |
+
 ### 注意事项
 
-- 备份文件后缀 `.bak.wikilink`，单次全量修复后可按需清理
-- 支持白名单（不修改某些文件）
-- macwiki 路径硬编码默认值，可通过脚本内变量调整
+- **Python 版本**：脚本使用 `str | None` 语法（PEP 604，Python 3.10+）。macOS 默认 Python 3.9 会报 `TypeError`。必须用 `python3.11` 或更高版本。
+- **备份文件**：每次 `--apply` 会在同目录创建 `.bak.wikilink` 备份（每个修改文件一个）。300 个文件产生 300 个备份。可按需批量清理：`find ~/.hermes/skills/rainevo/memory/macwiki -name '*.bak.wikilink' -type f -delete`
+- **扫描耗时**：3773 文件扫描约 2 分钟（取决于文件大小和链接密度）
+- **不涉及 git**：macwiki 在 `.gitignore` 中排除，修改后无需 git add/commit
+- **支持白名单**：通过 `--whitelist` 跳过特定文件
+- **macwiki 路径**：硬编码默认值 `~/.hermes/skills/rainevo/memory/macwiki/`，可通过 `--macwiki` 覆盖
 
 ## finance_manifest.py — 多域 manifest 生成（已改造）
 
