@@ -1008,7 +1008,15 @@ def _compile_domain_with_plan(
         is_peak and peak_behavior != "normal",
         compile_config,
     )
-    stock_index = _stock_raw_groups(all_raw_files, target_root, autosave_index=not dry_run)
+    # DOMAIN GUARD (2026-07-03): stock 编译仅对 finance 域生效。此前所有域都进
+    # _stock_raw_groups，会把 ai/reading raw 里偶现的股票代码（如 ai raw title 里的
+    # "retail-sentiment-a-share-1210.sh" 被误读为 1210.SH）当成个股，在 ai/reading 域下
+    # 创建 `个股分析/` 非法目录（不在 allow-list）。非 finance 域直接置空 stock_index，
+    # 既避免误编译，也阻止向 wiki_raw_stock_index_finance.json 写入跨域污染 key。
+    if config.domain == "finance":
+        stock_index = _stock_raw_groups(all_raw_files, target_root, autosave_index=not dry_run)
+    else:
+        stock_index = {}
     compiled_items: list[dict[str, Any]] = []
     failed_items: list[dict[str, Any]] = []
 
@@ -1035,7 +1043,9 @@ def _compile_domain_with_plan(
             consumed.add(id(job))
             continue
 
-        stock_code = _stock_group_key(raw_path, target_root)
+        # DOMAIN GUARD (2026-07-03): 与上方 stock_index 构建对称——非 finance 域不查
+        # stock_code，确保 ai/reading 的 raw 永不进入 stock 编译 unit。
+        stock_code = _stock_group_key(raw_path, target_root) if config.domain == "finance" else ""
         stock_group = stock_index.get(stock_code or "", []) if stock_code else []
         if stock_group:
             # Aggregate every pending job whose raw_path is in this stock group.

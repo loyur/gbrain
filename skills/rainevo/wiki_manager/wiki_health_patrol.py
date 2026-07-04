@@ -329,6 +329,21 @@ def rule_r3_category_matches_dir(domains: list[str]) -> RuleResult:
     )
 
 
+def _strip_raw_segment(path: Path) -> Path:
+    """Dual Vault 布局漂移修复：去掉路径里的 `raw/` 段。
+
+    旧架构 raw 在 `<domain>/raw/<板块>/x.md`，新 Dual Vault 架构 raw 在
+    `macraw/<domain>/<板块>/x.md`（`raw/` 段被板块名替代）。compiled frontmatter
+    里残留的 raw_ref 仍带 `raw/` 段，导致 macraw 候选全 miss（假阳性）。
+    去掉 `raw/` 段后才能命中 macraw 实际布局。无 `raw/` 段则原样返回。
+    """
+    parts = path.parts
+    if "raw" in parts:
+        idx = parts.index("raw")
+        return Path(*parts[:idx], *parts[idx + 1:])
+    return path
+
+
 def _resolve_raw_ref(raw_ref: str, ctx: "_ConsistencyCtx") -> tuple[bool, str]:
     """解析 raw_ref 是否存在，返回 (exists, how)。
 
@@ -344,11 +359,14 @@ def _resolve_raw_ref(raw_ref: str, ctx: "_ConsistencyCtx") -> tuple[bool, str]:
     if path.is_absolute():
         return False, "missing"
     ref_str = str(path)
-    # macraw 实际布局候选
+    stripped = _strip_raw_segment(path)
+    # macraw 实际布局候选：原路径 + 去 raw/ 段 + basename
     candidates = [
         RAW_ROOT / path,
+        RAW_ROOT / stripped,
         RAW_ROOT / path.name,
         RAW_ROOT.parent / "macraw" / path,
+        RAW_ROOT.parent / "macraw" / stripped,
     ]
     if any(c.exists() for c in candidates):
         return True, "macraw"
@@ -358,8 +376,10 @@ def _resolve_raw_ref(raw_ref: str, ctx: "_ConsistencyCtx") -> tuple[bool, str]:
         if seg in ref_str:
             aliased = ref_str.replace(seg, f"raw/{real}/")
             aliased_path = Path(aliased)
+            aliased_stripped = _strip_raw_segment(aliased_path)
             alias_candidates = [
                 RAW_ROOT / aliased_path,
+                RAW_ROOT / aliased_stripped,
                 RAW_ROOT / aliased_path.name,
             ]
             if any(c.exists() for c in alias_candidates):
