@@ -297,9 +297,43 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
 | L2 中等执行 | 青龙 `qinglong` | 直派执行 |
 | L3 困难执行（青龙调用 zcode/高级模型 CLI） | 青龙 `qinglong` | 执行 |
 | L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案 |
-| Wiki 提炼、编译、索引、健康度、巡检、入库 | 玄武 `xuanwu` | 直派 |
+| Wiki 提炼、编译、索引、健康度、巡检、入库、巡查、审计 | 玄武 `xuanwu` | 直派 |
 | 问题审查、风险排查、疑难验证 | 白虎 `baihu` | 审查 |
-| 定时任务创建、修改、查询、运行记录 | 按 `rules/routing.md` | cron |
+
+### ⚠️ Pitfall：玄武 token 消耗豁免
+
+**现象**：Wiki 巡查/审计/健康度检查等任务，大象倾向用 no_agent shell 脚本（零 token 成本），而不是派玄武（消耗 LLM token）。
+
+**主公 2026-07-04 纠正**："要用玄武，玄武本身工作就是处理 wiki，不要怕消耗玄武 token。"
+
+**规则**：
+- 玄武的职责就是处理 wiki，包括巡查、审计、编译、索引、健康度检查
+- **不要为了省 token 把 wiki 工作转到 no_agent 脚本**——玄武的 LLM 判断力正是 wiki 内容质量的核心保障
+- token 消耗是 wiki 维护的正常运营成本，不是异常
+- 需要控制 token 时：缩短 patrol brief（只给关键检查项），让玄武聚焦可判断部分
+
+**反例信号**：主公纠正"XXX 本身工作就是做 wiki，不要怕消耗 token"；设计 wiki 巡检方案时本能选 no_agent 脚本而非派玄武。
+
+### 玄武 dispatch 模式（每日 wiki 巡检/巡查）
+
+用于每日定时巡检 macwiki 健康度、玄武出报告的场景。先写 patrol brief 到文件，再由 cron wrapper 脚本派到玄武：
+
+```bash
+# cron wrapper 脚本（no_agent=true）
+cd ~/.hermes
+source .env
+hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)" --yolo
+```
+
+**要点**：
+- patrol brief 定义检查项（索引一致性/时间戳/raw 积压/log 异常等）
+- 玄武执行后输出报告到 stdout（cron 自动投递）
+- 成功静默：一切正常只输出"一切正常 ✅"；发现问题输出完整报告
+- 每日两次（09:00/21:00）是标准调度
+- **cron wrapper 脚本必须** `source ~/.hermes/.env` 确保 API key 可用
+
+**macwiki 巡检案例**（详见 `references/macwiki-patrol-pattern-2026-07-04.md`）：
+- 文件：`scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
 
 白虎只接审查/排查/疑难验证与 L1 简单执行。审查中发现问题可以顺手修复并走 review gate；大象已知 bug、已知配置改、已知 patch 不派白虎审查，按难度派白虎（L1 执行）/青龙。
 

@@ -585,13 +585,23 @@ grep -E '\|.*失败' {ai,finance}/log.md
 
 ### §7 每日自动巡检（Daily Cron Patrol）
 
-当主公要求「配置 macwiki 每日自动巡检」时，按 `references/daily-patrol-scheme.md` 执行。该方案设计为 cron‑驱动、no_agent shell 脚本、成功静默的巡检体系，包括：
-- **10 项检查清单**：索引一致性、孤立页面、frontmatter 关键字段、时间戳新鲜度、个股分析活跃度、raw 积压、空板块、总规模趋势、log 异常、macraw/macwiki 跨仓库一致性
-- **分级告警阈值**：每项检查明确定义 ✅/⚠️/❌ 条件
-- **执行架构**：纯 shell 脚本（find/grep/stat/wc，无 LLM 调用），~20 秒完成，零 token 成本
-- **成功静默**：脚本 exit 0 + 无 stdout = cron 不投递；仅异常时才输出 report markdown
-- **状态管理**：`~/.hermes/state/macwiki_patrol/` 存放基线文件和环比数据
-- **调度**：`hermes --profile xuanwu cron add --no-agent`，早晚各一次（09:00/21:00 工作日）
+当主公要求「配置 macwiki 每日自动巡检」时，按以下方案执行。
+
+#### 执行架构：双模式可选
+
+macwiki 巡检有两种执行模式：
+
+| 模式 | 方式 | Token 成本 | 输出质量 | 适合场景 |
+|------|------|-----------|----------|----------|
+| **A：Agent 模式 ⭐ 推荐** | `hermes --profile xuanwu chat -q "<brief>"` | 有（玄武 LLM 推理） | 结构化报告 + 分析判断 | **日常巡检首选**—玄武处理 wiki 是其本职 |
+| **B：no_agent 脚本模式** | 纯 shell 脚本（find/grep/stat） | 零 | 原始数据/指标 | 极简检查、资源受限场景 |
+
+> **⚡ 2026-07-04 主公确认偏好**：「要用玄武，玄武本身工作就是处理 wiki，不要怕消耗玄武 token。」
+
+#### 调度
+- cron：`macwiki-patrol-morning` (09:00) + `macwiki-patrol-evening` (21:00)
+- wrapper：`scripts/cron/macwiki_patrol_dispatch.sh` → 派玄武
+- 成功静默：exit 0 + 无 stdout = 不推送；仅异常推送
 
 ### ⚠️ Pitfall — 个股分析统计含子目录
 
