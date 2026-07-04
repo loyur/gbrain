@@ -44,12 +44,23 @@ python3 scripts/perplexity_search.py \
 
 ### Step 3: 保存 raw 到 macraw/reading/
 
-构造 slug：`macraw/reading/reading-perplexity-{书名拼音或英文slug}-{YYYY-MM-DD}`
+> ⚠️ **路径铁律**：gbrain 的 `put_page` 以源目录（`macwiki/`）为根，slug `macraw/...` 会写入 `macwiki/macraw/...`（错误路径）。raw 内容必须直接写入文件系统。
+>
+> 正确做法 — 直接写文件到 `macraw/`（不走 gbrain）：
+> ```bash
+> MACRAW=~/.hermes/skills/rainevo/memory/macraw
+> cat > "$MACRAW/reading/reading-perplexity-{slug}-{date}.md" << 'EOF'
+> ---
+> type: raw
+> title: ...
+> ---
+> ...内容...
+> EOF
+> ```
 
-用 `mcp_rainevo_put_page` 保存原始稿，type=raw，包含：
-- Perplexity 的完整回答
-- 来源引用
-- 书籍元信息（书名、作者、豆瓣评分）
+构造文件名：`reading-perplexity-{书名拼音或英文slug}-{YYYY-MM-DD}.md`
+
+保存到：`~/.hermes/skills/rainevo/memory/macraw/reading/`（文件系统直接写入，不走 gbrain）
 
 ### Step 4: 编译到 macwiki/reading/
 
@@ -61,7 +72,9 @@ python3 scripts/perplexity_search.py \
 - `跨分类随机`
 - `个人成长`
 
-用 `mcp_rainevo_put_page` 创建编译页，slug：`macwiki/reading/{分类}/reading-perplexity-{书名slug}-{YYYY-MM-DD}`
+用 `mcp_rainevo_put_page` 创建编译页，slug 不要加 `macwiki/` 前缀（gbrain 源目录已是 `macwiki/`，加前缀会写嵌套）：
+- ✅ `reading/人文历史/reading-perplexity-{书名slug}-{YYYY-MM-DD}`
+- ❌ ~~`macwiki/reading/人文历史/...`~~（会产生 `macwiki/macwiki/...` 嵌套）
 
 编译页 type=compiled，结构：
 ```
@@ -90,7 +103,7 @@ python3 scripts/perplexity_search.py \
 2-3 条。
 
 ## 参考来源
-- Perplexity 搜索结果原文：[[macraw/reading/原slug]]
+- Perplexity 搜索结果原文：`~/.hermes/skills/rainevo/memory/macraw/reading/reading-perplexity-{slug}-{date}.md`（文件系统路径，不在 gbrain）
 ```
 
 ### 通知规则（全局政策）
