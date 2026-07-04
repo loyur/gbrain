@@ -6,6 +6,10 @@ fallback_model:
   provider: opencode-go
   model: kimi-k2.7-code
   max_tokens: 384000
+  fallback_model:
+    provider: deepseek
+    model: deepseek-v4-flash
+    max_tokens: 384000
 agent:
   coding_context: focus
   disabled_toolsets:

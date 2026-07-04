@@ -1,10 +1,15 @@
 model:
-  default: deepseek-v4-flash
-  max_tokens: 32768
-  provider: opencode-go
-fallback_model:
+  default: glm-5-turbo
+  max_tokens: 131072
   provider: zai
-  model: glm-4.7
+fallback_model:
+  provider: opencode-go
+  model: deepseek-v4-flash
+  max_tokens: 32768
+  fallback_model:
+    provider: deepseek
+    model: deepseek-v4-flash
+    max_tokens: 32768
 agent:
   reasoning_effort: high
   coding_context: 'off'
