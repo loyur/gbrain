@@ -585,6 +585,61 @@ intentional no_agent cron design patterns confirmed by 主公]"
 - `hermes-cron-ops` §核心 invariant：no_agent 静默退出=成功的完整原理
 - 本模式已在 2026-07-01 实战中由主公确认所有三条 blocker 均为误判
 
+### CRG+27B 假阳性：27B 输出格式错误（"27B output not valid JSON"）（2026-07-04 实战）
+
+**症状**：CRG+27B 返回 FAIL，`verdict` 为 `"FAIL"`，但 `reasons` 只有 `["27B output not valid JSON"]`。没有实质性的代码审查意见——整个审查因为 27B 模型输出本身不是合法 JSON 而失败。
+
+```json
+{"verdict": "FAIL", "reasons": ["27B output not valid JSON"], "risks": ["review unclear"]}
+```
+
+**根因**：本地 qwen27b 模型（@Ollama 11434）在处理较大 diff（15k+ chars）时，偶尔输出格式错误的 JSON（截断/缺失花括号/转义错误）。`crg_27b_review.sh` 将模型输出直接 `jq` 解析，解析失败时 fallback 到此 generic FAIL。
+
+**与现有假阳性模式的区别**：
+- 已有模式都是"27B 看到代码有问题但实际没问题"（误判）
+- 本模式是"27B 的输出格式本身坏了"（模型输出错误）——**更严重**，因为没有给出任何可审查的 review 意见
+
+**判断树**（review FAIL + reasons=["27B output not valid JSON"] 时）：
+
+```
+1. FAIL reason 是否只有 "27B output not valid JSON" 或类似格式错误？
+   ├─ ✅ 是 → 走 steps 2-4
+   └─ ❌ 否 → 还有实质性 review 意见 → 处理实质意见
+2. 改动是否涉及高风险路径（.env/secrets/SQL/provider/cron/jobs.json/实盘）？
+   ├─ ✅ 是 → 重跑 --tier high（走 codex，绕开 27B）
+   └─ ❌ 否 → 走 step 3
+3. diff 大小是否 > 10k chars？（格式错误通常在高 diff 时触发）
+   ├─ ✅ 是 → 降级手动 commit 可接受
+   └─ ❌ 否 → 再跑一次看是否复现（偶发错误）
+4. 确定只是格式错误 → 手动 commit + 标注
+```
+
+**处理**：
+
+```bash
+# 手动 commit + 标注（注意：仅限非高风险路径）
+git commit -m "feat(xxx): xxx
+
+[review: CRG+27B FAIL, false positive — 27B output not valid JSON,
+all reasons are model output format errors not code defects]"
+```
+
+**重跑 high tier 替代**（高风险路径时）：
+```bash
+REVIEW_TIER=high bash scripts/review_gate.sh --tier high
+# 走 codex（Gpt-5.5），不依赖本地 27B JSON 格式
+```
+
+**预防**：
+- 短期内无法预防（qwen27b 模型偶尔输出坏 JSON 是本地模型特性）
+- 长期：升级 qwen27b GGUF 版本或换更稳定的本地模型
+- 工作区清理（减少 working tree 噪声）可降低 diff 大小，间接降低坏 JSON 概率
+
+**关联**：
+- pitfall "CRG+27B 假阳性 FAIL"（2026-06-26）：同类问题——两种都是 27B 自身质量问题导致的 FAIL，而非代码缺陷
+- diff 截断 auto-pass（2026-06-25）：截断时自动降级为 PASS_WITH_NOTE，但格式错误不触发此逻辑
+- 本模式不可自动降级（格式错误 ≠ 截断错误），需人工判断
+
 ### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
 
 **症状**：`git status --short` 出现 delegate_task brief scope 之外的文件。

@@ -1,11 +1,13 @@
 ---
 name: auto-evolution
-version: 0.2.0
+version: 0.3.0
 description: |
   Daily auto-evolution workflow using Zhuque for research,
   autoresearch for bounded experiments, the local 27B model tier,
   and the unified review gate before landing.
 changelog: |
+  0.3.0 (2026-07-04): Phase 3 自动闭环 — 候选池注册脚本 + auto-crystallize +
+    每周自我审计 cron + 中文摘要汇总 cron
   0.2.0 (2026-07-04): Phase 1 安全重构 — pitfalls/ 外迁（22 条 pitfall → 9 个独立文件）
     reference 精简（删除 5 个过时文件，合并 2 个精华到现存文件）
     SKILL.md 合约层重构（1351 行 → ~300 行）
@@ -33,7 +35,7 @@ path_classification:
 
 ## Contract（必读）
 
-- **版本**：0.2.0（2026-07-04 Phase 1 安全重构 — pitfalls/ 外迁 + reference 精简 + SKILL.md 合约层重构）
+- **版本**：0.3.0（2026-07-04 Phase 3 自动闭环 — 候选池注册 + auto-crystallize + 每周审计 + 中文摘要汇总）
 - **触发**：每日 cron 任务 `自动进化任务`；或 manual_single/manual_multi_round 由大象触发
 - **Main session 职责**：只准备 Brief 和 summary；不修改业务文件。Zhuque 负责日常研究 brief。
 - **落地门禁**：`scripts/review_gate.sh --uncommitted`。medium-high risk 用 `REVIEW_TIER=high`。每 landing 需 fresh verification + review gate。
@@ -92,6 +94,7 @@ path_classification:
 | Trace Schema | `references/trace-schema.md` |
 | Anti-Patterns（全量） | `references/anti-patterns.md` |
 | 候选池工作流 | `references/candidate-pool-workflow.md` |
+| Phase 3 自动闭环 | `references/phase3-auto-close.md` |
 | Dispatcher 退路 | `references/dispatcher-fallback-manual-delegate.md` |
 | 27B Broken Pipe | `references/27b-broken-pipe-delegate-path.md` |
 | 27B Mixed Commit 规避 | `references/27b-mixed-commit-avoidance.md` |
@@ -251,10 +254,10 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 
 ## 已知系统 Gap
 
-详见朱雀研究报告（`/tmp/auto_evolution_optimization_report.md`）。核心 gap：
+详见朱雀研究报告（`/tmp/auto_evolution_optimization_report.md`）。核心 gap 与当前状态：
 
-- **Gap A**：候选池无自动 replenish 机制。池空 >= 3 天→标记 `need_zhuque_replenish`
-- **Gap B**：Dispatcher 实现（轻量 cron wrapper）与 skill 描述（完整 auto-evolution 代理）有差距。Dispatcher 不做三段评测/idempotency guard/Patch Loop preflight
+- **Gap A**（候选池无自动 replenish 机制）→ **Phase 3 部分关闭**：`scripts/register_candidates.py` 已提供标准化注册接口 + 去重 + index.md 自动更新；但自动 replenish（朱雀研究产出→自动调用 register_candidates）尚未闭环。池空 >= 3 天→标记 `need_zhuque_replenish`
+- **Gap B**（Dispatcher 实现与 skill 描述差距）→ **Phase 3 部分关闭**：dispatcher 收口时自动触发 crystallize（success/blocked/no_change）；但 dispatcher 仍不做三段评测/idempotency guard/Patch Loop preflight
 
 ## References
 
@@ -285,4 +288,5 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 - `references/model-tiers.md` — 模型分层说明
 - `references/autoresearch-commands.md` — autoresearch 命令面
 - `references/deli-autoresearch-phase1-stale-tracking.md` — stale tracking + auto-pivot
+- `references/phase3-auto-close.md` — Phase 3 自动闭环（候选池注册/crystallize/审计/摘要）
 

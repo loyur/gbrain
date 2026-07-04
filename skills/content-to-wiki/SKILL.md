@@ -99,6 +99,10 @@ triggers:
 ```
 mcp_rainevo_put_page(slug="macraw/{标识}-{date}", content="...")
 ```
+> ⚠️ **gbrain 路径陷阱**：gbrain source 指向 `macwiki/`，slug `macraw/...` 会写入 `macwiki/macraw/...`（嵌套）。put_page 的 DB 记录正确但文件偏离。验证：`ls ~/.hermes/skills/rainevo/memory/macwiki/macraw/{标识}-{date}.md 2>/dev/null && echo '⚠️ 路径嵌套' || echo '✅ 不在 macwiki 内'`
+>
+> 如需确保 raw 落在独立 `macraw/` 目录，改用文件系统直接写入（见注意事项 #9）。
+
 frontmatter 格式：
 ```yaml
 ---
@@ -209,3 +213,8 @@ tags: [标签1, 标签2]
 6. **compiled 页格式一致性**：参照上方 compiled 模板，保持 frontmatter（domain、category、provenance）统一格式
 
 7. **delegate_task 路径陷阱**：用 `delegate_task` 派工编译时，子代理可能写入 `~/macwiki/` 而非正确的 `~/.hermes/skills/rainevo/memory/macwiki/`。**预防**：在 context 中显式写全绝对路径
+
+8. **⚠️ gbrain `put_page` 路径嵌套（P0）**：gbrain 的 defaut source 指向 `macwiki/` 目录。使用 `put_page(slug="macraw/...")` 时，DB 记录正确但文件系统落盘在 `macwiki/macraw/...`（嵌套）。使独立 `macraw/` 目录下的文件无法通过 Obsidian 或文件系统访问。**修复**：
+   - 对 raw 内容：改用文件系统直接写入 `~/.hermes/skills/rainevo/memory/macraw/{标识}-{date}.md`
+   - 对 compiled 内容：slug 不要加 `macwiki/` 前缀（直接用 `reading/xxx` 而非 `macwiki/reading/xxx`），因为 gbrain source 已是 macwiki
+   - **验证**：`ls ~/.hermes/skills/rainevo/memory/macwiki/macraw/ 2>/dev/null && echo '⚠️ 有非法目录' || echo '✅ 无嵌套'`
