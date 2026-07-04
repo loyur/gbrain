@@ -1,7 +1,7 @@
 model:
   default: deepseek-v4-flash
   max_tokens: 32768
-  provider: deepseek
+  provider: opencode-go
 fallback_model:
   provider: zai
   model: glm-4.7

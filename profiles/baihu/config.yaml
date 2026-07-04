@@ -1,10 +1,10 @@
 model:
-  default: deepseek-v4-flash
-  max_tokens: 131072
-  provider: opencode-go
+  default: qwen27b
+  max_tokens: 32768
+  provider: ollama
 fallback_model:
-  provider: deepseek
-  model: deepseek-v4-flash
+  provider: opencode-go
+  model: kimi-k2.7-code
   max_tokens: 384000
 agent:
   coding_context: focus
