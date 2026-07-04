@@ -414,7 +414,7 @@ def generate_report(
                     sig = " **"
                 lines.append(f"| {p}日 | {c['n']} | {corr_str}{sig} | {pval_str} |")
             lines.append("")
-            lines.append("*\* p<0.05, \*\* p<0.01*")
+            lines.append(r"*\* p<0.05, \*\* p<0.01*")
         lines.append("")
 
     lines.append("---")
