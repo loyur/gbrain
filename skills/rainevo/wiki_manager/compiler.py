@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import random
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -1314,15 +1315,20 @@ def _compile_domain_with_plan(
         compiled_files=_compiled_files(compiled_items),
         failed_files=_failed_files(failed_items),
     )
-    hot_result = maybe_update_hot_index_after_compile(
-        domain=config.domain,
-        target_root=target_root,
-        canonical_compiled_dir=config.compiled_dir,
-        dry_run=dry_run,
-        compiled_items=compiled_items,
-        run_report=_report,
-        compile_trigger="batch",
-    )
+    try:
+        hot_result = maybe_update_hot_index_after_compile(
+            domain=config.domain,
+            target_root=target_root,
+            canonical_compiled_dir=config.compiled_dir,
+            dry_run=dry_run,
+            compiled_items=compiled_items,
+            run_report=_report,
+            compile_trigger="batch",
+        )
+    except Exception as exc:
+        # index/log 更新失败不应让已完成的编译成果丢失（SIGKILL/OOM 后保持 stale 待下次刷新）
+        print(f"[compiler] WARN: index/log refresh failed: {exc}", file=sys.stderr)
+        hot_result = None
     if hot_result:
         result["hot_index"] = hot_result
 
@@ -1935,15 +1941,20 @@ def compile_domain(
         compiled_files=_compiled_files(compiled_items),
         failed_files=_failed_files(failed_items),
     )
-    hot_result = maybe_update_hot_index_after_compile(
-        domain=config.domain,
-        target_root=target_root,
-        canonical_compiled_dir=config.compiled_dir,
-        dry_run=dry_run,
-        compiled_items=compiled_items,
-        run_report=_report,
-        compile_trigger="batch",
-    )
+    try:
+        hot_result = maybe_update_hot_index_after_compile(
+            domain=config.domain,
+            target_root=target_root,
+            canonical_compiled_dir=config.compiled_dir,
+            dry_run=dry_run,
+            compiled_items=compiled_items,
+            run_report=_report,
+            compile_trigger="batch",
+        )
+    except Exception as exc:
+        # index/log 更新失败不应让已完成的编译成果丢失（SIGKILL/OOM 后保持 stale 待下次刷新）
+        print(f"[compiler] WARN: index/log refresh failed: {exc}", file=sys.stderr)
+        hot_result = None
     if hot_result:
         result["hot_index"] = hot_result
 

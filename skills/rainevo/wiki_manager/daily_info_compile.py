@@ -35,6 +35,29 @@ _CANDIDATE_PAGE_ROOTS = [
 DEFAULT_PAGE_ROOT = next((p for p in _CANDIDATE_PAGE_ROOTS if p.exists()), _CANDIDATE_PAGE_ROOTS[0])
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
 
+
+def _refresh_finance_index_after_compile(target_date: str, compiled_items: list[dict]) -> None:
+    """编译完成后刷新 finance 域 index.md/log.md。
+
+    daily_info_compile 写入 canonical 目录 macwiki/finance/每日信息汇总/，
+    但历史上从不刷新域根 index.md/log.md，导致目录索引长期 stale。
+    此处惰性调用 update_hot_index.update_domain 统一刷新；失败不阻断编译
+    （index 更新是编译的后置附带动作，不应让它的失败吃掉编译成果）。
+    """
+    try:
+        from skills.rainevo.wiki_manager.update_hot_index import update_domain
+        update_domain(
+            "finance",
+            dry_run=False,
+            compiled_items=compiled_items,
+            compile_trigger="daily_info_compile",
+        )
+        print(f"[daily_info_compile] refreshed finance index/log after {target_date}", file=sys.stderr)
+    except Exception as exc:
+        # index 更新失败不应让已完成的编译成果丢失
+        print(f"[daily_info_compile] WARN: index/log refresh failed: {exc}", file=sys.stderr)
+
+
 # ── source key normalization ───────────────────────────────────────────────
 
 SOURCE_ALIASES: dict[str, str] = {
@@ -1237,6 +1260,14 @@ def main_batched(args: argparse.Namespace) -> int:
         "raw_page_path": str(raw_stage_path),
     }
     print(json.dumps(report, ensure_ascii=False))
+
+    # 编译成功且非 dry_run：刷新 finance 域 index.md/log.md（修复历史 stale 问题）
+    if final_body is not None and not args.dry_run:
+        _refresh_finance_index_after_compile(
+            target_date,
+            compiled_items=[{"compiled": str(page_path)}],
+        )
+
     return 0 if final_body is not None else 1
 
 
@@ -1707,4 +1738,12 @@ def main(argv: list[str] | None = None) -> int:
         "raw_page_path": str(raw_page_path),
     }
     print(json.dumps(report, ensure_ascii=False))
+
+    # 编译成功且非 dry_run：刷新 finance 域 index.md/log.md（修复历史 stale 问题）
+    if not args.dry_run:
+        _refresh_finance_index_after_compile(
+            target_date,
+            compiled_items=[{"compiled": str(page_path)}],
+        )
+
     return 0

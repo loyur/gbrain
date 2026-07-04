@@ -397,15 +397,20 @@ def update_domain(
     print(f"[WRITE] {index_path} (via build_indexes)")
 
     # 记录当次编译到 log.md（wiki 库进化历史）
+    # 注意：build_indexes() 会把 log.md 重写成空模板，因此必须调用 _write_log()
+    # 来恢复历史编译记录（取最近 9 条 + 当前条目，全量重写，有界不膨胀）。
+    # 即使本次没有新 run_report（如 recompile_promote），也要用磁盘历史重写 log，
+    # 否则 log.md 会停留在 build_indexes 写入的空模板，造成编译历史丢失。
     recent_entry: dict | None = None
     if run_report is not None:
         report_dict = run_report.to_dict()
         report_dict["trigger"] = compile_trigger
         report_dict["compiled_items"] = compiled_items or []
         recent_entry = report_dict
-    if recent_entry and not dry_run:
-        all_reports = [recent_entry]
-        all_reports.extend(_load_recent_reports(domain, limit=9))
+    if not dry_run:
+        all_reports = _load_recent_reports(domain, limit=9)
+        if recent_entry:
+            all_reports = [recent_entry] + all_reports
         _write_log(domain, all_reports)
 
     return 1
