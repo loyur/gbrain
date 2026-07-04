@@ -688,9 +688,11 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **review_gate flags intentional behavior changes as regression** — document rationale and override when verified correct
 - **`compile_config.py` dataclass default 与 `_shared.py` fallback 必须一致** — quality gate 默认模式在两处定义：`compile_config.py:123` 的 dataclass 默认和 `_shared.py:get_quality_gate_mode()` 的 fallback。历史上曾不一致（dataclass 是 `"hard"` 但 fallback 是 `"shadow"`），commit `8eb42f63` + `eb57f71` 已统一为 `"hard"`。切换 gate 模式时**必须同时检查两处** + `_shared.py` 的 docstring，避免再次漂移。
 - **`compile` command cannot target specific stocks** — it scans ALL raw files in the domain (~7 min for 5000+ finance raws), then compiles only those needing recompilation. `--limit` truncates after scan, not before. To force recompile specific stocks: delete their compiled files + clear compiled state entries, then run full `compile`.
+- **🚨 `notify-review` contract drift** — `maintenance.py:notify_review()` outputs `path`, `updated`, `stale_days` but consumers read non-existent `title` and `days_since_review` fields, silently outputting `?`. Diagnosis: check consumer's JSON key expectation vs `maintenance.py:308-314` output dict keys. Fix: either add `title` to `notify_review()` output (extract from frontmatter or filename), or update the consumer to use `path` + derive title from filename. 2026-07-04 audit confirmed the drift was live for 3+ days unnoticed.
 - **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
 - **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
 - **compiled state coverage < 20%** — `finance/state/compiled_state_finance.json` only tracks ~946 sources out of 5000+ raws. Most files recompile via mtime check. Deleting compiled file without clearing state may still skip recompile if state entry exists with matching content hash.
+- **🚨 `cross_references` YAML corruption in stock_merge.py** — `stock_merge.py` writes `cross_references` as a dict with list values using YAML flow-mapping style (e.g. `cross_references: {"related_topics": [...], "same_sector": [...]}`). When these lists get very long (50+ entries), the YAML serializer can produce **corrupted output** — list items appear as literal strings inside the flow mapping (e.g. `"PCB\"], \"same_sector\": \"[\\\"000001.SZ-平安银行\\\"`) instead of proper YAML arrays. This breaks ALL YAML parsing for lines below that field. Affected files like `300059.SZ-东方财富.md` have their frontmatter truncated. Diagnosis: `grep -rn 'cross_references.*\\\\"' <domain>/` to find broken files. Fix: either (a) switch `cross_references` to block-sequence format (indented lists, no flow-mapping) in the stock_merge YAML dumper, or (b) post-process with ruamel.yaml round-trip to force block-style for long sequences. <span>2026-07-04 audit found at least 4 corrupted files in `个股分析/`.</span>
 - **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
 - **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**  
   1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`  
@@ -731,6 +733,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
 - **⚠️ gbrain `put_page` 可覆盖编译管线输出** — 外部的 gbrain `put_page` 调用（如 `capture-cli`）会覆盖每日信息汇总编译管道写入的文件。2026-06-30 实际发生：晚间编译成功产出 23KB，但随后 `capture-cli` 在 00:17 导入时覆盖为 1.5KB 空壳。空内容保护（commit `4bae0afd`）只能防范**编译脚本自身**产出空内容，**无法防范非编译写入**（如 gbrain `put_page`）。如果 compiled 页面突然变空，检查 frontmatter 的 `captured_at` 和 `source` — 若显示 gbrain/capture-cli 来源，说明覆盖来自外部。详见 `references/gbrain-put-page-overwrite-2026-07-01.md`。
 - **⚠️ `_run_structure_audit` 是死代码 — daily_info_compile 无 LLM 审阅收尾** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但无人调用。`main_batched` 流程最后一步是 `preserve_append_sections()`（纯 Python 脚本内容拼接），不经 LLM 审阅即落地。如果收到关于模板漂移/内容质量的问题，审计未生效是首要排查方向。重新挂入需要派朱雀出方案修改 `main_batched` 流程。
+- **⚠️ 每日信息汇总体积超标** — `每日信息汇总/` 下 compiled 页面常远超过 50KB 上限。2026-07-04 审计实测：`2026-06-28.md` = 534KB，`2026-06-29.md` = 176KB，`2026-07-03.md` = 295KB。14 个文件中 5 个超过 100KB。单页太大导致 LLM 读取时 token 耗尽（AI 编译目的受损）。根本原因：每日累计追加（`preserve_append_sections`）未设体积门禁，交易日数据堆积不触发自动分片。需要`daily_info_compile` 加 `--max-page-bytes` 参数，超限时自动拆为早间/午间/晚间或按日分页。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
 - **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
 - **`fix_wikilinks.py` 需要 Python 3.10+** — 该脚本使用 `str | None` 语法（PEP 604，Python 3.10+），macOS 系统默认 Python 3.9 会报 `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`。运行时必须用 `python3.11` 或更高版本。检查：`python3 --version` 确认 >= 3.10，否则用 `python3.11 fix_wikilinks.py`。
@@ -761,9 +764,26 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 
 See `references/daily-info-template-drift-2026-06-15.md` for the full case study.
 
-## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-02 确认死代码)
+### 🔄 `板块归类` lifecycle contamination (2026-07-04 finding)
 
-### ⚠️ 当前状态：`_run_structure_audit` 是死代码
+Even after the SYSTEM_PROMPT was fixed (rule 6: "不要输出板块归类"), actual compiled pages **still contain forbidden sections**. Audit of `2026-07-04.md`: every one of its 7 topical sections has a `### N.4 板块归类` subsection. This is NOT an LLM compliance failure — it's a **pipeline lifecycle issue**:
+
+1. The SYSTEM_PROMPT forbids `板块归类` in the LLM output
+2. The LLM correctly omits it during `compile_shard() + reduce_final_batches()`
+3. But `preserve_append_sections()` re-appends old content from the **previous day's** compiled page (including its `板块归类` subsections)
+4. On the next compile cycle, those re-appended sections become part of the base content that `preserve_append_sections` finds and re-preserves again
+5. Escalation: `2026-07-03.md` has **14 `Manual Notes`** and **13 `AUTO-END` markers** — indicating repeated `preserve_append_sections` over many compile cycles
+
+**Root cause**: `preserve_append_sections()` operates by preserving content after END markers and PRESERVED_APPEND_HEADINGS, but has **no filter** to strip known-forbidden section headers (`板块归类`, `免责声明`, etc.) from the preserved content. Once a forbidden section enters the preserved zone, it self-perpetuates across compile cycles.
+
+**Diagnosis**: `grep -c '板块归类' finance/每日信息汇总/*.md` to measure contamination. `grep 'Manual Notes'` to measure preserved-section duplication.
+
+**Fix paths**:
+- A) Add a forbidden-section filter to `preserve_append_sections()` — strip `## 板块归类` / `### N.4 板块归类` / `免责声明` before writing back
+- B) Replace `preserve_append_sections()` with `_run_structure_audit()` → auto-clean approach: audit flags forbidden sections, a deterministic clean step removes them
+- C) Short-term: manually purge all `板块归类` and `Manual Notes` from existing daily info pages, then deploy fix A to prevent re-entry.
+
+## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-02 确认死代码)
 
 `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`，但 **当前未被任何生产流程调用**。grep 全项目仅有单元测试引用它，无 cron/编排/main_batched 流程调用它。原编排载体 `daily_info_daily_cron.py` 已不存在于磁盘。
 
