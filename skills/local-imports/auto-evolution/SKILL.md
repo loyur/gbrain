@@ -104,7 +104,6 @@ path_classification:
 | Autoresearch 命令 | `references/autoresearch-commands.md` |
 | Dispatcher 空内容修复 | `references/dispatcher-empty-content-impl-2026-06-27.md` |
 | Cron False Green 加固 | `references/cron-false-green-hardening.md` |
-| 结构审计 (2026-07-04) | `references/skill-structural-health-audit-2026-07-04.md` |
 | Stale Tracking | `references/deli-autoresearch-phase1-stale-tracking.md` |
 
 ## Path Classification
@@ -252,7 +251,7 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 
 ## 已知系统 Gap
 
-详见 `references/skill-structural-health-audit-2026-07-04.md` 的完整分析。核心 gap：
+详见朱雀研究报告（`/tmp/auto_evolution_optimization_report.md`）。核心 gap：
 
 - **Gap A**：候选池无自动 replenish 机制。池空 >= 3 天→标记 `need_zhuque_replenish`
 - **Gap B**：Dispatcher 实现（轻量 cron wrapper）与 skill 描述（完整 auto-evolution 代理）有差距。Dispatcher 不做三段评测/idempotency guard/Patch Loop preflight
@@ -286,4 +285,4 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 - `references/model-tiers.md` — 模型分层说明
 - `references/autoresearch-commands.md` — autoresearch 命令面
 - `references/deli-autoresearch-phase1-stale-tracking.md` — stale tracking + auto-pivot
-- `references/skill-structural-health-audit-2026-07-04.md` — 2026-07-04 结构审计
+
