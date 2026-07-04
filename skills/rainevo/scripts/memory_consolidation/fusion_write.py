@@ -760,6 +760,28 @@ def _slugify_rainevo_component(value: str, fallback: str = "memory") -> str:
     return slug[:96].strip("-") or fallback
 
 
+def _conclusion_task_slug(task: str) -> str:
+    """为 conclusion 文件名生成可读、限长的 task slug。
+
+    区别于通用 _slugify_rainevo_component：
+    - 保留中文（commit message 主题常含中文）
+    - 剥离 commit 噪声前缀（auto:/feat:/fix:/scripts/cron/... 路径）
+    - 限长 40 字符，避免文件名过长不可读
+    """
+    raw = str(task or "").strip()
+    # 剥离 commit 类型/路径噪声前缀
+    raw = re.sub(r"^(auto\s*[:：]\s*)?(feat|fix|chore|docs|refactor|test)\s*[\(（][^)）]*[\)）]\s*[:：]\s*", "", raw)
+    raw = re.sub(r"^(auto\s*[:：]\s*)?", "", raw)
+    raw = re.sub(r"^(scripts|skills|config|rules)/+", "", raw)
+    raw = re.sub(r"^cron/no_agent/+", "", raw)
+    raw = re.sub(r"\.(sh|py|md|yaml|yml)$", "", raw.strip())
+    # slugify：保留中英文+数字，其余转 -
+    slug = re.sub(r"[^\w\u4e00-\u9fff]+", "-", raw, flags=re.UNICODE).strip("-")
+    slug = re.sub(r"-{2,}", "-", slug)
+    return slug[:40].strip("-") or "task"
+
+
+
 def _rainevo_slug_for_memory(source_memory_id: str, text: str) -> str:
     """Stable page slug for one fused memory unit."""
     base = _slugify_rainevo_component(source_memory_id, "memory")
@@ -1065,7 +1087,7 @@ def _write_conclusion_to_macraw(entry: Dict[str, Any], text: str, smid: str) -> 
     """
     task = str(entry.get("task") or "unknown-task").strip()
     date_str = str(entry.get("date") or datetime.now(timezone(timedelta(hours=8))).date().isoformat()).strip()
-    task_slug = _slugify_rainevo_component(task, "task")
+    task_slug = _conclusion_task_slug(task)
 
     _CONCLUSION_MACRAW_DIR.mkdir(parents=True, exist_ok=True)
     filename = f"conclusion-{date_str}-{task_slug}.md"

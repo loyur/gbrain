@@ -209,6 +209,9 @@ hermes --profile xuanwu cron add \
 ## 关键设计决策
 
 **为什么用 no_agent shell 脚本而非 hermes chat：**
+
+> ⚠️ **本节设计已被超越**：主公 2026-07-04 纠正为用玄武 agent 执行（见 `skills/devops/hermes-routing-brain/references/macwiki-patrol-pattern-2026-07-04.md` "关键纠正"段）。当前实际落地的巡查派玄武 via `scripts/cron/macwiki_patrol_dispatch.sh`，本节"no_agent shell 脚本"方案保留作历史参考与阈值权威源。
+
 - 全部 10 项检查都是文件系统操作（find/grep/stat/wc），无需 LLM 理解或判断
 - no_agent 脚本 20s 完成，零 token 成本
 - 天然「成功静默」：exit 0 + 无 stdout = cron 不投递

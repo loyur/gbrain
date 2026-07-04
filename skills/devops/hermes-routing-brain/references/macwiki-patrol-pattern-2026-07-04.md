@@ -9,7 +9,7 @@
 ## 步骤
 
 1. **朱雀研究方案** — dispatch 朱雀 via `delegate_task` 产出巡查项清单、告警阈值、报告模板
-2. **写玄武 patrol brief** — 写入 `/tmp/macwiki_patrol_brief_for_xuanwu.md`，包含 P0-P4 检查项
+2. **写玄武 patrol brief** — 写入 `/tmp/macwiki_patrol_brief_for_xuanwu.md`，包含 P0-P5 检查项
 3. **创建 cron** — 两条 no_agent cron job 通过 wrapper 脚本 dispatch 玄武
 4. **cron wrapper 脚本** — 调用 `hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)" --yolo`
 
@@ -33,7 +33,7 @@
 ### 玄武 patrol brief
 - `/tmp/macwiki_patrol_brief_for_xuanwu.md`
 
-## 巡查项（P0-P4）
+## 巡查项（P0-P5）
 
 | 优先级 | 检查项 | 方式 |
 |--------|--------|------|
@@ -42,6 +42,7 @@
 | P2 | raw 积压 — macraw 未编译内容 | 目录对比 |
 | P3 | log 异常 — fail/error/blocked | `grep` |
 | P4 | 空板块检查 | 声明 0 篇的板块 |
+| P5 | 文件名规范化（写操作） | 调用 `scripts/wiki_filename_normalize.py --apply` 清理不可读命名，白名单排除时序目录 |
 
 ## 报告策略
 

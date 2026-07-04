@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -172,11 +173,38 @@ def safe_text(text: str, max_len: int = 500) -> str:
     return text
 
 
+# UUID / timestamp-like session ids that carry no readable topic
+_UUIDISH_RE = re.compile(r"^[0-9a-f]{6,}|^\d{8}_\d{6,}|^\d{14,}")
+
+
+def _derive_topic(session: SessionInfo) -> str:
+    """Pick a human-readable topic for the session.
+
+    Order: title (if meaningful) → first_user_msg首句 → assistant_summary首句 → session_id。
+    避免直接拿 UUID/timestamp 当标题，导致文件名不可读。
+    """
+    title = (session.title or "").strip()
+    if title and not _UUIDISH_RE.match(title):
+        return title
+    # title 为空或 UUID-like：从首条用户消息提取首句作为主题
+    for candidate in (session.first_user_msg, session.assistant_summary):
+        candidate = (candidate or "").strip()
+        if not candidate:
+            continue
+        # 去掉 markdown/指令噪声，取首个自然句
+        first_sentence = re.split(r"[。\n！？!?]", candidate, 1)[0].strip()
+        first_sentence = re.sub(r"^[/\-*#\s]+", "", first_sentence)  # 去行首 markdown 标记
+        if len(first_sentence) >= 4:
+            return first_sentence[:60]
+    return title or session.session_id
+
+
 def render_page(session: SessionInfo, batch_ts: str) -> str:
     """Render a single session as a hermes-session markdown page."""
     date_str = ts_to_date(session.ended_at)
     slug_date = date_str.replace("-", "")
-    safe_title = session.title.replace("/", "-").replace(" ", "_")[:60] or f"Session_{slug_date}"
+    topic = _derive_topic(session)
+    safe_title = topic.replace("/", "-").replace(" ", "_")[:60] or f"Session_{slug_date}"
     slug = f"ai/raw/hermes-session/{date_str}/{slug_date}_{safe_title}"
 
     source_display = session.source or "unknown"
@@ -186,7 +214,7 @@ def render_page(session: SessionInfo, batch_ts: str) -> str:
 
     lines = [
         "---",
-        f'title: \"Session Archive {date_str} — {safe_text(session.title or session.session_id, 80)}\"',
+        f'title: \"Session Archive {date_str} — {safe_text(topic, 80)}\"',
         'type: "hermes-session"',
         'domain: "ai"',
         'category: "记忆系统"',
