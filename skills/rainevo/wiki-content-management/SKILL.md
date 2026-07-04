@@ -548,6 +548,129 @@ macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模
 
 详见 `references/wiki-remediation-tools-2026-07-02.md`。
 
+## Bulk Frontmatter Normalization / Repair
+
+当需要扫描整个 macwiki（或某域）批量统一 frontmatter 字段（status、confidence、tags、type 等）时，走以下**多阶段归一化流程**。
+
+### 适用场景
+
+- 引入新的 status 三态体系（`published` / `draft` / `archive`）后需全量迁移
+- 某字段出现多种异体（如 confidence 混用 `"medium"`、`0.95`、`high` 无引号）
+- 批量补充缺失字段（frontmatter 有 `---` 但缺少 `status` / `confidence` / `tags`）
+- 修复因管线升级导致的前端元数据不一致
+
+### ⚠️ 核心规则
+
+1. **用 ruamel.yaml（round-trip）解析/写回，不用 regex 乱改 frontmatter。** 正则 `s/^status:.*/status: published/gm` 在 flow-mapping 行内写法（`provenance: {... }` 等大键值对象）上会误伤。ruamel 的 round-trip 模式保留注释、缩进、引号风格。
+2. **多阶段策略**：dry-run（只统计不写）→ live（批量归一化）→ verification（随机抽样 20-50 篇验证）→ second-pass（修复残留非标值）。
+3. **保留 skip list**：日期日志文件（`ai/自动进化/YYYY-MM-DD.md`）、`log.md`、明确声明无 frontmatter 的模板文件，不碰。
+4. **数值 confidence 处理**：YAML 中 `0.95` 是 float，`"0.95"` 是 str。统一用 `str(conf_val)` 比较，否则 0.95 与 "0.95" 被判定为不同值导致重复写入。
+
+### 步骤
+
+#### Phase 1: 扫描 + 统计
+
+遍历所有 `.md` 文件，提取 frontmatter 段（`---...---`），用 `ruamel.yaml.YAML(typ='safe')` 加载为 dict。按 domain（ai/finance/reading）和字段值分类计数。
+
+```python
+from ruamel.yaml import YAML
+yaml = YAML(typ='safe')
+data = yaml.load(fm_text)  # → dict
+```
+
+**关键跟踪指标：**
+
+| 指标 | 含义 |
+|------|------|
+| 无 frontmatter 文件 | 不以 `---` 开头，或只有开头没有闭合 `---` |
+| 缺 status/confidence 键 | frontmatter 存在但缺少相应字段（管线自动生成但未补全） |
+| 非标值 | 不在允许集合内的 status/confidence 值 |
+| 解析失败 | Body 中 `<!--` 注释被 ruamel 误解析为 YAML simple key |
+
+#### Phase 2: 定义映射表 — dry-run 确认范围
+
+用 dry-run 模式跑一次，输出 delta 统计。主公确认再进 live。
+
+**典型 status 映射（2026-07-04 实战经验）：**
+
+| 原值 | 映射目标 | 说明 |
+|------|---------|------|
+| `published` / `verified` | `published` | 已发布 |
+| `active` | `published` | 活跃内容等价已发布 |
+| `archived` | `archive` | 旧版命名 |
+| `superseded` / `stale` | `archive` | 已被替代或过时 |
+| `raw` / `unprocessed` / `needs_review` | `draft` | 未完成/待处理 |
+| `compiled` | `published` | 编译产物视为已发布 |
+| `"待分析"` / `"已定根因"` | `draft` | 中文状态归类草稿 |
+| MISSING（无此键） | `draft` | 缺字段默认草稿 |
+
+**典型 confidence 映射：**
+
+| 原值 | 映射目标 | 条件 |
+|------|---------|------|
+| `"high"` / `high` (bare) | `"high"` | 已正确 |
+| `"medium"` / `medium` (bare) | `"medium"` | 已正确（缺省值） |
+| `"low"` / `low` (bare) | `"low"` | 已正确 |
+| `0.95` (float) | `"high"` | ≥0.95 |
+| `0.8`–`0.94` (float) | `"medium"` | |
+| `< 0.8` (float) | `"low"` | |
+| MISSING（无此键） | `"medium"` | 默认 |
+
+#### Phase 3: 运行 live 归一化
+
+用 ruamel round-trip 模式保留格式：
+
+```python
+from ruamel.yaml import YAML
+from io import StringIO
+
+yaml = YAML()
+yaml.preserve_quotes = True
+yaml.indent(mapping=2, sequence=4, offset=2)
+
+data = yaml.load(fm_text)
+data['status'] = new_status
+data['confidence'] = new_confidence
+
+buf = StringIO()
+buf.write('---\n')
+yaml.dump(data, buf)
+new_fm = buf.getvalue()
+```
+
+**关于 preserve_quotes**：设 `True` 会保持原值引号风格（`"published"` vs `published` 在 YAML 语义等价但 grep 显示不同）。不介意差异就保持 True；想统一引号风格则设为 False。
+
+#### Phase 4: Verification
+
+随机抽样 20–50 篇（`random.seed` 固定保证重复性），逐篇解析验证：
+
+```python
+VALID_STATUSES = {'published', 'draft', 'archive'}
+VALID_CONFS = {'high', 'medium', 'low'}
+s = data.get('status')
+c = data.get('confidence')
+assert str(s) in VALID_STATUSES, f"Bad status: {s}"
+assert str(c) in VALID_CONFS, f"Bad confidence: {c}"
+```
+
+#### Phase 5: Second-pass
+
+修复残留非标值（如 `stub`、`todo` 等未在第一轮覆盖的边缘值）。同时检查 body 中是否有 `--- type: entity status: stub ---` 嵌入式双重 frontmatter（预存数据问题，报告但不归本流程修复）。
+
+### 边缘案例库（2026-07-04 实战记录）
+
+| 场景 | 表现 | 处理 |
+|------|------|------|
+| **双重 frontmatter** | body 内含 `--- type: entity status: stub ---`，ruamel 只解析第一个 `---...---` | 需手动删除 body 中的第二个 frontmatter 块 |
+| **HTML 注释干扰 YAML** | body 以 `<!-- AUTO-GENERATED...` 开头，ruamel 误认为 simple key | 13/3758 ≈ 0.3% 文件不可解析。退出 ruamel，用 `re.split(r'\n---\n', content, maxsplit=1)` 手动切分 |
+| **跨行 flow mapping** | `provenance: {"long_key": "val", ...}` 跨多行 | ruamel round-trip 正常保留；safe_load 可能因行内未闭合引号报错。用 `typ='safe'` 读，round-trip 写 |
+| **0.95 数值类型** | `status: published` frontmatter 中 `confidence: 0.95` | ruamel 解析为 float，写入后仍是 `0.95`（YAML 合法），比较时 `str(0.95) != "0.95"` 需注意 |
+| **双 frontmatter 产生重复 status** | 如 body 中有第二个 `status: stub`，round-trip 写入后 body 会追加一个 `status: draft` | 无法通过本流程避免——事先 grep 排除有双 frontmatter 的文件 |
+
+### 参考
+
+- `references/frontmatter-bulk-normalization.md` — 实战记录（映射表、脚本模板、边界案例、3758 文件扫描结果）
+
 ## Manual Compiled Page Write (when put_page isn't available)
 
 When an agent must write a compiled wiki page but lacks `put_page` MCP access (e.g. only `skill_manage`/`skill_view`/`skills_list` tools are available), the canonical path is the macwiki vault filesystem. The full procedure, frontmatter format, and fallback flow are documented in `references/manual-compiled-page-write.md`.
