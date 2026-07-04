@@ -55,6 +55,17 @@ triggers:
   - "列一下今天"
   - "cron 修复"
   - "cron 全量"
+  - "profile 模型不可用"
+  - "model unavailable"
+  - "provider error"
+  - "API key error"
+  - "401 Invalid API Key"
+  - "401 AuthError"
+  - "402 Insufficient balance"
+  - "429 Rate limit"
+  - "排查 profile provider 问题"
+  - "opencode-go 401"
+  - "opencode-go 不可用"
 brain_first: false
 ---
 
@@ -1082,6 +1093,8 @@ fallback_model:
 - 改 `~/.hermes/config.yaml` providers 段 → **走** review gate + commit（这是主仓库 tracked）
 
 ## 4b. Profile 配置管理
+
+> 当 profile 模型不可用（401/402/429/timeout），见 `references/profile-model-diagnostics.md` 系统化排查流程。
 
 ### 关键约束：profiles 在 gitignore 中
 
