@@ -186,6 +186,23 @@ def dump_markdown(frontmatter: dict[str, Any], body: str) -> str:
     return "\n".join(lines) + body_text + ("" if body_text.endswith("\n") else "\n")
 
 
+def _yaml_dump_flow(value: Any) -> str:
+    """Serialize a value as YAML flow-style (for inline use)."""
+    try:
+        from ruamel.yaml import YAML
+        yaml = YAML(typ="safe")
+        yaml.default_flow_style = True
+        yaml.width = 4096
+        import io
+        buf = io.StringIO()
+        yaml.dump(value, buf)
+        return buf.getvalue().strip()
+    except ImportError:
+        import yaml as pyyaml
+        return pyyaml.dump(value, default_flow_style=True, allow_unicode=True,
+                           width=4096).strip()
+
+
 def _dump_yaml_item(key: str, value: Any) -> list[str]:
     if isinstance(value, list):
         if not value:
@@ -197,12 +214,12 @@ def _dump_yaml_item(key: str, value: Any) -> list[str]:
     if isinstance(value, dict):
         if not value:
             return [f"{key}: {{}}"]
-        dumped = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        dumped = _yaml_dump_flow(value)
         return [f"{key}: {dumped}"]
     if isinstance(value, (int, float)):
         return [f"{key}: {value}"]
     if value is None:
-        return [f"{key}: null"]
+        return [f"{key}: "]
     return [f"{key}: {json.dumps(str(value), ensure_ascii=False)}"]
 
 
