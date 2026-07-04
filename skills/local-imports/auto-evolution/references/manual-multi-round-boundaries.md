@@ -65,3 +65,24 @@ This forces the agent to surface the cap rather than silently losing rounds.
 - `references/glm-5.2-heredoc-blindspot.md` — discovered in the same incident
 - `references/review-gate-outage-playbook.md` — 5-step recovery playbook also from this incident
 - `~/.hermes/reports/agent_artifacts/2026-06-19/trace_01.json` (Round 01 governance exception)
+### Preflight 精华（合并自 manual-multi-round-preflight.md，已下线）
+
+#### Trace 命名冲突 Preflight
+
+当天 ~/.hermes/reports/agent_artifacts/<TODAY>/ 已存在 trace_*.json 时（通常是 daily_cron 5:00 已写），manual_multi_round 直接写 trace_01..trace_05 会覆盖数据。标准流程：
+
+```bash
+TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+ls -la ~/.hermes/reports/agent_artifacts/${TODAY}/
+mkdir -p ~/.hermes/reports/agent_artifacts/${TODAY}/daily_cron_$(TZ=Asia/Shanghai date +%H%M%S)
+mv ~/.hermes/reports/agent_artifacts/${TODAY}/trace_*.json ~/.hermes/reports/agent_artifacts/${TODAY}/daily_cron_*/ 2>/dev/null
+```
+
+#### Review Gate 健康检查 Preflight
+
+在 manual_multi_round 第一轮前，先确认双 reviewer（GLM + Codex）实际可用：
+
+- GLM: `bash scripts/glm_review.sh --paths tests/empty_test.py 2>&1 | head -5`
+- Codex: `env -u CODEX_API_KEY codex doctor` 确认 websocket connected
+
+任一 reviewer 不可用 → 按 review-gate-outage-playbook.md 升级决策，不得让 27B self-decide 跳过。

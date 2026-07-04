@@ -133,3 +133,20 @@ cat ~/.hermes/skills/rainevo/memory/MacClaw/ai/compiled/自动进化/$(TZ=Asia/S
 4. **目标去重**：多轮时需在上轮 context 中标记已做目标，避免重复。
 5. **dispatcher 超时 ≠ qingshe 失败**：先检查 trace/commit 证据再决定重跑。2026-06-18 实战：dispatcher 两次 600s 超时，但 qingshe 实际完成了 4 轮优化（4 commit）。见 §证据链检查。
 6. **禁止 marker-only 判 SIGKILL**（硬规则）：0 字节 `.start` marker 不是 SIGKILL 的充分证据——`: > "$RUN_MARKER"` 本来就创建 0 字节文件。判 SIGKILL 必须满足三者之一：(a) cron output 明确 rc -9/137；(b) launchd 日志中 hermes/qingshe/auto_evolution `exited due to SIGKILL`；(c) status timeout + qpid dead + 无 trace/commit。dispatcher 自 2026-06-20 起写 `${RUN_ID}.status.json` runtime artifact，应优先读 status phase 链做存活判定。
+
+## 历史参考（合并自 2026-06-13-tool-gap-fallback.md，已下线）
+
+以下保留精华：
+
+### Write-then-readback 模式
+
+在 tool-gap 模式（无 delegate_task/terminal）中，write_file + read_file 必须在同一 turn 执行。2026-06-13/14 的 wiki record 虽然报告成功但文件在 disk 找不到——write_file 返回值不可单独信任。
+
+### Path classification trap（wiki 路径两种根歧义）
+
+skills/rainevo/memory/MacClaw/ai/compiled/自动进化/YYYY-MM-DD.md 如果从 hermes-agent/ 源 repo 根判断而非 .hermes 根判断，会被错误地 git tracked 并 commit。2026-06-11/12 两天 wiki record 被 commited in 3d36729 就是此 trap 触发。
+
+### 对 dispatcher fallback 的增强
+
+- Tool-gap 会话（2026-06-13/14/15 三次连续 blocked）：当当前会话缺少至少一个执行工具（delegate_task/terminal/cronjob/Kanban），必须走 write-only 模式：出 Brief、写 wiki（blocked）、跳过执行。不要伪造 dispatch。
+- 2026-06-15 rainevo MCP 自动恢复 → 6/13 bugfix candidate（HTTP 401）自然溶解。lesson：tool-gap 中也先 probe 可用的子系统（mcp_rainevo_whoami 是低成本 1-call 检查）再下结论。
