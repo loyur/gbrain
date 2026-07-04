@@ -51,6 +51,148 @@ EOF
     log "Stale state written: stale_count=${STALE_COUNT}, stale_since=${STALE_SINCE}"
 }
 
+# --- Pool empty state file path ---
+POOL_EMPTY_STATE_FILE="$HOME/.hermes/reports/agent_artifacts/pool_empty_state.json"
+
+# --- Candidate pool empty detection ---
+# Returns 0 (empty) or 1 (has candidates).
+# Checks candidates.json in BRIEF_DIR; tracks empty_since date.
+check_candidate_pool_empty() {
+    local pool_file="$BRIEF_DIR/candidates.json"
+
+    # If candidates.json exists with non-empty array, pool is not empty
+    if [[ -f "$pool_file" ]]; then
+        local pool_size
+        pool_size=$(python3 -c "
+import json, sys
+try:
+    with open(sys.argv[1]) as f:
+        data = json.load(f)
+    if isinstance(data, list):
+        print(len(data))
+    elif isinstance(data, dict) and 'candidates' in data:
+        print(len(data['candidates']))
+    else:
+        print(0)
+except Exception:
+    print(-1)
+" "$pool_file" 2>/dev/null || echo "-1")
+        if [[ "$pool_size" -gt 0 ]]; then
+            log "Candidate pool has $pool_size candidate(s) — not empty"
+            return 1
+        fi
+        if [[ "$pool_size" -eq 0 ]]; then
+            log "Candidate pool file exists but empty (0 candidates)"
+            return 0
+        fi
+    fi
+
+    log "Candidate pool file missing at ${pool_file} — treating as empty"
+    return 0
+}
+
+# --- Write skip trace for skipped dispatch ---
+write_skip_trace() {
+    local ts reason
+    ts=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+    reason="${1:-候选池空 + 无待修错误}"
+    local trace_file="${BRIEF_DIR}/trace_${TRACE_NUM}.json"
+    cat > "$trace_file" << TRACE_END
+{
+  "trace_num": "${TRACE_NUM}",
+  "run_id": "skipped_${TODAY}",
+  "ts": "${ts}",
+  "mode": "daily_cron",
+  "outcome": "skipped",
+  "reason": "${reason}",
+  "pool_empty": true,
+  "stale_count": ${STALE_COUNT:-0},
+  "raw_log": "",
+  "stage": "pre_dispatch_check",
+  "source_changes": null,
+  "source_commits": null,
+  "no_commit_reason": "skipped by dispatcher",
+  "verification": null,
+  "source_gate": null
+}
+TRACE_END
+    log "Skip trace written: ${trace_file}"
+}
+
+# --- Check recent traces for pending bugfix (last 3 days) ---
+# Returns 0 if there are pending errors in recent traces.
+check_pending_bugfix() {
+    local i dir
+    for i in 0 1 2; do
+        dir="$HOME/.hermes/reports/agent_artifacts/$(TZ=Asia/Shanghai date -v-${i}d +%Y-%m-%d 2>/dev/null || date -d "-${i} days" +%Y-%m-%d 2>/dev/null)"
+        if [[ -d "$dir" ]]; then
+            local error_traces
+            error_traces=$(find "$dir" -name 'trace_*.json' -type f -exec grep -l '"outcome": *"blocked"' {} \; 2>/dev/null | head -1)
+            if [[ -n "$error_traces" ]]; then
+                log "Pending bugfix found in trace: ${error_traces}"
+                return 0
+            fi
+        fi
+    done
+    log "No pending bugfix traces found in last 3 days"
+    return 1
+}
+
+# --- Ping baihu provider API endpoint ---
+# Reads profiles/baihu/config.yaml to find the default provider's API endpoint,
+# then curls it to verify reachability.
+ping_baihu_provider() {
+    local baihu_config="$HOME/.hermes/profiles/baihu/config.yaml"
+    local provider_name model_name api_endpoint
+
+    if [[ ! -f "$baihu_config" ]]; then
+        log "WARN: baihu config not found at ${baihu_config} — skipping API ping"
+        return 0
+    fi
+
+    # Extract provider name from baihu config
+    provider_name=$(grep -E '^\s*provider:' "$baihu_config" 2>/dev/null | head -1 | awk '{print $2}')
+    if [[ -z "$provider_name" ]]; then
+        log "WARN: could not parse provider from baihu config — skipping API ping"
+        return 0
+    fi
+    log "Baihu default provider: ${provider_name}"
+
+    # Look up provider api from main hermes config
+    api_endpoint=$(grep -A10 "^  ${provider_name}:" "$HOME/.hermes/config.yaml" 2>/dev/null | grep -E '^\s+api:' | head -1 | awk '{print $2}')
+    if [[ -z "$api_endpoint" ]]; then
+        # Try with quotes stripped
+        api_endpoint=$(grep -A10 "^  ${provider_name}:" "$HOME/.hermes/config.yaml" 2>/dev/null | grep -E '^\s+api:' | head -1 | sed 's/.*api: *//' | sed 's/^"//;s/"$//' | sed "s/^'//;s/'$//")
+    fi
+
+    if [[ -z "$api_endpoint" ]]; then
+        log "WARN: could not resolve API endpoint for provider '${provider_name}' — skipping API ping"
+        return 0
+    fi
+    log "Pinging provider API endpoint: ${api_endpoint}/models"
+
+    # Validate endpoint (must be http(s):// — local config, so low risk)
+    if ! echo "${api_endpoint}" | grep -qiE '^https?://'; then
+        log "WARN: suspicious provider endpoint '${api_endpoint}' — skipping API ping"
+        return 0
+    fi
+
+    # Ping the base models endpoint (lightweight, no auth needed for most providers)
+    if curl -sf --max-time 10 "${api_endpoint}/models" >/dev/null 2>&1; then
+        log "Provider API reachable: ${api_endpoint}"
+        return 0
+    fi
+
+    # Fallback: try just the base endpoint (some providers don't expose /models)
+    if curl -sf --max-time 10 "${api_endpoint}" >/dev/null 2>&1; then
+        log "Provider API reachable (fallback endpoint): ${api_endpoint}"
+        return 0
+    fi
+
+    log "Provider API UNREACHABLE: ${api_endpoint}/models and ${api_endpoint}"
+    return 1
+}
+
 # --- Config ---
 TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
 TODAY_NUM=$(TZ=Asia/Shanghai date +%d | sed 's/^0//')
@@ -433,6 +575,7 @@ write_minimal_trace() {
     elif echo "${NO_COMMIT_REASON:-}" | grep -qi "unrecognized baihu output"; then fail_type="unrecognized_output"
     elif echo "${NO_COMMIT_REASON:-}" | grep -qiE "HTTP [45]"; then fail_type="provider_http_error"
     elif echo "${NO_COMMIT_REASON:-}" | grep -qi "Broken pipe"; then fail_type="broken_pipe"
+    elif echo "${NO_COMMIT_REASON:-}" | grep -qi "provider API unreachable\|provider_api_unreachable"; then fail_type="provider_api_unreachable"
     fi
     local trace_file="${BRIEF_DIR}/trace_${TRACE_NUM}.json"
     cat > "$trace_file" << TRACE_END
@@ -481,10 +624,78 @@ RUN_MARKER="${BRIEF_DIR}/${RUN_ID:-manual}.start"
 # it is the normal post-creation state. Phase progression lives in STATUS_FILE.
 write_status "marker_created"
 
+# --- Step 1a: Candidate pool empty check + skip dispatch ---
+# If pool is empty AND no pending bugfix traces in last 3 days, skip this run.
+if check_candidate_pool_empty; then
+    if ! check_pending_bugfix; then
+        log "Candidate pool empty, no pending bugfix — skipping today's auto-evolution"
+        write_skip_trace "候选池空 + 无待修错误"
+        write_status "skipped_pool_empty"
+        # Write wiki record for skip
+        cat > "$WIKI_FILE" << WIKI_END
+## Run ${TODAY} via dispatcher (no_agent — skipped)
+
+- mode: daily_cron
+- run_id: skipped_${TODAY}
+- target: none (candidate pool empty)
+- risk_tier: low
+- trace_dir: ${BRIEF_DIR}
+- raw_log: none
+- outcome: skipped
+- reason: 候选池空 + 无待修错误
+- stale_count: ${STALE_COUNT:-0}
+- source_changes: none
+- source_commits: none
+- no_commit_reason: skipped by dispatcher (no candidates)
+- verification: skipped
+- source_gate: skipped
+- rounds:
+  - single: dispatcher → skip (pool empty)
+- lessons: no candidates available, no pending bugfixes
+- follow_up_risks: none
+
+## 中文摘要
+
+候选池为空，且近 3 天无待修错误。跳过今日自动进化。
+
+## 池空追踪
+
+$(if [ -f "$POOL_EMPTY_STATE_FILE" ]; then
+  python3 -c "
+import json
+from datetime import datetime, timezone
+try:
+    with open('$POOL_EMPTY_STATE_FILE') as f:
+        s = json.load(f)
+    first_empty = s.get('first_empty', '')
+    if first_empty:
+        days = (datetime.now(timezone.utc) - datetime.fromisoformat(first_empty)).days
+        print(f'候选池连续空 {days} 天（自 {first_empty[:10]} 起）')
+except Exception:
+    pass
+" 2>/dev/null || echo "候选池空（状态文件读取异常）"
+else echo "候选池今日首次空"; fi)
+WIKI_END
+        # Update stale state
+        if [ -z "$STALE_SINCE" ]; then
+            STALE_SINCE=$(TZ=Asia/Shanghai date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
+        fi
+        write_stale_state
+        log "Skipped — no candidates, no bugfixes. Exit 0 (silent)."
+        exit 0
+    else
+        log "Candidate pool empty but pending bugfix detected — proceeding with dispatch"
+        write_status "pool_empty_but_bugfix"
+    fi
+else
+    log "Candidate pool has candidates — proceeding with dispatch"
+    write_status "pool_has_candidates"
+fi
+
 # TRACE_NUM was preallocated before BRIEF_PROMPT (see "Ensure directories") so
 # the prompt embeds the concrete number; baihu must NOT source this script.
 
-# --- Step 1: Pre-warm 27B — best-effort (27B is fallback now) ---
+# --- Step 1b: Pre-warm 27B — best-effort (27B is fallback now) ---
 log "Pre-warming 27B..."
 write_status "prewarm_start"
 if ! prewarm_27b; then
@@ -495,6 +706,22 @@ else
     log "27B pre-warm successful"
     write_status "prewarm_ok"
 fi
+
+# --- Step 1c: Pre-dispatch provider API ping ---
+# Before launching baihu, verify the primary provider API is reachable.
+log "Pinging baihu provider API..."
+write_status "provider_ping_start"
+if ! ping_baihu_provider; then
+    log "BLOCKED: baihu provider API unreachable — writing trace and skipping dispatch"
+    OUTCOME="blocked"
+    NO_COMMIT_REASON="baihu provider API unreachable (opencode-go API ping failed)"
+    write_minimal_trace
+    write_status "final_blocked_provider_unreachable"
+    print_status "BLOCKED" >&1
+    exit 0
+fi
+log "Baihu provider API is reachable — proceeding with dispatch"
+write_status "provider_ping_ok"
 
 # --- Step 2: Launch baihu ---
 log "Launching baihu for auto-evolution ${TODAY}..."
