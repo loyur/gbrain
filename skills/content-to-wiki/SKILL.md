@@ -186,6 +186,7 @@ tags: [标签1, 标签2]
 
 - **目录结构速查**：详见 `references/macraw-macwiki-directories.md`
 - **已有 compiled 示例**：`finance/每日信息汇总/2026-06-29` 展示每日信息汇总的完整格式
+- **Wiki 健康巡查**：详见 `references/wiki-health-audit.md` — compiled 内容的 6 点检查清单，用于定期的 macwiki 健康审计
 
 ## 注意事项 / Pitfalls
 
