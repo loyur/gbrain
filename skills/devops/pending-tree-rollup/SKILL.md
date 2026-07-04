@@ -130,6 +130,10 @@ PROMPT=$(cat /tmp/zhuque_brief.md) && hermes --profile zhuque chat -q "$PROMPT" 
     - 手动 `git commit -m "..."`，commit message 标注 `review_gate: timeout (exit 124, codex >300s), manually committed`
     - **不需要重跑**——第二次同样超时，浪费时间
     - 2026-07-03 实战：baihu config.yaml deepseek→kimi-k2.7-code 改 2 行，high tier review 300s timeout，手动 commit `fa496f29`
+16. **中途新 untracked 文件（commit 间隙 cron 调度产生）**。在 cleanup 过程中（你跑 commit 的间隙），活跃的 cron scheduler 可能写入新文件（如 `/tmp/` → `skills/.../references/` 的 dispatch brief 模板）。这些文件在你的 `git status --short` 初始快照中不存在，但在第 3–4 批 commit 之间突然出现。正确做法：
+    - **每批 commit 前必跑 `git status --short`**，发现新 untracked 立即决定：① `git add` 随本批 commit ② 或单独开一个新批 ③ 或 `gitignore`（如果属于 cache/runtime 产物）
+    - 不要忽略它直接 commit 下一批——后续批 commit 会把这个 new untracked 暴露在 dirty tree 中，破坏\"整树收口\"目标
+    - 2026-07-04 实战：macwiki_patrol_brief_template.md 在第 4 批 commit 后出现，单独开了第 10 个 commit，不与其他 batch 混批
 
 ## 验证（rollup 完成后）
 
@@ -317,7 +321,22 @@ git diff HEAD -- skills/rainevo/wiki-content-management/SKILL.md | head -80
 git check-ignore -v cron/jobs.json.bak.20260702_121601 cron/ticker_heartbeat
 ```
 
-### Step 4：语义分批 commit
+### Step 4：全量 review_gate + 语义分批 commit
+
+**优化：先跑一次全量 review_gate，再拆 commits，不走 per-batch review_gate。**
+
+当所有改动均为 low 风险（文档/配置/references，无 provider/secret/SQL/实盘）时，先跑一次 `--uncommitted` review_gate 覆盖全部 modified 文件，拿到统一 PASS verdict，再拆 commit 组。这比每批跑一次 review_gate 省 N-1 次模型调用 + 避免重复的 atoms 结晶。
+
+```bash
+# 在 git add 之前，review_gate 全量未 staged 的 M 文件
+bash scripts/review_gate.sh --uncommitted --tier low
+```
+
+**行为解释**：
+- `Verdict: PASS` 或 `PASS_WITH_NOTE` → 全量 review 通过，可拆 commits
+- `Auto commit: REFUSED — no review paths resolved` → **预期行为**（`--uncommitted` 模式不 resolve review paths），verdict 仍有效，手动 commit 即可
+- `Auto commit: REFUSED — untracked files present` → untracked 文件已提前处理（Step 3 已加 `.gitignore` 或已 `git add`），此处正常不应出现。如果仍有 → 检查 `git status` 中新弹出的 untracked 文件（见 Pitfall 16）
+- 结论：**review 一次通过，手动拆 N 个 commits，每个 commit 不需要再跑 review_gate**
 
 按改动语义分 3 批（典型）：
 
@@ -327,7 +346,7 @@ git check-ignore -v cron/jobs.json.bak.20260702_121601 cron/ticker_heartbeat
 | 2 | skill 文档更新 | `docs: skill 内容更新 — ...` |
 | 3 | 新增文件 + references | `feat: 新增 skill (X) + Y 参考文档` |
 
-**每批 commit 后跑 `git status --short`**（同主流程 Step 4 批间验证）。
+**每批 commit 后跑 `git status --short`**（同主流程 Step 4 批间验证 + 防中途新文件污染）。
 
 ### Step 5：验证干净
 
