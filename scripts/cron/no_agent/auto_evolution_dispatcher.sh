@@ -871,15 +871,35 @@ BRIEF_END
     log "Brief file written: ${BRIEF_FILE}"
 fi
 
+# --- Auto-crystallize helper (non-blocking) ---
+# Called on final_success, final_blocked, and final_no_change.
+# SKIPPED runs DO NOT crystallize (no knowledge to precipitate).
+auto_crystallize() {
+    local verdict="pass"
+    if [ "$OUTCOME" = "blocked" ]; then
+        verdict="pass-with-note"
+    elif [ "$OUTCOME" = "no_change" ]; then
+        verdict="pass-with-note"
+    fi
+    python3 -m skills.rainevo.cli crystallize \
+        --task "auto:$(TZ=Asia/Shanghai date +%Y-%m-%d)" \
+        --verdict "$verdict" \
+        --conclusions "自动进化 $(TZ=Asia/Shanghai date +%Y-%m-%d) ${OUTCOME};目标:${TARGET_SUMMARY:-none};trace:${TRACE_NUM}" \
+        --domain infra \
+        2>/dev/null || log "Crystallize skipped (non-blocking — failure ignored)"
+}
+
 # --- Deliver to stdout (cron will capture) — success silent, failure only ---
 # Rule: DONE/DONE_WITH_CONCERNS/NO_CHANGE → silent stdout
 #       BLOCKED → print error summary to stdout + exit 0
 if [ "$OUTCOME" = "success" ]; then
     write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\""
+    auto_crystallize
     # Silent exit — no stdout output for success
     :
 elif [ "$OUTCOME" = "blocked" ]; then
     write_status "final_blocked"
+    auto_crystallize
     print_status "BLOCKED" >&1
     exit 0
 else
@@ -888,10 +908,12 @@ else
         # baihu actually ran but output parsing fell through
         log "WARN: outcome no_change but execution evidence exists — upgrading to success"
         write_status "final_success" ",\"commit\":\"${COMMIT_HASH:-none}\",\"note\":\"upgraded_from_no_change\""
+        auto_crystallize
         # Silent exit — no stdout output for success
         :
     else
         write_status "final_no_change"
+        auto_crystallize
         # Silent exit — no stdout output for no_change
         :
     fi
