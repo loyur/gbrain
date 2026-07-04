@@ -204,6 +204,17 @@ def atomic_write_text(path: Path, content: str) -> None:
 
 PRESERVED_APPEND_HEADINGS = ("当日编译记录",)
 
+_FORBIDDEN_SECTION_PREFIXES = (
+    "## 板块归类",
+    "## 摘要",
+    "## 关键信息",
+    "## 来源锚点",
+    "## 免责声明",
+    "## 风险提示",
+    "## 法律声明",
+    "## 小作文/段子群总结",
+)
+
 _MAX_PRESERVE_CHARS = 8192
 _PYTEST_TMP_MARKERS = (
     "/private/var/folders/",
@@ -235,6 +246,28 @@ def _extract_h2_section(markdown: str, heading: str) -> str:
             end = idx
             break
     return "\n".join(lines[start:end]).strip()
+
+
+def _filter_forbidden_lines(text: str) -> str | None:
+    """Filter lines starting with forbidden section prefixes from preserved content.
+
+    Returns None if all lines were filtered (empty result).
+    """
+    if not text:
+        return None
+    lines = text.splitlines()
+    kept = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            kept.append(line)
+            continue
+        # Filter forbidden section headings and their content
+        if any(stripped.startswith(p) for p in _FORBIDDEN_SECTION_PREFIXES):
+            continue
+        kept.append(line)
+    result = "\n".join(kept).strip()
+    return result if result else None
 
 
 def _clean_compile_record_section(section: str) -> str | None:
@@ -296,6 +329,16 @@ def preserve_append_sections(page_path: Path, final_page: str) -> str:
                 )
                 continue
 
+        # Filter forbidden sections from preserved content
+        section = _filter_forbidden_lines(section)
+        if section is None:
+            print(
+                f"[daily_info_compile] WARNING: "
+                f"'{heading}' entirely forbidden sections — skipping",
+                file=sys.stderr,
+            )
+            continue
+
         # Cap section size
         if len(section) > _MAX_PRESERVE_CHARS:
             print(
@@ -321,7 +364,15 @@ def preserve_append_sections(page_path: Path, final_page: str) -> str:
                     file=sys.stderr,
                 )
                 after_end = after_end[:_MAX_PRESERVE_CHARS]
-            preserved.append(after_end)
+            after_end_filtered = _filter_forbidden_lines(after_end)
+            if after_end_filtered:
+                preserved.append(after_end_filtered)
+            else:
+                print(
+                    f"[daily_info_compile] WARNING: "
+                    f"AUTO-END content entirely forbidden sections — skipping",
+                    file=sys.stderr,
+                )
 
     if not preserved:
         return final_page
@@ -683,7 +734,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
 
     result_text = call_llm_str(
         prompt=user_prompt,
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=_load_system_prompt(),
         max_tokens=6144,
         model=model,
     )
@@ -799,7 +850,7 @@ def reduce_final_batches(
     for _reduce_model in ("zai/glm-4.7", "deepseek/deepseek-v4-flash"):
         result = call_llm_str(
             prompt=user_prompt,
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=_load_system_prompt(),
             max_tokens=8192,
             model=_reduce_model,
         )
@@ -1016,6 +1067,35 @@ def main_batched(args: argparse.Namespace) -> int:
         page_path = page_root / f"{target_date}.md"
         final_page = preserve_append_sections(page_path, final_page)
 
+        # ── Structure audit before writing ────────────────────────────────
+        # Run _run_structure_audit to catch template drift before persisting.
+        # If audit is blocking, skip the write. LLM failures degrade gracefully
+        # (warning log only, do not block).
+        if not args.dry_run:
+            try:
+                audit_result = _run_structure_audit(target_date, final_page)
+                if not audit_result.get("ok") or not audit_result.get("pass"):
+                    severity = audit_result.get("severity", "none")
+                    if severity == "blocking":
+                        print(
+                            f"[daily_info_compile] AUDIT BLOCKED: structure issues found, "
+                            f"page NOT written",
+                            file=sys.stderr,
+                        )
+                        return 1
+                    else:
+                        print(
+                            f"[daily_info_compile] AUDIT WARNING (severity={severity}): "
+                            f"continuing",
+                            file=sys.stderr,
+                        )
+            except Exception as audit_exc:
+                print(
+                    f"[daily_info_compile] AUDIT ERROR: structure audit failed with "
+                    f"exception ({audit_exc}) — continuing (degraded)",
+                    file=sys.stderr,
+                )
+
         # ── Empty-content protection ──────────────────────────────────────
         # Don't overwrite a substantial existing page with near-empty output
         # (e.g. when data source temporarily has no items).
@@ -1059,6 +1139,26 @@ def main_batched(args: argparse.Namespace) -> int:
 
 
 # ── LLM call ───────────────────────────────────────────────────────────────
+
+_PROMPT_DIR = Path(__file__).parent / "prompts" / "daily_info_compile"
+
+
+def _load_system_prompt() -> str:
+    """Load the system prompt from prompts/daily_info_compile/system.md.
+
+    Falls back to the hardcoded SYSTEM_PROMPT constant if the file
+    does not exist or cannot be read.
+    """
+    prompt_file = _PROMPT_DIR / "system.md"
+    try:
+        if prompt_file.exists():
+            text = prompt_file.read_text(encoding="utf-8")
+            if text:
+                return text.rstrip("\n")
+    except OSError:
+        pass
+    return SYSTEM_PROMPT
+
 
 SYSTEM_PROMPT = """\
 你是一位专业的金融信息编译编辑。你的任务是将当天的原始信息汇总（raw dump）提炼为结构清晰、信息密度高、便于复盘的每日信息汇总。
@@ -1399,7 +1499,7 @@ def compile_with_llm(raw_content: str, target_date: str, sources_line: str) -> s
 
     result = call_llm_str(
         prompt=user_prompt,
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=_load_system_prompt(),
         max_tokens=8192,
     )
 
