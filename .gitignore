@@ -66,9 +66,12 @@ profiles/*/processes.json
 profiles/*/reports/
 profiles/*/sessions/
 profiles/*/skills/.bundled_manifest
+profiles/*/skills/.curator_backups/
 profiles/*/skills/.curator_state
 profiles/*/skills/.usage.json
 profiles/*/skills/.usage.json.lock
+profiles/*/ollama_cloud_models_cache.json
+profiles/*/provider_models_cache.json
 /run/
 /state/
 state/refine/
