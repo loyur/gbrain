@@ -1,1 +1,0 @@
-/Users/loyuruan/.hermes/skills/software-development/hermes-review-gate/SKILL.md
