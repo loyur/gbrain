@@ -253,6 +253,11 @@ print(Counter(j.get('delivery',{}).get('channel','MISSING') for j in data['jobs'
 - 3 个没有 `delivery` 字段的 job（通常是 `no_agent: true` 的脚本 job）也需要手动添加。
 - 案例：2026-06-12 一次修改 55 个 job 从 `hermes-weixin` → `feishu`。
 
+**⚠️ Pitfall: `deliver: "origin"` + Feishu `thread_id` → [99992402]**
+- 当 cron 的 `deliver` 为 `"origin"` 且 `origin` 段含 `thread_id`（飞书话题群）时，Hermes 走飞书 `create` API 但不兼容话题群 ID，返回 `[99992402] field validation failed`
+- 修复：改为 `deliver: "feishu"` + 删除 `origin` 段，消息投到 Home 频道
+- 详见 `references/feishu-delivery-origin-thread-id.md`
+
 ### 查看所有 cron
 
 ```python
