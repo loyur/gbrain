@@ -85,7 +85,66 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
   --trade-time "2026-03-25 09:39:00"
 ```
 
-禁止在会话、临时脚本、psql 中直接 `INSERT` / `UPDATE` / `DELETE` 账务表。
+禁止在会话、临时脚本、psql 中直接 `INSERT` / `UPDATE` / `DELETE` 账务表（交易类操作）。成本修正（Master 确认 cost_price 校正）不属于交易录入，不受此限制——详见下方「成本修正」章节。
+
+## 成本修正（Master 确认 cost_price 校正）
+
+**与交易录入不同**。当主公明确给出"把 X 的 cost_price 改成 Y"的指令（非触发 trade 动作），属于合法的 Master 直接成本修正，不受"禁止手工改库"规则的约束。
+
+### 触发条件
+
+- 主公消息直接包含"更新/修正/改成/确认 cost_price 为 X"等明确数字指令
+- 不是"持仓操作："标准格式（买卖交易）
+- 主公已明确确认数值（可能来自 T+0 偏差回溯、手工核算纠正等场景）
+
+### 执行流程
+
+1. **确认指令来自主公明确值** —— 禁止自行计算或推断 cost_price
+2. **使用 Python+psycopg 临时脚本**（一次性，执行完删除）：
+   ```python
+   # UPDATE portfolio_holding
+   cur.execute(
+       "UPDATE public.portfolio_holding SET cost_price = %s, update_time = NOW() "
+       "WHERE ts_code = %s AND status = 'active';",
+       (cost_price, ts_code)
+   )
+   
+   # INSERT stock_operation_log 留审计记录
+   cur.execute(
+       "INSERT INTO public.stock_operation_log "
+       "(ts_code, operation_type, price, shares, trade_fee, trade_time, notes) "
+       "VALUES (%s, 'cost_correction', 0, 0, 0, NOW(), %s);",
+       (ts_code, f"Master 确认成本修正: {name} cost→{cost_price}")
+   )
+   ```
+3. **必须 INSERT stock_operation_log** —— 否则后续审计链条断裂
+4. **commit + 核验** —— SELECT 持仓确认生效
+5. **删除临时脚本** —— 不留残余文件
+
+### ⚠️ stock_operation_log 非交易 INSERT 必填字段
+
+`stock_operation_log` 表对非交易（cost_correction 等）日志同样有 NOT NULL 约束：
+
+| 字段 | 成本修正填法 | 原因 |
+|---|---|---|
+| `price` | `0` | 非交易操作，无成交价 |
+| `shares` | `0` | 非交易操作，无股数变动 |
+| `trade_fee` | `0` | 非交易操作，无费用 |
+| `trade_time` | `NOW()` | 必填 NOT NULL，用当前时间 |
+| `notes`（✅ 不是 `details`） | 描述修正内容 | 审计跟踪的关键 |
+
+**常见错误**：
+- ❌ 用 `details` 列名（不存在）→ `UndefinedColumn`
+- ❌ 漏填 `price` / `shares` / `trade_fee` / `trade_time` → `NotNullViolation`
+
+### 边界：与 Pitfall 2（禁止手工改库）的关系
+
+| 场景 | 是否允许直接 SQL | 理由 |
+|---|---|---|
+| 交易录入（买卖/清仓） | ❌ 必须走 `record_trade.py` | 脚本维护 T+0、carry、现金一致性 |
+| Master 确认 cost_price 修正 | ✅ 允许直接 UPDATE | 非交易操作，无一致性问题；主公明确值 |
+| 回填历史交易 | ❌ 必须走 backfill 脚本 | 保持交易流水 append-only |
+| 修复 record_trade.py bug 造成的错账 | ❌ 派青龙/朱雀修脚本 | 不能绕过脚本逻辑 |
 
 ## 核心规则
 
@@ -300,6 +359,34 @@ DETAIL:  Key (ts_code, operation_type, trade_time)=(300840.SZ, buy, 2026-07-02 1
 
 4. **碰撞后**——`conn.rollback()` 自动回滚，账务无半写入。直接调秒重跑即可。
 
+### 写入后核验 SQL
+
+交易录入完成后，用以下 SQL 快速核验是否一致：
+
+```sql
+-- 核对持仓状态（shares = 多笔 quantity 之和）
+SELECT ts_code, name, shares, cost_price, status
+FROM public.portfolio_holding
+WHERE status='active' AND ts_code = '<TS_CODE>';
+
+-- 核对今日交易流水（注意：quantity，不是 shares）
+SELECT ts_code, name, trade_type, quantity, price, trade_date
+FROM public.stock_trades
+WHERE trade_date::date = 'YYYY-MM-DD' AND ts_code = '<TS_CODE>'
+ORDER BY trade_date;
+
+-- 核对操作日志连续性（shares_before → shares_after 应连续递增）
+SELECT ts_code, operation_type, shares, price, trade_time,
+       shares_before, shares_after
+FROM stock_operation_log
+WHERE ts_code = '<TS_CODE>' AND trade_time::date = 'YYYY-MM-DD'
+ORDER BY trade_time;
+```
+
+- **stock_trades** 用 `quantity`（不是 `shares`）和 `trade_date`（不是 `trade_time`）
+- **portfolio_holding.shares** 应等于多笔 quantity 之和（例：5000+6665=11665）
+- **operation_log.shares_before → shares_after** 应连续递增（例：0→5000→11665）
+
 ### Schema quick-facts — 大象 3 件核验 SQL 必踩字段（2026-06-23 实战）
 
 派工后大象跑 path 抽查时，**先用正确字段名**——避免反复试错：
@@ -307,6 +394,7 @@ DETAIL:  Key (ts_code, operation_type, trade_time)=(300840.SZ, buy, 2026-07-02 1
 | 表 | 字段陷阱 | 正确用法 |
 |---|---|---|
 | `public.stock_trades` | ❌ `fund_source` / `margin_delta` 是字段名（实际不存在） | 存在 `notes` TEXT，格式：`fund_source=margin;margin_delta=306721.40` |
+| `public.stock_trades` | ❌ `shares`（不存在） | 用 `quantity` INTEGER |
 | `public.stock_trades` | ❌ `trade_time`（不存在） | 用 `trade_date` TIMESTAMP |
 | `public.stock_trades` | 同时有 `code` 和 `ts_code` 两列（trigger `trg_sync_stock_trades_code_ts_code` 同步） | 查询用 `ts_code` |
 | `public.portfolio_cash_balance` | 单行（`ts_code='FUND_CASH'`），不是按股票分行 | 按 `update_time DESC LIMIT 1` 拿最新 |

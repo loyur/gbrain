@@ -68,6 +68,25 @@ T+0 模式（日内卖出后买回同股，15:00 前）下 cost 计算分两路�
 
 详细 bug 描述与修法：见 `skills/SupremeFormless/portfolio_pool/SKILL.md` Pitfall 7。
 
+## Pitfall 8：跨日 carry 消耗使用历史 sell_cost_before 而非当前持仓成本
+
+**场景**：跨日 T+0 模式（前一天卖、后一天买回），`pending_carry` 表中 `sell_cost_before` 字段记录了**卖出时点**的原始持仓成本。而 buyback 买回时如果有 `old_shares > 0`（买回后仍有仓位延续），重算 `matched_original_cost` 时如果继续用 `sell_cost_before` 会导致 cost 锚定在历史值，丢失持仓期间 cost 漂移（如前一天的 T+0 浮亏修正）。
+
+**修复（2026-07-03）**：在 `realized_pnl.py` line 1166-1169 插入判断——
+```python
+if old_shares > 0:
+    effective_cost = float(old_cost)
+    sell_cost_before = effective_cost
+```
+即跨日 carry 用**当前持仓成本 `old_cost`**（已含历史 T+0 修正）而非卖出时的 `sell_cost_before`。
+
+**要点**：
+- `old_shares > 0` 是区别条件：当日 cleared（`old_shares == 0`）场景的 buyback 仍然走 T+0 公式，不受影响。
+- 该判断只在 `sell_cost_before is not None` 的分支内，不干扰 `from_events` 回退路径。
+- `matched_original_cost` 下游用于 `deferred_cost` 计算，所以修正 sink cost 后整个 cost 链都得到正确值。
+
+详见 `references/cross_day_carry_cost_fix.md`。
+
 ## 验证清单
 
 - [ ] 核对同一笔交易使用幂等键（`source_trade_id`）避免重复写入。
