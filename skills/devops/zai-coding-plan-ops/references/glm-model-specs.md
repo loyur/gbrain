@@ -20,10 +20,10 @@
 - **用途**: 主用 default profile fallback
 - **当前 config**: context=200000, max_output=32768 → **需改 max_output**
 
-### glm-4.7
+### glm-5-turbo（原 glm-4.7，已迁移合并）
 - **context_length**: 200,000(官方四舍五入;HF 实际 max_position_embeddings=202,752)
 - **max_output_tokens**: 131,072 (128K)
-- **官方来源**: https://docs.z.ai/guides/llm/glm-4.7
+- **官方来源**: https://docs.z.ai/guides/llm/glm-4.7（glm-4.7 旧链接，已弃用，glm-5-turbo 当前规格见上方）
 - **thinking 模式**: 是
 - **用途**: daily_info structure audit 主力
 - **当前 config**: context=200000, max_output=131072 → **OK,无需改**

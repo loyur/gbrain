@@ -5,6 +5,58 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
 
 # Hermes Cron Ops — 大象手动运维
 
+## Cron 调度周期调优：匹配内容产出节奏
+
+当 cron 运行频率显著高于内容产出频率（如每 30min 运行但内容 1-2 轮就发完），会导致大量空跑浪费。**合理做法是将调度周期与内容产出节奏对齐**。
+
+### 信号识别
+
+| 信号 | 含义 | 操作 |
+|---|---|---|
+| `forwarded: 0, queued: 0` 连续 N 轮 + 当日已发满预期量 | 内容已耗尽，多轮空跑 | 降低调度频率 |
+| `total_posts_today` 在 1-2 轮后不再变化 + `forwarded: 0` | 每日内容业务量远小于 cron 周期 | 对齐到每 2-4h |
+| 周末 vs 工作日内容量差异显著（周末无盘后 crawl） | 结构性产出差异 | 保持当前频率但确认周末空跑可接受 |
+
+### 诊断流程
+
+```bash
+# 1. 看 cron 日志：最近 10 轮的 forwarded 值
+ls -lt ~/.hermes/logs/cron/no_agent/<job>_*.log | head -10 \
+  | awk '{print $NF}' | while read f; do echo -n "$(basename $f) "; grep -o '"forwarded": [0-9]*' "$f" 2>/dev/null; done
+
+# 2. 看 DB 当日可转发量（以 huben-zsxq 为例）
+cd ~/.hermes && python3 -c "
+from skills.SupremeFormless.core.settings import get_db_config
+import psycopg
+cfg = get_db_config()
+conn = psycopg.connect(**cfg)
+with conn.cursor() as cur:
+    cur.execute('''SELECT COUNT(*) FROM news_data
+        WHERE source = '知识星球'
+          AND group_name IN ('基业长青','金斧头','短评&信息')
+          AND COALESCE(extended_fields->>''forwarded_to_huben'',''false'') <> ''true''
+          AND COALESCE(extended_fields->>''forward_skip_reason'','''') = ''''
+          AND created_at >= CURRENT_DATE''')
+    print(f'当日可转发: {cur.fetchone()[0]} 条')
+"
+
+# 3. 对比：N 轮 × 每轮限量的理论吞吐 vs 实际日产出
+```
+
+### 实战案例（2026-07-04：huben-forward-regular）
+
+- **调度前**：`0,30 7-23 * * *`（每 30min，32 轮/天）
+- **当日产出**：30 条知识星球内容，1.5 轮发完
+- **多余**：30 轮空跑
+- **调度后**：`0 7,9,11,13,15,17,19,21,23 * * *`（每 2h，9 轮/天）
+- **FORWARD_ZSXQ_LIMIT**：40 条/轮，与用户期望的 40-50 条封顶一致
+
+### 修改铁律
+
+- 使用 `cronjob(action='update', job_id='<id>', schedule='<cron>')` 修改，**不要**直接编辑 `jobs.json`
+- 修改后立即用 `cronjob(action='list')` 校验 `schedule` 和 `next_run_at` 字段
+- 周末 vs 工作日的产出差异通过调度周期包容（如 2h 窗口足够消化任何工作日峰值）
+
 ## 全局政策：成功静默，失败推送（2026-06-30 主公确立）
 
 **所有 cron 任务必须遵循：成功时不产生任何 stdout 输出（静默），失败时才输出错误摘要到飞书。**
@@ -214,6 +266,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **Feishu [99992402] `deliver: "origin"` + 话题群 thread_id** | cron 配置 `deliver: "origin"` 且 origin 含 `thread_id`（`om_` 前缀 = 话题群标识）。scheduler 将 thread_id 传给 Feishu create 消息 API，但话题群必须使用 reply API，create API 拒绝 `om_` 前缀作为 receive_id 返回 `[99992402] field validation failed`。根因：hermes-agent #54498。典型：skill-index-weekly 的 origin 创建于 Feishu 话题群 + `deliver: origin` | 0（执行成功但投递失败） | 改 `deliver` 为 `"feishu"` + `delivery: {mode: "errors", channel: "feishu", bestEffort: true}`，取消 thread_id 传递。参考 skill-index Cron 自动化 §deliver 陷阱 |
 | **指纹跳过（静默致死）** |
 | **postcrawl-refine 超时（逐条 LLM 处理）** | postcrawl-refine 对每条新数据调用 deepseek 提炼个股分析，每条 ~2s，462 条 → ~15min。常因子代理 600s timeout 截断，但后台进程仍在跑。日志显示 `Written:` 不断追加即正常 | 124（前台超时） | 用 `process(action='poll')` 或直接 `tail -f` 日志确认仍在处理；不要重复派工 |
+| **Stale `__pycache__` 导致行为与源码不一致** | Python 脚本输出的日志消息/行为路径在源码中已不存在但仍在运行；`strings *.pyc | grep` 找到源码中已删除的字符串 | 0（错绿）或 1（视行为） | 对比 `.py` vs `.pyc` mtime；`find __pycache__ -name '*.pyc' -delete` 后重跑确认；详见 `references/stale-pycache-behavior-mismatch.md` |
 
 完整诊断流程见各 reference 文件。
 
@@ -371,6 +424,12 @@ Script exited with code N
 | `exit_code=78` + `cookies 已过期`（>432000s） | huben_health_check cookie 文件 mtime 超 5 天；**health check 已内置 auto-refresh**（commit 531098f1：cookies > 4 天时自动从 Chrome 刷新），此错误应极少触发。触发时说明 browser_cookie3 不可用且 cookies 真 >5 天 | 先确认 health check 版本（grep `auto_refresh_threshold`）：新版→browser_cookie3 可能异常；旧版→手动提取（见 `references/huben-cookie-expiry-false-positive-2026-06-18.md`） |
 | `exit_code=78` + `rate_state` / `zsxq-cli 不在 PATH` / 其他 health check 失败 | huben_health_check 基础设施/配置问题 | 需青龙/朱雀修，不适合直接补跑 |
 | **虎贲发帖 rate_state 假阳性（last_success > 24h）** | `huben_health_check.sh` 检查 `rate_state.last_success`，超过 24h 无记录时报错拒发。当爬虫连续跳过（如指纹Bug→无新数据→无转发记录→rate_state过期）级联触发 | 78 | 临时绕过：`HUBEN_SKIP_RATE_CHECK=1` 环境变量；根治：补爬虫让数据流动即可自愈。**注意**：绕过后常规轮会发帖但也会撞 3000s 超时兜底（挂后台跑完即可） |
+| **虎贲发帖当日内容耗尽后静默停发（非故障）** | huben-forward-regular 持续运行（status=ok），但 `forwarded: 0`、`api_posted: 0`、`queued: 0`；`total_posts_today` 不再增长（如 30）；日志 754 字节（正常大小），无错误。用户感知：\"今天 10 点后没新帖子了\" | 0（错绿） | **不是平台限额**——是 DB 中当日可转发的知识星球内容已全部发完。`total_posts_today: 30` 表示当天只有 30 条匹配 `WHERE source='知识星球' AND group_name IN ('基业长青','金斧头','短评&信息')` 的未转发记录。**诊断**：①查 DB `COUNT(*)` 确认当日实际可转发量（见「Cron 调度周期调优」节 DB 查询）；②查 crawl 日志确认当日爬虫产出（周六无 crawl-04 盘后轮，内容会更少）；③如 forwarder 查询条件 `created_at >= CURRENT_DATE` 合理则非故障。**处理**：不补跑、不重启。调整 cron 调度周期匹配内容产出节奏（见「Cron 调度周期调优」节）。已提炼内容在队列中，次日 00:00 窗口刷新后自动继续转发
+
+**重要诊断前置**：先确认上游爬虫(crawl-XX)的调度是否包含周末。如 `crawl-04-post-market` 原设 `0 16 * * 1-5`(仅工作日)，周六日无新内容入库→forwarder 自然空跑。检查方式：
+```bash
+cronjob action=list | grep crawl-04  # 看 schedule 字段是否有 1-5
+``` |
 
 ### 4. 补跑
 
@@ -419,11 +478,17 @@ cat ~/.hermes/cron/output/<job_id>/<newest-file>.md
 | `crawl-01-midnight` | 00:00 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
 | `crawl-02-morning` | 08:00 | zsxq, jiuyan, sina_finance, eastmoney_report, eastmoney_news, **fxbaogao**, jinfutou_zsxq | **唯一包含 fxbaogao 的爬虫** |
 | `crawl-03-noon` | 11:40 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
-| `crawl-04-post-market` | 16:00 | zsxq, jiuyan, eastmoney_report, eastmoney_news, jinfutou_zsxq | |
+| `crawl-04-post-market` | 16:00 | zsxq, jiuyan, eastmoney_report, eastmoney_news, jinfutou_zsxq | 含知识星球；原仅工作日→2026-07-04改每天 |
 | `crawl-05-evening` | 20:04 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
 | `dd274ee2-...` (雪球独立) | 20:00 | xueqiu | 单独窗口，仅跑雪球 |
 
 > **注意**：`crawl-02-morning` 是 fxbaogao（发现报告）的唯一爬虫窗口。如果它被跳过，fxbaogao 当天数据全无。
+
+> ⚠️ **CRAWLER_SOURCES 验证铁律**：上表是爬虫 wrapper 的典型来源集，**每轮爬虫的 CRAWLER_SOURCES 在各自的 no_agent wrapper 脚本中独立定义**（如 `crawl-04-post-market.sh` 中 `CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq'`）。分析某轮爬虫某次运行的产出时，**必须读对应 wrapper 脚本的 CRAWLER_SOURCES 行确认**，不可凭编号或过往经验推断。同一 crawl-XX 编号的来源集可能随脚本更新变化。读取方式：
+>
+> ```bash
+> grep 'CRAWLER_SOURCES=' ~/.hermes/scripts/cron/no_agent/crawl-04-post-market.sh
+> ```
 
 ```
 综合爬虫（统一引擎, crawl-01~06）：superformless 爬虫

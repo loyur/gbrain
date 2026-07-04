@@ -127,7 +127,7 @@ for s in batch:
 
 请严格按照V3模板输出：'''
     
-    # Call LLM via glm-4.7 chain
+    # Call LLM via glm-5-turbo chain
     result = subprocess.run(
         [PYTHON, '-m', 'wiki_manager.llm_adapter', '--prompt', prompt],
         capture_output=True, text=True, timeout=120,

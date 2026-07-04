@@ -1,11 +1,11 @@
 model:
-  provider: opencode-go
-  default: deepseek-v4-flash
-  max_tokens: 32768
+  provider: zai
+  default: glm-5-turbo
+  max_tokens: 131072
   fallback_model:
-    provider: zai
-    model: glm-5-turbo
-    max_tokens: 131072
+    provider: deepseek
+    model: deepseek-v4-flash
+    max_tokens: 384000
 providers:
   zai:
     name: zai
@@ -18,9 +18,6 @@ providers:
         context_length: 1000000
         max_output_tokens: 131072
       glm-5-turbo:
-        context_length: 200000
-        max_output_tokens: 131072
-      glm-4.7:
         context_length: 200000
         max_output_tokens: 131072
   deepseek:
@@ -36,16 +33,6 @@ providers:
       deepseek-v4-pro:
         context_length: 1048576
         max_output_tokens: 384000
-  minimax:
-    name: minimax
-    api: https://api.minimaxi.com/v1
-    key_env: MINIMAX_CN_API_KEY
-    transport: chat_completions
-    default_model: MiniMax-M3
-    models:
-      MiniMax-M3:
-        context_length: 1000000
-        max_output_tokens: 32768
   ollama:
     name: ollama
     api: http://127.0.0.1:11434/v1
@@ -81,7 +68,6 @@ providers:
         max_output_tokens: 32768
 fallback_providers:
 - deepseek
-- minimax
 credential_pool_strategies: {}
 toolsets:
 - hermes-cli
@@ -630,7 +616,7 @@ streaming:
   transport: auto
   edit_interval: 0.8
   buffer_threshold: 24
-  cursor: " \u2589"
+  cursor: ' ▉'
   fresh_final_after_seconds: 60.0
 sessions:
   auto_prune: false
@@ -670,8 +656,9 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 _config_version: 29
 fallback_model:
-  provider: zai
-  model: glm-5-turbo
+  provider: deepseek
+  model: deepseek-v4-flash
+  max_tokens: 384000
 mcp_servers:
   rainevo:
     url: http://localhost:3133/mcp

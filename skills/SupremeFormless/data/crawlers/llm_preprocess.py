@@ -180,7 +180,7 @@ LLAMA_FALLBACK_TO_MINIMAX = os.environ.get(
 ).strip().lower() not in {"0", "false", "no"}
 WARMUP_ENABLED = os.environ.get("SF_CRAWLER_PREPROCESS_WARMUP", "0").strip().lower() not in {"0", "false", "no"}
 
-# ─── [已废弃] 讯飞后端配置 — key 到期不续费，预处理已迁移到 glm-4.7（remote backend）───
+# ─── [已废弃] 讯飞后端配置 — key 到期不续费，预处理已迁移到 glm-5-turbo（remote backend）───
 XUNFEI_BASE_URL = os.environ.get("XUNFEI_PREPROCESS_BASE_URL", "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2").rstrip("/")
 XUNFEI_API_KEY = os.environ.get("XUNFEI_API_KEY", "")
 XUNFEI_MODEL = os.environ.get("XUNFEI_PREPROCESS_MODEL", "astron-code-latest")
@@ -569,9 +569,9 @@ def _call_xunfei_preprocess(title: str, content: str, source: str) -> tuple[dict
 
     保留函数签名作为兼容 shim：若 BACKEND 仍被外部设为 'xunfei'，这里会
     明确报错并 fallback，而不是静默走已失效的 endpoint。预处理的实际 LLM
-    后端已统一迁移到 glm-4.7（通过 remote backend + SF_CRAWLER_PREPROCESS_REMOTE_*）。
+    后端已统一迁移到 glm-5-turbo（通过 remote backend + SF_CRAWLER_PREPROCESS_REMOTE_*）。
     """
-    logger.error("xunfei backend is deprecated (key expired); use remote/glm-4.7 instead")
+    logger.error("xunfei backend is deprecated (key expired); use remote/glm-5-turbo instead")
     return None, 0
 
 

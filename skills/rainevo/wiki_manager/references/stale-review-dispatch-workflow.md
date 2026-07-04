@@ -77,7 +77,7 @@
   2. ...
 
 ## 角色与通道
-- 角色：玄武 `xuanwu`（model: `zai/glm-4.7`，fallback: `deepseek-v4-flash`）
+- 角色：玄武 `xuanwu`（model: `zai/glm-5-turbo`，fallback: `deepseek-v4-flash`）
 - 通道：直派
 - 载体：`hermes --profile xuanwu chat -q "$(cat /tmp/xuanwu-wiki-review-brief.md)" --yolo --cli -Q`
 - 不派朱雀

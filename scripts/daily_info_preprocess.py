@@ -107,7 +107,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output-root", default=str(OUTPUT_ROOT), help="Output root directory")
     parser.add_argument("--chunk-size", type=int, default=8, help="Maximum rows per lossless markdown/jsonl part")
     parser.add_argument("--chunk-max-bytes", type=int, default=45000, help="Soft max bytes per markdown part")
-    parser.add_argument("--triage", action="store_true", help="Run LLM triage (glm-4.7 via xunfei skill shim) for Xuanwu follow-up")
+    parser.add_argument("--triage", action="store_true", help="Run LLM triage (glm-5-turbo via glm skill shim) for Xuanwu follow-up")
     parser.add_argument("--localmodel-triage", dest="triage", action="store_true", help=argparse.SUPPRESS)  # backward compat alias
     parser.add_argument("--triage-max-items", type=int, default=25, help="Maximum items included in triage input")
     parser.add_argument("--triage-max-tokens", type=int, default=2048, help="Max output tokens for triage")
@@ -383,7 +383,7 @@ def write_outputs(
     }
 
 
-def render_xunfei_triage_input(pack: dict[str, Any], max_items: int) -> str:
+def render_glm_triage_input(pack: dict[str, Any], max_items: int) -> str:
     # 压缩 top_stocks，去重并限制到前20
     seen_stocks = set()
     deduped_stocks = []
@@ -396,7 +396,7 @@ def render_xunfei_triage_input(pack: dict[str, Any], max_items: int) -> str:
             break
 
     lines = [
-        f"# Xuanwu daily triage input (glm-4.7) {pack['date']} {pack['window']}",
+        f"# Xuanwu daily triage input (glm-5-turbo) {pack['date']} {pack['window']}",
         "",
         "只做候选提取和路由建议；不要写最终 Wiki 正文。",
         "",
@@ -431,7 +431,7 @@ def render_xunfei_triage_input(pack: dict[str, Any], max_items: int) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def run_xunfei_triage(
+def run_glm_triage(
     pack: dict[str, Any],
     output_root: Path,
     max_items: int,
@@ -440,9 +440,9 @@ def run_xunfei_triage(
 ) -> dict[str, Any]:
     output_dir = output_root / pack["date"]
     output_dir.mkdir(parents=True, exist_ok=True)
-    input_path = output_dir / f"{pack['window']}.xunfei_triage_input.md"
-    output_path = output_dir / f"{pack['window']}.xunfei_triage.json"
-    input_path.write_text(render_xunfei_triage_input(pack, max_items), encoding="utf-8")
+    input_path = output_dir / f"{pack['window']}.glm_triage_input.md"
+    output_path = output_dir / f"{pack['window']}.glm_triage.json"
+    input_path.write_text(render_glm_triage_input(pack, max_items), encoding="utf-8")
 
     command = [
         sys.executable,
@@ -629,7 +629,7 @@ def run_localmodel_triage(
     output_dir.mkdir(parents=True, exist_ok=True)
     input_path = output_dir / f"{pack['window']}.localmodel_triage_input.md"
     output_path = output_dir / f"{pack['window']}.localmodel_triage.json"
-    input_path.write_text(render_xunfei_triage_input(pack, max_items), encoding="utf-8")
+    input_path.write_text(render_glm_triage_input(pack, max_items), encoding="utf-8")
     command = [
         sys.executable,
         "scripts/localmodel_assist.py",
@@ -675,7 +675,7 @@ def main() -> int:
     pack = build_pack(rows, target_date, args.window, start_dt, end_dt)
     result = write_outputs(pack, Path(args.output_root), args.chunk_size, args.chunk_max_bytes)
     if args.triage:
-        result["xunfei_triage"] = run_xunfei_triage(
+        result["glm_triage"] = run_glm_triage(
             pack,
             Path(args.output_root),
             args.triage_max_items,

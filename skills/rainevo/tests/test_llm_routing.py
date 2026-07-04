@@ -21,7 +21,7 @@ def _clear_route_env(monkeypatch) -> None:
 def test_default_semantic_routes_use_requested_models(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
 
-    assert llm_config.get_llm_route_chain("basic_compile") == ["zai/glm-4.7"]
+    assert llm_config.get_llm_route_chain("basic_compile") == ["zai/glm-5-turbo", "deepseek/deepseek-v4-flash"]
     assert llm_config.get_llm_route_chain("final_compile") == ["deepseek/deepseek-v4-flash"]
     assert llm_config.get_llm_route_chain("sentiment") == ["deepseek/deepseek-v4-flash"]
 
@@ -35,10 +35,10 @@ def test_default_route_preserves_legacy_fallback_chain(monkeypatch) -> None:
 
 def test_route_env_override_keeps_chain_local_to_route(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
-    monkeypatch.setenv("RAINEVO_BASIC_COMPILE_MODEL_CHAIN", "xunfei/a,xunfei/b")
+    monkeypatch.setenv("RAINEVO_BASIC_COMPILE_MODEL_CHAIN", "glm5/a,glm5/b")
     monkeypatch.setenv("RAINEVO_FINAL_COMPILE_MODEL_CHAIN", "deepseek/final")
 
-    assert llm_config.get_llm_route_chain("basic_compile") == ["xunfei/a", "xunfei/b"]
+    assert llm_config.get_llm_route_chain("basic_compile") == ["glm5/a", "glm5/b"]
     assert llm_config.get_llm_route_chain("final_compile") == ["deepseek/final"]
     assert llm_config.get_llm_route_chain("sentiment") == ["deepseek/deepseek-v4-flash"]
 
@@ -56,9 +56,9 @@ def test_call_llm_uses_route_chain(monkeypatch) -> None:
     result = llm_config.call_llm("hello", route="basic_compile")
 
     assert result["ok"] is True
-    assert result["content"] == "zai/glm-4.7"
-    assert result["model"] == "zai/glm-4.7"
-    assert seen == ["zai/glm-4.7"]
+    assert result["content"] == "zai/glm-5-turbo"
+    assert result["model"] == "zai/glm-5-turbo"
+    assert seen == ["zai/glm-5-turbo"]
 
 
 def test_explicit_model_overrides_route(monkeypatch) -> None:
@@ -79,19 +79,18 @@ def test_explicit_model_overrides_route(monkeypatch) -> None:
     assert seen == ["deepseek/custom"]
 
 
-def test_positional_timeout_callers_remain_compatible(monkeypatch) -> None:
+def test_call_llm_fallback_chain_uses_all_models_on_failure(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
-    seen: list[tuple[str, int]] = []
+    seen: list[str] = []
 
     def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout):
-        seen.append((resolved_model, timeout))
-        return {"ok": True, "content": resolved_model, "model": resolved_model, "retries": 0}
+        seen.append(resolved_model)
+        return {"ok": False, "content": "", "model": "", "retries": 7}
 
     monkeypatch.setattr(llm_config, "_try_single_model", fake_try_single_model)
 
-    result = llm_config.call_llm("hello", "", 128, 0.1, None, 7)
+    result = llm_config.call_llm("hello", route=None)
 
-    assert result["ok"] is True
-    assert result["content"] == "zai/glm-4.7"
-    assert result["model"] == "zai/glm-4.7"
-    assert seen == [("zai/glm-4.7", 7)]
+    assert result["ok"] is False
+    assert result["content"] == ""
+    assert seen == ["zai/glm-5-turbo", "deepseek/deepseek-v4-flash"]

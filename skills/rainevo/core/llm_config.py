@@ -5,7 +5,7 @@ LLM Config — Unified LLM calling interface for rainevo.
 Provides call_llm() and call_llm_str() used by wiki_manager and
 other rainevo modules.
 
-Default model chain: zai/glm-4.7 → deepseek/deepseek-v4-flash (serial fallback).
+Default model chain: zai/glm-5-turbo → deepseek/deepseek-v4-flash (serial fallback).
 
 Retry mechanism (v2):
   - call_llm() now includes transparent retry with exponential backoff + jitter.
@@ -31,9 +31,8 @@ LOGGER = logging.getLogger("llm_config")
 
 # ── Default Configuration ─────────────────────────────────────────────────────
 
-_DEFAULT_MODEL = "zai/glm-4.7"
+_DEFAULT_MODEL = "zai/glm-5-turbo"
 _OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
-_ZAI_GLM47_MODEL = "zai/glm-4.7"
 _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
 _BASIC_COMPILE_ROUTE = "basic_compile"
 _FINAL_COMPILE_ROUTE = "final_compile"
@@ -534,11 +533,11 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
     return list(_FALLBACK_CHAIN)
 
 
-# Fallback chain: GLM-4.7 → DeepSeek.
+# Fallback chain: GLM-5-turbo → DeepSeek.
 # OpenRouter free models all produce English output — excluded from Chinese wiki compilation.
 # Do not include wiki-local here; local 27B is limited to explicit preflight/draft helpers.
 _FALLBACK_CHAIN = _env_fallback_chain() or [
-    _ZAI_GLM47_MODEL,         # zai/glm-4.7 (default primary)
+    _DEFAULT_MODEL,           # zai/glm-5-turbo (default primary)
     _DEEPSEEK_FALLBACK_MODEL, # deepseek/deepseek-v4-flash
 ]
 

@@ -400,7 +400,7 @@ The cron system runs `scripts/wiki_compile_router.py` on fixed windows (01:20, 0
 |------|---------|-------------|
 | 0 | All success | ✅ No issue |
 | 1 | **Quality/size gate SOFT failure** — compilation completed but quality score too low or output oversized | ✅ Non-fatal (fixed 2026-06-13) |
-- `references/daily-info-model-routing-2026-06-15.md` — daily_info_compile 模型路由架构文档（2 档路由 vs 主公期望的 3 档：简单→讯飞 / 中等→glm-4.7 / 困难→deepseek）
+- `references/daily-info-model-routing-2026-06-15.md` — daily_info_compile 模型路由架构文档（2 档路由 vs 主公期望的 3 档：简单→讯飞 / 中等→glm-5-turbo / 困难→deepseek）
 
 ### Router Spawns Multiple Subprocesses
 
@@ -411,6 +411,23 @@ Each router run creates **parallel + high tier** child processes:
 - Plus scan-phase plans for each sub-category
 
 Plan files accumulate in `state/compile_plans/` (hundreds of KB each, 4-hour intervals). These are normal — the router uses `--resume <run-id>` to pick up where it left off.
+
+### ⚡ Manual Compile Throughput Tuning
+
+When running a manual batch compile (not via cron router), the default `--max-jobs 6 --workers 1` processes only ~6 pages per run. For bulk operations (e.g., recompiling 400+ AI pages), increase parallelism:
+
+```bash
+# Fast mode — 3 workers, up to 100 jobs (~3-5 min per 100 pages)
+python -m skills.rainevo.wiki_manager compile --domain ai --resume <plan-id> \
+  --max-jobs 100 --workers 3 --inter-file-delay 0.5
+```
+
+**Worker count vs throughput:**
+- 1 worker × 6 jobs: ~6 pages/run (cron-safe default, ~10-15 min per 100 pages)
+- 3 workers × 100 jobs: ~3-5 min per 100 pages (manual only — may hit provider rate limits)
+- Increase `--inter-file-delay` when receiving 429 rate-limit errors
+
+**2026-07-04 实测:** AI domain 435 pages with default batch = 73 runs needed; with 3×100 batch = ~5 runs. Use manual mode for ad-hoc recompiles; keep cron at 1×6 for background stability.
 
 ### Debugging Failed Wiki Compile Cron Jobs
 
@@ -728,7 +745,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   ```
 
   See `references/frontmatter-json-dumps-root-cause-2026-07-04.md` for full scan breakdown.
-- **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-4.7,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-4.7 → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
+- **Model routing via `WIKI_COMPILE_MODEL_CHAIN` env var** — set to comma-separated `provider/model` list (e.g. `xunfei/astron-code-latest,zai/glm-5-turbo,deepseek/deepseek-v4-flash`). Default fallback chain: xunfei → glm-5-turbo → deepseek (defined in `llm_config.py:542-546`). Per-route overrides: `RAINEVO_BASIC_COMPILE_MODEL_CHAIN`, `RAINEVO_FINAL_COMPILE_MODEL_CHAIN`.
 - **🚨 Cron `wiki_compile_router` competes with manual compiles** — The cron runs `wiki_compile_router.py --domains all --tiers all` every 4 hours (01:20, 05:20, 09:20, 13:20, 17:20, 21:20+22:20). It spawns 3+ child `wiki_manager compile` subprocesses that scan/compile the SAME raw/compiled files as any manual compile you launch. **Before any manual pilot/batch recompile, ALWAYS:**  
   1. Kill existing router + child processes: `ps aux | grep wiki_compile_router | grep -v grep` → `kill <ppid> <children>`  
   2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`  
@@ -756,7 +773,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
       json.dump(data, f, ensure_ascii=False)
   ```
   manifest路径：`~/.hermes/state/rainevo_reading/finance_compiled_manifest.json`（2026-06-24 生成，2921 条目，非实时更新）。
-- **delegate_task 子代理的 LLM provider 可能不一致** — 子代理运行时不继承主会话的 provider 连接状态（如 GLM router proxy 的连接池、已认证的会话令牌）。表现为主会话测试 GLM-4.7 正常可用，但子代理报告 `RemoteDisconnected` 或 `不可用`。预防：在 subagent context 中显式指定 fallback chain 或 provider 参数；不相信子代理的"LLM 不可用"报告而不验证。
+- **delegate_task 子代理的 LLM provider 可能不一致** — 子代理运行时不继承主会话的 provider 连接状态（如 GLM router proxy 的连接池、已认证的会话令牌）。表现为主会话测试 GLM-5-Turbo 正常可用，但子代理报告 `RemoteDisconnected` 或 `不可用`。预防：在 subagent context 中显式指定 fallback chain 或 provider 参数；不相信子代理的"LLM 不可用"报告而不验证。
 - **概念目录 prompt 审计** — 创建新 compiled 目录后必须同时创建 `prompts/{domain}/{目录名}.md` 覆盖层。审计命令：
   ```bash
   for d in $MACWIKI/{domain}/*/; do
@@ -955,11 +972,11 @@ LLM 编译产物的"LLM 自由发挥"风险无法靠 prompt 硬约束完全消�
 
 ### 🚧 未完成：路由三档化（2026-06-15 主公确认仍不正确）
 
-`classify_shards_difficulty()`（daily_info_compile.py 第598-640行）仍然只有两档（前10% hardest→DeepSeek，其余→讯飞）。主公在 2026-06-15 晚编译失败排查中明确询问"你有按这个路由设置吗"，确认**三档路由（简单→讯飞 / 中等→glm-4.7 / 困难→deepseek）尚未实际 rewrite**。
+`classify_shards_difficulty()`（daily_info_compile.py 第598-640行）仍然只有两档（前10% hardest→DeepSeek，其余→讯飞）。主公在 2026-06-15 晚编译失败排查中明确询问"你有按这个路由设置吗"，确认**三档路由（简单→讯飞 / 中等→glm-5-turbo / 困难→deepseek）尚未实际 rewrite**。
 
 当前两档 vs 要求的差异：
 - **简单→讯飞**：90% shards 正确 ✅
-- **中等→glm-4.7**：❌ 完全缺失 —— glm-4.7 仅作为 xunfei 失败后的 fallback，不作为独立路由目标
-- **困难→deepseek**：⚠️ 仅 top 10% 最难的 shards 走 deepseek，且 final reduce 硬编码 `zai/glm-4.7` 而非 deepseek
+- **中等→glm-5-turbo**：❌ 完全缺失 —— glm-5-turbo 仅作为 xunfei 失败后的 fallback，不作为独立路由目标
+- **困难→deepseek**：⚠️ 仅 top 10% 最难的 shards 走 deepseek，且 final reduce 硬编码 `zai/glm-5-turbo` 而非 deepseek
 
 需要后续派青龙补上 `classify_shards_difficulty()` 的 rewrite（三档分值切割 + medium_model 参数 + args 扩展）。

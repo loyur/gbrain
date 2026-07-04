@@ -907,11 +907,11 @@ OAuth 凭证统一存储在 `~/.hermes/auth.json`（auth 状态）+ `~/.hermes/a
 **处置优先级（2026-06-14 主公决策链）：**
 1. **短期**：等 30-60s 重试（quota 会自动 reset）
 2. **根治**：换 profile 走 OAuth 通道——白虎 (`openai-codex`) 不依赖 Gemini/GLM 配额
-3. **切 model/provider**：青龙从 `gemini-2.5-flash` 切到 `glm-5.1 / zai`，或 fallback 走 `opencode-go/deepseek-v4-flash`
+3. **切 model/provider**：青龙从 `gemini-2.5-flash` 切到 `glm-5-turbo / zai`，或 fallback 走 `opencode-go/deepseek-v4-flash`
 
 **关键提醒：**
 - 切到 GLM 走 `zai` provider（**不是** `glm` / `bigmodel`）——provider 名是 `zai` 不是模型名
-- `zai` 在 `~/.hermes/config.yaml:6-19` 已配：`api: https://open.bigmodel.cn/api/coding/paas/v4`, `key_env: GLM_API_KEY`, `default_model: glm-5.1`
+- `zai` 在 `~/.hermes/config.yaml:6-19` 已配：`api: https://open.bigmodel.cn/api/coding/paas/v4`, `key_env: GLM_API_KEY`, `default_model: glm-5-turbo`
 - `GLM_API_KEY` 凭证在 5 个 profile .env 全部配齐（`profiles/{baihu,qinglong,qingshe,xuanwu,zhuque}/.env`）
 
 ### ⚠️ `opencode-go` Provider 注册
@@ -930,14 +930,14 @@ opencode-go:
   default_model: deepseek-v4-flash
   models:
     deepseek-v4-flash: deepseek-v4-flash
-    glm-5.1: glm-5.1
+    glm-5-turbo: glm-5-turbo
 ```
 
 **profile config 用法（2026-06-14 实战）：**
 
 ```yaml
 model:
-  default: glm-5.1
+  default: glm-5-turbo
   max_tokens: 32768
   provider: zai                          # main provider
   fallback_provider: opencode-go         # fallback 走 opencode CLI
@@ -1042,26 +1042,20 @@ zai:
   api: https://open.bigmodel.cn/api/coding/paas/v4
   key_env: GLM_API_KEY
   transport: chat_completions
-  default_model: glm-5.1
+  default_model: glm-5-turbo
 opencode-go:
   name: opencode-go
   api: https://opencode.ai/zen/go/v1
   key_env: OPENCODE_GO_API_KEY
   transport: chat_completions
   default_model: deepseek-v4-flash
-xunfei:
-  name: xunfei
-  api: https://maas-coding-api.cn-huabei-1.xf-yun.com/v2
-  key_env: XUNFEI_API_KEY
-  transport: chat_completions
-  default_model: astron-code-latest
 ```
 
 **profile config 写法**（`profiles/<x>/config.yaml`）：
 
 ```yaml
 model:
-  default: glm-5.1
+  default: glm-5-turbo
   max_tokens: 32768
   provider: zai
 fallback_model:
@@ -1076,9 +1070,8 @@ fallback_model:
 
 **环境变量必填**（`profiles/<x>/.env`）：
 - `GLM_API_KEY`（zai）
-- `XUNFEI_API_KEY`（xunfei）
 - `OPENCODE_GO_API_KEY`（opencode-go）
-- `GLM_API_KEY`（zai / glm-4.7）
+- `GLM_API_KEY`（zai / glm-5-turbo）
 - `OPENCODE_API_KEY`（models.dev 内置注册表识别名，与 OPENCODE_GO_API_KEY 是**两个不同**的 env 变量名）
 
 ## Gitignore 规则
@@ -1118,7 +1111,7 @@ fallback_model:
 ```yaml
 fallback_model:
 - provider: zhipu
-  model: glm-5.1
+  model: glm-5-turbo
 - provider: deepseek
   model: deepseek-v4-flash
 ```

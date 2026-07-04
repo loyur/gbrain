@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""CLI entry point for xunfei skill — 已迁移到 glm-4.7（讯飞 key 到期不续费）。
+"""CLI entry point for xunfei skill — 已迁移到 glm-5-turbo（讯飞 key 到期不续费）。
 
 入口名 `skills.xunfei.cli` 保留不变（daily_info_preprocess 等历史调用方依赖它），
-但内部实际调用 glm-4.7（zai coding endpoint），不再访问讯飞 maas-coding-api。
+但内部实际调用 glm-5-turbo（zai coding endpoint），不再访问讯飞 maas-coding-api。
 
 Usage:
     python3 -m skills.xunfei.cli --text "你好" --dry-run
@@ -23,10 +23,10 @@ if str(WORKSPACE_ROOT) not in sys.path:
 
 from skills.xunfei.runtime import main as runtime_main  # noqa: E402
 
-# Model config — 已从讯飞 astron-code-latest 迁移到 glm-4.7 (zai coding endpoint)。
+# Model config — 已从讯飞 astron-code-latest 迁移到 glm-5-turbo (zai coding endpoint)。
 # api_key 优先用 GLM_API_KEY，兼容 ZHIPU_API_KEY / ZHIPUAI_API_KEY。
 MODEL_INFO = {
-    "alias": "glm-4.7",
+    "alias": "glm-5-turbo",
     "endpoint": "http://127.0.0.1:8888/v1",
     "api_key_env": "GLM_API_KEY",
     "api_key_fallback_envs": ("ZHIPU_API_KEY", "ZHIPUAI_API_KEY"),

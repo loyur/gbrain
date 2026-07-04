@@ -10,7 +10,7 @@ news_data 积压数据（28,374 条）按内容长度 + 预摘要分 4 档：
 |------|------|------|----------|
 | skip_llm | 已有预摘要 summary | 不调 LLM | ✅ 10,574 条秒过 |
 | easy | 内容 < 200 字 | 讯飞 astron-code-latest | ✅ 去 reasoning 后正常, ~3s/条 |
-| medium | 200-1000 字 | glm-4.7 (zai coding plan) | ✅ 去 reasoning + timeout=60s, ~8-15s/条 |
+| medium | 200-1000 字 | glm-5-turbo (zai coding plan) | ✅ 去 reasoning + timeout=60s, ~8-15s/条 |
 | hard | > 1000 字 | deepseek-v4-flash | ✅ 一直正常工作, ~3s/条 |
 
 ## 关键发现
@@ -22,7 +22,7 @@ news_data 积压数据（28,374 条）按内容长度 + 预摘要分 4 档：
 - 关 reasoning 后正常输出摘要，~2-3s/条
 - system prompt 不影响；模型对中文摘要任务表现稳定
 
-### 2. glm-4.7 (zai coding plan)
+### 2. glm-5-turbo (zai coding plan)
 - endpoint: `https://open.bigmodel.cn/api/coding/paas/v4`
 - credential: auth.json → credential_pool.zai[0]（zcode-coding-plan, priority 0）
 - token 是 manual 类型（直接存 access_token），不是 env:GLM_API_KEY

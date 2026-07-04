@@ -56,11 +56,11 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 
 | 路径 | 触发方式 | 调 GLM 的时机 | 默认频率 |
 |------|---------|--------------|---------|
-| **postcrawl_refine.py — provider healthcheck** | 5 个 refine cron | 每次 cron 启动时先调 glm-4.7 探活 | 5 次/天 |
-| **postcrawl_refine.py — 文字摘要** | 5 个 refine cron | 对每条 easy/medium 难度新闻调 glm-4.7 | 5×limit(500)/天，无积压时不调 |
-| **preprocess_batch.py — 爬虫数据预处理** | cron `983573625640` | 从 news_data 拉未预处理条目，逐条调 glm-4.7 | 每天 03:30，默认 200 条 |
+| **postcrawl_refine.py — provider healthcheck** | 5 个 refine cron | 每次 cron 启动时先调 glm-5-turbo 探活 | 5 次/天 |
+| **postcrawl_refine.py — 文字摘要** | 5 个 refine cron | 对每条 easy/medium 难度新闻调 glm-5-turbo | 5×limit(500)/天，无积压时不调 |
+| **preprocess_batch.py — 爬虫数据预处理** | cron `983573625640` | 从 news_data 拉未预处理条目，逐条调 glm-5-turbo | 每天 03:30，默认 200 条 |
 | **glm_review.sh — code review** | review_gate.sh 触发 | 走 **Anthropic 协议**（`/api/anthropic/v1/messages`），调 GLM-5.2。限流策略比 OpenAI 端点宽松，几乎总可用 | 事件驱动，无固定周期 |
-| **zhipu_vl.py — GLM 视觉模型** | 用户手动调用 | image→text 描述，调 glm-4.7 | 仅手动 |
+| **zhipu_vl.py — GLM 视觉模型** | 用户手动调用 | image→text 描述，调 glm-5-turbo | 仅手动 |
 | **5 个 crawl cron** (午夜/早间/午间/盘后/晚间) | cron 脚本 | 传了 `SF_CRAWLER_PREPROCESS_REMOTE_*` 环境变量，但 **`SF_CRAWLER_PREPROCESS_ENABLED=0` 预处理禁用**，不调 GLM | 实际 0 |
 | **Compression auxiliary (glm-5.2)** | Hermes 压缩自动触发 | 上下文达压缩阈值时自动调用 | 事件驱动 |
 | **主模型 fallback (glm-5-turbo)** | deepseek-v4-flash 失败时 | 主 provider 返回错误/空/超时后自动尝试 | 仅 fallback 时 |
@@ -75,7 +75,7 @@ ps aux | grep -E "postcrawl|refine|preprocess|glm|bigmodel|z\.ai" | grep -v grep
 ls -la /tmp/hermes-postcrawl-refine.lock /tmp/hermes-crawler-8b-preprocess.lock 2>/dev/null
 
 # 3. refine cron 最近输出（看是否有 backlog 在持续调用）
-grep "fetched\|Written\|success\|empty\|healthcheck\|glm47" /tmp/postcrawl_refine_run.log 2>/dev/null | tail -20
+grep "fetched\|Written\|success\|empty\|healthcheck\|glm5turbo" /tmp/postcrawl_refine_run.log 2>/dev/null | tail -20
 
 # 4. preprocess batch 最近输出
 ls -lt ~/.hermes/cron/output/983573625640/*.md 2>/dev/null | head -3
@@ -104,7 +104,7 @@ ls -lt ~/.hermes/cron/output/983573625640/*.md 2>/dev/null | head -3
 |---|---|---:|---:|---|
 | zai | glm-5.2 | 1,000,000 | 131,072 | coding plan 主用,qinglong 默认 |
 | zai | glm-5-turbo | 200,000 | 131,072 | thinking-only |
-| zai | glm-4.7 | 200,000 | 131,072 | audit 主力,daily_info 用 |
+| zai | glm-4.7（已弃用，迁移至 glm-5-turbo） | 200,000 | 131,072 | 历史:audit 主力,daily_info 用 |
 | deepseek | deepseek-v4-flash | 1,048,576 | 384,000 | zai 兜底 |
 | deepseek | deepseek-v4-pro | 1,048,576 | 384,000 | |
 | minimax | MiniMax-M3 | 1,000,000 | 32,768 | 保守(无 max_output spec) |
@@ -175,7 +175,7 @@ z.ai coding plan 的 429 **不是 key/baseurl 配置故障**（主公 2026-06-29
 - **不要**默认启动 credential 轮换流程（如修改 auth.json、换 key、改 baseurl）
 - **不要**认为 key 不可用或 endpoint 配置错了
 - 确认 coding plan 额度有余量（主公通常有 ~99% 可用）后，判定为**临时算力不足**——模型端瞬时过载/配额到顶
-- 处理方式：等待一段时间后重试，或换模型（glm-4.7→deepseek 等），不做配置变更
+- 处理方式：等待一段时间后重试，或换模型（glm-5-turbo→deepseek 等），不做配置变更
 
 **⚠️ Anthropic 端点是稳定替代（2026-06-29 实测）**：当 `/api/coding/paas/v4`（OpenAI 协议）持续 429 时，**同一 token 走 `/api/anthropic/v1/messages`（Anthropic 协议）1.3s 正常返回**。这不是 coding plan 整体不可用，而是 OpenAI 路由的限流策略更严格。`glm_review.sh` 已经在使用 Anthropic 端点，这是它总是可用的原因。如果某路径持续因 OpenAI 端点 429 而不可用，可以迁移到 Anthropic 端点作为临时/永久替代。
 
@@ -186,12 +186,12 @@ zai coding plan 的 429 有 3 种不同子类型，含义和处理方式不同�
 | HTTP code | body error.code | body error.message | 含义 | 处理 |
 |---|---|---|---|---|
 | 429 | 1302 | "您的账户已达到速率限制，请您控制请求频率" | 速率限制 — coding plan 并发/RPM 到顶 | 冷却几秒后重试，或提升 coding plan 配额 |
-| 429 | 1305 | "该模型当前访问量过大，请您稍后再试" | 模型侧过载 — 该模型瞬时请求量超限 | 换一个模型（如 glm-4.7→deepseek），或等几分钟 |
+| 429 | 1305 | "该模型当前访问量过大，请您稍后再试" | 模型侧过载 — 该模型瞬时请求量超限 | 换一个模型（如 glm-5-turbo→deepseek），或等几分钟 |
 | 429 | (无 code) | "service may be temporarily overloaded" | 上游负载高 | 重试 + 指数退避 |
 | 429 | 1113 | "余额不足或无可用资源包,请充值" | **误导性文案** — 实际是 endpoint 错配 | 检查是否用了 `/api/paas/v4` 而非 `/api/coding/paas/v4` |
 
 **各模型的 429 响应行为（2026-06-29 实测）：**
-- glm-4.7: 1302 "速率限制"
+- glm-5-turbo: 1302 "速率限制"
 - glm-5.2: 1305 "访问量过大"
 - glm-5-turbo: 1302 "速率限制"
 - 三个模型可能同时被限（coding plan 总限额到顶）
@@ -215,11 +215,11 @@ zai coding plan 的 429 有 3 种不同子类型，含义和处理方式不同�
 
 OpenAI 兼容 API 的 `reasoning_effort` 参数可用于控制 thinking/推理链输出:
 - 设 `"reasoning_effort": "none"` 可关闭 reasoning，适用于摘要等不需要思考链的任务
-- 讯飞 astron-code-latest 和 glm-4.7 都支持此参数
-- 不加此参数时，讯飞返回 `reasoning_content` 字段（空 content 但含思考过程），glm-4.7 响应延迟增加
+- 讯飞 astron-code-latest 和 glm-5-turbo 都支持此参数
+- 不加此参数时，讯飞返回 `reasoning_content` 字段（空 content 但含思考过程），glm-5-turbo 响应延迟增加
 - deepseek 不受此参数影响（默认无 reasoning）
 
-典型场景：批量摘要任务中，讯飞和 glm-4.7 应加 `disable_reasoning=True`(或在 payload 加 `"reasoning_effort": "none"`)以加速响应、避免空 content。
+典型场景：批量摘要任务中，讯飞和 glm-5-turbo 应加 `disable_reasoning=True`(或在 payload 加 `"reasoning_effort": "none"`)以加速响应、避免空 content。
 
 ## 常见陷阱
 
@@ -265,5 +265,6 @@ OpenAI 兼容 API 的 `reasoning_effort` 参数可用于控制 thinking/推理�
 - `references/zcode-desktop-ops.md`:ZCode 桌面应用版本查询、升级检查、核心进程与数据位置
 - `references/multi-model-summarization-routing.md`:多模型摘要路由实践经验(2026-06-26 积压清理实测)
 - `references/rate-limiting-diagnostics.md`:429 速率限制诊断 + 凭证结构现状 + 全体连通性检查规程(2026-06-29 实测)
+- `references/glm-router-proxy-ops.md`:本地 glm_router_proxy 运维 — 超时配置、RemoteDisconnected 排查流程、重启步骤
 - `scripts/zai_health_check.py`:连通性诊断脚本(可独立跑,无依赖)
 - `templates/zai-credential-entry.json`:auth.json credential_pool 标准模板

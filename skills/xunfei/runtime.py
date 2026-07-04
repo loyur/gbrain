@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""glm-4.7 远程模型模块 — OpenAI 兼容 API（zai coding endpoint）。
+"""glm-5-turbo 远程模型模块 — OpenAI 兼容 API（zai coding endpoint）。
 
 历史：本模块原为讯飞 Astron Code 封装（astron-code-latest）。讯飞 key 到期不续费后，
-已迁移到 glm-4.7（智谱 zai coding plan）。入口名 skills.xunfei 保留不变（历史调用方
-依赖），内部 endpoint/model 已全部指向 glm-4.7。
+迁移到 glm-5-turbo（智谱 zai coding plan）。入口名 skills.xunfei 保留不变（历史调用方
+依赖），内部 endpoint/model 已全部指向 glm-5-turbo。
 
 Base URL: https://open.bigmodel.cn/api/coding/paas/v4
-Model:    glm-4.7
+Model:    glm-5-turbo
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
 DEFAULT_BASE_URL = "http://127.0.0.1:8888/v1"
-DEFAULT_MODEL = "glm-4.7"
+DEFAULT_MODEL = "glm-5-turbo"
 DEFAULT_MAX_TOKENS = 32768
 
 
@@ -126,7 +126,7 @@ def _call_chat(
 
 
 def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
-    parser = argparse.ArgumentParser(description="Run glm-4.7 remote model (via xunfei skill shim)")
+    parser = argparse.ArgumentParser(description="Run glm-5-turbo remote model (via xunfei skill shim)")
     parser.add_argument("--text", default="", help="Input text")
     parser.add_argument("--file", help="Input file path")
     parser.add_argument("--title", default="", help="Optional title prefix")

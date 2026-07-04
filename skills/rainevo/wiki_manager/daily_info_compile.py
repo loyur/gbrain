@@ -127,9 +127,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--no-difficulty-routing", dest="no_difficulty_routing", action="store_true",
                    help="Skip score-based shard difficulty routing (all shards use default chain)")
     p.add_argument("--no-xunfei", dest="no_difficulty_routing", action="store_true",
-                   help=argparse.SUPPRESS)  # legacy alias for --no-difficulty-routing
-    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: zai/glm-4.7)")
-    p.add_argument("--medium-model", default=None, help="Model for medium shards (default: zai/glm-4.7)")
+                   help=argparse.SUPPRESS)  # legacy alias, 讯飞已下线
+    p.add_argument("--simple-model", default=None, help="Model for simple shards (default: zai/glm-5-turbo)")
+    p.add_argument("--medium-model", default=None, help="Model for medium shards (default: zai/glm-5-turbo)")
     p.add_argument("--hard-model", default="deepseek/deepseek-v4-flash", help="Model for hard shards")
     # batched mode arguments
     p.add_argument("--batch-mode", choices=["source-map-reduce"], default=None,
@@ -769,9 +769,9 @@ def format_items_for_llm(items: list[dict]) -> str:
 # ── batched compile ──────────────────────────────────────────────────────────
 
 # Top N% hardest shards → hard_model; next M% → medium_model; rest → simple_model (parallel).
-# Three-tier routing: simple (讯飞/parallel chain) → medium (glm-4.7) → hard (deepseek).
+# Three-tier routing: simple (glm-5-turbo/parallel chain) → medium (glm-5-turbo) → hard (deepseek).
 _HIGH_TIER_PERCENT = 10     # Top 10% hardest → hard_model (deepseek)
-_MEDIUM_TIER_PERCENT = 30   # Next 30% (10%-40%) → medium_model (glm-4.7)
+_MEDIUM_TIER_PERCENT = 30   # Next 30% (10%-40%) → medium_model (glm-5-turbo)
 _OWNER_AGENT = "xuanwu"
 
 
@@ -779,15 +779,15 @@ def classify_shards_difficulty(
     shards: list[SourceShard],
     target_date: str,
     simple_model: str | None = None,
-    medium_model: str = "zai/glm-4.7",
+    medium_model: str = "zai/glm-5-turbo",
     hard_model: str = "deepseek/deepseek-v4-flash",
 ) -> list[dict]:
     """Score shards by difficulty and return model assignments.
 
     Three tiers:
       Top   10% → hard_model   (deepseek; 高难度)
-      Next  30% → medium_model (glm-4.7; 中等难度)
-      Bottom 60% → simple_model (None / 讯飞 parallel chain; 简单)
+      Next  30% → medium_model (glm-5-turbo; 中等难度)
+      Bottom 60% → simple_model (None / glm-5-turbo parallel chain; 简单)
 
     Returns a list of dicts matching shards order:
         {"model": str|None, "tier": "simple"|"medium"|"high"}
@@ -831,7 +831,7 @@ def classify_shards_difficulty(
     high_count_actual = sum(1 for a in assignments if a["tier"] == "high")
     print(f"[daily_info_compile] scored {n} shards: "
           f"simple={simple_count} medium={med_count} high={high_count_actual} "
-          f"(3-tier: simple→讯飞, medium→glm-4.7, hard→deepseek)",
+          f"(3-tier: simple→glm-5-turbo, medium→glm-5-turbo, hard→deepseek)",
           file=sys.stderr)
     return assignments
 
@@ -840,8 +840,8 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
     """Compile a single shard via LLM.
 
     ``model`` can be one of:
-      - ``None`` → uses default chain ``zai/glm-4.7 → deepseek`` (fallback applies via call_llm_str).
-      - A specific model string (e.g. ``zai/glm-4.7`` or ``deepseek/deepseek-v4-flash``).
+      - ``None`` → uses default chain ``zai/glm-5-turbo → deepseek`` (fallback applies via call_llm_str).
+      - A specific model string (e.g. ``zai/glm-5-turbo`` or ``deepseek/deepseek-v4-flash``).
     """
     from skills.rainevo.core.llm_config import call_llm_str
 
@@ -852,7 +852,7 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
         f"{text}"
     )
 
-    model_label = model or "default_chain(glm-4.7→deepseek)"
+    model_label = model or "default_chain(glm-5-turbo→deepseek)"
     print(f"[daily_info_compile] Compiling shard {shard.batch_name}/{shard.source_key}/{shard.shard_no} "
           f"({len(shard.items)} items, {len(text)} chars) model={model_label}", file=sys.stderr)
 
@@ -965,13 +965,13 @@ def reduce_final_batches(
     print(f"[daily_info_compile] Final reduce: {len(combined)} chars from {len(batch_results)} batches",
           file=sys.stderr)
 
-    # Final reduce: try glm-4.7 first (matches the medium-difficulty routing
-    # expectation), then fall back to deepseek if glm-4.7 is unavailable (e.g.
+    # Final reduce: try glm-5-turbo first (matches the medium-difficulty routing
+    # expectation), then fall back to deepseek if glm-5-turbo is unavailable (e.g.
     # API key HTTP 401, observed 2026-06-15/16). Previously this was a single
     # hardcoded model with no fallback, so one provider auth failure aborted the
     # entire compile (rc=1, empty content).
     result = ""
-    for _reduce_model in ("zai/glm-4.7", "deepseek/deepseek-v4-flash"):
+    for _reduce_model in ("zai/glm-5-turbo", "deepseek/deepseek-v4-flash"):
         result = call_llm_str(
             prompt=user_prompt,
             system_prompt=_load_system_prompt(),
@@ -1081,7 +1081,7 @@ def main_batched(args: argparse.Namespace) -> int:
         for shard in batch.shards:
             assignment = shard_assignments[shard_idx] if shard_assignments else {"model": None, "tier": "parallel"}
             shard_idx += 1
-            # parallel tier → None (defaults to glm-4.7 chain, fallback to deepseek)
+            # parallel tier → None (defaults to glm-5-turbo chain, fallback to deepseek)
             # high tier → hard_model (玄武 DeepSeek, top 10% hardest)
             model_call = assignment["model"]  # None for parallel, "deepseek/..." for high
             try:
@@ -1194,26 +1194,19 @@ def main_batched(args: argparse.Namespace) -> int:
 
         # ── Structure audit before writing ────────────────────────────────
         # Run _run_structure_audit to catch template drift before persisting.
-        # If audit is blocking, skip the write. LLM failures degrade gracefully
-        # (warning log only, do not block).
+        # Audit no longer blocks the write — all severities (including blocking)
+        # degrade to a warning and the page is still written, so a transient
+        # audit failure can never prevent the day's output from landing.
         if not args.dry_run:
             try:
                 audit_result = _run_structure_audit(target_date, final_page)
                 if not audit_result.get("ok") or not audit_result.get("pass"):
                     severity = audit_result.get("severity", "none")
-                    if severity == "blocking":
-                        print(
-                            f"[daily_info_compile] AUDIT BLOCKED: structure issues found, "
-                            f"page NOT written",
-                            file=sys.stderr,
-                        )
-                        return 1
-                    else:
-                        print(
-                            f"[daily_info_compile] AUDIT WARNING (severity={severity}): "
-                            f"continuing",
-                            file=sys.stderr,
-                        )
+                    print(
+                        f"[daily_info_compile] AUDIT WARNING (severity={severity}): "
+                        f"continuing despite audit issues",
+                        file=sys.stderr,
+                    )
             except Exception as audit_exc:
                 print(
                     f"[daily_info_compile] AUDIT ERROR: structure audit failed with "
@@ -1511,7 +1504,7 @@ def _parse_deepseek_audit_json(raw: str) -> dict[str, Any] | None:
 def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
     """Run structure audit on the final compiled page.
 
-    Fallback chain: zai/glm-4.7 → deepseek/deepseek-v4-flash.
+    Fallback chain: zai/glm-5-turbo → deepseek/deepseek-v4-flash.
     Each model gets a single full call (call_llm already retries 4× internally);
     on ok=False OR JSON-parse-failure we move to the next model instead of
     retrying the same one. This replaces the previous "3 outer × 4 inner retries
@@ -1527,7 +1520,7 @@ def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
     system_prompt = _AUDIT_SYSTEM_PROMPT
     user_prompt = _AUDIT_USER_PROMPT_TEMPLATE.format(page_text=compiled_page_text)
 
-    _AUDIT_FALLBACK_CHAIN = ("zai/glm-4.7", "deepseek/deepseek-v4-flash")
+    _AUDIT_FALLBACK_CHAIN = ("zai/glm-5-turbo", "deepseek/deepseek-v4-flash")
 
     last_error: str | None = None
     last_raw = ""

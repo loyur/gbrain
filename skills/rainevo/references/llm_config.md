@@ -7,7 +7,7 @@
 由 `skills/rainevo/core/llm_config.py` 统一管理 LLM 调用。
 
 **Provider:** xunfei (cloud primary) → zai (cloud fallback) → deepseek (cloud fallback)
-**Model:** `xunfei/astron-code-latest` (主) → `zai/glm-4.7` (云端 fallback) → `deepseek/deepseek-v4-flash` (云端兜底)
+**Model:** `xunfei/astron-code-latest` (主) → `zai/glm-5-turbo` (云端 fallback) → `deepseek/deepseek-v4-flash` (云端兜底)
 
 本地 27B 只用于显式 preflight/simple draft，不进入玄武正式编译 fallback 链。
 

@@ -8,7 +8,7 @@ import base64, json, os, sys, urllib.request, urllib.error
 IMG_PATH = "/Users/loyuruan/.hermes/ef_strip_0.jpg"
 ZHIPU_KEY = os.environ.get("GLM_API_KEY", "").strip()
 ZHIPU_URL = "http://127.0.0.1:8888/v1/chat/completions"
-MODEL = os.environ.get("GLM_VL_MODEL", "glm-4.7").strip()
+MODEL = os.environ.get("GLM_VL_MODEL", "glm-5-turbo").strip()
 
 
 def describe_image(image_path: str, prompt: str = "描述这张图片的内容，用中文回答。") -> str:

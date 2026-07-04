@@ -310,6 +310,18 @@ Hermes 多 profile 下，cron、logs、skills 目录随 profile 不同而不同�
 
 当主公要求「巡查知识库健康状况」「审计 macwiki」「跑一次健康检查」时，按以下 6 维度执行全面审计。**不要只看编译流水线是否运行**——健康审计覆盖索引、内容质量、时间戳、链接完整性和日志异常，比 Quick Status Check 深得多。
 
+### ⚠️ Pitfall — 先确认再决定修什么
+
+**规则**：对齐 index.md 声明数之前，先交叉验证实际文件结构确认计数约定，不要直接改声明数或文件。
+
+**正确做法**：
+1. 先运行审计命令获取实际数据
+2. 对照多个目录的声明数验证"篇"的定义（含不含 index.md？）
+3. **结论判定后再决定是否修改 index.md**
+4. 修改前先读 `references/index-counting-convention.md` 确认计数约定
+
+**反例（2026-07-05）**：玄武巡查发现 `ai/自动进化/` 目录有 12 个 .md 文件但 index.md 写 11篇。如果直接按 `find | wc -l` 修改为 12篇 就错了——实际上是 index.md 不应计入"篇"。正确路径是先确认约定再决定不动 index.md。
+
 ### 审计概览
 
 六大维度及优先级：
@@ -338,19 +350,29 @@ MACWIKI=~/.hermes/skills/rainevo/memory/macwiki
 # 统计各板块实际文章数
 for d in "$MACWIKI"/{ai,finance}/*/; do
   name=$(basename "$d")
-  count=$(find "$d" -name '*.md' | wc -l)
+  count=$(find "$d" -name '*.md' ! -name 'index.md' ! -name 'log.md' | wc -l)
   echo "$name: $count篇"
 done
 
-# 注意：个股分析可能有子目录（北交所/港股/美股和其他）
+# 注意：个股分析可能有子目录（北交所、港股、美股和其他）
 # 需要递归统计 + 手动加和
-echo "个股分析根目录: $(find "$MACWIKI/finance/个股分析/" -maxdepth 1 -name '*.md' | wc -l)"
-echo "北交所: $(find "$MACWIKI/finance/个股分析/北交所/" -name '*.md' | wc -l)"
-echo "港股: $(find "$MACWIKI/finance/个股分析/港股/" -name '*.md' | wc -l)"
-echo "美股和其他: $(find "$MACWIKI/finance/个股分析/美股和其他/" -name '*.md' | wc -l)"
+echo "个股分析根目录: $(find "$MACWIKI/finance/个股分析/" -maxdepth 1 -name '*.md' ! -name 'index.md' ! -name 'log.md' | wc -l)"
+echo "北交所: $(find "$MACWIKI/finance/个股分析/北交所/" -name '*.md' ! -name 'index.md' ! -name 'log.md' | wc -l)"
+echo "港股: $(find "$MACWIKI/finance/个股分析/港股/" -name '*.md' ! -name 'index.md' ! -name 'log.md' | wc -l)"
+echo "美股和其他: $(find "$MACWIKI/finance/个股分析/美股和其他/" -name '*.md' ! -name 'index.md' ! -name 'log.md' | wc -l)"
 ```
 
-**对比 index.md** 中声明数（如 `- [[个股分析/|个股分析]]（2879篇）` 中的 2879）。
+### ⚠️ Pitfall — "篇"的定义：index.md 和 log.md 不计入文章数
+
+**现象**：index.md 声明 `- [[自动进化/|自动进化]]（11篇）`，但 `find 自动进化/ -name '*.md' | wc -l` 返回 12（含 index.md）。
+
+**根因**：index.md 和 log.md 是系统维护文件，不是内容型页面。各板块的"篇"数只统计内容型 .md 文件。其他维度（维度 2 孤立页面、维度 3 frontmatter 质量、维度 4 时间戳）已正确排除系统文件。
+
+**正确做法**：
+- `find` 时加 `! -name 'index.md' ! -name 'log.md'` 排除系统文件
+- 如果某板块既有 index.md 又有内容页（如 `ai/自动进化/`），"篇" = 内容页数，不含 index.md
+- 如果某板块无 index.md（如 `ai/Agent与自动化系统/`），"篇" = 所有 .md 文件数
+- **交叉验证法**：对照声明 0 篇的空目录确认约定（如 `ai/治理安全与评测/` 空目录 = 0篇 ✅）
 
 **结论判定**：
 - ✅ 每板块声明数 = 实际数
@@ -1164,11 +1186,11 @@ Wiki 编译产物的 git 归属容易混淆：
 
 | Tier | 难度判断 | 模型 | 环境变量 |
 |------|----------|------|----------|
-| 1 | 小文件（raw 少、编译简单） | `xunfei/astron-code-latest`（讯飞） | `WIKI_COMPILE_MODEL_CHAIN="xunfei/astron-code-latest"` |
-| 2 | 中等文件 | `zai/glm-4.7` | `WIKI_COMPILE_MODEL_CHAIN="zai/glm-4.7"` |
-| 3 | 大文件（raw 多、编译复杂） | `deepseek/deepseek-v4-flash` | `WIKI_COMPILE_MODEL_CHAIN="deepseek/deepseek-v4-flash"` |
+| 1 | 小文件（raw 少、编译简单） | `zai/glm-5-turbo` | `WIKI_COMPILE_MODEL_CHAIN=zai/glm-5-turbo` |
+| 2 | 中等文件 | `zai/glm-5-turbo` | `WIKI_COMPILE_MODEL_CHAIN=zai/glm-5-turbo` |
+| 3 | 大文件（raw 多、编译复杂） | `deepseek/deepseek-v4-flash` | `WIKI_COMPILE_MODEL_CHAIN=deepseek/deepseek-v4-flash` |
 
-**默认 fallback chain**（不设环境变量时）：`xunfei → glm-4.7 → deepseek`（顺序尝试，按 `llm_config.py:542-546` 的 `_FALLBACK_CHAIN`）。
+**默认 fallback chain**（不设环境变量时）：`zai/glm-5-turbo → deepseek/deepseek-v4-flash`（顺序尝试，按 `llm_config.py:540-543` 的 `_FALLBACK_CHAIN`）。
 
 **路由实现**：`llm_adapter.py` 的 `call_with_fallback()` 通过 `get_llm_route_chain(route)` 获取模型链，`WIKI_COMPILE_MODEL_CHAIN` 环境变量覆盖默认 chain。
 
@@ -1197,7 +1219,7 @@ Wiki 编译产物的 git 归属容易混淆：
 
 **重编译策略**：
 - **全量重编译**：删除 compiled 目录下全部 AUTO-GENERATED 文件（保留手写 379 个）→ 跑 `compile --domain finance`。接受 ~7 分钟扫描。
-- **分 tier 路由**：先 tier-1（删小文件 + 设讯飞模型 + compile）→ 再 tier-2（中文件 + glm-4.7）→ 再 tier-3（大文件 + deepseek）。但每次 compile 都要全量扫描。
+- **分 tier 路由**：先 tier-1（删小文件 + 设讯飞模型 + compile）→ 再 tier-2（中文件 + glm-5-turbo）→ 再 tier-3（大文件 + deepseek）。但每次 compile 都要全量扫描。
 - **绕过全量扫描**（理想但未实现）：需要写 wrapper 脚本直接调用 `_process_stock_raw_group()`，或给 compile 子命令加 `--target-stock` 选项。
 
 ### ⚠️ Pitfall — Quality Gate mode 有双层默认值，只改一处不生效（commit eb57f71）
@@ -1244,14 +1266,14 @@ Wiki 编译产物的 git 归属容易混淆：
 **现象**：`delegate_task` 派玄武跑 `recompile.py` 经常命中 600s 父超时（实际是 `child_timeout_seconds: 1200` for xuanwu profile，但 delegate_task 默认 600s 兜底），45+ API calls 后未完成。
 
 **根因**（2026-06-14 实战）：
-- 当前状态（2026-06-15）：玄武/xuanwu 主模型已切到 `glm-4.7 / zai`，fallback 为 `deepseek-v4-flash / deepseek`
+- 当前状态（2026-06-15）：玄武/xuanwu 主模型已切到 `glm-5-turbo / zai`，fallback 为 `deepseek-v4-flash / deepseek`
 - 旧大上下文端点不稳/慢，单次 LLM 调用可达 30-60s 或更久
 - 多次连续 LLM 调用 + file/terminal 操作累计 → 45 API calls 平均 13.3s/call，命中 600s
 
 **修法（派工 brief 模板）**：
 ```markdown
 ### ⚠️ Timeout 风险预案
-- 旧玄武默认大上下文端点慢，600s timeout 风险高；当前默认使用 `zai/glm-4.7`
+- 旧玄武默认大上下文端点慢，600s timeout 风险高；当前默认使用 `zai/glm-5-turbo`
 - **备份先于**任何 destructive action（重编译前 `cp <file> <file>.bak-<时间戳>`）
 - LLM 调用：单页 30-60s，2 页 ≈ 60-120s，加上 file/terminal 开销 ~ 200s
 - 超时后：保留 .bak 不删，让主公决定（不覆盖、不擅自合并）

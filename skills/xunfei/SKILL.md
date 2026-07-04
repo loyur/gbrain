@@ -1,19 +1,19 @@
 ---
 name: xunfei
-description: glm-4.7 远程模型 — OpenAI 兼容 API（zai coding endpoint）；入口名 xunfei 保留，内部已迁移至 glm-4.7
+description: glm-5-turbo 远程模型 — OpenAI 兼容 API（zai coding endpoint）；入口名 xunfei 保留，内部已迁移至 glm-5-turbo
 ---
 
-# xunfei — glm-4.7 Remote Model（入口保留，模型已迁移）
+# xunfei — glm-5-turbo Remote Model（入口保留，模型已迁移）
 
 > **迁移说明**：本 skill 原为讯飞 Astron Code（astron-code-latest）封装。讯飞 key
-> 到期不续费后，已于 2026-06-28 将内部 endpoint/model 全部迁移到 **glm-4.7**（智谱
+> 到期不续费后，已于 2026-06-28 先迁移到 **glm-4.7**，后于 2026-07-04 再次迁移到 **glm-5-turbo**（智谱
 > zai coding plan）。入口名 `skills.xunfei` / `skills.xunfei.cli` **保留不变**，因为
 > `daily_info_preprocess.py` 等历史调用方依赖该路径；调用语义完全不变，只是底层模型
-> 从讯飞换成了 glm-4.7。
+> 从讯飞先后换成 glm-4.7、glm-5-turbo。
 
 ## 触发条件
 
-- 需要调用 glm-4.7 远程模型（经 xunfei skill shim）
+- 需要调用 glm-5-turbo 远程模型（经 xunfei skill shim）
 - WIKI 编译并行 tier 调用（经 rainevo llm_config chain）
 - daily_info triage（经 daily_info_preprocess → `python -m skills.xunfei.cli`）
 - 需要远程模型生成/分析/摘要
@@ -50,7 +50,7 @@ scripts/glm_router.sh restart
 # 直接测试
 curl http://127.0.0.1:8888/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"glm-4.7","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
+  -d '{"model":"glm-5-turbo","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
 ```
 
 ### 涉及模块
@@ -69,6 +69,27 @@ curl http://127.0.0.1:8888/v1/chat/completions \
 如果 proxy 未运行：
 - GLM 模型调用直接失败（fallback 各模块自己的 deepseek 兜底链）
 - `scripts/glm_router.sh start` 立即拉起
+
+### ⚠️ Pitfall: RemoteDisconnected — 代理运行但上游断连
+
+当代理运行正常（进程存在、port 8888 LISTEN、`/healthz` 返回 `{"status":"ok"}`）但 GLM 调用报错：
+
+```
+zai/glm-5-turbo failed: local provider failed; falling back: RemoteDisconnected: Remote end closed connection without response
+```
+
+**诊断要点**：
+1. 代理日志在失败时间窗口通常 **无记录** — 因为连接在 proxy 的 logging 之前就被上游 RST，不走 HTTP 响应路径
+2. 这不是代理故障，是 **zai 上游 API 的瞬态 TCP 连接重置**（对端主动关闭连接）
+3. 代理的 25s 超时 + 429 fallback 逻辑 **没有覆盖这种场景**（RST 发生在 TCP 层面，不是 HTTP 响应）
+4. 同一时间段的其他请求（如 refine-crawl 在 ±5min 内成功）不影响此判断
+
+**处理**：
+- 直接补跑即可 — 代理健康状态下重试通常能过
+- 不需要重启 proxy、不需要改配置、不需要修代码
+
+**完整诊断步骤**：
+详见 `references/glm-router-remotedisconnected-diagnosis.md`
 
 ### 参考
 
@@ -101,7 +122,7 @@ result = _call_chat(base_url, api_key, model, system, text, max_tokens)
 
 ## 模型行为
 
-- glm-4.7：直接取 `message.content` 作为最终回答
+- glm-5-turbo：直接取 `message.content` 作为最终回答
 - runtime 对空 content 仍有兜底（取 reasoning_content 末尾），兼容历史 reasoning-first 模型
 - 不显式传 thinking 参数（coding endpoint 默认行为）
 

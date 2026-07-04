@@ -716,9 +716,11 @@ def test_preserve_append_sections_filters_forbidden_from_auto_end(tmp_path: Path
 
 # ── Test 11: main_batched audit blocking ────────────────────────────────────
 
-def test_main_batched_audit_blocking_returns_one(tmp_path, monkeypatch) -> None:
-    """When _run_structure_audit returns blocking, main_batched must return 1
-    and NOT write the page."""
+def test_main_batched_audit_blocking_continues_with_warning(tmp_path, monkeypatch) -> None:
+    """When _run_structure_audit returns blocking, main_batched no longer aborts:
+    it logs a warning, still writes the page, and returns 0. Blocking severities
+    are treated as non-fatal so a transient audit issue can never block the
+    day's output from landing."""
     import json
     import sys
 
@@ -754,7 +756,7 @@ def test_main_batched_audit_blocking_returns_one(tmp_path, monkeypatch) -> None:
             "input_chars": 50,
             "evidence_ids": ["1"],
             "compiled_md": "## zsxq compiled",
-            "model": "default_chain(glm-4.7→deepseek)",
+            "model": "default_chain(glm-5-turbo→deepseek)",
         },
     )
 
@@ -803,10 +805,11 @@ def test_main_batched_audit_blocking_returns_one(tmp_path, monkeypatch) -> None:
     ])
 
     result = mod.main_batched(args)
-    assert result == 1, f"expected return code 1 (blocked by audit), got {result}"
+    # Audit no longer blocks: return 0 and the page is still written.
+    assert result == 0, f"expected return code 0 (audit is non-blocking now), got {result}"
 
-    # Page should NOT have been written
-    assert not (page_root / f"{target_date}.md").exists(), "page should NOT have been written"
+    # Page SHOULD still have been written despite blocking audit
+    assert (page_root / f"{target_date}.md").exists(), "page should still be written (audit is non-blocking)"
 
 
 def test_main_batched_audit_warning_continues(tmp_path, monkeypatch) -> None:
@@ -952,11 +955,11 @@ def test_classify_shards_difficulty_three_tiers() -> None:
     shards[2].input_chars = 5000                # medium
     shards[3].input_chars = 3000
 
-    # Run: simple→讯飞, medium→glm-4.7, hard→deepseek
+    # Run: simple→glm-5-turbo, medium→glm-5-turbo, hard→deepseek
     result = classify_shards_difficulty(
         shards, "2026-07-04",
         simple_model=None,
-        medium_model="zai/glm-4.7",
+        medium_model="zai/glm-5-turbo",
         hard_model="deepseek/deepseek-v4-flash",
     )
 
@@ -980,8 +983,8 @@ def test_classify_shards_difficulty_three_tiers() -> None:
     for hi in high_indices:
         assert result[hi]["model"] == "deepseek/deepseek-v4-flash"
 
-    # medium shards should have zai/glm-4.7
-    medium_models = [m for m in models if m == "zai/glm-4.7"]
+    # medium shards should have zai/glm-5-turbo
+    medium_models = [m for m in models if m == "zai/glm-5-turbo"]
     assert len(medium_models) >= 1, f"expected at least 1 medium model, got {models}"
 
     # simple shards should have None

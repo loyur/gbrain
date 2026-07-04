@@ -290,14 +290,14 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 **困难度判断（纯规则，不调 LLM）**：
 - 已有预摘要 `summary` → `skip_llm`（不调 API，直接取预摘要）
 - 内容 <200 chars → `easy`（讯飞 astron-code-latest）
-- 内容 200-1000 chars → `medium`（glm-4.7，从 auth.json zai credential 取 token）
+- 内容 200-1000 chars → `medium`（glm-5-turbo，从 auth.json zai credential 取 token）
 - 内容 >1000 chars → `hard`（deepseek-v4-flash，始终可用）
 
-**Fallback 链**：`讯飞 → glm-4.7 → deepseek-v4-flash → None`（每级失败自动向下）。模型 key 不存在时直接跳过，不会硬抛异常。
+**Fallback 链**：`讯飞 → glm-5-turbo → deepseek-v4-flash → None`（每级失败自动向下）。模型 key 不存在时直接跳过，不会硬抛异常。
 
 **⚠️ API Key 真相源（2026-06-26 踩坑）**：
 - 讯飞 `XUNFEI_API_KEY` 在 **`~/.hermes/.env`**（workspace 根 .env），不在 SupremeFormless/.env 中
-- glm-4.7 不从 env var 取 key，而是从 **`auth.json` → `credential_pool.zai`** 取 `zcode-coding-plan` 的 `access_token`，配合 `open.bigmodel.cn` base_url
+- glm-5-turbo 不从 env var 取 key，而是从 **`auth.json` → `credential_pool.zai`** 取 `zcode-coding-plan` 的 `access_token`，配合 `open.bigmodel.cn` base_url
 - `_load_env_var()` 函数按顺序查：`os.environ` → `skills/SupremeFormless/.env` → `WORKSPACE_ROOT/.env`（2026-06-26 修复新增第三级）
 - 详见 `references/postcrawl-refine-backlog-2026-06-26.md`
 

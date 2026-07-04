@@ -23,19 +23,18 @@ auth.json `credential_pool.zai` 当前有 2 条 entry：
 
 | 凭证 | 模型 | 端点 | HTTP | 含义 |
 |---|---|---|---|---|
-| zcode-coding-plan | glm-4.7 | `open.bigmodel.cn/api/coding/paas/v4` | 429 1302 | 速率限制 |
+| zcode-coding-plan | glm-5-turbo | `open.bigmodel.cn/api/coding/paas/v4` | 429 1302 | 速率限制 |
 | zcode-coding-plan | glm-5.2 | 同上 | 429 1305 | 访问量过大 |
-| zcode-coding-plan | glm-5-turbo | 同上 | 429 1302 | 速率限制 |
-| ZHIPUAI_API_KEY | glm-4.7 | `open.bigmodel.cn/api/paas/v4` | 429 1113 | 该 endpoint 余额不足（不在 coding plan） |
-| ZHIPU_API_KEY | glm-4.7 | `open.bigmodel.cn/api/paas/v4` | 401 | 身份验证失败（已失效） |
-| GLM_API_KEY (cred) | glm-4.7 | `api.z.ai/api/coding/paas/v4` | 401 | token expired（国际版，从未充值） |
+| ZHIPUAI_API_KEY | glm-5-turbo | `open.bigmodel.cn/api/paas/v4` | 429 1113 | 该 endpoint 余额不足（不在 coding plan） |
+| ZHIPU_API_KEY | glm-5-turbo | `open.bigmodel.cn/api/paas/v4` | 401 | 身份验证失败（已失效） |
+| GLM_API_KEY (cred) | glm-5-turbo | `api.z.ai/api/coding/paas/v4` | 401 | token expired（国际版，从未充值） |
 
 ## 429 子类型速查
 
 | error.code | message | 根因 | 恢复方式 |
 |---|---|---|---|
 | 1302 | "您的账户已达到速率限制" | coding plan 并发/RPM 到顶 | 等待冷却（秒级）或提升配额 |
-| 1305 | "该模型当前访问量过大" | 模型侧瞬时过载 | 换模型（如 glm-4.7→deepseek）或等几分钟 |
+| 1305 | "该模型当前访问量过大" | 模型侧瞬时过载 | 换模型（如 glm-5-turbo→deepseek）或等几分钟 |
 | (无 code) | "service may be temporarily overloaded" | 上游负载 | 重试 + 指数退避 |
 | 1113 | "余额不足或无可用资源包" | **误导性** — 实际是 endpoint 错配 | 检查 endpoint 是否 `/coding/paas/v4` |
 
@@ -50,7 +49,7 @@ with open(os.path.expanduser("~/.hermes/auth.json")) as f:
     auth = json.load(f)
 
 zai_creds = auth["credential_pool"]["zai"]
-models = ["glm-4.7", "glm-5.2", "glm-5-turbo"]
+models = ["glm-5-turbo", "glm-5.2"]
 results = []
 
 # Part 1: each auth.json credential
@@ -120,4 +119,4 @@ messages: [{"role": "user", "content": "回复OK"}]
 | refine 管道 easy/medium | fallback 到 deepseek-v4-flash | ✅ 正常，但 cost/质量不同 |
 | 主 profile fallback_model | glm-5-turbo 不可用 | → deepseek-v4-flash（已在主用） |
 | compression auxiliary | glm-5.2 不可用 | → 兜底到 deepseek（如配了的话） |
-| xunfei.shim | glm-4.7 不可用 | → 无显式兜底，需检查 |
+| xunfei.shim | glm-5-turbo 不可用 | → 无显式兜底，需检查 |

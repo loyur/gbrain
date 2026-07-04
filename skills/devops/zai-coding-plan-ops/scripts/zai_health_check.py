@@ -3,7 +3,7 @@
 zai Coding Plan 健康检查 — 对每个 GLM 模型发一次 ping,验证 endpoint + key + model 通。
 
 用法:
-  python3 zai_health_check.py                    # 测默认 3 个 GLM
+  python3 zai_health_check.py                    # 测默认 2 个 GLM
   python3 zai_health_check.py --models glm-5.2   # 测指定模型
   python3 zai_health_check.py --env-file PATH    # 指定 .env 文件
 
@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_URL = "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions"
-DEFAULT_MODELS = ["glm-5.2", "glm-5-turbo", "glm-4.7"]
+DEFAULT_MODELS = ["glm-5.2", "glm-5-turbo"]
 
 
 def _load_env(env_file: str | None) -> None:

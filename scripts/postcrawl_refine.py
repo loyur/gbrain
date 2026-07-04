@@ -34,7 +34,7 @@ def find_workspace_root(start: Path) -> Path:
 
 WORKSPACE_ROOT = find_workspace_root(Path(__file__).resolve())
 
-# GLM coding-plan 统一 endpoint（glm-5.2 / glm-4.7 / glm-5-turbo 共用同一 coding plan）。
+# GLM coding-plan 统一 endpoint（glm-5.2 / glm-5-turbo 共用同一 coding plan）。
 # 所有 GLM 调用方应统一用此 base_url + .env 的 GLM_API_KEY，不再各自硬编码或读 auth.json。
 _GLM_BASE_URL = "http://127.0.0.1:8888/v1"
 
@@ -417,9 +417,9 @@ def classify_difficulty(item: dict) -> str:
     content = (item.get("content") or "")
     content_len = len(content)
     if content_len < 200:
-        return "easy"      # 讯飞
+        return "easy"      # glm-5-turbo
     elif content_len < 1000:
-        return "medium"    # glm-4.7
+        return "medium"    # glm-5-turbo
     else:
         return "hard"      # deepseek
 
@@ -554,9 +554,9 @@ def _probe_provider(
 def _get_glm_credential() -> tuple[str, str] | None:
     """Get GLM coding-plan (base_url, api_key).
 
-    所有 GLM 模型（glm-5.2 / glm-4.7 / glm-5-turbo）共用同一个 coding plan，
+    所有 GLM 模型（glm-5.2 / glm-5-turbo）共用同一个 coding plan，
     因此统一用 config.yaml zai provider 的 base_url + .env 的 GLM_API_KEY，
-    不再单独从 auth.json credential_pool 读取（与 cron / xunfei / zhipu_vl 等一致）。
+    不再单独从 auth.json credential_pool 读取（与 cron / glm_router / zhipu_vl 等一致）。
     """
     api_key = _load_env_var("GLM_API_KEY") or ""
     if not api_key:
@@ -617,12 +617,12 @@ def run_provider_healthcheck() -> dict:
     else:
         health["deepseek"] = {"status": "no_key", "http_status": 0, "content_len": 0}
 
-    # ── GLM/ZAI (coding endpoint, raw glm-4.7) ──
+    # ── GLM/ZAI (coding endpoint, raw glm-5-turbo) ──
     glm_cred = _get_glm_credential()
     if glm_cred:
         glm_base, glm_token = glm_cred
         r = _probe_provider(
-            glm_base, glm_token, "glm-4.7",
+            glm_base, glm_token, "glm-5-turbo",
             _HEALTH_SMOKE_SHORT, "助手",
             max_tokens=800, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
         )
@@ -632,7 +632,7 @@ def run_provider_healthcheck() -> dict:
             status = "timeout"
         else:
             status = "error"
-        health["glm47"] = {
+        health["glm5turbo"] = {
             "status": status,
             "http_status": r["http_status"],
             "content_len": len(r["content"]) if r["content"] else 0,
@@ -640,7 +640,7 @@ def run_provider_healthcheck() -> dict:
             "error": r["error"],
         }
     else:
-        health["glm47"] = {"status": "no_credential", "http_status": 0, "content_len": 0}
+        health["glm5turbo"] = {"status": "no_credential", "http_status": 0, "content_len": 0}
 
     return health
 
@@ -738,8 +738,8 @@ def call_llm_summary(
     """Call LLM summary with model routing based on difficulty.
 
     - "skip_llm": 从 llm_preprocess 取 summary，不调 API
-    - "easy":     调 glm-4.7（coding endpoint, max_tokens=1200）
-    - "medium":   调 glm-4.7（coding endpoint, max_tokens=1200, 无 reasoning_effort）
+    - "easy":     调 glm-5-turbo（coding endpoint, max_tokens=1200）
+    - "medium":   调 glm-5-turbo（coding endpoint, max_tokens=1200, 无 reasoning_effort）
     - "hard":     调 deepseek-v4-flash (thinking:disabled)
     - fallback:   任意模型失败 → deepseek non-thinking
 
@@ -816,25 +816,25 @@ def call_llm_summary(
         )
         return None
 
-    # ── medium: glm-4.7 via zai coding plan ──
+    # ── medium: glm-5-turbo via zai coding plan ──
     if difficulty == "medium":
         glm_cred = _get_glm_credential()
         if glm_cred:
             glm_base, glm_token = glm_cred
             result = _try_provider(
-                "glm47", glm_base, glm_token, "glm-4.7",
+                "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=60,
             )
             if result:
                 return result
 
-    # ── easy: glm-4.7 via zai coding plan ──
+    # ── easy: glm-5-turbo via zai coding plan ──
     if difficulty == "easy":
         glm_cred = _get_glm_credential()
         if glm_cred:
             glm_base, glm_token = glm_cred
             result = _try_provider(
-                "glm47", glm_base, glm_token, "glm-4.7",
+                "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=30,
             )
             if result:

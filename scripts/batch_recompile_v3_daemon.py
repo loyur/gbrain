@@ -83,7 +83,7 @@ def load_llm():
         return None
 
 def call_llm_direct(prompt):
-    """Fallback: call LLM (glm-4.7 chain) via subprocess."""
+    """Fallback: call LLM (glm-5-turbo chain) via subprocess."""
     import subprocess
     skills_parent = os.path.expanduser("~/.hermes")
     rainevo_path = os.path.join(skills_parent, "skills", "rainevo")

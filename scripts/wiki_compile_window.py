@@ -49,8 +49,8 @@ TIERS: dict[str, TierConfig] = {
     ),
     "medium": TierConfig(
         label="glm",
-        # 中低难度只走 glm-4.7。
-        model_chain="zai/glm-4.7",
+        # 中低难度只走 glm-5-turbo。
+        model_chain="zai/glm-5-turbo",
         max_jobs_per_domain=2,
         workers=1,
         batch_size=1,

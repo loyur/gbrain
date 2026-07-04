@@ -35,7 +35,7 @@ zai coding plan 的 OpenAI 协议端点（`/api/coding/paas/v4`）持续 429 速
 | OpenAI 字段 | Anthropic 映射 | 说明 |
 |---|---|---|
 | `Authorization: Bearer` | `x-api-key:` | 认证头重写 |
-| `model: "glm-4.7"` | `model: "GLM-5.2"` | 模型名映射（glm-4.7→GLM-5.2, glm-5.2→GLM-5.2, glm-5-turbo→GLM-5-Turbo） |
+| `model: "glm-5-turbo"` | `model: "GLM-5-Turbo"` | 模型名映射（glm-5-turbo→GLM-5-Turbo, glm-4.7→GLM-5.2, glm-5.2→GLM-5.2） |
 | `messages[0].role/content` | `messages[0].role/content` | 消息体结构一致 |
 | `max_tokens` | `max_tokens` | 直接传递 |
 | `temperature` | `temperature` | 直接传递 |
@@ -86,7 +86,7 @@ tail -20 ~/.hermes/logs/glm_router.log
 # 正常测试
 curl http://127.0.0.1:8888/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -d '{"model":"glm-4.7","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
+  -d '{"model":"glm-5-turbo","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
 
 # healthz 检查
 curl http://127.0.0.1:8888/healthz

@@ -664,7 +664,7 @@ cron 报 `exit_code=1`，最后一步 compile/map-reduce 失败，但**不是** 
 
 ```
 xunfei/astron-code-latest failed: no choices in response: {"id":"cht...","choices":[{"index":0,"message":{"role":"assistant","content":"","}}]}
-zai/glm-4.7 failed: HTTP 401: {"error":{"code":"1000","message":"身份验证失败。"}}
+zai/glm-5-turbo failed: HTTP 401: {"error":{"code":"1000","message":"身份验证失败。"}}
 [daily_info_compile] Final reduce failed: Final reduce LLM returned empty content
 ```
 

@@ -32,7 +32,7 @@
    import json, urllib.request, os
    url = 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions'
    req = urllib.request.Request(url, data=json.dumps({
-       'model': 'glm-4.7', 'messages': [{'role': 'user', 'content': 'ping'}],
+       'model': 'glm-5-turbo', 'messages': [{'role': 'user', 'content': 'ping'}],
        'max_tokens': 16
    }).encode(), headers={
        'Authorization': f'Bearer {os.environ[\"GLM_API_KEY\"]}',

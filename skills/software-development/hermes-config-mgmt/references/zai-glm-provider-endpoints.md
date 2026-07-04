@@ -82,7 +82,7 @@ python3 -c "
 import os, json, urllib.request, time
 url = 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions'
 key = os.environ.get('ZHIPUAI_API_KEY', '')
-body = json.dumps({'model':'glm-4.7','messages':[{'role':'user','content':'ping'}],'max_tokens':16}).encode()
+body = json.dumps({'model':'glm-5-turbo','messages':[{'role':'user','content':'ping'}],'max_tokens':16}).encode()
 req = urllib.request.Request(url, data=body, headers={'Authorization': f'Bearer {key}', 'Content-Type': 'application/json'})
 t = time.time()
 try:

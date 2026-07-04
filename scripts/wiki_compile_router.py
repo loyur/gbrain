@@ -22,7 +22,7 @@ LOCK_ROOT = WORKSPACE_ROOT / "run/locks"
 VALID_DOMAINS = ("ai", "finance", "reading")
 VALID_TIERS = ("parallel", "high")
 TIER_RANK = {"parallel": 0, "high": 1}
-# Top N% hardest jobs go to 玄武 (DeepSeek); rest goes to GLM (glm-4.7) parallel
+# Top N% hardest jobs go to 玄武 (DeepSeek); rest goes to GLM (glm-5-turbo) parallel
 HIGH_TIER_PERCENT = 10
 # Absolute score floor for high tier: a job in the top N% is only routed to the
 # (slower, costlier) 玄武 tier when its difficulty score is at least this high.
@@ -57,8 +57,8 @@ class TierConfig:
 TIERS: dict[str, TierConfig] = {
     "parallel": TierConfig(
         label="glm",
-        # 中低难度只走 glm-4.7（deepseek 不再参与竞速，避免抢高难度配额）。
-        model_chain="zai/glm-4.7",
+        # 中低难度只走 glm-5-turbo（deepseek 不再参与竞速，避免抢高难度配额）。
+        model_chain="zai/glm-5-turbo",
         max_jobs=6,
         timeout_seconds=2400,
     ),
@@ -296,7 +296,7 @@ def route_target_key(job: dict[str, Any], *, domain: str, source: SourceConfig) 
     return f"{domain}:{source.label}:raw:{job.get('raw_path')}"
 
 
-def classify_jobs_batch_with_xunfei(
+def classify_jobs_batch(
     job_groups: list[list[dict[str, Any]]],
     *,
     domain: str,
@@ -305,7 +305,7 @@ def classify_jobs_batch_with_xunfei(
     """Batch-classify job groups into 2 tiers: parallel (90%) or high (10%).
 
     Scores all groups by difficulty, routes top HIGH_TIER_PERCENT% to high tier
-    (玄武 DeepSeek), and the rest to parallel tier (GLM glm-4.7).
+    (玄武 DeepSeek), and the rest to parallel tier (GLM glm-5-turbo).
     """
     if not job_groups:
         return []
@@ -357,7 +357,7 @@ def route_jobs_by_difficulty(
     routed: dict[str, list[dict[str, Any]]] = {tier: [] for tier in VALID_TIERS}
 
     # Always use score-based routing: top 10% hardest → high, rest → parallel
-    tiers = classify_jobs_batch_with_xunfei(group_list, domain=domain, source=source)
+    tiers = classify_jobs_batch(group_list, domain=domain, source=source)
     for tier, group_jobs in zip(tiers, group_list):
         routed[tier].extend(group_jobs)
     return routed
@@ -558,7 +558,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tiers", type=parse_tiers, default=list(VALID_TIERS))
     parser.add_argument("--since", help="ISO8601 lower bound for source mtime")
     parser.add_argument("--scan-timeout-seconds", type=int, default=300)
-    parser.add_argument("--max-parallel", type=int, help="Max jobs for parallel tier (GLM glm-4.7)")
+    parser.add_argument("--max-parallel", type=int, help="Max jobs for parallel tier (GLM glm-5-turbo)")
     parser.add_argument("--max-high", type=int, help="Max jobs for high tier (玄武 DeepSeek)")
     parser.add_argument("--parallelism", type=int, default=3)
     parser.add_argument("--include-note", dest="include_note", action="store_true", default=True)

@@ -34,7 +34,7 @@
 |---|---|---|---|
 | `skip_llm` | 已有 `_preprocess.summary`（爬虫时已生成预摘要） | 不调 API，直接返回预摘要 | → easy |
 | `easy` | content_len < 200 | 讯飞 `astron-code-latest` | → deepseek |
-| `medium` | 200 ≤ content_len < 1000 | glm-4.7 via zai coding plan (`open.bigmodel.cn`) | → deepseek |
+| `medium` | 200 ≤ content_len < 1000 | glm-5-turbo via zai coding plan (`open.bigmodel.cn`) | → deepseek |
 | `hard` | content_len ≥ 1000 | deepseek-v4-flash | → 返回 None |
 
 **关键行为**：
@@ -183,7 +183,7 @@ ls -lt ~/.hermes/logs/cron/no_agent/postcrawl-refine-*.log | head -1
 | **written_files=0, skipped=N, marker 仍然前进** | ✅ **已根治。** 问题根因：旧脚本先调 LLM 再检查文件重复，LLM 全不可用时每条都浪费 timeout 后写空摘要文件，下次 run 遇到已存在文件全部 duplicate_skipped。修复后行为：duplicate check 前置到 LLM 前；LLM 全失败且无 --fallback-summary 时跳过写入，stall marker 与未写入语义一致。 | commit `e707fb5f` | ✅ 已根治 |
 | **lock_held 跨窗口阻塞** | 前一次 refine 未正常释放 `/tmp/hermes-postcrawl-refine.lock`，或 wiki compile 子进程超时（600s）后锁残留；**僵尸锁陷阱**：进程卡在同步 LLM 调用上（PID 仍 alive）但 per-N-items 心跳饿死，旧 stale 判定只查 PID liveness 导致永不回收 | 手动清理锁：`rm -f /tmp/hermes-postcrawl-refine.lock`；**脚本端已根治**（commit 待提交）：①stale 判定增加 heartbeat 维度（`LOCK_HEARTBEAT_TIMEOUT=900s`，PID live 但心跳超时也回收）；②改用后台 daemon 心跳线程（`_start_heartbeat_thread`）续约，主循环阻塞在 LLM 调用时心跳不再饿死；③lock_held 诊断输出补 `heartbeat_age_min` | ✅ 已根治（2026-06-27）|
 | **cron 调度未触发（last_run_at=null）** | job 缺少 V2 字段（payload/delivery/sessionTarget/wakeMode/agentId）或配置不完整，scheduler 直接跳过 | 检查 jobs.json 完整配置；补全 V2 字段；或重建 job（`cronjob action=create ... --no-agent` 配合手动写 jobs.config.json） | ✅ 已修复（refine-01/02 重建后正常调度） |
-| **all LLM provider 返回空 content** | 讯飞 `astron-code-latest` 和 DeepSeek `deepseek-v4-flash` API 返回 completion 对象但 `message.content` 为空；glm-4.7 via zai 超时/400 | ✅ 已加熔断：连续 20 次空返回熔断该 provider；`record_success(provider)` 重置计数器，一次成功即恢复。但不解决 provider 本身不可用。 | 脚本熔断已修复，provider 本身仍不可用 |
+| **all LLM provider 返回空 content** | 讯飞 `astron-code-latest` 和 DeepSeek `deepseek-v4-flash` API 返回 completion 对象但 `message.content` 为空；glm-5-turbo via zai 超时/400 | ✅ 已加熔断：连续 20 次空返回熔断该 provider；`record_success(provider)` 重置计数器，一次成功即恢复。但不解决 provider 本身不可用。 | 脚本熔断已修复，provider 本身仍不可用 |
 
 ## 已固定制改进（commit e707fb5f，2026-06-27）
 

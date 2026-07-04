@@ -92,7 +92,7 @@ AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learni
 |---|---|---|---|---|---|---|
 | skip_llm | llm_preprocess 有 summary | 跳过 LLM | — | — | — | — |
 | easy | 内容 < 200 字 | 讯飞 astron-code-latest | maas-coding-api.cn-huabei-1.xf-yun.com/v2 | 30s | **1200** | `reasoning_effort:none` 无效，见下方#1 |
-| medium | 内容 200-1000 字 | glm-4.7 (via zai coding plan) | open.bigmodel.cn/api/coding/paas/v4 | 60s | **1200** | 去掉 reasoning_effort，见下方#2 |
+| medium | 内容 200-1000 字 | glm-5-turbo (via zai coding plan) | open.bigmodel.cn/api/coding/paas/v4 | 60s | **1200** | 去掉 reasoning_effort，见下方#2 |
 | hard | 内容 > 1000 字 | deepseek-v4-flash | api.deepseek.com/v1 | 30s | 自定 | **必须** `thinking:{type:"disabled"}`，见下方#3 |
 | fallback | 主 provider 失败 | deepseek-v4-flash non-thinking | api.deepseek.com/v1 | 30s | 自定 | `thinking:{type:"disabled"}` |
 
@@ -115,24 +115,24 @@ AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learni
 - `max_tokens=800`：content_len=51（正常摘要）
 - 推荐 1200 保证 content 充足
 
-#### 2. GLM `glm-4.7` via ZAI coding plan
+#### 2. GLM `glm-5-turbo` via ZAI coding plan
 
 **旧认知**（错误）：需 `reasoning_effort:none` 关 reasoning，timeout 不够。
 
-**根因**：auth.json `credential_pool.zai` 的 base_url/token 正确。但 `reasoning_effort:none` **实际未关闭 reasoning**，且显著增加延迟（最小请求 3.69s → 28.06s）。HTTP 400 来自用 `zhipuai-coding-plan/glm-4.7`（wrapper 前缀）—— raw coding endpoint 只能用 `glm-4.7`。普通 paas endpoint（`/api/paas/v4` + env GLM/ZHIPU key）当前 429 余额不足。
+**根因**：auth.json `credential_pool.zai` 的 base_url/token 正确。但 `reasoning_effort:none` **实际未关闭 reasoning**，且显著增加延迟（最小请求 3.69s → 28.06s）。HTTP 400 来自用 `zhipuai-coding-plan/glm-5-turbo`（wrapper 前缀）—— raw coding endpoint 只能用 `glm-5-turbo`。普通 paas endpoint（`/api/paas/v4` + env GLM/ZHIPU key）当前 429 余额不足。
 
 **修复**：
 - 保持 `base_url=https://open.bigmodel.cn/api/coding/paas/v4`
-- 保持 raw `model=glm-4.7`
+- 保持 raw `model=glm-5-turbo`
 - **去掉 `reasoning_effort:none`**（不传该参数）
 - `max_tokens` 提到 **1200**
-- 不使用 `zhipuai-coding-plan/glm-4.7`（会 400 code 1211）
+- 不使用 `zhipuai-coding-plan/glm-5-turbo`（会 400 code 1211）
 - timeout 留 60s，但 healthcheck 超 20s 视为 degraded 并 fallback
 
 **Live probe 证据**：
 - 最小请求 + `reasoning_effort:none`：28.06s，content="OK"，reasoning_len=246
 - 最小请求 **无 reasoning_effort**：3.69s，content="OK"，reasoning_len=267（去掉无效参数后快 7.6x）
-- `zhipuai-coding-plan/glm-4.7`：HTTP 400 code 1211 模型不存在
+- `zhipuai-coding-plan/glm-5-turbo`：HTTP 400 code 1211 模型不存在
 - 普通 paas endpoint：429 余额不足
 
 #### 3. DeepSeek `deepseek-v4-flash`
@@ -158,7 +158,7 @@ AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learni
 | 优先级 | Provider | 预计时间 | 做法 |
 |---|---|---|---|
 | **A 最快** | DeepSeek non-thinking | 15-30 min | 加 `thinking:disabled`，作为 hard/fallback 主路由 |
-| **B 质量高** | GLM glm-4.7 | 30-60 min | 去掉 reasoning_effort，max_tokens 提至 1200 |
+| **B 质量高** | GLM glm-5-turbo | 30-60 min | 去掉 reasoning_effort，max_tokens 提至 1200 |
 | **C 补充** | 讯飞 astron | 30-60 min | max_tokens 提至 1200 |
 
 双保险策略：每 run 开始先 provider healthcheck → healthcheck fail 的 provider 本 run 禁用 → 全部 down 时 fail-fast/stall marker（不写无摘要文件）。
@@ -174,7 +174,7 @@ payload = {'model':'deepseek-v4-flash','messages':[{'role':'user','content':'请
 # 验收：content="OK", has_reasoning=False
 
 # GLM 验证：不传 reasoning_effort
-payload = {'model':'glm-4.7','messages':[{'role':'user','content':'请只输出：OK'}],
+payload = {'model':'glm-5-turbo','messages':[{'role':'user','content':'请只输出：OK'}],
            'max_tokens':10,'temperature':0}
 # 验收：HTTP 200, content 非空, elapsed <20s
 
@@ -201,7 +201,7 @@ healthcheck 输出 `provider_health`，不打印 token。
 |---|---|---|
 | deepseek | env / .env 文件 | `_load_env_var("DEEPSEEK_API_KEY")` |
 | 讯飞 | workspace/.env | `_load_env_var("XUNFEI_API_KEY")` |
-| glm-4.7 | auth.json credential_pool.zai | 读取 auth.json，遍历 zai credentials，找 `access_token` 存在且 base_url 含 `open.bigmodel.cn` 的条目 |
+| glm-5-turbo | auth.json credential_pool.zai | 读取 auth.json，遍历 zai credentials，找 `access_token` 存在且 base_url 含 `open.bigmodel.cn` 的条目 |
 
 `_load_env_var()` 搜索顺序: `os.environ` → `skills/SupremeFormless/.env` → 工作区根目录 `.env`
 
@@ -211,7 +211,7 @@ for cred in auth_data["credential_pool"]["zai"]:
     token = cred.get("access_token")
     base = cred.get("base_url", "")
     if token and "open.bigmodel.cn" in base:
-        # 使用此 credential 调用 glm-4.7
+        # 使用此 credential 调用 glm-5-turbo
 ```
 
 ### ⚠️ 模型可用性验证
@@ -262,7 +262,7 @@ import json, urllib.request
 ...
 # 测试 讯飞
 ...
-# 测试 glm-4.7 (从 auth.json 拿 credential)
+# 测试 glm-5-turbo (从 auth.json 拿 credential)
 ...
 "
 ```

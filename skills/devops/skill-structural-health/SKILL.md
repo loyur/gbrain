@@ -20,12 +20,6 @@ triggers:
   - "SKILL.md 重构"
   - "skill cleanup"
   - "重构 SKILL.md"
-tools:
-  - read
-  - write
-  - patch
-  - exec
-mutating: true
 ---
 
 # Skill Structural Health — SKILL.md Phase 1 安全重构
@@ -171,12 +165,15 @@ Also check:
 
 ```bash
 # Run any existing verify script for this skill
-if [ -f "scripts/verify_auto_evolution.py" ]; then
-  python3 scripts/verify_auto_evolution.py
-elif [ -f "../../scripts/verify_auto_evolution.py" ]; then
-  python3 ../../scripts/verify_auto_evolution.py
-fi
-# If no verify script exists, do manual spot-check of 3 references
+# Check for project-specific verification scripts first
+for script in "scripts/verify_*.py" "../../scripts/verify_*.py" "scripts/lint_*.py"; do
+  for f in $script; do
+    [ -f "$f" ] && python3 "$f" && echo "✅ $f passed" || echo "⚠️ $f — check needed"
+  done
+done
+# If no verify script exists, do a manual spot-check:
+# - verify 3 random references exist
+# - verify pitfalls/index.md links resolve
 ```
 
 Fix any broken references and re-run until PASS.

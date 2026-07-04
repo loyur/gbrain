@@ -74,7 +74,7 @@ cronjob action=update job_id=<id> no_agent=true script=cron/no_agent/xxx.sh prom
 
 ```bash
 cronjob action=update job_id=<id> \
-  model.provider=zai model.model=glm-4.7
+  model.provider=zai model.model=glm-5-turbo
 ```
 
 或指定 opencode-go 的另一个模型（如 `kimi-k2.7-code`，如果配额独立）。

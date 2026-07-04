@@ -43,12 +43,11 @@ logger = logging.getLogger("glm_router")
 OPENAI_ENDPOINT = "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions"
 ANTHROPIC_ENDPOINT = "https://open.bigmodel.cn/api/anthropic/v1/messages"
 
-OPENAI_TIMEOUT = 25
-ANTHROPIC_TIMEOUT = 25
+OPENAI_TIMEOUT = 90
+ANTHROPIC_TIMEOUT = 90
 
 # Model mapping: OpenAI model name → Anthropic model name
 MODEL_MAP: dict[str, str] = {
-    "glm-4.7": "GLM-5.2",
     "glm-5.2": "GLM-5.2",
     "glm-5-turbo": "GLM-5-Turbo",
 }
@@ -143,7 +142,7 @@ def _call_openai(body: dict, request_id: str) -> tuple[int, dict[str, Any]]:
 
 def _build_anthropic_payload(openai_body: dict) -> dict[str, Any]:
     """Convert OpenAI chat completion body to Anthropic messages body."""
-    openai_model = openai_body.get("model", "glm-4.7")
+    openai_model = openai_body.get("model", "glm-5-turbo")
     anthropic_model = MODEL_MAP.get(openai_model, openai_model)
 
     messages: list[dict[str, Any]] = []
@@ -254,7 +253,7 @@ def _anthropic_to_openai(anthropic_resp: dict, original_body: dict) -> dict[str,
     finish_reason = finish_reason_map.get(stop_reason, "stop")
 
     # Model name — keep original requested model in response
-    requested_model = original_body.get("model", "glm-4.7")
+    requested_model = original_body.get("model", "glm-5-turbo")
 
     return {
         "id": anthropic_resp.get("id", f"msg_{uuid.uuid4().hex[:12]}"),
