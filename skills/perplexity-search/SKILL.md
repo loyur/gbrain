@@ -10,7 +10,7 @@ triggers:
 
 # Perplexity Search
 
-> **Convention:** see [conventions/brain-first.md](../conventions/brain-first.md) for the lookup chain (search → query → get_page → external).
+> **Convention:** see [conventions/brain-first.md](../rainevo/gbrain/skills/conventions/brain-first.md) for the lookup chain (search → query → get_page → external).
 
 ## 定位
 

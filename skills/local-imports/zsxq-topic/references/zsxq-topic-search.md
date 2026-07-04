@@ -50,5 +50,5 @@ zsxq-cli topic +search --group-id 123456789 --query "AI" --json
 ## 参考
 
 - [zsxq-topic-detail](zsxq-topic-detail.md) — 查看主题完整详情
-- [zsxq-group-topics](../../zsxq-group/references/zsxq-group-topics.md) — 按时间浏览主题
+- 按时间浏览主题：`zsxq-cli topic +list --group-id <id>`（详见 [zsxq-shared](../../zsxq-shared/SKILL.md)）
 - [zsxq-shared](../../zsxq-shared/SKILL.md)
