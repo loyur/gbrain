@@ -9,7 +9,8 @@
 
 ### Step 1: Raw 存储
 
-**目标 slug**：`macraw/段子群每日总结_YYYY-MM-DD`
+**目标落盘路径**：`~/.hermes/skills/rainevo/memory/macraw/段子群每日总结_YYYY-MM-DD.md`
+（直接写文件系统；**不要**用 `gbrain capture --slug "macraw/..."`——gbrain default source 的 `local_path` 已是 `memory/macwiki`，slug 带 `macraw/` 前缀会嵌套成 `macwiki/macraw/...`，2026-07-03 已实测踩坑）
 **页面类型**：`source-summary`
 **frontmatter**：
 ```yaml
@@ -71,7 +72,7 @@ tags: [daily-brief, duanzi-group, finance, raw]
 
 | 用途 | 正确路径 | ~~旧错路径~~ |
 |------|----------|-------------|
-| RAW 源 | `macraw/段子群每日总结_YYYY-MM-DD` | ~~`macclaw/finance/raw/finance/...`~~ |
+| RAW 源 | `memory/macraw/段子群每日总结_YYYY-MM-DD.md`（文件系统直写） | ~~`macraw/段子群...`（gbrain slug 前缀，会嵌套）~~ |
 | 编译内容 | 追加到 `finance/每日信息汇总/YYYY-MM-DD.md` | ~~`macwiki/每日简报/...`~~、~~新 wiki 页~~ |
 
 ### 勿新建行业 wiki 页

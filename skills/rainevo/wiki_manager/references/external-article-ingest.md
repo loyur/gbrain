@@ -148,16 +148,28 @@ category: "<分类>"
 5. 知识库共三个 domain：`ai/`（AI/Agent/工具链）、`finance/`（股票/产业链/个股）、`reading/`（书籍/阅读笔记）——按内容主题选对知识库
 6. **子目录归位委派玄武**：`gbrain capture` 后，立即 `delegate_task` 派玄武判断并移动到正确的已有板块。玄武是 wiki 全权负责人，子目录分类由他决定
 
-### 端到端入库流程（2026-06-25 更新）
+### 端到端入库流程（2026-07-03 修正 slug 嵌套 bug）
+
+> ⚠️ **2026-07-03 修复**：此前 `gbrain capture --slug "<kb>/raw/<slug>"` 把 `macraw/` 或 `macwiki/` 当 slug 前缀，但 gbrain default source 的 `local_path` 已是 `memory/macwiki`，slug 是相对该根的路径——再加 `macraw/`/`macwiki/` 前缀会拼成 `macwiki/macraw/...`、`macwiki/macwiki/...` 嵌套目录（实测 2026-07-03 有 4 个 reading/finance 文件落入嵌套路径）。
 
 ```
 1. web_extract / Chrome-headless 抓取内容
 2. 写入 /tmp/<slug>.md（含 YAML frontmatter + 正文）
-3. gbrain capture --slug "<kb>/raw/<slug>" --file /tmp/<slug>.md   # 落 macraw
+3. RAW 落盘（两种方式，任选其一）：
+   a) 直接写文件系统到 macraw（推荐，路径最可控）：
+      cp /tmp/<slug>.md ~/.hermes/skills/rainevo/memory/macraw/<domain>/<板块>/<slug>.md
+   b) 若必须经 gbrain（需 DB 索引）：
+      gbrain capture --slug "<domain>/<板块>/<slug>" --file /tmp/<slug>.md
+      （slug 相对 memory/macwiki 根，不要带 macraw/ 或 macwiki/ 前缀）
 4. delegate_task 派玄武：读文件 → 判断已有板块 → mv 移动到 macraw/<domain>/<板块>/ → 确认最终路径
 5. 由 wiki compile 主流程 LLM 编译进 macwiki/<domain>/<板块>/
 6. 回报主公最终路径
 ```
+
+**slug 铁律（2026-07-03）**：
+- ✅ 正确：`reading/人文历史/动物农场笔记`、`finance/AI算力/光模块调研`
+- ❌ 错误（嵌套）：`macraw/reading/动物农场笔记`、`macwiki/finance/AI算力/光模块调研`
+- 原因：gbrain slug 是相对 `sources.local_path`（= `memory/macwiki`）的路径，原样拼接到该根后落盘。slug 里的 `macraw/`/`macwiki/` 段会变成 vault 内的物理子目录，而非指向外部的 macraw vault。
 
 ## Pitfall
 

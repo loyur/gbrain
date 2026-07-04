@@ -306,6 +306,320 @@ Hermes 多 profile 下，cron、logs、skills 目录随 profile 不同而不同�
 - 如果当前 profile 下无 wiki_manager，去 default profile 查：`~/.hermes/skills/rainevo/wiki_manager/`
 - 跨 profile 写操作默认禁用，需主公明确授权
 
+## Full Health Audit — 知识库全面健康巡查
+
+当主公要求「巡查知识库健康状况」「审计 macwiki」「跑一次健康检查」时，按以下 6 维度执行全面审计。**不要只看编译流水线是否运行**——健康审计覆盖索引、内容质量、时间戳、链接完整性和日志异常，比 Quick Status Check 深得多。
+
+### 审计概览
+
+六大维度及优先级：
+
+| # | 维度 | 优先级 | 检测方法 |
+|---|------|--------|----------|
+| 1 | **索引一致性** | P0 | index.md 声明数 vs 实际文章数 |
+| 2 | **孤立页面** | P1 | compiled 目录未登记文件 + raw 未编译 |
+| 3 | **Frontmatter 质量** | P1 | 字段完整性 + 格式一致性 |
+| 4 | **时间戳新鲜度** | P2 | 最新/最旧更新时间 + 超过 30 天未更新 |
+| 5 | **Broken Wikilinks** | P2 | `[[链接]]` 指向页面是否存在 |
+| 6 | **Log 异常** | P1 | log.md 中的失败/阻塞/异常记录 |
+
+### 报告输出格式
+
+**2 段式**：先结论综述（表格，每项 ✅/⚠️/❌），后逐项细节（含关键证据、可自动修复 vs 需人工介入标注）。
+
+### 维度 1：索引一致性
+
+**目标**：确认 index.md 中登记的各板块目录存在且文章数匹配。
+
+```bash
+# 基础路径
+MACWIKI=~/.hermes/skills/rainevo/memory/macwiki
+
+# 统计各板块实际文章数
+for d in "$MACWIKI"/{ai,finance}/*/; do
+  name=$(basename "$d")
+  count=$(find "$d" -name '*.md' | wc -l)
+  echo "$name: $count篇"
+done
+
+# 注意：个股分析可能有子目录（北交所/港股/美股和其他）
+# 需要递归统计 + 手动加和
+echo "个股分析根目录: $(find "$MACWIKI/finance/个股分析/" -maxdepth 1 -name '*.md' | wc -l)"
+echo "北交所: $(find "$MACWIKI/finance/个股分析/北交所/" -name '*.md' | wc -l)"
+echo "港股: $(find "$MACWIKI/finance/个股分析/港股/" -name '*.md' | wc -l)"
+echo "美股和其他: $(find "$MACWIKI/finance/个股分析/美股和其他/" -name '*.md' | wc -l)"
+```
+
+**对比 index.md** 中声明数（如 `- [[个股分析/|个股分析]]（2879篇）` 中的 2879）。
+
+**结论判定**：
+- ✅ 每板块声明数 = 实际数
+- ⚠️ 差距 ≤ 5 篇（可接受误差，通常是文件名编码问题）
+- ❌ 差距 ≥ 6 篇，或某个目录完全不存在
+
+**可自动修复**：index.md 中的声明数可通过脚本重新扫描后更新。
+
+### 维度 2：孤立页面
+
+**目标 A**：找 compiled 目录中未在 index.md 登记的板块（目录级孤立）。
+
+```bash
+for d in "$MACWIKI"/{ai,finance}/*/; do
+  name=$(basename "$d")
+  if ! grep -q "$name" "$MACWIKI/${domain}/index.md"; then
+    echo "⚠️ 未在 index 中登记: $name"
+  fi
+done
+```
+
+**目标 B**：找 domain 根目录下的游离文件（应全部属于子目录）。
+
+```bash
+find "$MACWIKI/ai/" -maxdepth 1 -name '*.md' ! -name 'index.md' ! -name 'log.md'
+find "$MACWIKI/finance/" -maxdepth 1 -name '*.md' ! -name 'index.md' ! -name 'log.md'
+```
+
+**目标 C**：raw 文件检查（macwiki 本身无 raw/，但 index.md 中有 `## 原始素材目录（raw）` 章节，需确认是否为空）。
+
+**结论判定**：
+- ✅ 无孤立目录/文件
+- ⚠️ 存在空板块（声明 0 篇但目录存在，可接受）
+- ⚠️ index.md raw 章节为空但实际 raw 存在于 macraw 仓库
+- ❌ 存在非空目录未登记
+
+### 维度 3：Frontmatter 质量
+
+**抽样方法**：每 domain 取每板块 1-2 篇（重点个体股分析取前几篇 + 最新几篇），共 10-15 篇。
+
+**检查清单**：
+
+```bash
+# 5 项快速诊断
+cd "$MACWIKI"
+
+# 3.1 无 frontmatter 文件（不以 --- 开头）
+echo "=== 无 frontmatter ==="
+find {ai,finance}/ -name '*.md' ! -name 'index.md' ! -name 'log.md' \
+  -exec sh -c 'head -1 "$1" | grep -q "^---" || echo "$1"' _ {} \;
+
+# 3.2 status 字段分布（是否有多态值）
+echo "=== status 分布 ==="
+grep -rh "^status:" {ai,finance}/*/ --include='*.md' | sort | uniq -c | sort -rn
+
+# 3.3 confidence 字段格式
+echo "=== confidence 分布 ==="
+grep -rh "^confidence:" {ai,finance}/*/ --include='*.md' | sort | uniq -c | sort -rn
+
+# 3.4 必填字段缺失
+echo "=== 缺失 created ==="
+grep -rL "^created:" ai/*/ --include='*.md' | head -5
+```
+
+**标准 frontmatter 应含**：`title/type/domain/category/created/updated/status/confidence`。
+
+**常见问题**：
+- status 有 11+ 种值（`published`/`active`/`raw`/`draft`/`compiled`/`superseded`/`unprocessed`/中文状态）
+- confidence 格式混用（`"medium"` vs `0.95` vs `high` 无引号）
+- 缺失必填字段（created、updated 等）
+
+**结论判定**：
+- ✅ 所有抽查文件含 8 个必填字段，格式统一
+- ⚠️ status/confidence 格式不统一（可脚本修复）
+- ❌ 缺失 frontmatter 的文件数量多（≥5）
+
+### 维度 3a：Frontmatter 规范化流程
+
+当巡查发现 status/confidence 格式不统一后，按以下流程批量修复。
+
+#### 顺序（必遵守）
+
+dry-run（统计不改写）→ 正式修改 → 随机抽样 20 篇验证 → 第二遍全量扫描确认无残留
+
+#### Status 归一化映射
+
+| 原始值 | 目标值 | 说明 |
+|--------|--------|------|
+| `active` | `published` | 仍在活跃维护 |
+| `compiled` | `published` | 已编译完成的文章 |
+| `verified` | `published` | 已验证通过的 |
+| `MISSING`（缺失） | `draft` | 创建占位但不成熟的页面 |
+| `raw` | `draft` | 原始素材未加工 |
+| `unprocessed` / `needs_review` | `draft` | 待处理 |
+| `待分析` / `已定根因`（中文） | `draft` | 中文状态值归一 |
+| `archived` | `archive` | 已归档 |
+| `superseded` | `archive` | 已被取代 |
+| `stale` | `archive` | 过期内容 |
+| 其他未知值 | `draft` | fallback |
+
+#### Confidence 归一化映射
+
+| 原始值 | 目标值 |
+|--------|--------|
+| `"high"`（字符串） | `"high"` |
+| `high`（无引号） | `"high"` |
+| 数值 ≥ 0.95 | `"high"` |
+| 数值 0.8–0.94 | `"medium"` |
+| `"medium"`（字符串） | `"medium"` |
+| `"low"`（字符串） | `"low"` |
+| 数值 < 0.8 | `"low"` |
+| `MISSING`（缺失） | `"medium"` |
+
+#### 跳过文件（不修改）
+
+- `ai/自动进化/` 下的日期日志文件（`YYYY-MM-DD.md`）—— 日志型文件，非内容型页面
+- `log.md`、`index.md` 等系统维护文件
+- YAML 解析失败的文件（body 含 `<!--` 注释或其它干扰）—— 保留现状，人工处理
+- body 内嵌第二个 `---` frontmatter 的异常文件（双重 frontmatter）—— 需人工清理
+
+#### 技术约束
+
+- 使用 `ruamel.yaml` 库解析/写回 frontmatter（保留注释和空行），不要用 `yaml.dump` 覆盖
+- 不碰文件正文内容，只改 `---` 之间的 frontmatter 段
+- 每个文件修改后保留原始 frontmatter 注释/空行
+
+#### 验证
+
+```bash
+# 随机抽样 20 篇
+python3 -c "
+import yaml, pathlib, random
+files = list(pathlib.Path('~/.hermes/skills/rainevo/memory/macwiki').rglob('*.md'))
+random.shuffle(files)
+for f in files[:20]:
+    try:
+        parts = f.read_text().split('---', 2)
+        fm = yaml.safe_load(parts[1])
+        assert fm.get('status') in ('published', 'draft', 'archive'), f'{f}: bad status'
+        assert fm.get('confidence') in ('\"high\"', '\"medium\"', '\"low\"', 'high', 'medium', 'low'), f'{f}: bad confidence'
+    except Exception as e:
+        print(f'FAIL: {f}: {e}')
+else:
+    print('抽样 20 篇全部通过')
+"
+
+# 第二遍全量扫描确认无残留非标值
+grep -rh "^status:" {ai,finance}/*/ --include='*.md' | sort | uniq -c | sort -rn
+# 应只有 published/draft/archive 三种
+grep -rh "^confidence:" {ai,finance}/*/ --include='*.md' | sort | uniq -c | sort -rn
+# 应只有 "high"/"medium"/"low" 三种
+```
+
+**实操参考**（2026-07-04 实战）：3758 篇扫描，2548 篇修改（status 2543 处 + confidence 2401 处），13 篇解析失败跳过，20 篇抽样全通过，第二遍扫描确认无残留。主脚本存档 `~/.hermes/tmp/normalize_frontmatter.py`。
+
+### 维度 4：时间戳新鲜度
+
+**说明**：macwiki 的 `created`/`updated` 来自 frontmatter，但更稳定的指征是文件 mtime（OS 修改时间）。
+
+```bash
+cd "$MACWIKI"
+
+# 4.1 最新更新
+echo "=== 最新 ==="
+find {ai,finance}/ -name '*.md' ! -name 'index.md' ! -name 'log.md' \
+  -exec stat -f "%Sm %N" -t "%Y-%m-%d" {} \; 2>/dev/null | sort | tail -5
+
+# 4.2 最旧更新
+echo "=== 最旧 ==="
+find {ai,finance}/ -name '*.md' ! -name 'index.md' ! -name 'log.md' \
+  -exec stat -f "%Sm %N" -t "%Y-%m-%d" {} \; 2>/dev/null | sort | head -5
+
+# 4.3 超过 30 天未更新（今天往前推 30 天）
+find {ai,finance}/ -name '*.md' ! -name 'index.md' ! -name 'log.md' \
+  ! -newermt "$(date -v-30d '+%Y-%m-%d')" 2>/dev/null | wc -l
+```
+
+**结论判定**：
+- ✅ 所有文件均在 30 天内更新过
+- ⚠️ 部分文件超过 30 天未更新（标出数量和位置）
+- ❌ 整个 domain 超过 60 天无更新
+
+### 维度 5：Broken Wikilinks
+
+```bash
+cd "$MACWIKI"
+
+# 5.1 提取所有 wikilink
+grep -rn '\[\[.*\]\]' {ai,finance}/ --include='*.md' ! -name 'index.md' | \
+  grep -oP '\[\[\K[^]|]+(?=\]?\])' | sort -u > /tmp/all_wikilinks.txt
+
+# 5.2 检查每一条是否存在
+while IFS= read -r link; do
+  # 去除锚点（# 后面的子标题部分）
+  target=$(echo "$link" | cut -d'#' -f1)
+  # 去除 / 后缀（目录链接）
+  target=$(echo "$target" | sed 's|/$||')
+  # 检查 .md 文件是否存在
+  if [ ! -f "$MACWIKI/$target.md" ] && [ ! -d "$MACWIKI/$target" ]; then
+    echo "❌ BROKEN: [[$link]]"
+  fi
+done < /tmp/all_wikilinks.txt
+```
+
+**注意**：指向 `ai/raw/...` 或 `finance/raw/...` 的 wikilink 在 macwiki 仓库内不可解析（raw 在 macraw 仓库）。这是设计使然（跨仓库 Obsidian vault），但仍应记录为⚠️ 跨仓库引用脆弱性。
+
+**结论判定**：
+- ✅ 所有 wikilink 均指向存在的页面
+- ⚠️ 部分指向 raw/ 的跨仓库链接（设计允许，但也有断裂风险）
+- ❌ 存在指向不存在的 compiled 页面的 broken link
+
+### 维度 6：Log 异常检查
+
+```bash
+cd "$MACWIKI"
+
+# 6.1 失败记录
+grep -i "fail\|error\|blocked\|Traceback\|exception" {ai,finance}/log.md | head -20
+
+# 6.2 quality_gate_hard_blocked 记录
+grep "quality_gate_hard_blocked" {ai,finance}/log.md
+
+# 6.3 编译失败率（失败 / 总尝试）
+grep -E '\|.*失败' {ai,finance}/log.md
+```
+
+**是否需处置**：
+- quality_gate_hard_blocked = raw 内容质量未通过 LLM 门禁。如果持续出现，需要检查对应 raw 文件。
+- **排查流程**：见 `references/quality-gate-investigation.md`（4 步排查法：找文件 → 读内容 → 对照 10 个 blocking codes → 判断真低质量还是误判，含常见误判模式）
+- 编译失败但 recovers = 正常（LLM 临时不可用自动 fallback 后成功）
+- 持续同一 raw 文件失败 = 需人工介入
+
+### §7 每日自动巡检（Daily Cron Patrol）
+
+当主公要求「配置 macwiki 每日自动巡检」时，按 `references/daily-patrol-scheme.md` 执行。该方案设计为 cron‑驱动、no_agent shell 脚本、成功静默的巡检体系，包括：
+- **10 项检查清单**：索引一致性、孤立页面、frontmatter 关键字段、时间戳新鲜度、个股分析活跃度、raw 积压、空板块、总规模趋势、log 异常、macraw/macwiki 跨仓库一致性
+- **分级告警阈值**：每项检查明确定义 ✅/⚠️/❌ 条件
+- **执行架构**：纯 shell 脚本（find/grep/stat/wc，无 LLM 调用），~20 秒完成，零 token 成本
+- **成功静默**：脚本 exit 0 + 无 stdout = cron 不投递；仅异常时才输出 report markdown
+- **状态管理**：`~/.hermes/state/macwiki_patrol/` 存放基线文件和环比数据
+- **调度**：`hermes --profile xuanwu cron add --no-agent`，早晚各一次（09:00/21:00 工作日）
+
+### ⚠️ Pitfall — 个股分析统计含子目录
+
+个股分析板块有 3 个子目录（北交所、港股、美股和其他），统计总数时必须递归全量：
+
+```bash
+# ❌ 错误：只数根目录
+find finance/个股分析/ -maxdepth 1 -name '*.md' | wc -l  # 只得到 2702
+
+# ✅ 正确：递归全量
+find finance/个股分析/ -name '*.md' | wc -l  # 得到 2879
+```
+
+**根因**：`maxdepth 1` 不递归子目录，但 index.md 声明的 2879 包含所有子目录。
+
+### ⚠️ Pitfall — macwiki 无 raw/ 目录，但 wikilink 指向 raw
+
+macwiki 物理上没有 `raw/` 目录（raw 住 macraw 仓库）。compiled 页面中指向 `ai/raw/...` 或 `finance/raw/...` 的 wikilink 在本仓库内无法解析。如果主公要求「本地独立性」检查，这属于设计允许、但风险需标注。
+
+**处理方案**：
+- 告知主公该情况为设计允许的跨仓库引用
+- 如需本地可解析，需要在 index.md raw 章节补充跨仓库路径说明
+- 不自动修复，需主公决策
+
+### ⚠️ Pitfall — index.md 原始素材章节为空
+
+index.md 中的 `## 原始素材目录（raw）` 章节在 macwiki 中完全为空（无子条目）。如果只读 index.md 的用户会误以为没有 raw 数据。**建议**在 raw 章节补充说明：「原始素材在同级 `macraw/` 仓库中，路径 `~/.hermes/skills/rainevo/memory/macraw/{domain}/raw/`」。
+
 ## Wiki 目录重组工作流
 
 当需要将 compiled 内容从一个目录移动到另一个目录（跨域迁移、目录删除、内容重归类）时，按以下步骤操作：
