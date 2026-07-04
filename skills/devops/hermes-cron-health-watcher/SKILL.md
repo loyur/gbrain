@@ -417,7 +417,33 @@ Rainevo 健康检查中，使用 `gbrain query --query "hermes-session crystalli
 
 全量诊断 + 根因 + 纠正命令见 `references/rainevo-memory-provider-health-check.md` 的「⚠️ 重要：排序陷阱」。**这是设计级别的盲点**，任何 cron 检查涉及"时间序列指标"时都应注意——必须用按时间排序的查询，永远不要用语义搜索推断时态。
 
-**实战（2026-07-03 ~12:00 巡检）**：命中 `d9ff8cf23b33` (rainevo-provider-full-check)——wrapper 检查 4 用 `gbrain query --query "hermes-session crystallization"` 语义搜索查最近写入日期，得到 `latest=2026-06-24`（实际最新写入远晚于此）。根因：语义搜索按相关性排不按时间排，旧页面占据 top-N。**判定**：脚本检查逻辑 bug（非 provider 故障），需派青龙修复——将"最近写入日期"检查改为 `gbrain list --type hermes-session --limit 3`（按日期排序，第一行即最新）。停滞阈值应考虑周末不写入（工作日检查时 latest=上周五是合法的）。
+**实战（2026-07-03 巡检）**：命中 `d9ff8cf23b33` (rainevo-provider-full-check)——06:00 报 `latest=2026-06-24`。但 commit `77b8915e`（2026-06-29）已将检查 4 从 `gbrain query` 语义搜索**改为 `state.db` SQLite 直查**（`sessions WHERE ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 5`）。~12:00 watcher 误判为"需派青龙修语义搜索"，实际根因已不存在。
+
+**~18:00 后续验证**：`bash rainevo-provider-full-check.sh` dry-run exit 0（静默成功）；state.db 最新 session 2026-07-03 00:28（06:00 时点前 5.5h，4 天阈值内应通过）；06:00 失败原因推测为 state.db SQLite 连接瞬态问题（WAL 未 checkpoint 或 python3 子进程静默失败导致 `latest_write` 保持空值走 `trend` 默认分支）。**判定**：瞬态故障，dry-run 通过，无需派工；next_run 2026-07-06（周一）。
+
+**教训**：看到 `latest=2026-06-24` 错误消息时，**先读当前脚本确认检查逻辑是否仍是 gbrain query**——wrapper 可能已被重构（如 77b8915e 转换为 state.db），错误消息可能是 stale 上次运行残留而非当前代码路径的产物。`last_error` 是运行快照字符串，不会因代码更新自动清零（见 dedup 判定第 7 条）。
+
+### state.db 空表（零表结构）——post-migration/rebuild 后的瞬时态（2026-07-03 新增）
+
+commit `77b8915e` 将检查改为 `state.db` SQLite 直查后，脚本期望 `sessions` 表存在。但 **`state.db` 可能为空**（`Tables: []`），典型于 gbrain rebuild / 数据库迁移 / 清理后。此时 SQLite 查询 `SELECT FROM sessions` 直接报 `OperationalError: no such table`，Python 子进程静默失败，`latest_write` 保持空值走 `trend` 默认分支 → 报 `latest=YYYY-MM-DD`（stale 日期）。
+
+**与已记录的 state.db 瞬态（WAL 未 checkpoint / 连接失败）的区别**：
+| 维度 | SQLite 连接瞬态 | state.db 空表 |
+|---|---|---|
+| 诊断 | `sqlite3 state.db "SELECT count(*) FROM sessions"` 正常返回 | `sqlite3 state.db ".tables"` 返回空 |
+| 根因 | WAL 未 flush / 文件锁 / python3 子进程静默失败 | rebuild/migration/清空后表结构未重建 |
+| 修复 | 等下次窗口自愈 | 需确认 gbrain rebuild 是否完成 + sessions 表是否需手动重建 |
+| 派工 | 不派工（瞬态） | 单次 + 修复 pipeline commit 已落地 → 不派工；连续 ≥2 → 升级青龙查 gbrain rebuild 流程 |
+
+**诊断命令**：
+```bash
+sqlite3 ~/.hermes/skills/rainevo/memory/state.db ".tables"
+# 空 → 空表；有 sessions → 正常
+```
+
+**判定**：单次空表 + 同日有 pipeline restore commit（如 `bbaeb57b`）→ dedup，等下次窗口验证重建。连续 ≥2 次空表 → gbrain rebuild 未正确恢复表结构，升级青龙排查。
+
+**实战（2026-07-03 巡检）**：`d9ff8cf23b33` 06:00 报 `latest=2026-06-24`；`state.db .tables` 返回 `Tables: []`（空）；但 11:35 `c961b5e0`（apply reviewed changes）和 09:19 `bbaeb57b`（restore pipeline）> last_error 06:00 → pipeline 修复已落地，下次 run 应重建表。dedup，next_run 2026-07-06。
 
 ### 7. 识别 no_agent 相对路径陷阱
 

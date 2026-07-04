@@ -13,7 +13,9 @@ metadata:
 
 > 轻量入口。收到需要派工的任务时加载；默认不加载历史 pitfall 归档。
 
-> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile：主模型 qwen27b（本地 Ollama:11434，SmallCode CLI 执行），fallback deepseek-v4-flash（云端 opencode-go，审查兜底）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。**2026-06-27 AE-21 根因**：qwen27b GGUF thinking capability 导致 Ollama 提取 reasoning 后 content 为空串；应急切至 deepseek-v4-flash 为默认。**2026-06-28 回切**：qwen27b thinking 修复后，主模型恢复为 qwen27b（本地），deepseek-v4-flash 降为 fallback。详见 auto-evolution skill §AE-21。
+> **2026-06-21 角色合并（物理合并）**：原「青蛇 `qingshe`」已物理合并进「白虎 `baihu`」，`profiles/qingshe/` 目录已删除。白虎单一 `baihu` profile，模型配置以 `profiles/baihu/config.yaml` 为准（2026-07-03 起改为 qwen27b 本地主模型 + kimi-k2.7-code opencode-go fallback）。白虎同时承担审查与原青蛇的 L1 执行职责，不再切换 profile。`agentId` 统一为 `baihu`。本文中历史案例/Pitfall 仍保留「青蛇」字样作为档案，但**派工角色**一律理解为白虎；下文「派 青蛇」均指「派白虎做 L1 简单执行」。
+
+> ⚠️ **模型配置硬编码陷阱**：本 skill 曾多次硬编码白虎模型名（deepseek-v4-flash → kimi-k2.7-code → qwen27b），每次主公修改 config 后即漂移。2026-07-03 起不再在 skill 中写死具体模型名，改以 `profiles/baihu/config.yaml` 为准。如需引用，派工前 `cat profiles/baihu/config.yaml` 读取当前值。
 
 ## 派工 Brief 模板（2026-06-20 落地）
 
@@ -46,6 +48,7 @@ hermes --profile <profile> chat -q "$(cat /tmp/<brief_filename>.md)" --yolo
 - brief 内**不**含 `***` placeholder（markdown 渲染会把 `***` 当粗斜体开始，截断嵌入的 shell 命令）
 - 用 `terminal(background=true) + notify_on_complete=true` 跑（auto-evolution skill 派工载体）
 - **OAuth profile 后台派工不可靠**（2026-06-28 验证）：用 `openai-codex` 等 OAuth 认证的 profile（如朱雀）时，`terminal(background=true)` 会静默失败（进程消失无输出），`terminal` foreground 也因长任务 >10min 超时。替代方案：改用 `delegate_task` 派工——child agent 继承 parent 认证上下文，兼容 OAuth 认证。实测朱雀(gpt-5.5)研究任务：terminal 后台无声消失 / 前台 10min 超时 vs `delegate_task` 2.5min 完成。详见 `references/zhuque-dispatch-delegate-2026-06-28.md`。
+- **`.env` 环境变量陷阱**（2026-07-03 实战）：`delegate_task` 子代理运行的终端 shell **不自动加载 Hermes 的 `.env`**（Hermes 内部读取 `.env` 用于 API 调用，但不会 export 到子进程环境）。当研究/排查 brief 要求子代理 curl 测试 API 端点或验证密钥时，必须：(a) 在 context 中显式告知 `source ~/.hermes/.env`；或 (b) 大象先测试 API 将结果（HTTP code）传 context，不让子代理自己测。2026-07-03 实战：朱雀测试 opencode-go key 时 terminal 无 `$OPENCODE_GO_API_KEY` → curl 报 `"Missing API key."` → 误判 key 过期。实际 key 有效（大象直接测 HTTP 200）。
 - trace_dir 已有 trace 时 brief 内**显式说明** trace 编号起点（避免覆盖 daily_cron trace_01/02）
 
 ---
@@ -294,7 +297,7 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
 | L2 中等执行 | 青龙 `qinglong` | 直派执行 |
 | L3 困难执行（青龙调用 zcode/高级模型 CLI） | 青龙 `qinglong` | 执行 |
 | L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案 |
-| Wiki 提炼、编译、索引、健康度、入库 | 玄武 `xuanwu` | 直派 |
+| Wiki 提炼、编译、索引、健康度、巡检、入库 | 玄武 `xuanwu` | 直派 |
 | 问题审查、风险排查、疑难验证 | 白虎 `baihu` | 审查 |
 | 定时任务创建、修改、查询、运行记录 | 按 `rules/routing.md` | cron |
 
@@ -457,6 +460,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 | 3 | 同时迁 qinglong/zhuque/xuanwu 三 profile 的 provider 配置（跨 profile + 多模块） | Q1 | L4 朱雀（跨 profile 方案 → 分 profile 派青龙执行） | 红线 3-4；§朱雀介入门槛 |
 | 4 | 主公："这个 cron 反复失败，派朱雀研究下根因和彻底修法" | Q4 | L4 朱雀（主公明示，不判难度） | 主公点将优先于难度判定 |
 | 5 | **本次 E3**：把 L4 派工决策树显式化到本 skill（单文件 docs，risk_tier=low） | 全否 | L2 青龙直派（else 分支） | 单 skill 文件、根因明确、无技术取舍、主公未明示派朱雀 |
+| 6 | 制定 wiki 定期自动巡检方案（如 macwiki） | Q4（主公明示）+ Wiki 域 | L4 朱雀方案 → 玄武执行 | 2026-07-04 落地：朱雀研究巡查方案→玄武每日执行 09:00+21:00 |
 
 **Case 5 走决策树自检**（本次 E3 任务本身）：
 
@@ -471,6 +475,35 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 - L3 困难执行（2-3 模块同 profile、根因/取舍已明确）被误派朱雀 → 浪费研究轮；应青龙+zcode 直派
 - 已知根因的修复补丁派朱雀"确认根因" → 朱雀只接根因**未明**的
 - 主公说"直接做"的任务派朱雀出方案 → 主公已决策，不研究
+
+### §Wiki 定期巡检路由模式（2026-07-04 落地）
+
+当主公要求建立 wiki 定期自动巡检/巡查机制时，路由模式与常规 L4 不同：
+
+**流程**：朱雀（研究方案）→ 玄武（执行巡检 + 出报告）
+
+**步骤**：
+1. 朱雀研究方案（巡查项清单、告警阈值、报告模板、执行方式）
+2. 根据方案写玄武执行用的 patrol brief
+3. 创建 cron job 派玄武出报告（通过 wrapper 脚本调用 `hermes --profile xuanwu chat -q "<brief>" --yolo`）
+
+**关键纪律**：
+- **玄武应作为 agent 执行**（而非 no_agent 脚本）—— 主公明确"玄武本身工作就是处理 wiki，不要怕消耗玄武 token"。巡查需要 LLM 分析判断，不是纯 shell 命令。
+- 报告策略：一切正常→轻量确认（如"一切正常 ✅"）；发现问题→详细报告
+- cron wrapper 脚本中**必须** `source ~/.hermes/.env` 确保 API key 可用
+- 玄武 patrol brief 应写至 `/tmp/`，不内嵌在 wrapper 脚本中
+
+**反例（2026-07-04 实战纠正）**：
+- 初始方案：no_agent shell 脚本做纯文件检查（0 token 成本）
+- 主公纠正："要用玄武，玄武本身工作就是处理 wiki，不要怕消耗玄武 token"
+- 修正后：wrapper 脚本 dispatch 玄武 agent 执行
+
+**macwiki 巡检案例**（详见 `references/macwiki-patrol-pattern-2026-07-04.md`）：
+- 调度：每日 09:00 + 21:00
+- 巡查项：索引一致性、时间戳异常、raw 积压、log 异常、空板块
+- 文件：`scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
+
+---
 
 ## 载体选择
 
@@ -733,6 +766,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 | 跨 profile 写文件 | `references/cross-profile-write-2026-06-14.md` |
 | Cron 静默失败与一致性巡检 | `references/cron-silent-failure-2026-06-15.md`, `references/cron-consistency-checker.md` |
 | Finance wiki 内容路由规则（内容类型→目标目录、个股 wiki slug 命名、更新不新建） | `references/finance-wiki-content-routing.md` |
+| macwiki 巡检路由模式实战案例（朱雀方案→玄武执行 + cron wrapper 模板） | `references/macwiki-patrol-pattern-2026-07-04.md` |
 | no_agent runtime 治理（独立 venv + 11 wrapper + preflight + checker F） | `references/no_agent_runtime_governance-2026-06-15.md` |
 | provider fallback | `references/google-gemini-provider.md` |
 | profile config schema | `references/profile-config-schema-2026-06-14.md` |

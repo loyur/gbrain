@@ -46,6 +46,98 @@ description: 大象手动⽇常 cron 运维——故障排查、补跑、产出�
    - `grep -rn 'exit \\$rc' ~/.hermes/scripts/cron/no_agent/` → 应为空（所有 `exit $rc` 已改 `exit 0`）
    - `cronjob action=list` 检查各 job 的 `deliver` 字段（成功空 stdout 时保持 "feishu" 即可，不做额外改动）
 
+## Profile-Specific Cron Dispatch（no_agent wrapper → 特定 profile）
+
+当 cron 需要调度任务到**特定 profile**（非 default，如玄武/青龙/朱雀）时，标准模式：
+
+### 架构
+
+```
+cron runner (default profile)
+  → no_agent wrapper script (exit 0, stdout = delivery)
+    → hermes --profile <target> chat -q "$(cat /tmp/brief.md)" --yolo
+      → 目标 profile 执行任务
+        → 输出到 stdout = cron delivery
+```
+
+### Wrapper 脚本模板
+
+```bash
+#!/bin/bash
+# <name>_dispatch.sh — 调度到 <profile> 的 cron wrapper
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+HERMES_HOME="$HOME/.hermes"
+BRIEF_FILE="/tmp/<brief_name>.md"
+
+# brief 文件由大象预先用 write_file 写入
+if [ ! -f "$BRIEF_FILE" ]; then
+    echo "[ERROR] Brief not found: $BRIEF_FILE"
+    exit 1
+fi
+
+# 源 .env 确保 API key 可用（subagent terminal 不自动注入）
+if [ -f "$HERMES_HOME/.env" ]; then
+    set -a
+    source "$HERMES_HOME/.env"
+    set +a
+fi
+
+# dispatch 到目标 profile
+cd "$HERMES_HOME"
+exec hermes --profile <target> chat -q "$(cat "$BRIEF_FILE")" --yolo
+```
+
+### 关键设计要点
+
+| 要素 | 说明 |
+|------|------|
+| **no_agent=true** | wrapper 本身是 shell 脚本，不需要 LLM；cron 设 `no_agent=true` 用 script 路径 |
+| **脚本路径** | 相对于 `~/.hermes/scripts/`，如 `cron/macwiki_patrol_dispatch.sh` |
+| **brief 文件** | 先用 `write_file` 写入 `/tmp/<brief>.md`（不嵌 heredoc 防 bash EOF 错误） |
+| **.env 注入** | subagent terminal 不自动加载 `.env`，必须显式 `source` |
+| **stdout 投递** | `hermes --profile X chat` 的输出直接成为 cron 投递内容；成功时静默空 stdout，异常时非空 |
+| **交付验证** | 创建后检查 `cronjob action=list` 确认 `\"no_agent\": true`（新建 cron 默认是 LLM 模式） |
+
+### 适用场景
+
+| 场景 | 目标 profile | 示例 |
+|------|-------------|------|
+| Wiki 定时巡检 | xuanwu | macwiki-patrol-morning/evening |
+| Finance 定时编译 | xuanwu | 每日信息汇总编译 |
+| 定时研究分析 | zhuque | 周级系统健康排查 |
+| Gbrain 定时维护 | xuanwu | Rainevo provider check（有 LLM 推理需求时） |
+
+### 与纯 no_agent 脚本的区别
+
+| 维度 | 纯 no_agent 脚本 | Profile dispatch wrapper |
+|------|-------------------|--------------------------|
+| 执行角色 | 脚本本身（无 LLM） | 目标 profile（含 LLM 推理） |
+| Token 成本 | 0 | 目标 profile 的 LLM token |
+| 输出质量 | 原始数据/指标 | 结构化报告/分析结论 |
+| 适合场景 | 纯文件操作/API 调用 | 需要理解/推理/判断的任务 |
+
+### 2026-07-04 实战案例：macwiki 巡检
+
+创建两条 cron（morning 09:00 + evening 21:00），每条通过 wrapper 派玄武执行巡检：
+
+```bash
+# brief 文件 /tmp/macwiki_patrol_brief_for_xuanwu.md 由大象 write_file 写入
+# wrapper ~/.hermes/scripts/cron/macwiki_patrol_dispatch.sh:
+exec hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)" --yolo
+
+# cron 创建
+cronjob(action='create', name='macwiki-patrol-morning', schedule='0 9 * * *',
+        script='cron/macwiki_patrol_dispatch.sh', no_agent=true)
+cronjob(action='create', name='macwiki-patrol-evening', schedule='0 21 * * *',
+        script='cron/macwiki_patrol_dispatch.sh', no_agent=true)
+```
+
+**用户偏好确认**：不要怕消耗目标 profile 的 token — 目标 profile 处理本职工作是预期内的正常 LLM 开销。如玄武处理 wiki 巡检属于本职，应使用 agent 模式而非纯 no_agent 脚本。
+
+**Patrol brief 模板**：macwiki 巡检的完整 brief 内容（P0-P4 检查项、报告格式、边界说明）见 `references/macwiki-patrol-brief-template.md`，可供 dispatch wrapper 直接引用。
+
 ### 例外（设计上需要推送的）
 
 - `trading-day-summary` — 交易日日报
@@ -118,8 +210,9 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **LLM-driven agent prompt 含内联代码 → Broken pipe/假绿**（与间歇性Broken pipe区分） | **output 含 prompt 无 response，prompt 内含 `python -c "..."` 或 `venv/bin/python -c` 等内联可执行代码块**。LLM 无法实际执行内联代码，表现为：①假绿（LLM编造报告 exit 0）或 ②Broken pipe（管道崩溃）。**转换阈值**：连续 ≥2 次 run 无实质输出（假绿/Broken pipe 交替出现）→ 转为 no_agent 脚本模式（提取代码为 standalone .py + wrapper） | `references/cron-agent-turn-false-green.md §变种B` |
 | **LLM-driven agent 间歇性 Broken pipe** | **大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段。若连续 ≥2 个交易日（或 ≥2 个 schedule tick）同一 job 以此错误失败，不再作为偶发处理 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window。**转换阈值**：连续 ≥2 次失败 → 转为 no_agent 脚本模式（不走 LLM），参考 `supremeformless-trading-day-summary` skill §执行模式的 Mode B 实现 | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
 | **no_agent 子脚本指向过期路径（假绿）** | wrapper exit 0，但子脚本因引用迁移后的路径而处理 0 条数据；cron 报告 ok 但无实际产出 | 0（错绿） | `references/no_agent-stale-path-false-green.md` |
-| **gbrain doctor --fast 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
-| **指纹跳过（静默致死）** | 所有 crawl-*/postcrawl-refine 脚本第 1 次成功后永久被跳过。日志只有 `[SKIPPED] fingerprint match, no change`；数据库持续无新数据；用户以为爬虫正常但实际已静默停机数日 | 0（假绿） | `references/fingerprint-skip-bug-2026-07-01.md` |
+| **`gbrain doctor --fast` 假绿（⚠️ 结构性报警）** | cron 用 `--fast` 显示 100/100 ⚠️，但真实 brain_score 低（2026-06-29：fast=100✅，real=45❌）；`--fast` 跳过 links_extraction_lag / graph_signals / brain_score 等昂贵检查 | 0（假绿） | `references/gbrain-extract-pipeline-nuances.md` |
+| **Feishu [99992402] `deliver: "origin"` + 话题群 thread_id** | cron 配置 `deliver: "origin"` 且 origin 含 `thread_id`（`om_` 前缀 = 话题群标识）。scheduler 将 thread_id 传给 Feishu create 消息 API，但话题群必须使用 reply API，create API 拒绝 `om_` 前缀作为 receive_id 返回 `[99992402] field validation failed`。根因：hermes-agent #54498。典型：skill-index-weekly 的 origin 创建于 Feishu 话题群 + `deliver: origin` | 0（执行成功但投递失败） | 改 `deliver` 为 `"feishu"` + `delivery: {mode: "errors", channel: "feishu", bestEffort: true}`，取消 thread_id 传递。参考 skill-index Cron 自动化 §deliver 陷阱 |
+| **指纹跳过（静默致死）** |
 | **postcrawl-refine 超时（逐条 LLM 处理）** | postcrawl-refine 对每条新数据调用 deepseek 提炼个股分析，每条 ~2s，462 条 → ~15min。常因子代理 600s timeout 截断，但后台进程仍在跑。日志显示 `Written:` 不断追加即正常 | 124（前台超时） | 用 `process(action='poll')` 或直接 `tail -f` 日志确认仍在处理；不要重复派工 |
 
 完整诊断流程见各 reference 文件。

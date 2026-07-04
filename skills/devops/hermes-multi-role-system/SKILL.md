@@ -106,7 +106,9 @@ metadata:
 - [ ] 任务目标是"跑脚本 / 改 cron / 改 config / 凭证轮换"吗？ → 青龙
 - [ ] 任务目标是"出方案 / 根因 / 技术取舍"吗？ → 朱雀
 
-参考案例（2026-06-22 finance industry wiki sweep）：
+**玄武执行模式偏好**（2026-07-04 主公明确）：派玄武处理 wiki 分析/巡查/评价类任务时，**使用 agent 模式（LLM 推理）而非纯 no_agent 脚本**。玄武的本职是\"把材料变成可召回、可维护、可追溯的知识\"，这需要理解内容质量，不是纯文件操作。不要怕消耗玄武的 token —— LLM 推理消耗是预期内的正常开销。例如 macwiki 每日巡检，由 cron wrapper 派玄武执行 `hermes --profile xuanwu chat -q "<brief>" --yolo`，玄武用 LLM 读 frontmatter、查时间戳、分析质量，输出结构化报告。
+
+**参考案例**（2026-06-22 finance industry wiki sweep）：
 - 大象先派青龙跑 5 步全套 → 青龙 timeout 600s
 - 拆 Step 1 派青龙 → OK（commit `c61bbcc8`）
 - 拆 Step 2A dry-run 派青龙 → 连续 2 次 timeout

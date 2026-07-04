@@ -172,6 +172,18 @@ wrapper 脚本逻辑：
 
 **修复**：`filter_submodules()` 过滤 path 是其他 skill 前缀的项 + `compute_actions` 后按 `len(path.split("/"))` 倒序排 disable_list（双层防御、零回归，已落地）。
 
+## 已知 Pitfall（2026-07-04）：Feishu 投递格式 — `deliver: "origin"` 在话题群不适用
+
+> 根因：hermes-agent 平台层限制（#54498/#55067），非 collector 脚本逻辑问题。
+
+**症状**：cron 本身的脚本执行成功（`last_status=ok`），但投递到 Feishu 报错 `[99992402] field validation failed`。
+
+**根因**：cron 配置为 `deliver: "origin"` 且 origin 携带了 `thread_id`（`om_` 前缀 = Feishu 话题群标识）。Scheduler 将 thread_id 传给 Feishu create 消息 API。但 Feishu 话题群必须使用 reply API —— create API 不接受 `om_` 前缀的 receive_id，返回 99992402。
+
+**修复**：在 `jobs.json` 和 `jobs.config.json` 中将 `deliver: "origin"` 改为 `deliver: "feishu"`，并确保存在 `delivery` 块：`{"mode": "errors", "channel": "feishu", "bestEffort": true}`。保留 origin 字段供 refer 使用，但 scheduler 不再以 thread_id 方式投递。
+
+**注意**：该 cron 的投递意图是「仅在出错时推送」（本 skill SKILL.md 写明 `Deliver: feishu（仅在出错时推送）`），`delivery.mode: "errors"` 正是此意。`deliver: "origin"` 原本试图发回 origin 对话，但 Feishu 话题群的 thread_id 让这条路径失败。
+
 ## 禁止事项
 
 1. **不自动删除** — disable 是移入 `.disabled/` 目录，永远不删除任何 skill
