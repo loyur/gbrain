@@ -118,6 +118,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-batch-shards", type=int, default=8)
     p.add_argument("--fail-on-partial", action="store_true",
                    help="Abort final page write if any batch fails")
+    p.add_argument("--max-page-size", type=int, default=50 * 1024,
+                   help="Max page size in bytes before auto-split (default: 50KB)")
     p.add_argument("--output-state-root", default=None,
                    help="Override state root for compiled_batches output")
     return p.parse_args(argv)
@@ -200,6 +202,88 @@ def atomic_write_text(path: Path, content: str) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp.write_text(content, encoding="utf-8")
     os.replace(tmp, path)
+
+
+def split_large_page(
+    path: Path,
+    content: str,
+    max_size: int = 50 * 1024,
+) -> list[Path]:
+    """Split a large page (>max_size bytes) by ``## `` H2 headings.
+
+    The first shard retains the YAML frontmatter; each subsequent shard is a
+    standalone markdown fragment named *xxx_pt2.md*, *xxx_pt3.md*, etc.
+    Returns the list of written paths.
+    """
+    if len(content.encode("utf-8")) <= max_size:
+        atomic_write_text(path, content)
+        return [path]
+
+    # Split into frontmatter + body
+    import re
+    fm_match = re.match(r"^---\s*\n.*?\n---\s*\n", content, re.DOTALL)
+    frontmatter = fm_match.group(0) if fm_match else ""
+    body = content[len(frontmatter):] if fm_match else content
+
+    # Split body at ``## `` H2 headings (keep delimiter)
+    h2_parts = re.split(r"^(## \S[^\n]*)", body, flags=re.MULTILINE)
+    # Rejoin: each part is [before_h2, h2_heading, after_h2, ...]
+    sections: list[str] = []
+    i = 0
+    while i < len(h2_parts):
+        if h2_parts[i].startswith("## "):
+            # This is a heading; combine heading + its content
+            heading = h2_parts[i]
+            content_part = h2_parts[i + 1] if i + 1 < len(h2_parts) else ""
+            sections.append(heading + content_part)
+            i += 2
+        else:
+            # Pre-heading intro (e.g. the AUTO-GENERATED start marker + page title)
+            if h2_parts[i].strip():
+                sections.insert(0, h2_parts[i])  # make it first
+            i += 1
+
+    # Distribute sections across shards
+    shards: list[list[str]] = []
+    current_shard: list[str] = []
+    current_size = len(frontmatter.encode("utf-8")) if frontmatter else 0
+
+    for sec in sections:
+        sec_bytes = len(sec.encode("utf-8"))
+        if current_size + sec_bytes > max_size and current_shard:
+            shards.append(current_shard)
+            current_shard = []
+            current_size = 0
+        current_shard.append(sec)
+        current_size += sec_bytes
+
+    if current_shard:
+        shards.append(current_shard)
+
+    if not shards:
+        shards = [sections] if sections else [[""]]
+
+    # Write shards
+    stem = path.stem  # e.g. 2026-07-04
+    suffix = path.suffix or ".md"
+    written: list[Path] = []
+
+    for idx, shard_sections in enumerate(shards):
+        part_label = f"_pt{idx + 1}" if idx > 0 else ""
+        shard_path = path.parent / f"{stem}{part_label}{suffix}"
+
+        if idx == 0 and frontmatter:
+            shard_content = frontmatter + "\n" + "".join(shard_sections)
+        else:
+            shard_content = "".join(shard_sections)
+
+        atomic_write_text(shard_path, shard_content)
+        written.append(shard_path)
+
+    print(f"[daily_info_compile] split_large_page: {path.name} → "
+          f"{[p.name for p in written]} ({len(content.encode('utf-8'))} bytes > {max_size} limit)",
+          file=sys.stderr)
+    return written
 
 
 PRESERVED_APPEND_HEADINGS = ("当日编译记录",)
@@ -661,9 +745,10 @@ def format_items_for_llm(items: list[dict]) -> str:
 
 # ── batched compile ──────────────────────────────────────────────────────────
 
-# Top N% hardest shards → glm-4.7; rest → glm-4.7 (parallel tier, fallback chain)
-# DeepSeek is only used as fallback via the built-in fallback chain, never as a direct model.
-_HIGH_TIER_PERCENT = 10
+# Top N% hardest shards → hard_model; next M% → medium_model; rest → simple_model (parallel).
+# Three-tier routing: simple (讯飞/parallel chain) → medium (glm-4.7) → hard (deepseek).
+_HIGH_TIER_PERCENT = 10     # Top 10% hardest → hard_model (deepseek)
+_MEDIUM_TIER_PERCENT = 30   # Next 30% (10%-40%) → medium_model (glm-4.7)
 _OWNER_AGENT = "xuanwu"
 
 
@@ -671,15 +756,18 @@ def classify_shards_difficulty(
     shards: list[SourceShard],
     target_date: str,
     simple_model: str | None = None,
+    medium_model: str = "zai/glm-4.7",
     hard_model: str = "deepseek/deepseek-v4-flash",
 ) -> list[dict]:
     """Score shards by difficulty and return model assignments.
 
-    Top 10% hardest → hard_model (deepseek-v4-flash; 高难度走 deepseek).
-    Remaining 90% → None (中低难度走默认 chain: glm-4.7).
+    Three tiers:
+      Top   10% → hard_model   (deepseek; 高难度)
+      Next  30% → medium_model (glm-4.7; 中等难度)
+      Bottom 60% → simple_model (None / 讯飞 parallel chain; 简单)
 
     Returns a list of dicts matching shards order:
-        {"model": str|None, "tier": "parallel"|"high"}
+        {"model": str|None, "tier": "simple"|"medium"|"high"}
     """
     if not shards:
         return []
@@ -698,16 +786,29 @@ def classify_shards_difficulty(
 
     scored.sort(key=lambda x: x[1], reverse=True)
 
-    # Top HIGH_TIER_PERCENT% → hard (玄武), rest → parallel (glm-4.7 default chain)
-    high_count = max(1, int(len(scored) * _HIGH_TIER_PERCENT / 100))
-    assignments: list[dict] = [{"model": None, "tier": "parallel"}] * len(shards)
+    n = len(scored)
+    high_count = max(1, int(n * _HIGH_TIER_PERCENT / 100))
+    medium_count = max(1, int(n * _MEDIUM_TIER_PERCENT / 100))
+
+    # Clamp: high + medium must not exceed total shards
+    if high_count + medium_count > n:
+        medium_count = n - high_count
+
+    # Default: all simple
+    assignments: list[dict] = [{"model": simple_model, "tier": "simple"}] * n
+    # Medium tier (next M%)
+    for idx, _diff in scored[high_count:high_count + medium_count]:
+        assignments[idx] = {"model": medium_model, "tier": "medium"}
+    # High tier (top N%)
     for idx, _diff in scored[:high_count]:
         assignments[idx] = {"model": hard_model, "tier": "high"}
 
-    parallel_count = sum(1 for a in assignments if a["tier"] == "parallel")
-    print(f"[daily_info_compile] scored {len(shards)} shards: "
-          f"parallel={parallel_count} high={high_count} "
-          f"(top {_HIGH_TIER_PERCENT}% hardest → 玄武)",
+    simple_count = sum(1 for a in assignments if a["tier"] == "simple")
+    med_count = sum(1 for a in assignments if a["tier"] == "medium")
+    high_count_actual = sum(1 for a in assignments if a["tier"] == "high")
+    print(f"[daily_info_compile] scored {n} shards: "
+          f"simple={simple_count} medium={med_count} high={high_count_actual} "
+          f"(3-tier: simple→讯飞, medium→glm-4.7, hard→deepseek)",
           file=sys.stderr)
     return assignments
 
@@ -937,13 +1038,14 @@ def main_batched(args: argparse.Namespace) -> int:
         "batches": {},
     }
 
-    # 3a. Score-based routing: top 10% hardest → 玄武, 90% → glm-4.7 parallel (default chain)
+    # 3a. Score-based routing: three-tier routing
     all_shards = [s for b in batches for s in b.shards]
     shard_assignments: list[dict] | None = None
     if not args.no_difficulty_routing and all_shards:
         shard_assignments = classify_shards_difficulty(
             all_shards, target_date,
             simple_model=args.simple_model,
+            medium_model=args.medium_model,
             hard_model=args.hard_model,
         )
 
@@ -1116,9 +1218,9 @@ def main_batched(args: argparse.Namespace) -> int:
                 print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)",
                       file=sys.stderr)
             else:
-                atomic_write_text(page_path, final_page)
-                print(f"[daily_info_compile] Wrote compiled page: {page_path} ({len(final_page)} chars)",
-                      file=sys.stderr)
+                written_paths = split_large_page(page_path, final_page, max_size=args.max_page_size)
+                print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
+                      f"({len(final_page)} chars)", file=sys.stderr)
 
     # Report
     report = {
@@ -1588,8 +1690,9 @@ def main(argv: list[str] | None = None) -> int:
         out_path = write_dry_run_page(state_root, target_date, final_page)
         print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)", file=sys.stderr)
     else:
-        atomic_write_text(page_path, final_page)
-        print(f"[daily_info_compile] Wrote compiled page: {page_path} ({len(final_page)} chars)", file=sys.stderr)
+        written_paths = split_large_page(page_path, final_page, max_size=args.max_page_size)
+        print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
+              f"({len(final_page)} chars)", file=sys.stderr)
 
     # Report
     report = {

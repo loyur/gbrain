@@ -928,3 +928,253 @@ def test_load_system_prompt_fallback_when_file_missing(tmp_path, monkeypatch) ->
     result = mod._load_system_prompt()
     assert result == mod.SYSTEM_PROMPT, "must fall back to SYSTEM_PROMPT when file missing"
 
+
+# ── Test 13: Three-tier routing in classify_shards_difficulty ────────────────
+
+def test_classify_shards_difficulty_three_tiers() -> None:
+    """classify_shards_difficulty must assign three tiers: simple, medium, high."""
+    from skills.rainevo.wiki_manager.daily_info_compile import (
+        classify_shards_difficulty,
+        SourceShard,
+    )
+
+    # Create 10 shards with varying difficulty signals
+    shards = [
+        SourceShard(batch_name="batch_1_social", source_key="zsxq", shard_no=i,
+                    items=[{"id": str(i)}] * 3, input_chars=100)
+        for i in range(10)
+    ]
+    # Make some harder
+    shards[0].source_key = "research_report"   # source_penalty=10
+    shards[0].input_chars = 20000               # high char_score
+    shards[1].batch_name = "batch_3_data"       # batch_penalty=20
+    shards[1].input_chars = 15000
+    shards[2].input_chars = 5000                # medium
+    shards[3].input_chars = 3000
+
+    # Run: simple→讯飞, medium→glm-4.7, hard→deepseek
+    result = classify_shards_difficulty(
+        shards, "2026-07-04",
+        simple_model=None,
+        medium_model="zai/glm-4.7",
+        hard_model="deepseek/deepseek-v4-flash",
+    )
+
+    assert len(result) == 10
+    tiers = [a["tier"] for a in result]
+    models = [a["model"] for a in result]
+
+    # Must have at least 1 high (top 10% of 10 = 1)
+    assert "high" in tiers, f"expected at least one high tier, got {tiers}"
+    # Must have medium tier
+    assert "medium" in tiers, f"expected medium tier, got {tiers}"
+    # Must have simple tier
+    assert "simple" in tiers, f"expected simple tier, got {tiers}"
+    # All three tiers present
+    assert len(set(tiers)) == 3, f"expected all 3 tiers, got {set(tiers)}"
+
+    # hardest shard should be at high tier — check the hardest scored shard
+    high_indices = [i for i, a in enumerate(result) if a["tier"] == "high"]
+    assert len(high_indices) >= 1, f"expected at least 1 high, tiers={tiers}"
+    # Verify high-tiers use deepseek
+    for hi in high_indices:
+        assert result[hi]["model"] == "deepseek/deepseek-v4-flash"
+
+    # medium shards should have zai/glm-4.7
+    medium_models = [m for m in models if m == "zai/glm-4.7"]
+    assert len(medium_models) >= 1, f"expected at least 1 medium model, got {models}"
+
+    # simple shards should have None
+    simple_models = [m for m in models if m is None]
+    assert len(simple_models) >= 1, f"expected at least 1 simple model (None), got {models}"
+
+
+def test_classify_shards_difficulty_empty() -> None:
+    """Empty shards list returns empty assignments."""
+    from skills.rainevo.wiki_manager.daily_info_compile import (
+        classify_shards_difficulty,
+    )
+    result = classify_shards_difficulty([], "2026-07-04")
+    assert result == []
+
+
+def test_classify_shards_difficulty_single_shard() -> None:
+    """Single shard must be assigned to high tier (max(1,...) guarantee)."""
+    from skills.rainevo.wiki_manager.daily_info_compile import (
+        classify_shards_difficulty,
+        SourceShard,
+    )
+    shard = SourceShard(batch_name="batch_1_social", source_key="zsxq",
+                        shard_no=0, items=[{"id": "1"}], input_chars=50)
+    result = classify_shards_difficulty([shard], "2026-07-04")
+    assert len(result) == 1
+    assert result[0]["tier"] == "high", f"expected high, got {result[0]['tier']}"
+    assert result[0]["model"] == "deepseek/deepseek-v4-flash"
+
+
+# ── Test 14: split_large_page volume gate ────────────────────────────────────
+
+def test_split_large_page_under_limit_writes_single_file(tmp_path: Path) -> None:
+    """Page under max_size writes normally without splitting."""
+    from skills.rainevo.wiki_manager.daily_info_compile import split_large_page
+
+    path = tmp_path / "2026-07-04.md"
+    small_content = "---\ntitle: test\n---\n\nHello world\n"
+
+    written = split_large_page(path, small_content, max_size=50 * 1024)
+
+    assert len(written) == 1
+    assert written[0] == path
+    assert path.exists()
+    assert path.read_text("utf-8") == small_content
+
+
+def test_split_large_page_over_limit_splits_by_h2(tmp_path: Path) -> None:
+    """Page over 50KB must be split at H2 boundaries."""
+    from skills.rainevo.wiki_manager.daily_info_compile import split_large_page
+
+    path = tmp_path / "2026-07-04.md"
+    # Build content with frontmatter + small intro + 6 H2 sections, each ~15KB
+    fm = "---\ntitle: 每日信息汇总 2026-07-04\n---\n\n"
+    intro = "## 盘前概况\n\nsome pre-market context\n\n"
+    h2_blocks: list[str] = []
+    for i in range(1, 7):
+        # Each section ~12KB of text
+        body = "\n\n".join([f"Section {i} detail line {j}" for j in range(600)])
+        h2_blocks.append(f"## 专题{i}、Test\n\n{body}\n\n")
+
+    content = fm + intro + "".join(h2_blocks)
+    assert len(content.encode("utf-8")) > 50 * 1024, (
+        f"content too small: {len(content.encode('utf-8'))} bytes")
+
+    written = split_large_page(path, content, max_size=50 * 1024)
+
+    # Should be split into at least 2 files
+    assert len(written) >= 2, f"expected >=2 shards, got {len(written)}: {written}"
+    # First file is the original path (no _pt suffix)
+    assert written[0] == path
+    # Subsequent files have _pt2, _pt3, etc.
+    assert any("_pt2" in str(p) for p in written), f"expected _pt2 shard in {written}"
+
+    # First shard has frontmatter
+    first_content = path.read_text("utf-8")
+    assert "title: 每日信息汇总 2026-07-04" in first_content
+    # Verify heading integrity: no truncated headings
+    assert "## 专题" in first_content
+
+
+def test_split_large_page_no_frontmatter(tmp_path: Path) -> None:
+    """Content without frontmatter still splits correctly."""
+    from skills.rainevo.wiki_manager.daily_info_compile import split_large_page
+
+    path = tmp_path / "nofm.md"
+    # Build content ~60KB without frontmatter
+    h2_blocks: list[str] = []
+    for i in range(1, 6):
+        body = "\n".join([f"Line {j} for section {i}" for j in range(800)])
+        h2_blocks.append(f"## Section {i}\n\n{body}\n\n")
+
+    content = "".join(h2_blocks)
+    assert len(content.encode("utf-8")) > 50 * 1024
+
+    written = split_large_page(path, content, max_size=50 * 1024)
+    assert len(written) >= 2, f"expected >=2 shards, got {len(written)}"
+
+
+def test_split_large_page_custom_max_size(tmp_path: Path) -> None:
+    """Custom max_size parameter must be respected."""
+    from skills.rainevo.wiki_manager.daily_info_compile import split_large_page
+
+    path = tmp_path / "custom.md"
+    # Build content exactly ~5KB (split at 3KB)
+    h2_blocks: list[str] = []
+    for i in range(1, 6):
+        body = "\n".join([f"Line {j}" for j in range(150)])
+        h2_blocks.append(f"## Section {i}\n\n{body}\n\n")
+
+    content = "".join(h2_blocks)
+    content_size = len(content.encode("utf-8"))
+    assert content_size > 3 * 1024, f"content too small for 3KB test: {content_size}"
+
+    written = split_large_page(path, content, max_size=3 * 1024)
+    assert len(written) >= 2, f"expected >=2 shards with 3KB limit, got {len(written)}"
+
+
+def test_main_batched_volume_gate_uses_split_large_page(tmp_path, monkeypatch) -> None:
+    """main_batched with >50KB output must trigger split_large_page."""
+    import json
+    import sys
+
+    from skills.rainevo.wiki_manager import daily_info_compile as mod
+
+    target_date = "2026-07-04"
+    page_root = tmp_path / "pages"
+    state_root = tmp_path / "state"
+    day_dir = state_root / target_date
+    page_root.mkdir()
+    day_dir.mkdir(parents=True)
+
+    (day_dir / "raw_page").mkdir()
+    (day_dir / "raw_page" / "daily_raw.md").write_text("# raw\n", encoding="utf-8")
+    (day_dir / "morning.jsonl").write_text(
+        json.dumps({"id": "1", "title": "test", "source": "zsxq", "content": "test"}) + "\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(
+        mod, "compile_shard",
+        lambda shard, target_date, model=None: {
+            "ok": True, "batch_name": "batch_1_social", "source_key": "zsxq",
+            "shard_no": 0, "item_count": 1, "input_chars": 50, "evidence_ids": ["1"],
+            "compiled_md": "## zsxq compiled",
+            "model": "default_chain",
+        },
+    )
+
+    def fake_reduce_source_batch(batch, shard_results):
+        return {
+            "ok": True, "status": "success", "batch_name": batch.name,
+            "source_keys": batch.source_keys, "compiled_md": "## batch compiled",
+            "source_counts": {"zsxq": 1}, "evidence_ids": ["1"],
+        }
+    monkeypatch.setattr(mod, "reduce_source_batch", fake_reduce_source_batch)
+
+    # Produce a large final body to force splitting (~68KB)
+    large_body = (
+        "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+        "# 每日信息汇总 2026-07-04\n"
+        + "\n".join([f"## Section {i}\n\n" + "\n".join([f"content line {j}" for j in range(250)]) for i in range(1, 20)])
+        + "\n<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+    )
+    assert len(large_body.encode("utf-8")) > 50 * 1024, (
+        f"large_body too small: {len(large_body.encode('utf-8'))} bytes")
+
+    monkeypatch.setattr(mod, "reduce_final_batches",
+                        lambda br, td, sl: large_body)
+    monkeypatch.setattr(mod, "_run_structure_audit",
+                        lambda day_arg, page_text: {"ok": True, "pass": True, "severity": "none"})
+
+    args = mod.parse_args([
+        "--date", target_date,
+        "--page-root", str(page_root),
+        "--state-root", str(state_root),
+        "--batch-mode", "source-map-reduce",
+    ])
+
+    result = mod.main_batched(args)
+    assert result == 0, f"expected 0, got {result}"
+
+    # Should have _pt2 file due to splitting
+    pt2_path = page_root / f"{target_date}_pt2.md"
+    assert pt2_path.exists(), f"expected split file {pt2_path} to exist"
+    # Original should also exist
+    assert (page_root / f"{target_date}.md").exists()
+
+    # Verify content integrity: first shard has frontmatter + AUTO markers
+    first_content = (page_root / f"{target_date}.md").read_text("utf-8")
+    assert "AUTO-GENERATED:WIKI-MANAGER START" in first_content
+    assert "AUTO-GENERATED:WIKI-MANAGER END" not in first_content  # END in later shard
+    # Second shard has the remaining content
+    second_content = pt2_path.read_text("utf-8")
+    assert "Section 13" in second_content or "AUTO-GENERATED" in second_content
+
