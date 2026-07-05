@@ -114,7 +114,7 @@ Corex 会话内的本地代码操作，默认用 Corex 内部 diff review + fres
 提交主体：
 
 - 执行角色默认负责自身改动的 commit。
-- 青龙负责中等任务、困难任务和 zcode 结果的复验、review gate、修正与 commit。
+- 青龙负责中等任务的复验、review gate、修正与 commit。
 - 白虎只在其审查/排查范围内满足条件时可 commit。
 - 大象不提交业务改动；仅在自身 rules/AGENTS/SOUL/skills 元规则变更且门禁通过时可收口提交。
 

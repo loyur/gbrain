@@ -67,9 +67,9 @@ UNION ALL SELECT 'distinct_stocks', count(DISTINCT ts_code)::text FROM public.st
 - 现价来源：`skills.SupremeFormless.core.realtime_quote.get_realtime_quotes`
 - 行情数据：`public.stock_daily` + `public.stock_adj_factor`（覆盖完整性）
 
-### 段 2：派朱雀设计 sweep 方案（L4 特难，~15-25 min）
+### 段 2：派朱雀设计 sweep 方案（L3 困难，~15-25 min）
 
-**必派朱雀**——sweep 设计涉及研究/方案/技术取舍（参数网格、对比指标、样本分组、回测口径）。按 `hermes-routing-brain` L4 流程。
+**必派朱雀**——sweep 设计涉及研究/方案/技术取舍（参数网格、对比指标、样本分组、回测口径）。按 `hermes-routing-brain` L3 流程。
 
 **brief 模板**（精简版，详细见 `templates/zhuque-sweep-brief.md`）：
 ```markdown
