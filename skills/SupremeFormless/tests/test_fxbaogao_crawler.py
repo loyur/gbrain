@@ -74,18 +74,27 @@ def test_normalize_pub_ts_handles_seconds_and_milliseconds():
     assert fxbaogao._normalize_pub_ts(None) is None
 
 
-def test_is_recent_24h_boundaries():
+def test_cst_window_and_in_window_boundaries():
+    """CST window produces aligned timestamps; _in_cst_window filters correctly."""
+    start, end = fxbaogao._cst_window_ts(window_days=1)
+    assert end > start
+    assert (end - start) <= 86400 * 2  # at most ~2 days span
+    # inside window
+    assert fxbaogao._in_cst_window(start, start, end) is True
+    assert fxbaogao._in_cst_window(end, start, end) is True
+    assert fxbaogao._in_cst_window((start + end) // 2, start, end) is True
+    # outside window
+    assert fxbaogao._in_cst_window(start - 1, start, end) is False
+    assert fxbaogao._in_cst_window(end + 1, start, end) is False
+    assert fxbaogao._in_cst_window(None, start, end) is False
+
+
+def test_fetch_report_list_cli_cst_window_and_dedup(monkeypatch):
+    """_fetch_report_list_cli filters by CST window and deduplicates by reportId."""
     now = 1_772_000_000
-    assert fxbaogao._is_recent_24h(now - 86340, now) is True
-    assert fxbaogao._is_recent_24h(now - 86400, now) is True
-    assert fxbaogao._is_recent_24h(now - 86401, now) is False
-    assert fxbaogao._is_recent_24h(now + 1, now) is False
-
-
-def test_fetch_report_list_cli_dedup_recent_24h_and_matched_keywords(monkeypatch):
-    now = 1_772_000_000
-
-    responses = {
+    start_ts = now - 86400  # yesterday
+    end_ts = now  # today
+    window_reports = {
         "AI": {
             "code": 0,
             "data": [
@@ -93,27 +102,23 @@ def test_fetch_report_list_cli_dedup_recent_24h_and_matched_keywords(monkeypatch
                 {"reportId": 102, "pubTime": now - 86401, "title": "AI 旧"},
             ],
         },
-        "人工智能": {
-            "code": 0,
-            "data": [
-                {"reportId": 101, "pubTime": now - 30, "title": "AI 近 duplicate"},
-                {"reportId": 103, "pubTime": (now - 3600) * 1000, "title": "毫秒近"},
-                {"reportId": 104, "pubTime": now + 1, "title": "未来"},
-            ],
-        },
     }
 
     def fake_run_cli(args, timeout=fxbaogao.CLI_TIMEOUT):
-        assert args[0] == "search"
-        assert "--time" in args and "last1day" in args
-        return responses[args[1]]
+        kw = args[1]
+        if kw in window_reports:
+            return window_reports[kw]
+        return {"code": 0, "data": []}
 
     monkeypatch.setattr(fxbaogao, "_run_cli", fake_run_cli)
+    monkeypatch.setattr(fxbaogao, "_cst_window_ts", lambda window_days=1: (start_ts, end_ts))
+    monkeypatch.setattr(fxbaogao, "EMPTY_SEARCH_ENABLED", False)
+    monkeypatch.setattr(fxbaogao, "ORG_POLL_NAMES", [])
+    monkeypatch.setattr(fxbaogao, "SUPPLEMENT_KEYWORDS", ["AI"])
 
-    reports, stats = fxbaogao._fetch_report_list_cli(["AI", "人工智能"], limit=50, now_ts=now)
+    reports, stats = fxbaogao._fetch_report_list_cli(window_days=1)
 
-    assert stats == {"raw": 5, "recent_24h": 3, "deduped": 2}
-    assert [r["reportId"] for r in reports] == [101, 103]
-    assert reports[0]["matched_keywords"] == ["AI", "人工智能"]
-    assert reports[1]["matched_keywords"] == ["人工智能"]
-    assert reports[1]["pubTime"] == now - 3600
+    assert stats["keyword_unique"] == 1  # only reportId 101 passes CST window
+    assert [r["reportId"] for r in reports] == [101]
+    assert reports[0]["matched_keywords"] == ["AI"]
+

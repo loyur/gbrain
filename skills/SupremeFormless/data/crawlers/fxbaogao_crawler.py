@@ -98,12 +98,24 @@ def _normalize_pub_ts(pub_time: Any) -> int | None:
     return int(ts)
 
 
-def _is_recent_24h(pub_ts: int | float | None, now_ts: int | float) -> bool:
-    """Return True only when pub_ts is within the past strict 24 hours."""
+def _cst_window_ts(window_days: int = 1) -> tuple[int, int]:
+    """Return (start_ts, end_ts) for a CST-aligned date window.
+
+    start = (now(CST) - window_days) 00:00:00 CST
+    end   = now(CST) 23:59:59 CST
+    Both as Unix timestamps (seconds).
+    """
+    now_cst = datetime.now(CST)
+    base = (now_cst - timedelta(days=window_days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    end = now_cst.replace(hour=23, minute=59, second=59, microsecond=0)
+    return int(base.timestamp()), int(end.timestamp())
+
+
+def _in_cst_window(pub_ts: int | float | None, start_ts: int, end_ts: int) -> bool:
+    """Return True when pub_ts falls within [start_ts, end_ts]."""
     if pub_ts is None:
         return False
-    age = now_ts - pub_ts
-    return 0 <= age <= 86400
+    return start_ts <= pub_ts <= end_ts
 
 
 def _run_cli(args: list[str], timeout: int = CLI_TIMEOUT) -> dict[str, Any]:
@@ -193,23 +205,29 @@ def _extract_stock_names(text: str) -> list[str]:
 
 
 def _fetch_report_list_cli(
-    limit: int,
-    now_ts: int | float | None = None,
+    window_days: int = 1,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """HYBRID 三段式搜索：空词全局 → 机构轮询 → 关键词补充，按 reportId 合并去重。
+    """HYBRID 三段式搜索 + CST 日期窗口过滤（不截断 limit，全量返回）。
 
     每篇报告携带：
-      - matched_sources : 来源标记列表（如 ["empty", "org:东吴证券", "kw:AI"]）
+      - matched_sources : 来源标记列表（如 ["empty", "org:东吴证券", "kw:AI"])
       - matched_keywords : 命中该报告的*真实非空*关键词（供 paragraph 使用）
       - matched_orgs : 命中该报告的机构名列表
 
-    CLI 用 --time last1day 做 API 侧粗过滤；now_ts 用于代码侧严格 24h 过滤后再去重。
+    CLI 用 --time last{N}days 做 API 侧粗过滤；CST 日期窗口用于代码侧精确过滤。
+    window_days: 回补天数（默认1=今天0点~23:59:59，设3可补抓3天内报告）。
 
     stats 字段：empty_raw/org_raw/keyword_raw（各阶段原始命中数）、
     empty_unique/org_unique/keyword_unique（各阶段*首次发现*的新报告数）、
     hybrid_unique（合并去重后总数）、active_orgs/zero_orgs（机构活跃度）、deduped（截断后）。
     """
     seen: dict[int, dict[str, Any]] = {}  # reportId -> report
+    window_start_ts, window_end_ts = _cst_window_ts(window_days)
+    time_arg = f"last{window_days}days"
+    logger.info("CST 窗口: %s ~ %s (window_days=%d)", 
+                datetime.fromtimestamp(window_start_ts, CST).strftime("%Y-%m-%d %H:%M"),
+                datetime.fromtimestamp(window_end_ts, CST).strftime("%Y-%m-%d %H:%M"),
+                window_days)
     stats = {
         "empty_raw": 0, "org_raw": 0, "keyword_raw": 0,
         "empty_unique": 0, "org_unique": 0, "keyword_unique": 0,
@@ -227,7 +245,7 @@ def _fetch_report_list_cli(
         newly = 0
         for item in items:
             pub_ts = _normalize_pub_ts(item.get("pubTime"))
-            if now_ts is not None and not _is_recent_24h(pub_ts, now_ts):
+            if not _in_cst_window(pub_ts, window_start_ts, window_end_ts):
                 continue
             rid_raw = item.get("reportId")
             if not rid_raw:
@@ -259,7 +277,7 @@ def _fetch_report_list_cli(
 
     # ── Stage 1: 空词全局搜索（1 次）──
     if EMPTY_SEARCH_ENABLED:
-        resp = _run_cli(["search", "", "--time", "last1day", "--json"])
+        resp = _run_cli(["search", "", "--time", time_arg, "--json"])
         if resp.get("code") == 0:
             items = resp.get("data") or []
             stats["empty_raw"] = len(items)
@@ -270,7 +288,7 @@ def _fetch_report_list_cli(
     # ── Stage 2: 机构轮询（47 次）──
     org_newly = 0
     for org in ORG_POLL_NAMES:
-        resp = _run_cli(["search", "", "--org", org, "--time", "last1day", "--json"])
+        resp = _run_cli(["search", "", "--org", org, "--time", time_arg, "--json"])
         if resp.get("code") != 0:
             logger.warning("机构搜索 '%s' 失败: %s", org, resp.get("msg", ""))
             stats["zero_orgs"] += 1
@@ -287,7 +305,7 @@ def _fetch_report_list_cli(
     # ── Stage 3: 关键词补充（18 次）──
     kw_newly = 0
     for kw in SUPPLEMENT_KEYWORDS:
-        resp = _run_cli(["search", kw, "--time", "last1day", "--json"])
+        resp = _run_cli(["search", kw, "--time", time_arg, "--json"])
         if resp.get("code") != 0:
             logger.warning("关键词搜索 '%s' 失败: %s", kw, resp.get("msg", ""))
             continue
@@ -297,8 +315,9 @@ def _fetch_report_list_cli(
     stats["keyword_unique"] = kw_newly
 
     stats["hybrid_unique"] = len(seen)
-    reports = sorted(seen.values(), key=lambda r: r.get("pubTime", 0), reverse=True)[:limit]
-    stats["deduped"] = len(reports)
+    # 不在此处截断 limit，留给调用方在 DB 去重后应用
+    reports = sorted(seen.values(), key=lambda r: r.get("pubTime", 0), reverse=True)
+    stats["deduped"] = -1  # placeholder, 由调用方填充
     return reports, stats
 
 
@@ -474,21 +493,20 @@ def _save_report(conn, report: dict[str, Any], detail: dict[str, Any] | None) ->
 # ── 主入口 ──────────────────────────────────────────────────────────────
 
 
-def run(limit: int = 180, dry_run: bool = False) -> dict[str, Any]:
+def run(limit: int = 180, dry_run: bool = False, window_days: int = 1) -> dict[str, Any]:
     """主入口：HYBRID 三段式搜索 + paragraph 详情 + 入库。"""
-    logger.info("发现报告爬虫启动（HYBRID）limit=%s dry_run=%s", limit, dry_run)
+    logger.info("发现报告爬虫启动（HYBRID）limit=%s dry_run=%s window_days=%s", limit, dry_run, window_days)
 
     # 1. HYBRID 三段式搜索（空词全局 + 机构轮询 + 关键词补充）
-    now_ts = time.time()
-    reports, list_stats = _fetch_report_list_cli(limit, now_ts=now_ts)
+    reports, list_stats = _fetch_report_list_cli(window_days=window_days)
     logger.info(
         "HYBRID 抓取: empty(raw=%d,unique=%d) org(raw=%d,unique=%d,active=%d,zero=%d) "
-        "kw(raw=%d,unique=%d) → hybrid_unique=%d, deduped=%d",
+        "kw(raw=%d,unique=%d) → hybrid_unique=%d",
         list_stats["empty_raw"], list_stats["empty_unique"],
         list_stats["org_raw"], list_stats["org_unique"],
         list_stats["active_orgs"], list_stats["zero_orgs"],
         list_stats["keyword_raw"], list_stats["keyword_unique"],
-        list_stats["hybrid_unique"], list_stats["deduped"],
+        list_stats["hybrid_unique"],
     )
     if not reports:
         return {"status": "empty", "total": 0, "saved": 0}
@@ -519,6 +537,12 @@ def run(limit: int = 180, dry_run: bool = False) -> dict[str, Any]:
                     "skipped_existing": len(existing_msg_ids),
                     "date": datetime.now(CST).strftime("%Y-%m-%d"),
                 }
+
+    # DB 去重后再截断 limit，保证 limit 配额全给新报告
+    if len(reports) > limit:
+        reports = reports[:limit]
+        logger.info("DB 去重后截断至 limit=%d（去重前 %d 篇）", limit, total_reports - len(existing_msg_ids))
+    list_stats["deduped"] = len(reports)
 
     # 3. 逐篇抓取详情（通过 paragraph API）
     details: dict[int, dict[str, Any] | None] = {}
@@ -596,9 +620,10 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=300, help="最大篇数")
     parser.add_argument("--dry-run", action="store_true", help="预览不写库")
     parser.add_argument("--date", help="指定日期 YYYY-MM-DD（默认今天）")
+    parser.add_argument("--window-days", type=int, default=1, help="回补天数（默认1=最近24h，设3可补抓3天内报告）")
     args = parser.parse_args()
 
-    result = run(limit=args.limit, dry_run=args.dry_run)
+    result = run(limit=args.limit, dry_run=args.dry_run, window_days=args.window_days)
     print(json.dumps(result, ensure_ascii=False))
     if result.get("status") == "error":
         sys.exit(1)
