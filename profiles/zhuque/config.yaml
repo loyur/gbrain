@@ -3,8 +3,8 @@ model:
   max_tokens: 32768
   provider: openai-codex
 fallback_model:
-  provider: deepseek
-  model: deepseek-v4-pro
+  provider: zai
+  model: glm-5.2
 agent:
   reasoning_effort: high
   coding_context: focus
