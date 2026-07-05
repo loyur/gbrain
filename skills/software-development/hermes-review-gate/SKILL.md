@@ -439,6 +439,8 @@ CRG+27B Review:
 
 **根因**：CRG+27B 的 `crg_27b_review.sh` 将完整的 `git diff`（含未 stage 的 working-tree changes）喂给 27B。当工作树中有遗留的 ` M` 文件时，27B **不区分**这些文件是否在 `CODEX_REVIEW_PATHS` 范围内——它看到 diff 中有改动就评论。review_gate.sh 自身只将 `CODEX_REVIEW_PATHS` 用于 auto-commit 的范围限定，**不用于过滤 27B 的审查上下文**。
 
+> **重要（2026-07-05 补充）**：无论是否使用 `--uncommitted`，CRG evidence 收集都拉取全工作区 diff——即使只 stage 了单一文件（如 `git add size_gate.py`，staged diff 仅 4 行），CRG evidence 仍为 20706 chars（含所有 ` M` 文件）。这意味着**仅 stage 目标文件无法隔离 CRG 上下文**。
+
 **判断树**（review FAIL 但疑似被工作树无关文件污染时）：
 
 1. 逐条检查 FAIL reason，确认所有引用的**文件名/路径**都不在 `CODEX_REVIEW_PATHS` 中
@@ -686,6 +688,63 @@ REVIEW_TIER=high bash scripts/review_gate.sh --tier high
 - pitfall "CRG+27B 假阳性 FAIL"（2026-06-26）：同类问题——两种都是 27B 自身质量问题导致的 FAIL，而非代码缺陷
 - diff 截断 auto-pass（2026-06-25）：截断时自动降级为 PASS_WITH_NOTE，但格式错误不触发此逻辑
 - 本模式不可自动降级（格式错误 ≠ 截断错误），需人工判断
+
+### CRG+27B 假阳性：caller 新增 kwarg 调用，27B 误报 callee 缺少对应参数（2026-07-05 实战）
+
+**症状**：CRG+27B 返回 FAIL，理由是 caller 传了新关键字参数但 callee 签名没有对应参数，会 TypeError。但 callee 签名**已经**包含该参数（在另一个文件中，不在本次 diff 里）。
+
+```json
+{"verdict": "FAIL", "reasons": [
+  "The diff modifies caller.py to pass a new keyword argument existing_body=existing_body to _build_unified_prompt, but the corresponding signature update is not present in the provided diffs.",
+  "This change will cause a TypeError: _build_unified_prompt() got an unexpected keyword argument 'existing_body'"
+]}
+```
+
+**根因**：CRG+27B 只看本次 `git diff` 范围内的代码。callee 的签名更新可能在之前的 commit 中（不在 diff 里），27B 无法看到 callee 文件的当前状态，因此误判为"缺少参数"。
+
+**实战案例**（2026-07-05 wiki_manager existing body 修复）：
+- `stock_merge.py` 和 `recompile.py` 新增 `existing_body=existing_body` 传给 `_build_unified_prompt()`
+- `_build_unified_prompt()` 的签名在 `normalizers.py` 中已包含 `existing_body: str = ""` 参数（commit 4a52e242）
+- 27B 只看到 caller diff，没看到 callee 签名，报 FAIL
+
+**判断树**（review FAIL 但疑似 callee 签名已存在时）：
+
+```
+1. FAIL reason 是否是"caller 传了 callee 没有的参数"？
+   ├─ ✅ 是 → 走步骤 2
+   └─ ❌ 否 → 按已有假阳性处理
+2. callee 定义是否在本次 diff 范围外（另一个文件 / 之前 commit）？
+   ├─ ✅ 是 → 走步骤 3 验证
+   └─ ❌ 否 → 可能是真问题
+3. 运行时验证 callee 签名：
+   python3 -c "from module import func; import inspect; print(inspect.signature(func))"
+   ├─ ✅ 参数存在 → 假阳性，手动 commit
+   └─ ❌ 参数确实不存在 → 真缺陷，修了重跑
+```
+
+**处理**：
+
+```bash
+# 1. 运行时验证 callee 签名
+cd ~/.hermes/skills/rainevo  # 或对应 repo
+python3 -c "
+from wiki_manager.normalizers import _build_unified_prompt
+import inspect
+print(inspect.signature(_build_unified_prompt))
+"
+
+# 2. 确认参数存在后，手动 commit + 标注
+git commit -m "fix(xxx): xxx
+
+[review: CRG+27B FAIL, false positive — callee signature already
+contains the new kwarg (commit 4a52e242), verified via inspect.signature]"
+```
+
+**预防**：当修复模式是"多个 caller 补传已有 callee 参数"时，预期 27B 会误报。直接用 `inspect.signature` 验证后手动 commit，不要反复修 diff。
+
+**关联**：
+- pitfall "27B false positive：将标准 HERMES_HOME fallback 模式误报为硬编码绝对路径"：同类——27B 不理解全局代码库状态
+- pitfall "CRG+27B 假阳性 FAIL"（2026-06-26）：同类——27B 分析局限性
 
 ### Subagent 越权修改：review_gate 不检查 scope，大象必须 git status 验证（2026-06-22）
 
