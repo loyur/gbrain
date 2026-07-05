@@ -33,7 +33,7 @@
 | 难度 | 条件 | 模型 | fallback |
 |---|---|---|---|
 | `skip_llm` | 已有 `_preprocess.summary`（爬虫时已生成预摘要） | 不调 API，直接返回预摘要 | → easy |
-| `easy` | content_len < 200 | 讯飞 `astron-code-latest` | → deepseek |
+| `easy` | content_len < 200 | glm-5-turbo via zai coding plan (`open.bigmodel.cn`) | → deepseek |
 | `medium` | 200 ≤ content_len < 1000 | glm-5-turbo via zai coding plan (`open.bigmodel.cn`) | → deepseek |
 | `hard` | content_len ≥ 1000 | deepseek-v4-flash | → 返回 None |
 

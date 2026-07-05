@@ -21,7 +21,7 @@ def _clear_route_env(monkeypatch) -> None:
 def test_default_semantic_routes_use_requested_models(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
 
-    assert llm_config.get_llm_route_chain("basic_compile") == ["zai/glm-5-turbo", "deepseek/deepseek-v4-flash"]
+    assert llm_config.get_llm_route_chain("basic_compile") == ["zai/glm-5-turbo", "zai/glm-5.2", "deepseek/deepseek-v4-flash"]
     assert llm_config.get_llm_route_chain("final_compile") == ["deepseek/deepseek-v4-flash"]
     assert llm_config.get_llm_route_chain("sentiment") == ["deepseek/deepseek-v4-flash"]
 
@@ -93,4 +93,4 @@ def test_call_llm_fallback_chain_uses_all_models_on_failure(monkeypatch) -> None
 
     assert result["ok"] is False
     assert result["content"] == ""
-    assert seen == ["zai/glm-5-turbo", "deepseek/deepseek-v4-flash"]
+    assert seen == ["zai/glm-5-turbo", "zai/glm-5.2", "deepseek/deepseek-v4-flash"]

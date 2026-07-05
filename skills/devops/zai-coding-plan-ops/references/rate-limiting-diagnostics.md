@@ -117,6 +117,5 @@ messages: [{"role": "user", "content": "回复OK"}]
 | 消费方 | 影响 | 兜底 |
 |---|---|---|
 | refine 管道 easy/medium | fallback 到 deepseek-v4-flash | ✅ 正常，但 cost/质量不同 |
-| 主 profile fallback_model | glm-5-turbo 不可用 | → deepseek-v4-flash（已在主用） |
+| 主 profile fallback_model | glm-5-turbo 不可用 | → glm-5.2 → deepseek-v4-flash（三级链） |
 | compression auxiliary | glm-5.2 不可用 | → 兜底到 deepseek（如配了的话） |
-| xunfei.shim | glm-5-turbo 不可用 | → 无显式兜底，需检查 |

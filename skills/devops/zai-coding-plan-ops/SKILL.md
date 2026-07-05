@@ -63,7 +63,7 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 | **zhipu_vl.py — GLM 视觉模型** | 用户手动调用 | image→text 描述，调 glm-5-turbo | 仅手动 |
 | **5 个 crawl cron** (午夜/早间/午间/盘后/晚间) | cron 脚本 | 传了 `SF_CRAWLER_PREPROCESS_REMOTE_*` 环境变量，但 **`SF_CRAWLER_PREPROCESS_ENABLED=0` 预处理禁用**，不调 GLM | 实际 0 |
 | **Compression auxiliary (glm-5.2)** | Hermes 压缩自动触发 | 上下文达压缩阈值时自动调用 | 事件驱动 |
-| **主模型 fallback (glm-5-turbo)** | deepseek-v4-flash 失败时 | 主 provider 返回错误/空/超时后自动尝试 | 仅 fallback 时 |
+| **主模型 fallback (glm-5-turbo)** | glm-5-turbo 失败时 | 主 provider 返回错误/空/超时后自动尝试：glm-5-turbo → glm-5.2 → deepseek-v4-flash（三级链） | 仅 fallback 时 |
 
 ### 排查"谁在打 GLM"的步骤
 

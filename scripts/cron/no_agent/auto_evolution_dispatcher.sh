@@ -494,8 +494,9 @@ parse_baihu_output() {
         # Empty output — likely qwen27b thinking/reasoning content extraction (AE-21)
         log "WARN: BAIHU_OUTPUT is empty — likely qwen27b thinking/reasoning content extraction (AE-21)"
         log "  Root cause: qwen27b GGUF thinking capability → Ollama extracts reasoning→content=''"
-        log "  Fix: baihu config.yaml default model changed to deepseek-v4-flash. This empty output"
-        log "  should not recur after the config change, but keep this classifier for the fallback path."
+        log "  Note: baihu default model is qwen27b (fallback deepseek-v4-flash). AE-21 was originally"
+        log "  mitigated by temporarily switching to deepseek; qwen27b thinking fix reverted it. Keep"
+        log "  this classifier so empty-content cases still fall through to evidence/trace handling."
         # Check evidence
         if check_dispatcher_evidence; then
             # baihu ran and produced output despite empty capture
@@ -695,13 +696,13 @@ fi
 # TRACE_NUM was preallocated before BRIEF_PROMPT (see "Ensure directories") so
 # the prompt embeds the concrete number; baihu must NOT source this script.
 
-# --- Step 1b: Pre-warm 27B — best-effort (27B is fallback now) ---
+# --- Step 1b: Pre-warm 27B — best-effort (27B is baihu primary) ---
 log "Pre-warming 27B..."
 write_status "prewarm_start"
 if ! prewarm_27b; then
-    log "WARN: 27B pre-warm failed after 3 tries — proceeding anyway (27B is only fallback now)"
+    log "WARN: 27B pre-warm failed after 3 tries — proceeding anyway (baihu will fall back to deepseek-v4-flash)"
     write_status "prewarm_warn"
-    # 不再 BLOCKED — default model deepseek-v4-flash 无需 prewarm
+    # 不 BLOCKED — 27B 不可用时 baihu 会 fallback 到 deepseek-v4-flash
 else
     log "27B pre-warm successful"
     write_status "prewarm_ok"

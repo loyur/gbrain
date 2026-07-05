@@ -32,6 +32,7 @@ LOGGER = logging.getLogger("llm_config")
 # ── Default Configuration ─────────────────────────────────────────────────────
 
 _DEFAULT_MODEL = "zai/glm-5-turbo"
+_GLM52_MODEL = "zai/glm-5.2"
 _OPENROUTER_MODEL = "openrouter/nvidia/nemotron-3-super-120b-a12b:free"
 _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
 _BASIC_COMPILE_ROUTE = "basic_compile"
@@ -516,7 +517,7 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
         return _env_model_chain(
             "RAINEVO_BASIC_COMPILE_MODEL_CHAIN",
             "WIKI_BASIC_COMPILE_MODEL_CHAIN",
-        ) or [_DEFAULT_MODEL, _DEEPSEEK_FALLBACK_MODEL]
+        ) or [_DEFAULT_MODEL, _GLM52_MODEL, _DEEPSEEK_FALLBACK_MODEL]
     if normalized in {_FINAL_COMPILE_ROUTE, "compile_gate", "finality", "judge", "quality_gate"}:
         return _env_model_chain(
             "RAINEVO_FINAL_COMPILE_MODEL_CHAIN",
@@ -531,12 +532,14 @@ def get_llm_route_chain(route: str | None = None) -> list[str]:
     return list(_FALLBACK_CHAIN)
 
 
-# Fallback chain: GLM-5-turbo → DeepSeek.
+# Fallback chain: GLM-5-turbo → GLM-5.2 → DeepSeek (last-resort).
+# 普通默认三级链：glm-5-turbo 主、glm-5.2 升级 fallback、deepseek 兜底。
 # OpenRouter free models all produce English output — excluded from Chinese wiki compilation.
 # Do not include wiki-local here; local 27B is limited to explicit preflight/draft helpers.
 _FALLBACK_CHAIN = _env_fallback_chain() or [
     _DEFAULT_MODEL,           # zai/glm-5-turbo (default primary)
-    _DEEPSEEK_FALLBACK_MODEL, # deepseek/deepseek-v4-flash
+    _GLM52_MODEL,             # zai/glm-5.2 (first fallback)
+    _DEEPSEEK_FALLBACK_MODEL, # deepseek/deepseek-v4-flash (last resort)
 ]
 
 
