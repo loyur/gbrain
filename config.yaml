@@ -22,7 +22,7 @@ providers:
         max_output_tokens: 131072
   deepseek:
     name: deepseek
-    api: https://api.deepseek.com/v1
+    api: ${DEEPSEEK_BASE_URL}
     key_env: DEEPSEEK_API_KEY
     transport: chat_completions
     default_model: deepseek-v4-flash

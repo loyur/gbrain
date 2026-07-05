@@ -24,7 +24,7 @@ PROGRESS_FILE = Path("/Users/loyuruan/.hermes/reports/agent_artifacts/stock_comp
 
 # Model config
 DEEPSEEK_API_KEY = os.environ.get("OPENAI_API_KEY", "")
-DEEPSEEK_BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://api.deepseek.com/v1")
+DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 DEEPSEEK_MODEL = "deepseek-chat"  # deepseek-v4-flash
 
 # Thresholds

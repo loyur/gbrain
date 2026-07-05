@@ -342,7 +342,7 @@ def _get_openai_compatible_base_url(provider: str) -> str:
     if provider == "zai":
         return _DEFAULT_BASE_URL
     if provider == "deepseek":
-        return "https://api.deepseek.com/v1"
+        return os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
     return ""
 
 

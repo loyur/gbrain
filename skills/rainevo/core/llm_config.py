@@ -38,7 +38,7 @@ _DEEPSEEK_FALLBACK_MODEL = "deepseek/deepseek-v4-flash"
 _BASIC_COMPILE_ROUTE = "basic_compile"
 _FINAL_COMPILE_ROUTE = "final_compile"
 _SENTIMENT_ROUTE = "sentiment"
-_DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
+_DEFAULT_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 _HERMES_CONFIG_PATH = Path.home() / ".hermes" / "config.yaml"
 _ENV_LOADED = False
 
@@ -219,7 +219,7 @@ def _get_openai_compatible_base_url(provider: str) -> str:
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
     if provider == "deepseek":
-        return "https://api.deepseek.com/v1"
+        return os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
     return ""
 
 
