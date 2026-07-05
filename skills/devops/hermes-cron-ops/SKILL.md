@@ -548,17 +548,34 @@ cronjob(action='run', job_id='<job-id>')
 - 补跑结果会写入新的 output .md 文件
 - **核验节奏（不要盲 sleep-then-check）**：用 log 大小判断任务状态，比单 sleep 更可靠
   ```bash
-  # 0 字节 = wrapper 启动期被 SIGKILL（家族 A）或 mktemp 坑
+  # 0 字节 = wrapper 启动期被 SIGKILL（家族 A）或 mktemp 坑，或 cron_guard mem_preflight 静默跳过
   # > 0 字节且持续增长 = 任务在跑
   # 大小稳定 + output 目录新 .md = 任务完成
   ls -lt ~/.hermes/logs/cron/no_agent/<job_id>*.log | head -1
   ```
+- **0 字节日志的三类根因区分**（决定后续动作）：
+  ```bash
+  # 1. 检查 jobs.json 的 fire_claim 字段
+  python3 -c "import json; d=json.load(open('cron/jobs.json')); j=d.get('jobs',{}).get('<job_id>'); print(j.get('fire_claim','none'))"
+  # fire_claim 存在 = scheduler 接手了 → cron_guard 跳过(exit 0) 或 SIGKILL
+  # fire_claim 不存在 = `cronjob action='run'` 只 enqueue 下了个 tick（坑 1）
+
+  # 2. 如果 fire_claim 存在但 0 字节 — 先区分 cron_guard skip vs SIGKILL:
+  #    a. 检查 cron_guard 日志: ls -lt ~/.hermes/logs/cron/cron_guard*.log | head -3
+  #    b. 排除 mktemp File exists: ls /tmp/hermes-cron-<job_id>.* 2>/dev/null
+  #    c. 排除 SIGKILL: 看系统 unified log / 内存压力
+
+  # 3. 最终裁决：cron_guard 跳过 → 直接手动跑脚本绕过 cron_guard
+  cd ~/.hermes && source .env && bash scripts/cron/no_agent/<job_script>.sh
+  ```
+- **关键认知：`fire_claim` 存在 ≠ 脚本实际执行了**。fire_claim 只表示 scheduler 拾取了该 job，cron_guard mem_preflight 可静默 exit 0（无输出），致脚本从未启动。
+- **补跑后主动核验+汇报（2026-07-05 实战教训）**：补跑受成功静默政策约束——成功后无任何推送。大象必须在补跑启动后主动检查结果（日志大小、exit code、产出文件），然后**直接向主公汇报补跑状态**。不要依赖 cron delivery 通知主公。
 - **任务耗时估算（决定等多久再核验）**：
   - 快速任务（爬虫、cron 状态写库、简单脚本）：**等 30-60s**
   - 中等任务（每日信息汇总类，5min 量级，如 `daily_info_daily_cron.py`）：**等 3-5 min**——这步踩坑：30s+60s 看不到 output 容易误判
   - 长任务（虎贲转发 3000s/12600s）：派工后等飞书推送，不要等 output
 - **长任务补跑铁律**：派 1 次补跑后**至少等 10 min** 再考虑派第 2 次——家族 A SIGKILL 会在短窗口内连发，连派反而全失败（详见 pitfall 2a）
-- 详细 recipe：`references/task-state-polling-replay-2026-06-17.md`
+- 详细 recipe：`references/task-state-polling-replay-2026-06-17.md`；补跑被 cron_guard 静默跳过的完整案底见 `references/catch-up-run-pitfalls.md` pitfall 6。
 
 ### 5. 核验补跑结果
 

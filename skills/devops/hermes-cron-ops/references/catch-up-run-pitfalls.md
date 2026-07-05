@@ -95,6 +95,52 @@ cd ~/.hermes && git log --oneline --since='<TODAY> 00:00' | grep -iE 'auto-evolu
 
 **结论是 NO_CHANGE，不是真"DONE 改了 source"**——汇报时要明确说出"NO_CHANGE，无 source 变更"避免主公误解。
 
+## 坑 6：cron_guard mem_preflight 静默跳过补跑 → 0 字节日志 + 无任何通知
+
+**症状**：`cronjob action='run'` 返回 success，jobs.json 出现 `fire_claim` 记录（scheduler 确认接手），但补跑日志文件是 0 字节，`last_run_at` 未更新，没有任何通知推送到飞书——既无成功、也无失败。
+
+**根因**：no_agent wrapper 脚本入口调用 `cron_guard::mem_preflight` 检查内存压力。如果压力 ≥4（critical），该函数返回非零 exit code，脚本 `exit 0` 静默跳过，不执行实际任务。这是故意的防护行为（避免在内存压力下再 fork 进程触发 jetsam SIGKILL），但对 dispatcher 透明——`cronjob action='run'` 返回了 success，调度器也设了 fire_claim，但任务从未启动。
+
+**诊断路径**（区分 cron_guard skip vs SIGKILL vs mktemp）：
+
+```bash
+# 1. 确认 fire_claim 存在（scheduler 接手了）
+python3 -c "import json; d=json.load(open('cron/jobs.json')); j=d.get('jobs',{}).get('<job_id>'); print(j.get('fire_claim','none'))"
+# fire_claim 不存在 → 坑 1（只 enqueue 了）
+
+# 2. 查 cron_guard 日志（搜索对应时间段）
+ls -lt ~/.hermes/logs/cron/cron_guard*.log 2>/dev/null | head -3
+
+# 3. 查 /tmp 下 mktemp 残留
+ls /tmp/hermes-cron-<job_id>.XXXXXX 2>/dev/null
+
+# 4. 最终确认：直接手动补跑（绕过 cron_guard）
+cd ~/.hermes && source .env && bash scripts/cron/no_agent/<job_script>.sh
+```
+
+**处理**：
+
+1. 如果当前内存压力仍高：等 1-2 分钟后重试
+2. 如果内存压力已恢复：直接手动补跑（不走 cronjob API，用上方的 `bash <script>.sh` 方式）
+3. 如果 cron_guard 日志显示持续高压：考虑排查内存泄漏源（syspolicyd / Chrome / Codex 等）
+
+**关键区别**（与家族 A SIGKILL 的区分）：
+
+| 特征 | cron_guard 跳过 | SIGKILL（家族 A） | mktemp File exists |
+|---|---|---|---|
+| 日志大小 | 0 字节 | 0 字节 | 0 字节或小 |
+| fire_claim | ✅ 存在 | ✅ 存在 | ✅ 存在 |
+| cron_guard 日志 | 有 mem_preflight skip 记录 | 无（脚本已启动） | 无 |
+| /tmp 残留 | 无 | 可能 | ✅ 有残留 .XXXXXX 文件 |
+| 直接跑脚本 | 正常跑 | 可能也 SIGKILL | 正常跑（clean 后） |
+
+**2026-07-05 实战**：每日信息汇总晚间补跑（job_id: `97ed15dc`），`cronjob action='run'` 触发 → fire_claim 记录 `21:16:20` → 日志 0 字节 → 用户无任何通知。大象以为补跑正在跑，实际 cron_guard 静默跳过了。用户问\"怎么没汇报\"时才被发现。
+
+**防御**：补跑后必做两件事：
+1. 查日志大小（`ls -la ~/.hermes/logs/cron/no_agent/<job_id>_*.log \| head -1`）→ >0 才继续
+2. 查 `fire_claim` 确认 scheduler 拾取了 + 查产出文件确认真跑了
+3. **直接向主公汇报补跑状态**——不要等 cron delivery。成功静默政策下，成功补跑不会自动推送
+
 ## 坑 5：jobs.json `last_status` 不更新（hermes scheduler 看不见手动补跑）
 
 **症状**：补跑成功后 dispatcher 写 wiki DONE、status.json success——但 `cronjob action='list'` 仍显示 `last_status: error`、`last_run_at: 05:01`。
