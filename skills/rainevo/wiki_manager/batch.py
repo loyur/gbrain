@@ -41,8 +41,78 @@ def _stock_size_strategy(config: object, target_path: Path) -> str:
     return str(getattr(config, "compiled_size_strategy", None) or "passthrough").strip().lower()
 
 
+def _ensure_concept_skeleton_page(
+    *,
+    target_path: Path,
+    category: str,
+    concept_name: str,
+    domain: str,
+    dry_run: bool,
+) -> bool:
+    """Create a skeleton concept page if it doesn't already exist.
+
+    Only for finance domain concept pages. Creates a minimal frontmatter +
+    heading skeleton so the concept is discoverable before raw content arrives.
+
+    Returns True if the skeleton was created, False otherwise.
+    """
+    from .normalizers import _assert_category_allowed
+    from datetime import date
+
+    if domain != "finance" or not category or not concept_name:
+        return False
+    if dry_run:
+        return False
+    if target_path.exists():
+        return False
+
+    # ALLOW-LIST gate: reject categories not in domain allow-list
+    try:
+        _assert_category_allowed(domain, category)
+    except ValueError:
+        print(
+            f"[concept_skeleton] SKIP: {target_path} category={category} not in allow-list",
+            flush=True,
+        )
+        return False
+
+    today = date.today().isoformat()
+    concept_stem = target_path.stem
+
+    frontmatter = {
+        "title": concept_name,
+        "type": "concept",
+        "domain": "finance",
+        "category": category,
+        "created": today,
+        "tags": CONCEPT_SKELETON_TAGS,
+    }
+    # Use the same normalized concept stem for the filename reference
+    body = f"# {concept_name}\n\n> 自动创建的概念页面。后续 macraw 有对应 raw 源文档时，编译管线会自动更新此页面。\n"
+
+    from .renderer import dump_markdown
+    content = dump_markdown(frontmatter, body)
+
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(content, encoding="utf-8")
+        print(
+            f"[concept_skeleton] CREATED: {target_path} category={category} concept={concept_name}",
+            flush=True,
+        )
+        return True
+    except Exception as exc:
+        print(
+            f"[concept_skeleton] FAIL: {target_path}: {type(exc).__name__}: {exc}",
+            file=sys.stderr, flush=True,
+        )
+        return False
+
+
 DAILY_INFO_CATEGORY = "每日信息汇总"
 DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
+
+CONCEPT_SKELETON_TAGS = ["概念题材", "concept"]
 
 _PYTEST_TMP_MARKERS = (
     "/private/var/folders/",
@@ -844,6 +914,16 @@ def _process_raw_file(
                 f"not writing compiled page; {_format_attempt_errors(attempts)}",
                 file=sys.stderr, flush=True,
             )
+            # ── Create concept skeleton on compile failure ──────────────
+            if config.domain == "finance" and subcategory:
+                _ensure_concept_skeleton_page(
+                    target_path=target_path,
+                    category=resolved_category,
+                    concept_name=subcategory,
+                    domain=config.domain,
+                    dry_run=dry_run,
+                )
+            # ── End concept skeleton ────────────────────────────────────
             return {
                 "raw": _wiki_relative(raw_path),
                 "compiled": _wiki_relative(target_path),
@@ -939,6 +1019,16 @@ def _process_raw_file(
                         f"not writing compiled page",
                         file=sys.stderr, flush=True,
                     )
+                    # ── Create concept skeleton on quality gate block ──
+                    if config.domain == "finance" and subcategory:
+                        _ensure_concept_skeleton_page(
+                            target_path=target_path,
+                            category=resolved_category,
+                            concept_name=subcategory,
+                            domain=config.domain,
+                            dry_run=dry_run,
+                        )
+                    # ── End concept skeleton ────────────────────────────
                     return {
                         "raw": _wiki_relative(raw_path),
                         "compiled": _wiki_relative(target_path),

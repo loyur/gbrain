@@ -1,204 +1,675 @@
-# Wiki Classification Rules for Rainevo
-# Hot-reloaded by ClassificationRules; changes take effect on next stat check.
----
 sectors:
-  AI半导体: [GPU, 算力, 芯片, 半导体, 光模块, 光通信, CPO, HBM, AI服务器, PCB]
-  金融: [金融, 证券, 银行, 保险, 券商, 财经, 股市, 板块, 涨停, 资金, 行情, 热点]
-  策略: [方法论, 交易, 策略, 系统运维, QMT]
-  宏观: [宏观, 政策, 经济, 利率, 汇率, 央行]
-
+  AI半导体:
+  - GPU
+  - 算力
+  - 芯片
+  - 半导体
+  - 光模块
+  - 光通信
+  - CPO
+  - HBM
+  - AI服务器
+  - PCB
+  金融:
+  - 金融
+  - 证券
+  - 银行
+  - 保险
+  - 券商
+  - 财经
+  - 股市
+  - 板块
+  - 涨停
+  - 资金
+  - 行情
+  - 热点
+  策略:
+  - 方法论
+  - 交易
+  - 策略
+  - 系统运维
+  - QMT
+  宏观:
+  - 宏观
+  - 政策
+  - 经济
+  - 利率
+  - 汇率
+  - 央行
 fallback_sector: 其他
 fallback_category:
-  finance: ""
-
+  finance: ''
 categories:
-  AI算力: [算力, 光模块, 光通信, CPO, HBM, GPU, AI服务器, 数据中心, 半导体, 芯片, PCB, 液冷]
-  新能源: [新能源, 光伏, 锂电, 储能, 风电, 电动车, 电池, 碳酸锂]
-  消费医药: [医药, 药品, CRO, 创新药, 消费, 白酒, 食品饮料, 零售]
-  高端制造: [机器人, 军工, 航天, 低空经济, 机床, 自动化, 智能制造, 设备]
-  周期行业: [化工, 有色, 钢铁, 煤炭, 石油, 稀有金属, 材料, 期货]
-  金融地产: [银行, 券商, 保险, 地产, 房地产, 非银]
-  宏观研究: [宏观, 政策, 央行, 利率, 汇率, CPI, GDP, 财政, 出口, 关税]
-  个股分析: [个股, 股票, 代码, 300, 600, 000, SZ, SH]
-  交易规则: [交易规则, 交易制度, QMT, 实盘, xtquant]
-  系统运维: [系统, 运维, 部署, 服务器]
-  方法论: [方法论, 投资体系, 框架]
-  每日信息汇总: [每日, 日报, 信息汇总, 当日信息, 编译信息, 当日编译, 小作文, 段子, 消息]
-  政策: [政策, 监管, 法规]
-  散户情绪: [散户, 情绪, 股民, 讨论热度, 赚钱效应, 亏钱效应]
-
+  AI算力:
+  - 算力
+  - 光模块
+  - 光通信
+  - CPO
+  - HBM
+  - GPU
+  - AI服务器
+  - 数据中心
+  - 半导体
+  - 芯片
+  - PCB
+  - 液冷
+  新能源:
+  - 新能源
+  - 光伏
+  - 锂电
+  - 储能
+  - 风电
+  - 电动车
+  - 电池
+  - 碳酸锂
+  消费医药:
+  - 医药
+  - 药品
+  - CRO
+  - 创新药
+  - 消费
+  - 白酒
+  - 食品饮料
+  - 零售
+  高端制造:
+  - 机器人
+  - 军工
+  - 航天
+  - 低空经济
+  - 机床
+  - 自动化
+  - 智能制造
+  - 设备
+  周期行业:
+  - 化工
+  - 有色
+  - 钢铁
+  - 煤炭
+  - 石油
+  - 稀有金属
+  - 材料
+  - 期货
+  金融地产:
+  - 银行
+  - 券商
+  - 保险
+  - 地产
+  - 房地产
+  - 非银
+  宏观研究:
+  - 宏观
+  - 政策
+  - 央行
+  - 利率
+  - 汇率
+  - CPI
+  - GDP
+  - 财政
+  - 出口
+  - 关税
+  个股分析:
+  - 个股
+  - 股票
+  - 代码
+  - 300
+  - 600
+  - 0
+  - SZ
+  - SH
+  交易规则:
+  - 交易规则
+  - 交易制度
+  - QMT
+  - 实盘
+  - xtquant
+  系统运维:
+  - 系统
+  - 运维
+  - 部署
+  - 服务器
+  方法论:
+  - 方法论
+  - 投资体系
+  - 框架
+  每日信息汇总:
+  - 每日
+  - 日报
+  - 信息汇总
+  - 当日信息
+  - 编译信息
+  - 当日编译
+  - 小作文
+  - 段子
+  - 消息
+  政策:
+  - 政策
+  - 监管
+  - 法规
+  散户情绪:
+  - 散户
+  - 情绪
+  - 股民
+  - 讨论热度
+  - 赚钱效应
+  - 亏钱效应
 domain_categories:
   ai:
-    - AI技术与模型
-    - Agent与自动化系统
-    - AI工程与工具链
-    - 记忆系统
-    - AI产品与应用
-    - AI基础设施
-    - 治理安全与评测
-    - Agent运行经验
-    - AI热点与信息
-    - 自动进化
-    - 工作流程
+  - AI技术与模型
+  - Agent与自动化系统
+  - AI工程与工具链
+  - 记忆系统
+  - AI产品与应用
+  - AI基础设施
+  - 治理安全与评测
+  - Agent运行经验
+  - AI热点与信息
+  - 自动进化
+  - 工作流程
   finance:
-    - AI算力
-    - 个股分析
-    - 交易规则
-    - 周期行业
-    - 宏观研究
-    - 政策
-    - 散户情绪
-    - 新能源
-    - 方法论
-    - 每日信息汇总
-    - 每日简报
-    - 消费医药
-    - 金融地产
-    - 高端制造
-  # reading 域：2026-06-21 补入法定枚举（对齐 reading/index.md 与 compiled/ 目录）
-  # reading 的分类由采集脚本 collect_reading_sources 产生，此处仅固定板块清单。
+  - AI算力
+  - 个股分析
+  - 交易规则
+  - 周期行业
+  - 宏观研究
+  - 政策
+  - 散户情绪
+  - 新能源
+  - 方法论
+  - 每日信息汇总
+  - 每日简报
+  - 消费医药
+  - 金融地产
+  - 高端制造
   reading:
-    - 个人成长
-    - 人文历史
-    - 商业管理
-    - 投资理财
-    - 科技前沿
-    - 跨分类随机
-    - archive
-
+  - 个人成长
+  - 人文历史
+  - 商业管理
+  - 投资理财
+  - 科技前沿
+  - 跨分类随机
+  - archive
 category_rules:
   ai:
-    AI技术与模型: [模型, LLM, 多模态, Transformer, 推理技术, 训练方法, benchmark, 论文, 架构]
-    Agent与自动化系统: [agent, Agent, 自动化, 工作流, 调度, 工具调用, 多智能体, orchestration]
-    AI工程与工具链: [SDK, API, CLI, 工具链, 工程, 测试, 部署, 开发工具]
-    记忆系统: [记忆, 知识库, RAG, 检索, 索引, wiki, recall, embedding]
-    AI产品与应用: [产品, 应用, 场景, 用户, 体验, copilot, app]
-    AI基础设施: [基础设施, 算力, GPU, 推理服务, 训练平台, serving, 集群, 存储]
-    治理安全与评测: [治理, 安全, 评测, 红队, 合规, 风险, guardrail, benchmark]
-    Agent运行经验: [运行经验, 派工, 门禁, review gate, crystallize, cron, 超时, retry]
-    AI热点与信息: [热点, 信息, 新闻, 发布, GitHub, 趋势, 资讯, 更新]
-    自动进化: [自动进化, 自进化, self-evolution, evolution, 自我改进, 反馈闭环, 学习闭环]
-
+    AI技术与模型:
+    - 模型
+    - LLM
+    - 多模态
+    - Transformer
+    - 推理技术
+    - 训练方法
+    - benchmark
+    - 论文
+    - 架构
+    Agent与自动化系统:
+    - agent
+    - Agent
+    - 自动化
+    - 工作流
+    - 调度
+    - 工具调用
+    - 多智能体
+    - orchestration
+    AI工程与工具链:
+    - SDK
+    - API
+    - CLI
+    - 工具链
+    - 工程
+    - 测试
+    - 部署
+    - 开发工具
+    记忆系统:
+    - 记忆
+    - 知识库
+    - RAG
+    - 检索
+    - 索引
+    - wiki
+    - recall
+    - embedding
+    AI产品与应用:
+    - 产品
+    - 应用
+    - 场景
+    - 用户
+    - 体验
+    - copilot
+    - app
+    AI基础设施:
+    - 基础设施
+    - 算力
+    - GPU
+    - 推理服务
+    - 训练平台
+    - serving
+    - 集群
+    - 存储
+    治理安全与评测:
+    - 治理
+    - 安全
+    - 评测
+    - 红队
+    - 合规
+    - 风险
+    - guardrail
+    - benchmark
+    Agent运行经验:
+    - 运行经验
+    - 派工
+    - 门禁
+    - review gate
+    - crystallize
+    - cron
+    - 超时
+    - retry
+    AI热点与信息:
+    - 热点
+    - 信息
+    - 新闻
+    - 发布
+    - GitHub
+    - 趋势
+    - 资讯
+    - 更新
+    自动进化:
+    - 自动进化
+    - 自进化
+    - self-evolution
+    - evolution
+    - 自我改进
+    - 反馈闭环
+    - 学习闭环
   finance:
-    AI算力: [算力, 光模块, 光通信, CPO, HBM, GPU, AI服务器, 数据中心, 半导体, 芯片, PCB, 液冷]
-    新能源: [新能源, 光伏, 锂电, 储能, 风电, 电动车, 电池, 碳酸锂]
-    消费医药: [医药, 药品, CRO, 创新药, 消费, 白酒, 食品饮料, 零售]
-    高端制造: [机器人, 军工, 航天, 低空经济, 机床, 自动化, 智能制造, 设备]
-    周期行业: [化工, 有色, 钢铁, 煤炭, 石油, 稀有金属, 材料, 期货]
-    金融地产: [银行, 券商, 保险, 地产, 房地产, 非银]
-    宏观研究: [宏观, 政策, 央行, 利率, 汇率, CPI, GDP, 财政, 出口, 关税]
-    个股分析: [个股分析, 股票分析]
-    交易规则: [交易规则, 交易制度, QMT, 实盘, xtquant]
-
+    AI算力:
+    - 算力
+    - 光模块
+    - 光通信
+    - CPO
+    - HBM
+    - GPU
+    - AI服务器
+    - 数据中心
+    - 半导体
+    - 芯片
+    - PCB
+    - 液冷
+    新能源:
+    - 新能源
+    - 光伏
+    - 锂电
+    - 储能
+    - 风电
+    - 电动车
+    - 电池
+    - 碳酸锂
+    消费医药:
+    - 医药
+    - 药品
+    - CRO
+    - 创新药
+    - 消费
+    - 白酒
+    - 食品饮料
+    - 零售
+    高端制造:
+    - 机器人
+    - 军工
+    - 航天
+    - 低空经济
+    - 机床
+    - 自动化
+    - 智能制造
+    - 设备
+    周期行业:
+    - 化工
+    - 有色
+    - 钢铁
+    - 煤炭
+    - 石油
+    - 稀有金属
+    - 材料
+    - 期货
+    金融地产:
+    - 银行
+    - 券商
+    - 保险
+    - 地产
+    - 房地产
+    - 非银
+    宏观研究:
+    - 宏观
+    - 政策
+    - 央行
+    - 利率
+    - 汇率
+    - CPI
+    - GDP
+    - 财政
+    - 出口
+    - 关税
+    个股分析:
+    - 个股分析
+    - 股票分析
+    交易规则:
+    - 交易规则
+    - 交易制度
+    - QMT
+    - 实盘
+    - xtquant
 stem_rules:
   finance: []
-
-# ai 域 raw 目录名 → compiled category 映射 + category 别名 (2026-06-29 补齐)
-# 背景: ai 域此前没有 finance 那套 source_category_map/category_aliases 机制,
-# macraw/ai/raw 下的野目录(经验沉淀/AI架构研究/系统架构/系统运维/hermes-session 等)
-# 父目录名会被原样当 category → 不在 ai allow-list → _compiled_target_path 直接 ValueError。
-# 这里把活跃野目录映射到合法 compiled category, 让内容能正确编译进 macwiki。
 ai:
-  # 活跃 raw 野目录 → compiled category 映射 (死目录已于 2026-06-29 物理归并删除)
   source_category_map:
-    经验沉淀: "Agent运行经验"
-    AI架构研究: "AI技术与模型"
-    系统架构: "AI技术与模型"
-    系统运维: "Agent运行经验"
-    hermes-session: "Agent运行经验"
-
+    经验沉淀: Agent运行经验
+    AI架构研究: AI技术与模型
+    系统架构: AI技术与模型
+    系统运维: Agent运行经验
+    hermes-session: Agent运行经验
   category_aliases:
-    工具链: "AI工程与工具链"
-    技术: "AI技术与模型"
-    技能模块: "工作流程"
-    架构: "AI技术与模型"
-    经验: "Agent运行经验"
-    运维: "Agent运行经验"
-    进化: "自动进化"
-
+    工具链: AI工程与工具链
+    技术: AI技术与模型
+    技能模块: 工作流程
+    架构: AI技术与模型
+    经验: Agent运行经验
+    运维: Agent运行经验
+    进化: 自动进化
 finance:
   source_category_map:
-    stock: "个股分析"
-    # 活跃 raw 野目录 → compiled category 映射 (2026-06-29)
-    # 死目录(投资复盘/研报政策/行业研究/半导体板块/AI板块/新能源板块/材料/QMT实盘/
-    # 系统运维/参考杂项/learnings/auto_investing_learning)已物理归并, 映射移除。
-    # 2026-07-05 修复: 每日信息汇总下的 raw 文件不应被 LLM 路由或其他 fallback
-    # 误判为散户情绪; 加上显式映射, 确保 _finance_raw_parent_category 能直接命中。
-    每日信息汇总: "每日信息汇总"
-    其他新闻: "每日信息汇总"
-    # 知识星球: 不硬映射，走 LLM 分类路由（2026-07-05 修复）
-    宏观分析: "宏观研究"
-    市场热点: "散户情绪"
-    雪球: "个股分析"
-    群围观记录: "散户情绪"
-
+    stock: 个股分析
+    每日信息汇总: 每日信息汇总
+    其他新闻: 每日信息汇总
+    宏观分析: 宏观研究
+    市场热点: 散户情绪
+    雪球: 个股分析
+    群围观记录: 散户情绪
   category_aliases:
-    AI板块: "AI算力"
-    板块: "每日信息汇总"
-    热点: "每日信息汇总"
-
+    AI板块: AI算力
+    板块: 每日信息汇总
+    热点: 每日信息汇总
   source_special: {}
-
   concept_wikis:
     AI算力:
-      - AI产业
-      - 半导体
-      - 光模块
-      - 光通信
-      - 液冷
-      - 服务器
-      - PCB
-      - AI芯片
-      - 数据中心
-      - 算力租赁
-      - 存储芯片
-      - 铜缆高速连接
-      - 人形机器人
-      - 机器人
-      - 通信
-      - 记忆系统
+    - 5G
+    - AI产业
+    - AI芯片
+    - C2M概念
+    - ETC
+    - F5G概念
+    - MCU芯片
+    - MicroLED概念
+    - MiniLED
+    - NFT概念
+    - OLED
+    - PCB
+    - PCB概念
+    - WiFi6
+    - 东数西算(算力)
+    - 中芯国际概念
+    - 云办公
+    - 云游戏
+    - 云计算
+    - 人工智能
+    - 人形机器人
+    - 人脸识别
+    - 传感器
+    - 元宇宙
+    - 光刻胶
+    - 光模块
+    - 光通信
+    - 区块链
+    - 半导体
+    - 华为欧拉
+    - 华为海思概念股
+    - 华为鲲鹏
+    - 国产操作系统
+    - 国家大基金持股
+    - 国资云
+    - 存储芯片
+    - 安防
+    - 工业互联网
+    - 数字乡村
+    - 数字孪生
+    - 数字经济
+    - 数字货币
+    - 数据中心
+    - 数据安全
+    - 无人驾驶
+    - 无线充电
+    - 无线耳机
+    - 智慧城市
+    - 智慧政务
+    - 智慧灯杆
+    - 智能交通
+    - 智能家居
+    - 智能物流
+    - 智能穿戴
+    - 智能音箱
+    - 服务器
+    - 机器人
+    - 机器人概念
+    - 柔性屏(折叠屏)
+    - 汽车电子
+    - 汽车芯片
+    - 消费电子概念
+    - 液冷
+    - 物联网
+    - 电子商务
+    - 电子纸
+    - 电子身份证
+    - 知识产权保护
+    - 移动支付
+    - 第三代半导体
+    - 算力租赁
+    - 网约车
+    - 网络安全
+    - 网络直播
+    - 芯片概念
+    - 虚拟数字人
+    - 虚拟现实
+    - 记忆系统
+    - 语音技术
+    - 超级电容
+    - 跨境支付(CIPS)
+    - 跨境电商
+    - 车联网(车路协同)
+    - 通信
+    - 量子科技
+    - 铜缆高速连接
+    - 鸿蒙概念
     finance_raw:
-      - AI产业
-      - 半导体
-      - 储能
-      - 光伏
-      - 军工
-      - 医药
-      - 地产
-      - 新能源
-      - 汽车
-      - 消费
+    - AI产业
+    - 半导体
+    - 储能
+    - 光伏
+    - 军工
+    - 医药
+    - 地产
+    - 新能源
+    - 汽车
+    - 消费
     金融地产:
-      - 保险
-      - 银行
-      - 券商
-      - 地产
-      - 非银
+    - 互联网保险
+    - 互联网金融
+    - 保险
+    - 信托概念
+    - 券商
+    - 化债概念(AMC概念)
+    - 参股保险
+    - 参股券商
+    - 参股银行
+    - 地产
+    - 期货概念
+    - 物业管理
+    - 租售同权
+    - 银行
+    - 非银
     高端制造:
-      - 军工
-      - 商业航天
-      - 低空经济
+    - 3D打印
+    - 中船系
+    - 低空经济
+    - 军工
+    - 军民融合
+    - 卫星导航
+    - 商业航天
+    - 国产航母
+    - 大飞机
+    - 工业母机
+    - 无人机
+    - 海工装备
+    - 航空发动机
+    - 高端装备
+    - 高铁
     新能源:
-      - 锂电
-      - 储能
-      - 光伏
+    - EDR概念
+    - HJT电池
+    - PVDF概念
+    - 储能
+    - 充电桩
+    - 光伏
+    - 光伏建筑一体化
+    - 光伏概念
+    - 动力电池回收
+    - 华为汽车
+    - 宁德时代概念
+    - 建筑节能
+    - 抽水蓄能
+    - 换电概念
+    - 新能源汽车
+    - 智能电网
+    - 柔性直流输电
+    - 核电
+    - 比亚迪概念
+    - 氢能源
+    - 汽车热管理
+    - 燃料电池
+    - 特斯拉概念
+    - 特高压
+    - 电力物联网
+    - 盐湖提锂
+    - 硅能源
+    - 碳中和
+    - 碳交易
+    - 绿色电力
+    - 钠离子电池
+    - 锂电
+    - 锂电池概念
+    - 风电
     宏观研究:
-      - 会议纪要
+    - 会议纪要
     消费医药:
-      - 医药
-      - 白酒
-      - 消费
+    - CRO概念
+    - DRG/DIP
+    - 三胎概念
+    - 乳业
+    - 互联网医疗
+    - 仿制药一致性评价
+    - 免税店
+    - 养老概念
+    - 养鸡
+    - 农业种植
+    - 农机
+    - 农村电商
+    - 冷链物流
+    - 净水概念
+    - 动物疫苗
+    - 医疗器械概念
+    - 医疗废物处理
+    - 医美概念
+    - 医药
+    - 医药电商
+    - 啤酒概念
+    - 在线教育
+    - 基因测序
+    - 大豆
+    - 家庭医生
+    - 家用电器
+    - 手机游戏
+    - 托育服务
+    - 文化传媒概念
+    - 新型烟草(电子烟)
+    - 旅游概念
+    - 无人零售
+    - 智能医疗
+    - 毛发医疗
+    - 民营医院
+    - 消毒剂
+    - 消费
+    - 烟草
+    - 牙科医疗
+    - 猪肉
+    - 玉米
+    - 生态农业
+    - 生物疫苗
+    - 电子竞技
+    - 白酒
+    - 白酒概念
+    - 眼科医疗
+    - 社区团购
+    - 粮食概念
+    - 细胞免疫治疗
+    - 网络游戏
+    - 职业教育
+    - 肝炎概念
+    - 超级品牌
+    - 转基因
+    - 辅助生殖
+    - 重组蛋白
+    - 预制菜
+    - 食品安全
     周期行业:
-      - 化工
-      - 有色
-      - 钢铁
+    - PM2.5
+    - 丙烯酸
+    - 低辐射玻璃(Low-E)
+    - 化工
+    - 化肥
+    - 可燃冰
+    - 可降解塑料
+    - 噪声防治
+    - 固废处理
+    - 土壤修复
+    - 地下管网
+    - 垃圾分类
+    - 天然气
+    - 小金属概念
+    - 有机硅概念
+    - 有色
+    - 染料
+    - 民爆概念
+    - 氟化工概念
+    - 水利
+    - 水泥概念
+    - 污水处理
+    - 汽车拆解概念
+    - 煤化工概念
+    - 煤炭概念
+    - 特钢概念
+    - 环氧丙烷
+    - 石墨烯
+    - 石墨电极
+    - 碳纤维
+    - 磷化工
+    - 稀土永磁
+    - 航运概念
+    - 节能环保
+    - 草甘膦
+    - 装配式建筑
+    - 超超临界发电
+    - 金属回收
+    - 金属钴
+    - 金属铅
+    - 金属铜
+    - 金属锌
+    - 金属镍
+    - 钛白粉概念
+    - 钢铁
+    - 页岩气
+    - 黄金概念
     交易规则:
-      - 交易策略
-      - QMT实盘
+    - 交易策略
+    - QMT实盘
   pending_concept_policy:
-    AI算力: "AI算力"
-    高端制造: "高端制造"
-
+    AI算力: AI算力
+    高端制造: 高端制造
   concept_map:
     tushare:
       液冷服务器:
@@ -231,6 +702,678 @@ finance:
       芯片:
         category: AI算力
         concept: AI芯片
+      3D打印:
+        category: 高端制造
+        concept: 3D打印
+      5G:
+        category: AI算力
+        concept: 5G
+      C2M概念:
+        category: AI算力
+        concept: C2M概念
+      CRO概念:
+        category: 消费医药
+        concept: CRO概念
+      DRG/DIP:
+        category: 消费医药
+        concept: DRG/DIP
+      EDR概念:
+        category: 新能源
+        concept: EDR概念
+      ETC:
+        category: AI算力
+        concept: ETC
+      F5G概念:
+        category: AI算力
+        concept: F5G概念
+      HJT电池:
+        category: 新能源
+        concept: HJT电池
+      MCU芯片:
+        category: AI算力
+        concept: MCU芯片
+      MicroLED概念:
+        category: AI算力
+        concept: MicroLED概念
+      MiniLED:
+        category: AI算力
+        concept: MiniLED
+      NFT概念:
+        category: AI算力
+        concept: NFT概念
+      OLED:
+        category: AI算力
+        concept: OLED
+      PCB概念:
+        category: AI算力
+        concept: PCB概念
+      PM2.5:
+        category: 周期行业
+        concept: PM2.5
+      PVDF概念:
+        category: 新能源
+        concept: PVDF概念
+      WiFi6:
+        category: AI算力
+        concept: WiFi6
+      三胎概念:
+        category: 消费医药
+        concept: 三胎概念
+      丙烯酸:
+        category: 周期行业
+        concept: 丙烯酸
+      东数西算(算力):
+        category: AI算力
+        concept: 东数西算(算力)
+      中船系:
+        category: 高端制造
+        concept: 中船系
+      中芯国际概念:
+        category: AI算力
+        concept: 中芯国际概念
+      乳业:
+        category: 消费医药
+        concept: 乳业
+      云办公:
+        category: AI算力
+        concept: 云办公
+      云游戏:
+        category: AI算力
+        concept: 云游戏
+      云计算:
+        category: AI算力
+        concept: 云计算
+      互联网保险:
+        category: 金融地产
+        concept: 互联网保险
+      互联网医疗:
+        category: 消费医药
+        concept: 互联网医疗
+      互联网金融:
+        category: 金融地产
+        concept: 互联网金融
+      人脸识别:
+        category: AI算力
+        concept: 人脸识别
+      仿制药一致性评价:
+        category: 消费医药
+        concept: 仿制药一致性评价
+      传感器:
+        category: AI算力
+        concept: 传感器
+      低辐射玻璃(Low-E):
+        category: 周期行业
+        concept: 低辐射玻璃(Low-E)
+      信托概念:
+        category: 金融地产
+        concept: 信托概念
+      元宇宙:
+        category: AI算力
+        concept: 元宇宙
+      充电桩:
+        category: 新能源
+        concept: 充电桩
+      光伏建筑一体化:
+        category: 新能源
+        concept: 光伏建筑一体化
+      光伏概念:
+        category: 新能源
+        concept: 光伏概念
+      光刻胶:
+        category: AI算力
+        concept: 光刻胶
+      免税店:
+        category: 消费医药
+        concept: 免税店
+      养老概念:
+        category: 消费医药
+        concept: 养老概念
+      养鸡:
+        category: 消费医药
+        concept: 养鸡
+      军民融合:
+        category: 高端制造
+        concept: 军民融合
+      农业种植:
+        category: 消费医药
+        concept: 农业种植
+      农机:
+        category: 消费医药
+        concept: 农机
+      农村电商:
+        category: 消费医药
+        concept: 农村电商
+      冷链物流:
+        category: 消费医药
+        concept: 冷链物流
+      净水概念:
+        category: 消费医药
+        concept: 净水概念
+      动力电池回收:
+        category: 新能源
+        concept: 动力电池回收
+      动物疫苗:
+        category: 消费医药
+        concept: 动物疫苗
+      化债概念(AMC概念):
+        category: 金融地产
+        concept: 化债概念(AMC概念)
+      化肥:
+        category: 周期行业
+        concept: 化肥
+      区块链:
+        category: AI算力
+        concept: 区块链
+      医疗器械概念:
+        category: 消费医药
+        concept: 医疗器械概念
+      医疗废物处理:
+        category: 消费医药
+        concept: 医疗废物处理
+      医美概念:
+        category: 消费医药
+        concept: 医美概念
+      医药电商:
+        category: 消费医药
+        concept: 医药电商
+      华为欧拉:
+        category: AI算力
+        concept: 华为欧拉
+      华为汽车:
+        category: 新能源
+        concept: 华为汽车
+      华为海思概念股:
+        category: AI算力
+        concept: 华为海思概念股
+      华为鲲鹏:
+        category: AI算力
+        concept: 华为鲲鹏
+      卫星导航:
+        category: 高端制造
+        concept: 卫星导航
+      参股保险:
+        category: 金融地产
+        concept: 参股保险
+      参股券商:
+        category: 金融地产
+        concept: 参股券商
+      参股银行:
+        category: 金融地产
+        concept: 参股银行
+      可燃冰:
+        category: 周期行业
+        concept: 可燃冰
+      可降解塑料:
+        category: 周期行业
+        concept: 可降解塑料
+      啤酒概念:
+        category: 消费医药
+        concept: 啤酒概念
+      噪声防治:
+        category: 周期行业
+        concept: 噪声防治
+      固废处理:
+        category: 周期行业
+        concept: 固废处理
+      国产操作系统:
+        category: AI算力
+        concept: 国产操作系统
+      国产航母:
+        category: 高端制造
+        concept: 国产航母
+      国家大基金持股:
+        category: AI算力
+        concept: 国家大基金持股
+      国资云:
+        category: AI算力
+        concept: 国资云
+      土壤修复:
+        category: 周期行业
+        concept: 土壤修复
+      在线教育:
+        category: 消费医药
+        concept: 在线教育
+      地下管网:
+        category: 周期行业
+        concept: 地下管网
+      垃圾分类:
+        category: 周期行业
+        concept: 垃圾分类
+      基因测序:
+        category: 消费医药
+        concept: 基因测序
+      大豆:
+        category: 消费医药
+        concept: 大豆
+      大飞机:
+        category: 高端制造
+        concept: 大飞机
+      天然气:
+        category: 周期行业
+        concept: 天然气
+      宁德时代概念:
+        category: 新能源
+        concept: 宁德时代概念
+      安防:
+        category: AI算力
+        concept: 安防
+      家庭医生:
+        category: 消费医药
+        concept: 家庭医生
+      家用电器:
+        category: 消费医药
+        concept: 家用电器
+      小金属概念:
+        category: 周期行业
+        concept: 小金属概念
+      工业互联网:
+        category: AI算力
+        concept: 工业互联网
+      工业母机:
+        category: 高端制造
+        concept: 工业母机
+      建筑节能:
+        category: 新能源
+        concept: 建筑节能
+      手机游戏:
+        category: 消费医药
+        concept: 手机游戏
+      托育服务:
+        category: 消费医药
+        concept: 托育服务
+      抽水蓄能:
+        category: 新能源
+        concept: 抽水蓄能
+      换电概念:
+        category: 新能源
+        concept: 换电概念
+      数字乡村:
+        category: AI算力
+        concept: 数字乡村
+      数字孪生:
+        category: AI算力
+        concept: 数字孪生
+      数字经济:
+        category: AI算力
+        concept: 数字经济
+      数字货币:
+        category: AI算力
+        concept: 数字货币
+      数据中心:
+        category: AI算力
+        concept: 数据中心
+      数据安全:
+        category: AI算力
+        concept: 数据安全
+      文化传媒概念:
+        category: 消费医药
+        concept: 文化传媒概念
+      新型烟草(电子烟):
+        category: 消费医药
+        concept: 新型烟草(电子烟)
+      新能源汽车:
+        category: 新能源
+        concept: 新能源汽车
+      旅游概念:
+        category: 消费医药
+        concept: 旅游概念
+      无人机:
+        category: 高端制造
+        concept: 无人机
+      无人零售:
+        category: 消费医药
+        concept: 无人零售
+      无人驾驶:
+        category: AI算力
+        concept: 无人驾驶
+      无线充电:
+        category: AI算力
+        concept: 无线充电
+      无线耳机:
+        category: AI算力
+        concept: 无线耳机
+      智慧城市:
+        category: AI算力
+        concept: 智慧城市
+      智慧政务:
+        category: AI算力
+        concept: 智慧政务
+      智慧灯杆:
+        category: AI算力
+        concept: 智慧灯杆
+      智能交通:
+        category: AI算力
+        concept: 智能交通
+      智能医疗:
+        category: 消费医药
+        concept: 智能医疗
+      智能家居:
+        category: AI算力
+        concept: 智能家居
+      智能物流:
+        category: AI算力
+        concept: 智能物流
+      智能电网:
+        category: 新能源
+        concept: 智能电网
+      智能穿戴:
+        category: AI算力
+        concept: 智能穿戴
+      智能音箱:
+        category: AI算力
+        concept: 智能音箱
+      有机硅概念:
+        category: 周期行业
+        concept: 有机硅概念
+      期货概念:
+        category: 金融地产
+        concept: 期货概念
+      机器人概念:
+        category: AI算力
+        concept: 机器人概念
+      染料:
+        category: 周期行业
+        concept: 染料
+      柔性屏(折叠屏):
+        category: AI算力
+        concept: 柔性屏(折叠屏)
+      柔性直流输电:
+        category: 新能源
+        concept: 柔性直流输电
+      核电:
+        category: 新能源
+        concept: 核电
+      比亚迪概念:
+        category: 新能源
+        concept: 比亚迪概念
+      毛发医疗:
+        category: 消费医药
+        concept: 毛发医疗
+      民爆概念:
+        category: 周期行业
+        concept: 民爆概念
+      民营医院:
+        category: 消费医药
+        concept: 民营医院
+      氟化工概念:
+        category: 周期行业
+        concept: 氟化工概念
+      氢能源:
+        category: 新能源
+        concept: 氢能源
+      水利:
+        category: 周期行业
+        concept: 水利
+      水泥概念:
+        category: 周期行业
+        concept: 水泥概念
+      污水处理:
+        category: 周期行业
+        concept: 污水处理
+      汽车拆解概念:
+        category: 周期行业
+        concept: 汽车拆解概念
+      汽车热管理:
+        category: 新能源
+        concept: 汽车热管理
+      汽车电子:
+        category: AI算力
+        concept: 汽车电子
+      汽车芯片:
+        category: AI算力
+        concept: 汽车芯片
+      海工装备:
+        category: 高端制造
+        concept: 海工装备
+      消毒剂:
+        category: 消费医药
+        concept: 消毒剂
+      消费电子概念:
+        category: AI算力
+        concept: 消费电子概念
+      烟草:
+        category: 消费医药
+        concept: 烟草
+      煤化工概念:
+        category: 周期行业
+        concept: 煤化工概念
+      煤炭概念:
+        category: 周期行业
+        concept: 煤炭概念
+      燃料电池:
+        category: 新能源
+        concept: 燃料电池
+      牙科医疗:
+        category: 消费医药
+        concept: 牙科医疗
+      物业管理:
+        category: 金融地产
+        concept: 物业管理
+      物联网:
+        category: AI算力
+        concept: 物联网
+      特斯拉概念:
+        category: 新能源
+        concept: 特斯拉概念
+      特钢概念:
+        category: 周期行业
+        concept: 特钢概念
+      特高压:
+        category: 新能源
+        concept: 特高压
+      猪肉:
+        category: 消费医药
+        concept: 猪肉
+      玉米:
+        category: 消费医药
+        concept: 玉米
+      环氧丙烷:
+        category: 周期行业
+        concept: 环氧丙烷
+      生态农业:
+        category: 消费医药
+        concept: 生态农业
+      生物疫苗:
+        category: 消费医药
+        concept: 生物疫苗
+      电力物联网:
+        category: 新能源
+        concept: 电力物联网
+      电子商务:
+        category: AI算力
+        concept: 电子商务
+      电子竞技:
+        category: 消费医药
+        concept: 电子竞技
+      电子纸:
+        category: AI算力
+        concept: 电子纸
+      电子身份证:
+        category: AI算力
+        concept: 电子身份证
+      白酒概念:
+        category: 消费医药
+        concept: 白酒概念
+      盐湖提锂:
+        category: 新能源
+        concept: 盐湖提锂
+      眼科医疗:
+        category: 消费医药
+        concept: 眼科医疗
+      知识产权保护:
+        category: AI算力
+        concept: 知识产权保护
+      石墨烯:
+        category: 周期行业
+        concept: 石墨烯
+      石墨电极:
+        category: 周期行业
+        concept: 石墨电极
+      硅能源:
+        category: 新能源
+        concept: 硅能源
+      碳中和:
+        category: 新能源
+        concept: 碳中和
+      碳交易:
+        category: 新能源
+        concept: 碳交易
+      碳纤维:
+        category: 周期行业
+        concept: 碳纤维
+      磷化工:
+        category: 周期行业
+        concept: 磷化工
+      社区团购:
+        category: 消费医药
+        concept: 社区团购
+      租售同权:
+        category: 金融地产
+        concept: 租售同权
+      移动支付:
+        category: AI算力
+        concept: 移动支付
+      稀土永磁:
+        category: 周期行业
+        concept: 稀土永磁
+      第三代半导体:
+        category: AI算力
+        concept: 第三代半导体
+      粮食概念:
+        category: 消费医药
+        concept: 粮食概念
+      细胞免疫治疗:
+        category: 消费医药
+        concept: 细胞免疫治疗
+      绿色电力:
+        category: 新能源
+        concept: 绿色电力
+      网约车:
+        category: AI算力
+        concept: 网约车
+      网络安全:
+        category: AI算力
+        concept: 网络安全
+      网络游戏:
+        category: 消费医药
+        concept: 网络游戏
+      网络直播:
+        category: AI算力
+        concept: 网络直播
+      职业教育:
+        category: 消费医药
+        concept: 职业教育
+      肝炎概念:
+        category: 消费医药
+        concept: 肝炎概念
+      航空发动机:
+        category: 高端制造
+        concept: 航空发动机
+      航运概念:
+        category: 周期行业
+        concept: 航运概念
+      节能环保:
+        category: 周期行业
+        concept: 节能环保
+      芯片概念:
+        category: AI算力
+        concept: 芯片概念
+      草甘膦:
+        category: 周期行业
+        concept: 草甘膦
+      虚拟数字人:
+        category: AI算力
+        concept: 虚拟数字人
+      虚拟现实:
+        category: AI算力
+        concept: 虚拟现实
+      装配式建筑:
+        category: 周期行业
+        concept: 装配式建筑
+      语音技术:
+        category: AI算力
+        concept: 语音技术
+      超级品牌:
+        category: 消费医药
+        concept: 超级品牌
+      超级电容:
+        category: AI算力
+        concept: 超级电容
+      超超临界发电:
+        category: 周期行业
+        concept: 超超临界发电
+      跨境支付(CIPS):
+        category: AI算力
+        concept: 跨境支付(CIPS)
+      跨境电商:
+        category: AI算力
+        concept: 跨境电商
+      车联网(车路协同):
+        category: AI算力
+        concept: 车联网(车路协同)
+      转基因:
+        category: 消费医药
+        concept: 转基因
+      辅助生殖:
+        category: 消费医药
+        concept: 辅助生殖
+      重组蛋白:
+        category: 消费医药
+        concept: 重组蛋白
+      量子科技:
+        category: AI算力
+        concept: 量子科技
+      金属回收:
+        category: 周期行业
+        concept: 金属回收
+      金属钴:
+        category: 周期行业
+        concept: 金属钴
+      金属铅:
+        category: 周期行业
+        concept: 金属铅
+      金属铜:
+        category: 周期行业
+        concept: 金属铜
+      金属锌:
+        category: 周期行业
+        concept: 金属锌
+      金属镍:
+        category: 周期行业
+        concept: 金属镍
+      钛白粉概念:
+        category: 周期行业
+        concept: 钛白粉概念
+      钠离子电池:
+        category: 新能源
+        concept: 钠离子电池
+      锂电池概念:
+        category: 新能源
+        concept: 锂电池概念
+      页岩气:
+        category: 周期行业
+        concept: 页岩气
+      预制菜:
+        category: 消费医药
+        concept: 预制菜
+      风电:
+        category: 新能源
+        concept: 风电
+      食品安全:
+        category: 消费医药
+        concept: 食品安全
+      高端装备:
+        category: 高端制造
+        concept: 高端装备
+      高铁:
+        category: 高端制造
+        concept: 高铁
+      鸿蒙概念:
+        category: AI算力
+        concept: 鸿蒙概念
+      黄金概念:
+        category: 周期行业
+        concept: 黄金概念
     aliases:
       液冷:
         category: AI算力
@@ -274,10 +1417,681 @@ finance:
       AI产业:
         category: AI算力
         concept: AI产业
-
+      3D打印:
+        category: 高端制造
+        concept: 3D打印
+      5G:
+        category: AI算力
+        concept: 5G
+      C2M概念:
+        category: AI算力
+        concept: C2M概念
+      CRO概念:
+        category: 消费医药
+        concept: CRO概念
+      DRG/DIP:
+        category: 消费医药
+        concept: DRG/DIP
+      EDR概念:
+        category: 新能源
+        concept: EDR概念
+      ETC:
+        category: AI算力
+        concept: ETC
+      F5G概念:
+        category: AI算力
+        concept: F5G概念
+      HJT电池:
+        category: 新能源
+        concept: HJT电池
+      MCU芯片:
+        category: AI算力
+        concept: MCU芯片
+      MicroLED概念:
+        category: AI算力
+        concept: MicroLED概念
+      MiniLED:
+        category: AI算力
+        concept: MiniLED
+      NFT概念:
+        category: AI算力
+        concept: NFT概念
+      OLED:
+        category: AI算力
+        concept: OLED
+      PCB概念:
+        category: AI算力
+        concept: PCB概念
+      PM2.5:
+        category: 周期行业
+        concept: PM2.5
+      PVDF概念:
+        category: 新能源
+        concept: PVDF概念
+      WiFi6:
+        category: AI算力
+        concept: WiFi6
+      三胎概念:
+        category: 消费医药
+        concept: 三胎概念
+      丙烯酸:
+        category: 周期行业
+        concept: 丙烯酸
+      东数西算(算力):
+        category: AI算力
+        concept: 东数西算(算力)
+      中船系:
+        category: 高端制造
+        concept: 中船系
+      中芯国际概念:
+        category: AI算力
+        concept: 中芯国际概念
+      乳业:
+        category: 消费医药
+        concept: 乳业
+      云办公:
+        category: AI算力
+        concept: 云办公
+      云游戏:
+        category: AI算力
+        concept: 云游戏
+      云计算:
+        category: AI算力
+        concept: 云计算
+      互联网保险:
+        category: 金融地产
+        concept: 互联网保险
+      互联网医疗:
+        category: 消费医药
+        concept: 互联网医疗
+      互联网金融:
+        category: 金融地产
+        concept: 互联网金融
+      人脸识别:
+        category: AI算力
+        concept: 人脸识别
+      仿制药一致性评价:
+        category: 消费医药
+        concept: 仿制药一致性评价
+      传感器:
+        category: AI算力
+        concept: 传感器
+      低辐射玻璃(Low-E):
+        category: 周期行业
+        concept: 低辐射玻璃(Low-E)
+      信托概念:
+        category: 金融地产
+        concept: 信托概念
+      元宇宙:
+        category: AI算力
+        concept: 元宇宙
+      充电桩:
+        category: 新能源
+        concept: 充电桩
+      光伏建筑一体化:
+        category: 新能源
+        concept: 光伏建筑一体化
+      光伏概念:
+        category: 新能源
+        concept: 光伏概念
+      光刻胶:
+        category: AI算力
+        concept: 光刻胶
+      免税店:
+        category: 消费医药
+        concept: 免税店
+      养老概念:
+        category: 消费医药
+        concept: 养老概念
+      养鸡:
+        category: 消费医药
+        concept: 养鸡
+      军民融合:
+        category: 高端制造
+        concept: 军民融合
+      农业种植:
+        category: 消费医药
+        concept: 农业种植
+      农机:
+        category: 消费医药
+        concept: 农机
+      农村电商:
+        category: 消费医药
+        concept: 农村电商
+      冷链物流:
+        category: 消费医药
+        concept: 冷链物流
+      净水概念:
+        category: 消费医药
+        concept: 净水概念
+      动力电池回收:
+        category: 新能源
+        concept: 动力电池回收
+      动物疫苗:
+        category: 消费医药
+        concept: 动物疫苗
+      化债概念(AMC概念):
+        category: 金融地产
+        concept: 化债概念(AMC概念)
+      化肥:
+        category: 周期行业
+        concept: 化肥
+      区块链:
+        category: AI算力
+        concept: 区块链
+      医疗器械概念:
+        category: 消费医药
+        concept: 医疗器械概念
+      医疗废物处理:
+        category: 消费医药
+        concept: 医疗废物处理
+      医美概念:
+        category: 消费医药
+        concept: 医美概念
+      医药电商:
+        category: 消费医药
+        concept: 医药电商
+      华为欧拉:
+        category: AI算力
+        concept: 华为欧拉
+      华为汽车:
+        category: 新能源
+        concept: 华为汽车
+      华为海思概念股:
+        category: AI算力
+        concept: 华为海思概念股
+      华为鲲鹏:
+        category: AI算力
+        concept: 华为鲲鹏
+      卫星导航:
+        category: 高端制造
+        concept: 卫星导航
+      参股保险:
+        category: 金融地产
+        concept: 参股保险
+      参股券商:
+        category: 金融地产
+        concept: 参股券商
+      参股银行:
+        category: 金融地产
+        concept: 参股银行
+      可燃冰:
+        category: 周期行业
+        concept: 可燃冰
+      可降解塑料:
+        category: 周期行业
+        concept: 可降解塑料
+      啤酒概念:
+        category: 消费医药
+        concept: 啤酒概念
+      噪声防治:
+        category: 周期行业
+        concept: 噪声防治
+      固废处理:
+        category: 周期行业
+        concept: 固废处理
+      国产操作系统:
+        category: AI算力
+        concept: 国产操作系统
+      国产航母:
+        category: 高端制造
+        concept: 国产航母
+      国家大基金持股:
+        category: AI算力
+        concept: 国家大基金持股
+      国资云:
+        category: AI算力
+        concept: 国资云
+      土壤修复:
+        category: 周期行业
+        concept: 土壤修复
+      在线教育:
+        category: 消费医药
+        concept: 在线教育
+      地下管网:
+        category: 周期行业
+        concept: 地下管网
+      垃圾分类:
+        category: 周期行业
+        concept: 垃圾分类
+      基因测序:
+        category: 消费医药
+        concept: 基因测序
+      大豆:
+        category: 消费医药
+        concept: 大豆
+      大飞机:
+        category: 高端制造
+        concept: 大飞机
+      天然气:
+        category: 周期行业
+        concept: 天然气
+      宁德时代概念:
+        category: 新能源
+        concept: 宁德时代概念
+      安防:
+        category: AI算力
+        concept: 安防
+      家庭医生:
+        category: 消费医药
+        concept: 家庭医生
+      家用电器:
+        category: 消费医药
+        concept: 家用电器
+      小金属概念:
+        category: 周期行业
+        concept: 小金属概念
+      工业互联网:
+        category: AI算力
+        concept: 工业互联网
+      工业母机:
+        category: 高端制造
+        concept: 工业母机
+      建筑节能:
+        category: 新能源
+        concept: 建筑节能
+      手机游戏:
+        category: 消费医药
+        concept: 手机游戏
+      托育服务:
+        category: 消费医药
+        concept: 托育服务
+      抽水蓄能:
+        category: 新能源
+        concept: 抽水蓄能
+      换电概念:
+        category: 新能源
+        concept: 换电概念
+      数字乡村:
+        category: AI算力
+        concept: 数字乡村
+      数字孪生:
+        category: AI算力
+        concept: 数字孪生
+      数字经济:
+        category: AI算力
+        concept: 数字经济
+      数字货币:
+        category: AI算力
+        concept: 数字货币
+      数据中心:
+        category: AI算力
+        concept: 数据中心
+      数据安全:
+        category: AI算力
+        concept: 数据安全
+      文化传媒概念:
+        category: 消费医药
+        concept: 文化传媒概念
+      新型烟草(电子烟):
+        category: 消费医药
+        concept: 新型烟草(电子烟)
+      新能源汽车:
+        category: 新能源
+        concept: 新能源汽车
+      旅游概念:
+        category: 消费医药
+        concept: 旅游概念
+      无人机:
+        category: 高端制造
+        concept: 无人机
+      无人零售:
+        category: 消费医药
+        concept: 无人零售
+      无人驾驶:
+        category: AI算力
+        concept: 无人驾驶
+      无线充电:
+        category: AI算力
+        concept: 无线充电
+      无线耳机:
+        category: AI算力
+        concept: 无线耳机
+      智慧城市:
+        category: AI算力
+        concept: 智慧城市
+      智慧政务:
+        category: AI算力
+        concept: 智慧政务
+      智慧灯杆:
+        category: AI算力
+        concept: 智慧灯杆
+      智能交通:
+        category: AI算力
+        concept: 智能交通
+      智能医疗:
+        category: 消费医药
+        concept: 智能医疗
+      智能家居:
+        category: AI算力
+        concept: 智能家居
+      智能物流:
+        category: AI算力
+        concept: 智能物流
+      智能电网:
+        category: 新能源
+        concept: 智能电网
+      智能穿戴:
+        category: AI算力
+        concept: 智能穿戴
+      智能音箱:
+        category: AI算力
+        concept: 智能音箱
+      有机硅概念:
+        category: 周期行业
+        concept: 有机硅概念
+      期货概念:
+        category: 金融地产
+        concept: 期货概念
+      机器人概念:
+        category: AI算力
+        concept: 机器人概念
+      染料:
+        category: 周期行业
+        concept: 染料
+      柔性屏(折叠屏):
+        category: AI算力
+        concept: 柔性屏(折叠屏)
+      柔性直流输电:
+        category: 新能源
+        concept: 柔性直流输电
+      核电:
+        category: 新能源
+        concept: 核电
+      比亚迪概念:
+        category: 新能源
+        concept: 比亚迪概念
+      毛发医疗:
+        category: 消费医药
+        concept: 毛发医疗
+      民爆概念:
+        category: 周期行业
+        concept: 民爆概念
+      民营医院:
+        category: 消费医药
+        concept: 民营医院
+      氟化工概念:
+        category: 周期行业
+        concept: 氟化工概念
+      氢能源:
+        category: 新能源
+        concept: 氢能源
+      水利:
+        category: 周期行业
+        concept: 水利
+      水泥概念:
+        category: 周期行业
+        concept: 水泥概念
+      污水处理:
+        category: 周期行业
+        concept: 污水处理
+      汽车拆解概念:
+        category: 周期行业
+        concept: 汽车拆解概念
+      汽车热管理:
+        category: 新能源
+        concept: 汽车热管理
+      汽车电子:
+        category: AI算力
+        concept: 汽车电子
+      汽车芯片:
+        category: AI算力
+        concept: 汽车芯片
+      海工装备:
+        category: 高端制造
+        concept: 海工装备
+      消毒剂:
+        category: 消费医药
+        concept: 消毒剂
+      消费电子概念:
+        category: AI算力
+        concept: 消费电子概念
+      烟草:
+        category: 消费医药
+        concept: 烟草
+      煤化工概念:
+        category: 周期行业
+        concept: 煤化工概念
+      煤炭概念:
+        category: 周期行业
+        concept: 煤炭概念
+      燃料电池:
+        category: 新能源
+        concept: 燃料电池
+      牙科医疗:
+        category: 消费医药
+        concept: 牙科医疗
+      物业管理:
+        category: 金融地产
+        concept: 物业管理
+      物联网:
+        category: AI算力
+        concept: 物联网
+      特斯拉概念:
+        category: 新能源
+        concept: 特斯拉概念
+      特钢概念:
+        category: 周期行业
+        concept: 特钢概念
+      特高压:
+        category: 新能源
+        concept: 特高压
+      猪肉:
+        category: 消费医药
+        concept: 猪肉
+      玉米:
+        category: 消费医药
+        concept: 玉米
+      环氧丙烷:
+        category: 周期行业
+        concept: 环氧丙烷
+      生态农业:
+        category: 消费医药
+        concept: 生态农业
+      生物疫苗:
+        category: 消费医药
+        concept: 生物疫苗
+      电力物联网:
+        category: 新能源
+        concept: 电力物联网
+      电子商务:
+        category: AI算力
+        concept: 电子商务
+      电子竞技:
+        category: 消费医药
+        concept: 电子竞技
+      电子纸:
+        category: AI算力
+        concept: 电子纸
+      电子身份证:
+        category: AI算力
+        concept: 电子身份证
+      白酒概念:
+        category: 消费医药
+        concept: 白酒概念
+      盐湖提锂:
+        category: 新能源
+        concept: 盐湖提锂
+      眼科医疗:
+        category: 消费医药
+        concept: 眼科医疗
+      知识产权保护:
+        category: AI算力
+        concept: 知识产权保护
+      石墨烯:
+        category: 周期行业
+        concept: 石墨烯
+      石墨电极:
+        category: 周期行业
+        concept: 石墨电极
+      硅能源:
+        category: 新能源
+        concept: 硅能源
+      碳中和:
+        category: 新能源
+        concept: 碳中和
+      碳交易:
+        category: 新能源
+        concept: 碳交易
+      碳纤维:
+        category: 周期行业
+        concept: 碳纤维
+      磷化工:
+        category: 周期行业
+        concept: 磷化工
+      社区团购:
+        category: 消费医药
+        concept: 社区团购
+      租售同权:
+        category: 金融地产
+        concept: 租售同权
+      移动支付:
+        category: AI算力
+        concept: 移动支付
+      稀土永磁:
+        category: 周期行业
+        concept: 稀土永磁
+      第三代半导体:
+        category: AI算力
+        concept: 第三代半导体
+      粮食概念:
+        category: 消费医药
+        concept: 粮食概念
+      细胞免疫治疗:
+        category: 消费医药
+        concept: 细胞免疫治疗
+      绿色电力:
+        category: 新能源
+        concept: 绿色电力
+      网约车:
+        category: AI算力
+        concept: 网约车
+      网络安全:
+        category: AI算力
+        concept: 网络安全
+      网络游戏:
+        category: 消费医药
+        concept: 网络游戏
+      网络直播:
+        category: AI算力
+        concept: 网络直播
+      职业教育:
+        category: 消费医药
+        concept: 职业教育
+      肝炎概念:
+        category: 消费医药
+        concept: 肝炎概念
+      航空发动机:
+        category: 高端制造
+        concept: 航空发动机
+      航运概念:
+        category: 周期行业
+        concept: 航运概念
+      节能环保:
+        category: 周期行业
+        concept: 节能环保
+      芯片概念:
+        category: AI算力
+        concept: 芯片概念
+      草甘膦:
+        category: 周期行业
+        concept: 草甘膦
+      虚拟数字人:
+        category: AI算力
+        concept: 虚拟数字人
+      虚拟现实:
+        category: AI算力
+        concept: 虚拟现实
+      装配式建筑:
+        category: 周期行业
+        concept: 装配式建筑
+      语音技术:
+        category: AI算力
+        concept: 语音技术
+      超级品牌:
+        category: 消费医药
+        concept: 超级品牌
+      超级电容:
+        category: AI算力
+        concept: 超级电容
+      超超临界发电:
+        category: 周期行业
+        concept: 超超临界发电
+      跨境支付(CIPS):
+        category: AI算力
+        concept: 跨境支付(CIPS)
+      跨境电商:
+        category: AI算力
+        concept: 跨境电商
+      车联网(车路协同):
+        category: AI算力
+        concept: 车联网(车路协同)
+      转基因:
+        category: 消费医药
+        concept: 转基因
+      辅助生殖:
+        category: 消费医药
+        concept: 辅助生殖
+      重组蛋白:
+        category: 消费医药
+        concept: 重组蛋白
+      量子科技:
+        category: AI算力
+        concept: 量子科技
+      金属回收:
+        category: 周期行业
+        concept: 金属回收
+      金属钴:
+        category: 周期行业
+        concept: 金属钴
+      金属铅:
+        category: 周期行业
+        concept: 金属铅
+      金属铜:
+        category: 周期行业
+        concept: 金属铜
+      金属锌:
+        category: 周期行业
+        concept: 金属锌
+      金属镍:
+        category: 周期行业
+        concept: 金属镍
+      钛白粉概念:
+        category: 周期行业
+        concept: 钛白粉概念
+      钠离子电池:
+        category: 新能源
+        concept: 钠离子电池
+      锂电池概念:
+        category: 新能源
+        concept: 锂电池概念
+      页岩气:
+        category: 周期行业
+        concept: 页岩气
+      预制菜:
+        category: 消费医药
+        concept: 预制菜
+      风电:
+        category: 新能源
+        concept: 风电
+      食品安全:
+        category: 消费医药
+        concept: 食品安全
+      高端装备:
+        category: 高端制造
+        concept: 高端装备
+      高铁:
+        category: 高端制造
+        concept: 高铁
+      鸿蒙概念:
+        category: AI算力
+        concept: 鸿蒙概念
+      黄金概念:
+        category: 周期行业
+        concept: 黄金概念
   sector_display_names:
-    AI半导体: "AI 半导体"
-    金融: "金融"
-    策略: "策略"
-    宏观: "宏观"
-    其他: "其他"
+    AI半导体: AI 半导体
+    金融: 金融
+    策略: 策略
+    宏观: 宏观
+    其他: 其他

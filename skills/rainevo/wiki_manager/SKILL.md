@@ -207,6 +207,7 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 - **编译流水线架构（LLM vs 脚本分布）**：见 `references/pipeline-architecture.md`。包含 raw → compiled 24 步数据流中每一步的 LLM/脚本标注、4 条 LLM 路径详细证据、以及 LLM-first 优化方案概要。修改编译逻辑前必读。
 - **2026-06-12 目录重组**：见 `references/wiki-directory-2026-06-12-reorg.md`。记录了系统运维转AI、QMT实盘与行业基本面研究删除重归类的明细分类映射。
 - **2026-06-12 提示词覆盖快照**：见 `references/prompt-coverage-audit.md`。全量审计 Finance 13/13、AI 36/36、Reading 6/6 已覆盖。含可复用审计命令。
+- **概念题材 Wiki 页**：见 `references/concept-page-workflow.md`。覆盖三层 YAML 概念配置架构（concept_wikis / concept_map / tushare）、三条概念路由路径（stock→tushare、正文匹配、关键词兜底）、自动建壳模式（batch.py `_ensure_concept_skeleton_page` + stock_merge.py `_append_stock_concept_targets` 写阶段创建 skeleton），以及 concept_wikis 批量迁移方法。
 - **2026-06-14 模板提取工作流**（新增）：见 `references/template-extraction-workflow.md`。以"事实标准" .md 文件为输入，提取 frontmatter/章节骨架/标注约定，写入 category overlay。含 finance 每日信息汇总实战案例 + 历史合规审计方法。
 
 ## Quick Status Check — 编译流水线健康速查

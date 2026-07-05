@@ -240,19 +240,17 @@ def _append_stock_concept_targets(
         concept_path = target_root / category / f"{subcategory}.md"
         note = _stock_concept_note(item, code=code, name=name)
         if not dry_run:
-            concept_path.parent.mkdir(parents=True, exist_ok=True)
-            if concept_path.exists():
-                existing = concept_path.read_text(encoding="utf-8")
-            else:
-                existing = dump_markdown(
-                    {
-                        "title": subcategory,
-                        "type": "compiled",
-                        "domain": "finance",
-                        "category": category,
-                    },
-                    f"# {subcategory}\n",
-                )
+            # Use batch's skeleton creation for the initial page (type: concept)
+            from .batch import _ensure_concept_skeleton_page
+            _ensure_concept_skeleton_page(
+                target_path=concept_path,
+                category=category,
+                concept_name=subcategory,
+                domain=config.domain,
+                dry_run=dry_run,
+            )
+            # Read existing page (may have been skeleton or pre-existing)
+            existing = concept_path.read_text(encoding="utf-8") if concept_path.exists() else ""
             if "## 个股关联编译记录" not in existing:
                 existing = existing.rstrip() + "\n\n## 个股关联编译记录\n"
             if note not in existing:
