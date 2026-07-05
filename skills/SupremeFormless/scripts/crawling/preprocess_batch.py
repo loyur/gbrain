@@ -397,9 +397,24 @@ def run_batch(
         _mark_running(queue_conn, msg_id)
 
         # content 为空的脏数据：无语义可提取，skip 不调 LLM。
-        # 用 _mark_success 标记，让 queue.db 二级防线永久跳过（避免反复拉取消耗）。
+        # 必须写一个占位 llm_preprocess 到 PG，否则 PG 的 llm_preprocess IS NULL 会
+        # 永远命中这些条目，count_pending 统计永远 >0，导致 daemon 误判有 pending
+        # 却拉不到（被 _is_processed 跳过），触发死循环保护。
         content_text = (row.get("content") or "").strip()
         if not content_text:
+            try:
+                item = row_to_news_item(row)
+                item.extra["llm_preprocess"] = {
+                    "category": "empty",
+                    "summary": "",
+                    "keywords": [],
+                    "relevance": 0,
+                    "sentiment": "neutral",
+                    "skipped_reason": "empty content",
+                }
+                write_preprocess_result(item)
+            except Exception as exc:
+                logger.warning("  - empty content write failed for %s: %s", msg_id, exc)
             _mark_success(queue_conn, msg_id)
             stats["skipped"] += 1
             logger.info("  - skipped %s (empty content)", msg_id)
