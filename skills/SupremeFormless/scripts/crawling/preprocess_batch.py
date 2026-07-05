@@ -132,9 +132,14 @@ def fetch_pending_items(
     max_items: int = DEFAULT_MAX_ITEMS,
     lookback_hours: int = DEFAULT_LOOKBACK_HOURS,
     source_filter: str = "",
+    min_len: int = 0,
+    max_len: int = 0,
     queue_conn: sqlite3.Connection | None = None,
 ) -> list[dict[str, Any]]:
-    """从 PostgreSQL 查询待预处理条目。"""
+    """从 PostgreSQL 查询待预处理条目。
+
+    min_len/max_len（>0 生效）按 length(content) 过滤，用于把超长内容隔离到单独批次。
+    """
     db_url = get_db_url()
     lookback = f"NOW() - INTERVAL '{lookback_hours} hours'"
 
@@ -151,6 +156,15 @@ def fetch_pending_items(
             source_clause = f"AND source IN ({placeholders})"
             params.extend(sources)
 
+    # 长度过滤（用于隔离超长内容到单独批次）
+    len_clause = ""
+    if min_len > 0:
+        len_clause += " AND length(content) >= %s"
+        params.append(min_len)
+    if max_len > 0:
+        len_clause += " AND length(content) <= %s"
+        params.append(max_len)
+
     query = f"""
         SELECT msg_id, title, content, pub_date, source, category, author,
                url, stock_codes, title_hash, extended_fields, created_at
@@ -158,6 +172,7 @@ def fetch_pending_items(
         WHERE extended_fields->>'llm_preprocess' IS NULL
           AND created_at > {lookback}
           {source_clause}
+          {len_clause}
         ORDER BY created_at ASC
         LIMIT %s
     """
@@ -335,6 +350,8 @@ def run_batch(
     max_items: int = DEFAULT_MAX_ITEMS,
     lookback_hours: int = DEFAULT_LOOKBACK_HOURS,
     source_filter: str = "",
+    min_len: int = 0,
+    max_len: int = 0,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """执行批量预处理。"""
@@ -349,11 +366,16 @@ def run_batch(
     if "SF_CRAWLER_PREPROCESS_BATCH_MODE" in os.environ:
         del os.environ["SF_CRAWLER_PREPROCESS_BATCH_MODE"]
 
-    logger.info("fetching pending items (max=%d, lookback=%dh, source=%s)", max_items, lookback_hours, source_filter or "*")
+    logger.info(
+        "fetching pending items (max=%d, lookback=%dh, source=%s, min_len=%d, max_len=%d)",
+        max_items, lookback_hours, source_filter or "*", min_len, max_len,
+    )
     rows = fetch_pending_items(
         max_items=max_items,
         lookback_hours=lookback_hours,
         source_filter=source_filter,
+        min_len=min_len,
+        max_len=max_len,
         queue_conn=queue_conn,
     )
     stats["total"] = len(rows)
@@ -373,6 +395,15 @@ def run_batch(
         # Mark in local queue
         _mark_pending(queue_conn, msg_id, source)
         _mark_running(queue_conn, msg_id)
+
+        # content 为空的脏数据：无语义可提取，skip 不调 LLM。
+        # 用 _mark_success 标记，让 queue.db 二级防线永久跳过（避免反复拉取消耗）。
+        content_text = (row.get("content") or "").strip()
+        if not content_text:
+            _mark_success(queue_conn, msg_id)
+            stats["skipped"] += 1
+            logger.info("  - skipped %s (empty content)", msg_id)
+            continue
 
         try:
             item = row_to_news_item(row)
@@ -411,6 +442,8 @@ def main() -> None:
     parser.add_argument("--max-items", type=int, default=DEFAULT_MAX_ITEMS, help="Max items to process (default: 200)")
     parser.add_argument("--source", type=str, default="", help="Filter by source (comma-separated)")
     parser.add_argument("--lookback-hours", type=int, default=DEFAULT_LOOKBACK_HOURS, help="Lookback window in hours (default: 2)")
+    parser.add_argument("--min-len", type=int, default=0, help="只处理 length(content) >= N 的条目（默认 0=不限）")
+    parser.add_argument("--max-len", type=int, default=0, help="只处理 length(content) <= N 的条目（默认 0=不限）")
     parser.add_argument("--dry-run", action="store_true", help="Show items without processing")
     args = parser.parse_args()
 
@@ -419,6 +452,8 @@ def main() -> None:
         max_items=args.max_items,
         lookback_hours=args.lookback_hours,
         source_filter=args.source,
+        min_len=args.min_len,
+        max_len=args.max_len,
         dry_run=args.dry_run,
     )
     logger.info("=== preprocess_batch done ===")
