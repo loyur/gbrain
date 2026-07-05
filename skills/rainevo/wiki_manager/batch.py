@@ -899,7 +899,7 @@ def _process_raw_file(
                 )
 
             # Single-pass compilation (was: analyze → generate two-phase)
-            prompt = _build_unified_prompt(config.domain, title, resolved_category, body, sources, manual_notes)
+            prompt = _build_unified_prompt(config.domain, title, resolved_category, body, sources, manual_notes, existing_body=existing_body)
             raw_stats_key = _wiki_relative(raw_path)
             generated, provider_used = call_with_fallback(
                 prompt,

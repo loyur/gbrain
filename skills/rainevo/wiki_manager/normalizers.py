@@ -377,6 +377,7 @@ def _build_unified_prompt(
     raw_body: str,
     sources: list[str],
     existing_manual_notes: str,
+    existing_body: str = "",
 ) -> str:
     """Single-pass compilation prompt with prefill to suppress preamble.
 
@@ -413,6 +414,17 @@ def _build_unified_prompt(
             text = text.replace("{" + k + "}", str(v))
         return text
     prompt = _safe_substitute(template, _fmt_kwargs)
+    # Compile core rule: read-then-compile
+    if existing_body:
+        prompt += (
+            "\n\n【编译核心规则 — 先读再编译】\n"
+            "本次编译为增量更新模式。raw 素材中已包含已有 compiled 页面的完整内容。"
+            "你必须：\n"
+            "1. 完整保留已有 compiled 页面的所有 section，不可丢弃任何已有章节或内容。\n"
+            "2. 将新 raw 素材整合到已有页面中：新信息追加到对应 section，矛盾信息标注冲突。\n"
+            "3. 如已有页面没有新素材涉及的内容，原样保留，不做删减。\n"
+            "4. 不可执行覆盖式重写——输出必须是「已有内容 + 新增量」的合并结果。\n"
+        )
     # Fix 6: inject target stock identity into prompt for cross-stock filtering
     if _stock_code_hint:
         prompt += (
