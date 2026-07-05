@@ -293,10 +293,18 @@ def _build_batch_prompt(
     """
     sections = []
     for i, f in enumerate(files, 1):
+        existing_block = ""
+        ecb = f.get("existing_compiled_body", "")
+        if ecb:
+            existing_block = (
+                "\n已有 compiled 页面内容（必须完整保留，不可丢弃任何 section）：\n"
+                + ecb[:8000] + "\n"
+            )
         sections.append(
             f"## 文件 {i}: {f['title']}\n"
             f"分类: {f['category']}\n"
-            f"来源: {f['sources']}\n\n"
+            f"来源: {f['sources']}\n"
+            f"{existing_block}\n"
             f"raw 素材:\n{f['raw_body'][:4000]}\n\n"
             f"已有人工备注:\n{f['manual_notes'][:1000]}"
         )
@@ -315,12 +323,13 @@ def _build_batch_prompt(
 
 规则：
 1. 只输出合法 JSON，不要 Markdown 代码块、思考过程或元描述。
-2. 严格基于 raw 素材，不引入外部事实。
-3. 输出 JSON list，长度必须等于输入文件数，格式如下：
+2. 如果文件带有"已有 compiled 页面内容"，必须完整保留其所有 section，在此基础上整合新 raw 素材。不可丢弃已有 section。
+3. 严格基于 raw 素材，不引入外部事实。
+4. 输出 JSON list，长度必须等于输入文件数，格式如下：
    [{{"index": 0, "title": "标题", "content": "# 标题\\n\\n## 摘要\\n..."}}]
-4. index 使用从 0 开始的输入顺序；content 是该文件完整 Markdown 页面。
-5. content 内如需换行，使用 JSON 字符串换行转义；不要使用页面分隔线。
-6. 如果素材不足，在对应章节写"素材不足"。
+5. index 使用从 0 开始的输入顺序；content 是该文件完整 Markdown 页面。
+6. content 内如需换行，使用 JSON 字符串换行转义；不要使用页面分隔线。
+7. 如果素材不足，在对应章节写"素材不足"。
 
 {"".join(sections)}
 
@@ -878,20 +887,16 @@ def _process_raw_file(
         manual_notes = _manual_notes(existing_body)
 
         if not used_incremental:
-            # Full compilation path (original logic)
-            if config.domain == "finance" and subcategory and existing_body:
-                existing_summary = _markdown_heading_content(existing_body, "摘要")
-                existing_key_info = _markdown_heading_content(existing_body, "关键信息")
-                existing_sources = _markdown_heading_content(existing_body, "来源锚点")
-                previous_parts = []
-                if existing_summary:
-                    previous_parts.append("### 已有概念 WIKI 摘要\n" + existing_summary[:2400])
-                if existing_key_info:
-                    previous_parts.append("### 已有关键信息\n" + existing_key_info[:5000])
-                if existing_sources:
-                    previous_parts.append("### 已有来源锚点\n" + existing_sources[:2400])
-                if previous_parts:
-                    body = "\n\n".join(previous_parts) + "\n\n### 新增 raw 素材\n" + body
+            # Full compilation path — always inject existing compiled content
+            if existing_body:
+                # Inject full existing compiled page (not just 3 sections)
+                existing_for_prompt = existing_body[:8000] if len(existing_body) > 8000 else existing_body
+                body = (
+                    f"### 已有 compiled 页面内容（必须完整保留，不可丢弃任何 section）\n"
+                    f"{existing_for_prompt}\n\n"
+                    f"### 新增 raw 素材（请整合到上方已有页面中，保留已有内容，追加/更新新信息）\n"
+                    f"{body}"
+                )
 
             # Single-pass compilation (was: analyze → generate two-phase)
             prompt = _build_unified_prompt(config.domain, title, resolved_category, body, sources, manual_notes)
@@ -1228,6 +1233,15 @@ def _process_raw_batch(
 
         manual_notes = _manual_notes("")
 
+        # Read existing compiled body for batch compilation (read-then-compile)
+        existing_compiled_body = ""
+        target_path_preview = _compiled_target_path(target_root, config.domain, resolved_category, raw_path, subcategory)
+        if target_path_preview.exists():
+            try:
+                _, existing_compiled_body = load_markdown(target_path_preview)
+            except Exception:
+                pass
+
         file_data.append({
             "raw_path": raw_path,
             "title": title,
@@ -1237,6 +1251,7 @@ def _process_raw_batch(
             "raw_body": body,
             "manual_notes": manual_notes,
             "existing_fm": fm,
+            "existing_compiled_body": existing_compiled_body,
         })
 
     # Handle skipped items (finance_category_unresolved + stock ownership guard)
