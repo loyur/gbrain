@@ -70,7 +70,6 @@ class ModelDistillationTests(unittest.TestCase):
             "models": {
                 "providers": {
                     "deepseek": {"models": [{"id": "deepseek-v4-flash"}]},
-                    "opencode-go": {"models": [{"id": "deepseek-v4-flash"}]},
                     "ollama": {"models": [{"id": "loyu-gemma4-31b-q5"}]},
                 }
             },
@@ -94,7 +93,7 @@ class ModelDistillationTests(unittest.TestCase):
             current_main_model(config),
             {
                 "primary": "deepseek/deepseek-v4-flash",
-                "fallbacks": ["opencode-go/deepseek-v4-flash"],
+                "fallbacks": ["deepseek/deepseek-v4-flash"],
             },
         )
 
@@ -103,7 +102,6 @@ class ModelDistillationTests(unittest.TestCase):
             "models": {
                 "providers": {
                     "deepseek": {"models": [{"id": "deepseek-v4-flash"}]},
-                    "opencode-go": {"models": [{"id": "deepseek-v4-flash"}]},
                     "ollama": {"models": [{"id": "loyu-gemma4-31b-q5"}]},
                 }
             },
@@ -113,7 +111,7 @@ class ModelDistillationTests(unittest.TestCase):
                         "id": "main",
                         "model": {
                             "primary": "deepseek/deepseek-v4-flash",
-                            "fallbacks": ["opencode-go/deepseek-v4-flash"],
+                            "fallbacks": ["deepseek/deepseek-v4-flash"],
                         },
                     }
                 ]
@@ -201,15 +199,15 @@ class ModelDistillationTests(unittest.TestCase):
     def test_teacher_models_include_kimi_and_deepseek_by_default(self):
         self.assertEqual(
             parse_teacher_models({}),
-            ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"],
+            ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro"],
         )
         self.assertEqual(
-            parse_teacher_models({"DISTILL_TEACHER_MODELS": "kimi/kimi-for-coding, opencode-go/deepseek-v4-pro"}),
-            ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"],
+            parse_teacher_models({"DISTILL_TEACHER_MODELS": "kimi/kimi-for-coding, deepseek/deepseek-v4-pro"}),
+            ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro"],
         )
         self.assertEqual(
-            parse_teacher_models({"DISTILL_TEACHER_MODEL": "opencode-go/deepseek-v4-pro"}),
-            ["opencode-go/deepseek-v4-pro"],
+            parse_teacher_models({"DISTILL_TEACHER_MODEL": "deepseek/deepseek-v4-pro"}),
+            ["deepseek/deepseek-v4-pro"],
         )
 
     def test_teacher_disable_after_errors_defaults_to_never_disable(self):
@@ -237,7 +235,7 @@ class ModelDistillationTests(unittest.TestCase):
 
         rows = collect_teacher_rows(
             tasks,
-            ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"],
+            ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro"],
             fake_teacher,
         )
 
@@ -245,21 +243,21 @@ class ModelDistillationTests(unittest.TestCase):
             calls,
             [
                 "kimi/kimi-for-coding",
-                "opencode-go/deepseek-v4-pro",
+                "deepseek/deepseek-v4-pro",
                 "kimi/kimi-for-coding",
-                "opencode-go/deepseek-v4-pro",
+                "deepseek/deepseek-v4-pro",
             ],
         )
         self.assertEqual(len(rows), 4)
         self.assertEqual(rows[0]["teacher"], "kimi/kimi-for-coding")
         self.assertEqual(rows[0]["status"], "error")
         self.assertIn("HTTP 403", rows[0]["error"])
-        self.assertEqual(rows[1]["teacher"], "opencode-go/deepseek-v4-pro")
+        self.assertEqual(rows[1]["teacher"], "deepseek/deepseek-v4-pro")
         self.assertEqual(rows[1]["status"], "ok")
         self.assertEqual(rows[1]["output"], "deepseek output")
         self.assertEqual(rows[2]["teacher"], "kimi/kimi-for-coding")
         self.assertEqual(rows[2]["status"], "ok")
-        self.assertEqual(rows[3]["teacher"], "opencode-go/deepseek-v4-pro")
+        self.assertEqual(rows[3]["teacher"], "deepseek/deepseek-v4-pro")
         self.assertEqual(rows[3]["status"], "ok")
 
     def test_teacher_row_collection_can_disable_after_configured_failures(self):
@@ -277,12 +275,12 @@ class ModelDistillationTests(unittest.TestCase):
 
         rows = collect_teacher_rows(
             tasks,
-            ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"],
+            ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro"],
             fake_teacher,
             disable_after_errors=1,
         )
 
-        self.assertEqual(calls, ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro", "opencode-go/deepseek-v4-pro"])
+        self.assertEqual(calls, ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-pro"])
         self.assertEqual(len(rows), 3)
 
     def test_completed_teacher_keys_only_resume_successful_rows(self):
@@ -292,8 +290,8 @@ class ModelDistillationTests(unittest.TestCase):
                 "\n".join(
                     [
                         '{"id":"task-1","teacher":"kimi/kimi-for-coding","status":"ok"}',
-                        '{"id":"task-2","teacher":"opencode-go/deepseek-v4-pro","status":"error"}',
-                        '{"id":"task-3","teacher":"opencode-go/deepseek-v4-pro"}',
+                        '{"id":"task-2","teacher":"deepseek/deepseek-v4-pro","status":"error"}',
+                        '{"id":"task-3","teacher":"deepseek/deepseek-v4-pro"}',
                     ]
                 )
                 + "\n",
@@ -368,9 +366,9 @@ class ModelDistillationTests(unittest.TestCase):
                         '{"id":"old-task","teacher":"kimi/kimi-for-coding","status":"ok","output":"old"}',
                         '{"id":"task-1","teacher":"kimi/kimi-for-coding","status":"ok","output":"first"}',
                         '{"id":"task-1","teacher":"kimi/kimi-for-coding","status":"ok","output":"last"}',
-                        '{"id":"task-1","teacher":"opencode-go/deepseek-v4-pro","status":"error","output":""}',
+                        '{"id":"task-1","teacher":"deepseek/deepseek-v4-pro","status":"error","output":""}',
                         '{"id":"task-2","teacher":"kimi/kimi-for-coding","status":"ok","output":"kimi-two"}',
-                        '{"id":"task-2","teacher":"opencode-go/deepseek-v4-pro","status":"ok","output":"deepseek-two"}',
+                        '{"id":"task-2","teacher":"deepseek/deepseek-v4-pro","status":"ok","output":"deepseek-two"}',
                     ]
                 )
                 + "\n",
@@ -384,7 +382,7 @@ class ModelDistillationTests(unittest.TestCase):
         self.assertEqual(rows[0]["teacher"], "kimi/kimi-for-coding")
         self.assertEqual(rows[0]["teacher_output"], "last")
         self.assertEqual(rows[1]["id"], "task-2")
-        self.assertEqual(rows[2]["teacher"], "opencode-go/deepseek-v4-pro")
+        self.assertEqual(rows[2]["teacher"], "deepseek/deepseek-v4-pro")
         self.assertEqual(summary["missing_pairs"], 1)
         self.assertEqual(summary["extra_or_unplanned_rows"], 1)
         self.assertEqual(summary["duplicate_ok_pairs"], 1)
@@ -406,7 +404,7 @@ class ModelDistillationTests(unittest.TestCase):
                 "instruction": "Answer with sources.",
                 "input": "Question A",
                 "source_ids": ["doc-a"],
-                "teacher": "opencode-go/deepseek-v4-pro",
+                "teacher": "deepseek/deepseek-v4-pro",
                 "teacher_output": "DeepSeek answer",
             },
             {
@@ -464,7 +462,7 @@ class ModelDistillationTests(unittest.TestCase):
                     "instruction": "Answer.",
                     "input": "Question",
                     "source_ids": ["doc-a"],
-                    "teacher": "opencode-go/deepseek-v4-pro",
+                    "teacher": "deepseek/deepseek-v4-pro",
                     "teacher_output": "Answer",
                 },
                 {
@@ -473,7 +471,7 @@ class ModelDistillationTests(unittest.TestCase):
                     "instruction": "Compile.",
                     "input": "Raw",
                     "source_ids": ["wiki-b"],
-                    "teacher": "opencode-go/deepseek-v4-pro",
+                    "teacher": "deepseek/deepseek-v4-pro",
                     "teacher_output": "Wiki",
                 },
             ]
@@ -508,7 +506,7 @@ class ModelDistillationTests(unittest.TestCase):
                 "instruction": "Compile.",
                 "input": "Raw",
                 "source_ids": ["wiki-b"],
-                "teacher": "opencode-go/deepseek-v4-pro",
+                "teacher": "deepseek/deepseek-v4-pro",
                 "teacher_output": "Compiled body",
             },
             {
@@ -555,7 +553,7 @@ class ModelDistillationTests(unittest.TestCase):
                 "instruction": "Return JSON.",
                 "input": "News item",
                 "source_ids": ["news-b"],
-                "teacher": "opencode-go/deepseek-v4-pro",
+                "teacher": "deepseek/deepseek-v4-pro",
                 "teacher_output": '```json\n{"category":"","summary":"摘要内容","stock_codes":["000001.SZ","000001.SZ"],"keywords":["AI","AI","铜箔"],"relevance":"high","sentiment":"neutral_positive"}\n```',
             },
             {

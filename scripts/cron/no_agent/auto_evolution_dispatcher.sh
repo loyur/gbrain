@@ -714,7 +714,7 @@ write_status "provider_ping_start"
 if ! ping_baihu_provider; then
     log "BLOCKED: baihu provider API unreachable — writing trace and skipping dispatch"
     OUTCOME="blocked"
-    NO_COMMIT_REASON="baihu provider API unreachable (opencode-go API ping failed)"
+    NO_COMMIT_REASON="baihu provider API unreachable (primary provider API ping failed)"
     write_minimal_trace
     write_status "final_blocked_provider_unreachable"
     print_status "BLOCKED" >&1

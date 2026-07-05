@@ -40,7 +40,7 @@ REPORT_PATH = (
     / "refined-compile"
     / "batch-test-100.jsonl"
 )
-MODEL = "opencode-go/deepseek-v4-flash"
+MODEL = "deepseek/deepseek-v4-flash"
 BATCH_SIZE_DEFAULT = 10
 STOCK_DIR = "个股分析"
 SECTORS_PREFIX = "sectors"

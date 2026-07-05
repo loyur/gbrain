@@ -301,8 +301,6 @@ def _get_openai_compatible_api_key(provider: str) -> str:
         return os.environ.get("OLLAMA_API_KEY", "ollama")
 
     env_keys = [f"{provider.upper().replace('-', '_')}_API_KEY"]
-    if provider == "opencode-go":
-        env_keys.append("OPENCODE_API_KEY")
     for env_key in env_keys:
         api_key = os.environ.get(env_key, "").strip()
         if api_key:
@@ -339,8 +337,6 @@ def _get_openai_compatible_base_url(provider: str) -> str:
     if base_url:
         return base_url.rstrip("/")
 
-    if provider == "opencode-go":
-        return "https://opencode.ai/zen/go/v1"
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
     if provider == "zai":
@@ -635,8 +631,7 @@ def get_llm_config() -> Dict[str, Any]:
 
 # P1-2：fallback chain 硬编码默认值，可被环境变量 LLM_FALLBACK_CHAIN 覆盖
 _FALLBACK_CHAINS = {
-    _DEFAULT_MODEL: [_DEFAULT_MODEL, _XUANWU_FALLBACK_MODEL, "minimax/MiniMax-M3"],
-    "opencode-go/deepseek-v4-flash": ["opencode-go/deepseek-v4-flash", _DEFAULT_MODEL],
+    _DEFAULT_MODEL: [_DEFAULT_MODEL, _XUANWU_FALLBACK_MODEL],
 }
 
 
@@ -644,7 +639,7 @@ def _build_fallback_chain(configured_model: str) -> list[str]:
     """P1-2：优先从环境变量 LLM_FALLBACK_CHAIN 读取 fallback 链。
 
     格式：逗号分隔的 provider/model 列表，如
-    opencode-go/deepseek-v4-flash,minimax/MiniMax-M2.7
+    deepseek/deepseek-v4-flash,zai/glm-5-turbo
     未配置时回退硬编码链。
     """
     env_chain = os.environ.get("LLM_FALLBACK_CHAIN", "").strip()

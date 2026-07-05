@@ -70,7 +70,7 @@ def teacher_outputs(path: Path) -> dict[str, str]:
     for row in read_jsonl(path):
         if row.get("status") != "ok":
             continue
-        if row.get("teacher") != "opencode-go/deepseek-v4-pro":
+        if row.get("teacher") != "deepseek/deepseek-v4-pro":
             continue
         prompt = row.get("prompt")
         output = row.get("output")
@@ -121,7 +121,7 @@ def bad_teacher_output(text: str) -> bool:
 def convert_row(row: dict[str, Any], teacher_by_prompt: dict[str, str], split: str) -> dict[str, Any]:
     user_prompt = prompt_text(row)
     raw_teacher = teacher_by_prompt.get(user_prompt)
-    teacher = "opencode-go/deepseek-v4-pro"
+    teacher = "deepseek/deepseek-v4-pro"
     if raw_teacher is None or bad_teacher_output(raw_teacher):
         completion = chosen_text(row)
         teacher = "fallback_preference_chosen"

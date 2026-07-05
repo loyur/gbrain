@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-DEFAULT_TEACHER_MODELS = ["kimi/kimi-for-coding", "opencode-go/deepseek-v4-pro"]
+DEFAULT_TEACHER_MODELS = ["kimi/kimi-for-coding", "deepseek/deepseek-v4-pro"]
 
 
 def read_jsonl(path: Path) -> Iterable[tuple[int, dict[str, Any]]]:

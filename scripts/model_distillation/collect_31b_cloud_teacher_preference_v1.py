@@ -24,7 +24,7 @@ from scripts.model_distillation.deepseek_teacher_baseline import strip_opencode_
 DEFAULT_WORKDIR = Path("/Users/loyuruan/.hermes/models_tuning")
 DEFAULT_SOURCE_DATASET = DEFAULT_WORKDIR / "datasets" / "preference" / "20260515_31b_preference_hard_gate_v1"
 DEFAULT_OUTPUT = DEFAULT_WORKDIR / "datasets" / "teacher" / "20260515_31b_ds_teacher_preference_short_v2.jsonl"
-DEFAULT_MODELS = "opencode-go/deepseek-v4-pro"
+DEFAULT_MODELS = "deepseek/deepseek-v4-pro"
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

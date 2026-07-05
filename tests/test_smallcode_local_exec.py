@@ -167,7 +167,7 @@ def test_tier_model_override_cannot_escape_local_model() -> None:
     smallcode = _load_module()
     args = Namespace(
         tier="simple",
-        model="minimax/MiniMax-M2.7",
+        model="deepseek/deepseek-v4-flash",
         endpoint=None,
         timeout=None,
         max_files=None,
@@ -220,7 +220,7 @@ def test_main_rejects_remote_model_override_with_json_error(capsys) -> None:
             "--prompt",
             "noop",
             "--model",
-            "minimax/MiniMax-M2.7",
+            "deepseek/deepseek-v4-flash",
             "--json",
         ]
     )

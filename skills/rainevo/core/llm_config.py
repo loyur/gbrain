@@ -215,8 +215,6 @@ def _get_openai_compatible_base_url(provider: str) -> str:
     if base_url:
         return base_url.rstrip("/")
 
-    if provider == "opencode-go":
-        return "https://opencode.ai/zen/go/v1"
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
     if provider == "deepseek":

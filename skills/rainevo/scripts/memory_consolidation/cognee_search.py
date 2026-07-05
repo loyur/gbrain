@@ -110,24 +110,19 @@ async def _search(query: str, top_k: int = 5) -> List[Any]:
     from cognee import recall
     from cognee.infrastructure.llm.config import get_llm_config
 
-    # Configure cognee LLM to use MiniMax first, OpenCode as fallback.
+    # Configure cognee LLM to use DeepSeek first, OpenAI as fallback.
     # cognee reads llm_api_key/llm_endpoint from dynaconf, set via env vars
     cfg = get_llm_config()
     if cfg.llm_api_key is None:
-        minimax_key = os.environ.get("MINIMAX_API_KEY", "")
-        opencode_key = os.environ.get("OPENCODE_API_KEY", "")
-        if minimax_key:
-            api_key = minimax_key
-            base_url = os.environ.get("MINIMAX_OPENAI_BASE_URL", "https://api.minimaxi.com/v1")
-            model = os.environ.get("MINIMAX_MODEL", "MiniMax-M2.7")
-        elif opencode_key:
-            api_key = opencode_key
-            base_url = os.environ.get("OPENCODE_BASE_URL", "https://opencode.ai/zen/go/v1")
-            model = os.environ.get("OPENCODE_MODEL", "deepseek-v4-flash")
+        deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "")
+        if deepseek_key:
+            api_key = deepseek_key
+            base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
+            model = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
         else:
             api_key = os.environ.get("OPENAI_API_KEY", "")
             base_url = os.environ.get("OPENAI_BASE_URL", "")
-            model = os.environ.get("OPENAI_MODEL", "MiniMax-M2.7")
+            model = os.environ.get("OPENAI_MODEL", "deepseek-v4-flash")
         if api_key:
             cfg.llm_api_key = api_key
             os.environ["COGNEE_LLM_API_KEY"] = api_key

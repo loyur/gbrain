@@ -3,13 +3,9 @@ model:
   max_tokens: 131072
   provider: zai
 fallback_model:
-  provider: opencode-go
+  provider: deepseek
   model: deepseek-v4-flash
   max_tokens: 32768
-  fallback_model:
-    provider: deepseek
-    model: deepseek-v4-flash
-    max_tokens: 32768
 agent:
   reasoning_effort: high
   coding_context: 'off'

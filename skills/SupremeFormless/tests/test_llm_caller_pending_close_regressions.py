@@ -79,7 +79,6 @@ def test_call_llm_returns_last_error_when_default_and_xuanwu_are_unavailable(mon
     assert calls == [
         caller._DEFAULT_MODEL,
         caller._XUANWU_FALLBACK_MODEL,
-        "minimax/MiniMax-M3",
     ]
 
 
@@ -112,11 +111,11 @@ def test_anthropic_messages_extracts_text_and_skips_thinking():
 
 
 def test_anthropic_messages_url_appends_v1_messages():
-    assert caller._anthropic_messages_url("https://api.minimaxi.com/anthropic") == (
-        "https://api.minimaxi.com/anthropic/v1/messages"
+    assert caller._anthropic_messages_url("https://example.com/anthropic") == (
+        "https://example.com/anthropic/v1/messages"
     )
-    assert caller._anthropic_messages_url("https://api.minimaxi.com/anthropic/v1") == (
-        "https://api.minimaxi.com/anthropic/v1/messages"
+    assert caller._anthropic_messages_url("https://example.com/anthropic/v1") == (
+        "https://example.com/anthropic/v1/messages"
     )
 
 

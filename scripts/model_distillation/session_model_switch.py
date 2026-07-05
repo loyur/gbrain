@@ -24,7 +24,7 @@ LOCAL_31B_MODEL_REF = os.environ.get(
     os.environ.get("DISTILL_31B_EVAL_MODEL", "ollama/loyu-gemma4-31b-q5"),
 )
 DEEPSEEK_FLASH_MODEL_ID = "deepseek/deepseek-v4-flash"
-OPENCODE_DEEPSEEK_FLASH_MODEL_ID = "opencode-go/deepseek-v4-flash"
+OPENCODE_DEEPSEEK_FLASH_MODEL_ID = "deepseek/deepseek-v4-flash"
 
 
 @dataclass(frozen=True)

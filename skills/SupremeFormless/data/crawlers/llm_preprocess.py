@@ -164,20 +164,6 @@ CLEANUP_27B_TIMEOUT = int(os.environ.get("SF_CRAWLER_CLEANUP_27B_TIMEOUT", "45")
 CLEANUP_27B_MAX_CHARS = int(os.environ.get("SF_CRAWLER_CLEANUP_27B_MAX_CHARS", "3500"))
 CLEANUP_27B_MAX_TOKENS = int(os.environ.get("SF_CRAWLER_CLEANUP_27B_MAX_TOKENS", "1200"))
 
-MINIMAX_BASE_URL = os.environ.get(
-    "SF_CRAWLER_PREPROCESS_MINIMAX_BASE_URL",
-    "https://api.minimaxi.com/v1",
-).rstrip("/")
-MINIMAX_API_KEY = os.environ.get("SF_CRAWLER_PREPROCESS_MINIMAX_API_KEY", "") or os.environ.get("MINIMAX_API_KEY", "")
-MINIMAX_MODEL = os.environ.get(
-    "SF_CRAWLER_PREPROCESS_MINIMAX_MODEL",
-    os.environ.get("MINIMAX_MODEL", "MiniMax-M3"),
-)
-MINIMAX_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_MINIMAX_TIMEOUT", "30"))
-LLAMA_FALLBACK_TO_MINIMAX = os.environ.get(
-    "SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX",
-    "0",
-).strip().lower() not in {"0", "false", "no"}
 WARMUP_ENABLED = os.environ.get("SF_CRAWLER_PREPROCESS_WARMUP", "0").strip().lower() not in {"0", "false", "no"}
 
 # ─── [已废弃] 讯飞后端配置 — key 到期不续费，预处理已迁移到 glm-5-turbo（remote backend）───
@@ -716,42 +702,11 @@ def _call_llama(title: str, content: str, source: str) -> tuple[dict[str, Any] |
         elapsed,
         output_summary,
     )
-    if LLAMA_FALLBACK_TO_MINIMAX and failure_reason != "model_missing":
-        logger.warning("llama backend failed for %s; falling back to minimax", source)
-        fallback_result, fallback_retries = _call_minimax(title, content, source)
-        if fallback_result:
-            return fallback_result, 1 + fallback_retries
-    elif failure_reason == "model_missing":
+    if failure_reason == "model_missing":
         logger.error(
             "local_model_missing skip-fallback source=%s model=%s base=%s",
             source, LLAMA_MODEL, LLAMA_BASE_URL,
         )
-    return None, 1
-
-
-def _call_minimax(title: str, content: str, source: str) -> tuple[dict[str, Any] | None, int]:
-    if not MINIMAX_API_KEY:
-        logger.warning("minimax fallback skipped: MINIMAX_API_KEY not configured")
-        return None, 0
-    parsed, failure_reason, output_summary, elapsed = _call_openai_compatible_json(
-        base_url=MINIMAX_BASE_URL,
-        api_key=MINIMAX_API_KEY,
-        model=MINIMAX_MODEL,
-        timeout=MINIMAX_TIMEOUT,
-        title=title,
-        content=content,
-        source=source,
-    )
-    if parsed:
-        logger.debug(
-            "minimax fallback succeeded elapsed=%.3fs source=%s content_len=%d",
-            elapsed, source, len(content),
-        )
-        return _normalize_result(parsed), 0
-    logger.warning(
-        "minimax fallback failed for %s reason=%s output=%r",
-        source, failure_reason, output_summary,
-    )
     return None, 1
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # cron_retry_wrapper.sh
-# Wraps a cron job command with MiniMax rate-limit retry + DeepSeek fallback.
+# Wraps a cron job command with rate-limit retry + DeepSeek fallback.
 #
 # Usage:
 #   bash ~/.hermes/scripts/cron_retry_wrapper.sh "<original_command>" [hermes_agent_args...]
@@ -22,8 +22,8 @@ LOG_PREFIX="[cron_retry $(date +'%Y-%m-%dT%H:%M:%S')]"
 
 rate_limit_detected() {
     local output="$1"
-    # MiniMax rate limit patterns
-    echo "$output" | grep -qiE "(rate.limit|rate limit|429|too many requests|RateLimitError|minimax.*limit)" && return 0
+    # Generic rate-limit patterns (applies to zai / deepseek / openai / ollama)
+    echo "$output" | grep -qiE "(rate.limit|rate limit|429|too many requests|RateLimitError)" && return 0
     return 1
 }
 
