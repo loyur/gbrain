@@ -16,7 +16,7 @@
 |---|---|---|---|
 | 大象 | `main` | `default` | 问答、分类、派工、汇总、门禁调度 |
 | 青龙 | `qinglong` | `qinglong` | L2 中等执行直派；L3 困难执行调用 zcode 并负责闭环 |
-| **朱雀** | `zhuque` | `zhuque` | **研究、方案、根因、审查、排查**；不默认执行代码修改 |
+| **朱雀** | `zhuque` | `zhuque` | **研究、方案、根因、审查、排查、L4 执行** |
 | 玄武 | `xuanwu` | `xuanwu` | Wiki 提炼、编译、索引、健康度 |
 | **白虎** | `baihu` | `baihu` | **L1 简单 repo-contained 执行** |
 
@@ -32,8 +32,8 @@
 
 1. 问答/澄清由大象直接答；查询信息、召回记忆、复用长期经验时优先查 Rainevo Wiki/gbrain。
 2. 需要派工时按 `rules/routing.md` 预检语义，再用 `skills/devops/hermes-routing-brain/SKILL.md` 生成 Brief。
-3. 难度分四级（主公 2026-06-16 明确）：L1 简单 → 白虎直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 执行；L4 特难 → 朱雀出方案 + 青龙执行；Wiki 编译/索引/健康度直派玄武。——中低难度大象直派；高难度才走朱雀方案。L4 触发条件、边界和分流细则以 `skills/devops/hermes-routing-brain/SKILL.md` 为准。
-4. 研究、方案、根因、技术取舍——属 L4 特难时先派朱雀；朱雀只输出方案和验证设计，落地由大象按 `rules/roles.md` 派青龙执行（朱雀方案默认按 `rules/routing.md` 落地，2026-06-15 主公选 A）。
+3. 难度分四级（主公 2026-06-16 明确）：L1 简单 → 白虎直派；L2 中等 → 青龙直派；L3 困难 → 青龙调用 zcode 执行；L4 特难 → 朱雀出方案 + 朱雀执行；Wiki 编译/索引/健康度直派玄武。——中低难度大象直派；高难度才走朱雀方案。L4 触发条件、边界和分流细则以 `skills/devops/hermes-routing-brain/SKILL.md` 为准。
+4. 研究、方案、根因、技术取舍——属 L4 特难时先派朱雀；朱雀输出方案并直接执行（2026-07-05 调整：L4 不再绕青龙）。朱雀方案默认按 `rules/routing.md` 落地（2026-06-15 主公选 A）。
 5. 同一执行角色同一任务连续失败 2 次，必须升级朱雀复盘重出方案，再按方案派青龙落地。
 6. 执行闭环按 `rules/gates.md`：fresh verification、`scripts/review_gate.sh`、Rainevo crystallize、满足条件后 commit；白虎不是默认二次门禁。
 7. 大象不执行业务、不复核、不 commit；自身 rules/AGENTS/SOUL/skills 元规则变更按 `rules/gates.md` 收口。

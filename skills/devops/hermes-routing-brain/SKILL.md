@@ -296,7 +296,7 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
 | L1 简单难度 repo-contained 执行 | 白虎 `baihu`（27B + SmallCode CLI） | 直派 |
 | L2 中等执行 | 青龙 `qinglong` | 直派执行 |
 | L3 困难执行（青龙调用 zcode/高级模型 CLI） | 青龙 `qinglong` | 执行 |
-| L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案 |
+| L4 特难研究/方案/根因/技术取舍/2 次失败复盘 | 朱雀 `zhuque` | 方案+执行 |
 | Wiki 提炼、编译、索引、健康度、巡检、入库、巡查、审计 | 玄武 `xuanwu` | 直派 |
 | 问题审查、风险排查、疑难验证 | 白虎 `baihu` | 审查 |
 
@@ -337,7 +337,7 @@ hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)"
 
 白虎只接审查/排查/疑难验证与 L1 简单执行。审查中发现问题可以顺手修复并走 review gate；大象已知 bug、已知配置改、已知 patch 不派白虎审查，按难度派白虎（L1 执行）/青龙。
 
-朱雀只输出研究、方案、风险边界、验证设计和推荐执行角色；不改文件、不跑脚本、不提交、不做外部副作用。朱雀方案默认作为执行依据，除非方案歧义、涉及大象元规则变更，或与已 commit 规则冲突。
+朱雀输出研究、方案、风险边界、验证设计，并可直接执行 L4 任务（含改文件、跑脚本、提交等）。L1-L3 任务仍派白虎/青龙。朱雀方案默认作为执行依据，除非方案歧义、涉及大象元规则变更，或与已 commit 规则冲突。
 
 **主公选 A 后（2026-06-15 永久）**：朱雀任何方案（含高后果）都直接落地，**不再主公拍板**。唯一例外：方案歧义 / 元规则变更 / 与已 commit 规则冲突时仍 ask 主公。详见 `references/zhuque-plan-direct-landing-2026-06-15.md`。
 
@@ -351,14 +351,14 @@ hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)"
 |---|---|---|---|
 | 已有 stop_pct / 维度内对比/分组（如 5%/6%/7%） | ✅ csv/json 全量 | **大象直接读 + filter + groupby** | <1 min |
 | 新精细网格（0.1% 步长、5.5-7.5% 11 点等） | ❌ 未跑 | 派青蛇（L2）扩展 grid 重跑，**只跑相关 bucket** 提速 | 5-15 min |
-| 替代算法（ATR/trailing 等） | ❌ 需新实现 | 派朱雀出方案 + 青龙执行（L4） | 30+ min |
+| 替代算法（ATR/trailing 等） | ❌ 需新实现 | 派朱雀方案+执行（L4） | 30+ min |
 | 跨报告对比（如 sweep vs MA stop） | 看 csv 是否同口径 | 大象直接读两份 csv 对齐过滤 | <1 min |
 
 ### Pitfall — 已有数据不重跑
 
 `backtest/reports/<sweep>_<date>_trades.csv` 等通常含 stop_pct × lot × bucket 全量（如 11 stop_pct × 1914 lot = 21054 行），足以覆盖绝大多数对比/分组问题。
 
-**避免**：派朱雀 + 青龙重新跑 sweep 浪费 30+ min（朱雀方案 + 青龙跑 + review_gate + commit）。
+**避免**：派朱雀重新跑 sweep 浪费 30+ min（朱雀方案+执行 + review_gate + commit）。
 **做**：pandas 读 csv → filter bucket → groupby stop_pct → agg 指标，**大象直接答**。
 
 ### 复用脚本骨架
