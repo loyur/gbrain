@@ -149,9 +149,15 @@ REMOTE_MODEL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_MODEL",
     os.environ.get("DEEPSEEK_MODEL", ""),
 )
-REMOTE_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_TIMEOUT", "15"))
+REMOTE_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_TIMEOUT", "30"))
 REMOTE_MAX_RETRIES = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_MAX_RETRIES", "1"))
 REMOTE_CONCURRENCY = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_CONCURRENCY", "3"))
+# GLM-5-turbo 等 reasoning 模型默认会先思考（reasoning_content）再输出 content，
+# 思考过程会消耗 max_tokens 并显著增加延迟（实测单条 10-30s，600 max_tokens 常被
+# reasoning 吃光导致 content 为空）。preprocess 是结构化 JSON 任务，不需要思考，
+# 关闭后：reasoning_tokens=0、响应 <5s、max_tokens=600 充裕。
+# 设 SF_CRAWLER_PREPROCESS_REMOTE_DISABLE_THINKING=0 可关闭此行为。
+REMOTE_DISABLE_THINKING = os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_DISABLE_THINKING", "1").strip().lower() not in {"0", "false", "no"}
 LLAMA_BASE_URL = os.environ.get("SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
 LLAMA_API_KEY = os.environ.get("SF_CRAWLER_PREPROCESS_LLAMA_API_KEY", "local")
 LLAMA_MODEL = os.environ.get("SF_CRAWLER_PREPROCESS_LLAMA_MODEL", "qwen27b")
@@ -711,8 +717,8 @@ def _call_llama(title: str, content: str, source: str) -> tuple[dict[str, Any] |
 
 
 def _call_remote(title: str, content: str, source: str) -> tuple[dict[str, Any] | None, int]:
-    """远程 LLM API 后端：使用 OpenAI-compatible API（如 DeepSeek）。
-    超时 10-15s、重试 1 次；失败直接返回 None，不阻塞入库。
+    """远程 LLM API 后端：使用 OpenAI-compatible API（GLM-5-turbo / DeepSeek）。
+    关闭 reasoning 模型的思考过程，超时 30s、重试 1 次；失败直接返回 None，不阻塞入库。
     """
     if not REMOTE_BASE_URL or not REMOTE_API_KEY or not REMOTE_MODEL:
         logger.warning("remote backend missing config: base_url=%s model=%s has_key=%s", bool(REMOTE_BASE_URL), REMOTE_MODEL, bool(REMOTE_API_KEY))
@@ -727,6 +733,10 @@ def _call_remote(title: str, content: str, source: str) -> tuple[dict[str, Any] 
         "max_tokens": MAX_TOKENS,
         "response_format": {"type": "json_object"},
     }
+    # 关闭 GLM-5-turbo reasoning 模型的思考过程（preprocess 是结构化 JSON 任务，不需要思考）。
+    # 详见 REMOTE_DISABLE_THINKING 注释。其他 OpenAI-compatible 后端会忽略此字段。
+    if REMOTE_DISABLE_THINKING:
+        payload["thinking"] = {"type": "disabled"}
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(
         url,
