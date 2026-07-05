@@ -9,7 +9,7 @@ model:
 providers:
   zai:
     name: zai
-    api: https://open.bigmodel.cn/api/coding/paas/v4
+    api: ${GLM_BASE_URL}
     key_env: GLM_API_KEY
     transport: chat_completions
     default_model: glm-5.2

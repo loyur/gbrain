@@ -109,9 +109,9 @@ def main() -> int:
     args = ap.parse_args()
 
     _load_env(args.env_file)
-    api_key = os.environ.get(args.key_env) or os.environ.get("ZHIPUAI_API_KEY", "")
+    api_key = os.environ.get(args.key_env) or ""
     if not api_key:
-        print(f"ERROR: API key not found in env var {args.key_env} (or ZHIPUAI_API_KEY)",
+        print(f"ERROR: API key not found in env var {args.key_env}",
               file=sys.stderr)
         return 2
 

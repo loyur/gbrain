@@ -139,7 +139,7 @@ LOCK_PATH = os.environ.get(
 # ─── 远程 LLM 后端配置 ────────────────────────────────────────────
 REMOTE_BASE_URL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL",
-    "https://open.bigmodel.cn/api/coding/paas/v4",
+    os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4"),
 ).rstrip("/")
 REMOTE_API_KEY = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_API_KEY",

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 WORKSPACE_ROOT = Path(os.environ.get("HERMES_WORKSPACE", Path.home() / ".hermes")).expanduser()
-DEFAULT_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+DEFAULT_BASE_URL = os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4")
 DEFAULT_MODEL = "glm-5-turbo"
 DEFAULT_MAX_TOKENS = 32768
 
@@ -165,13 +165,8 @@ def main(argv: list[str] | None, model_info: dict[str, Any]) -> int:
         if not api_key:
             primary_env = str(model_info.get("api_key_env") or "GLM_API_KEY")
             api_key = os.environ.get(primary_env, "")
-            if not api_key:
-                for fb_env in model_info.get("api_key_fallback_envs", ()) or ():
-                    api_key = os.environ.get(fb_env, "")
-                    if api_key:
-                        break
         if not api_key:
-            raise RuntimeError("GLM_API_KEY (or ZHIPU_API_KEY) not set in env or model_info")
+            raise RuntimeError(f"{primary_env} not set in env or model_info")
         model = str(model_info.get("alias") or DEFAULT_MODEL)
         result = _call_chat(
             base_url, api_key, model, args.system_prompt, user_input,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GLM-5.2 Code Review — direct Anthropic-compatible API client for Z.AI Coding Plan
+# GLM-5.2 Code Review — direct OpenAI-compatible API client for Z.AI Coding Plan
 #
 # Usage:
 #   scripts/glm_review.sh --paths file1,file2
@@ -29,8 +29,8 @@ GIT_ROOT="$(git -C "$WORKSPACE" rev-parse --show-toplevel 2>/dev/null || printf 
 # to dodge any pattern-based redaction of literal API key references.
 _GLM_KEY_NAME="GLM"; _GLM_KEY_NAME+="_API_KEY"
 API_KEY_VALUE="${!_GLM_KEY_NAME:-}"
-GLM_ENDPOINT="${GLM_ENDPOINT:-https://open.bigmodel.cn/api/anthropic/v1/messages}"
-GLM_MODEL_NAME="${GLM_MODEL_NAME:-GLM-5.2}"
+GLM_ENDPOINT="${GLM_ENDPOINT:-${GLM_BASE_URL:-https://open.bigmodel.cn/api/coding/paas/v4}/chat/completions}"
+GLM_MODEL_NAME="${GLM_MODEL_NAME:-glm-5.2}"
 GLM_MAX_TOKENS="${GLM_MAX_TOKENS:-2000}"
 GLM_TIMEOUT="${GLM_TIMEOUT:-90}"
 GLM_MAX_DIFF_CHARS="${GLM_MAX_DIFF_CHARS:-60000}"
@@ -49,7 +49,7 @@ load_key_from_env_file() {
     val="${val#\'}"
     val="${val%\'}"
     val="$(printf '%s' "$val" | tr -d '\r\n[:space:]')"
-    # If the value is an indirect reference like ${ZHIPU_API_KEY},
+    # If the value is an indirect reference like ${GLM_API_KEY},
     # try to resolve it from the current environment.
     if [[ "$val" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$ ]]; then
       local ref="${BASH_REMATCH[1]}"
@@ -235,8 +235,7 @@ PY
   http_body="$(curl -sS \
     --max-time "$GLM_TIMEOUT" \
     -X POST "$GLM_ENDPOINT" \
-    -H "x-api-key: $API_KEY_VALUE" \
-    -H "anthropic-version: 2023-06-01" \
+    -H "Authorization: Bearer $API_KEY_VALUE" \
     -H "content-type: application/json" \
     --data-binary "$request_body" \
     -w '\n__HTTP_STATUS__:%{http_code}' 2>&1)"
@@ -269,12 +268,12 @@ PY
 import json, sys
 try:
     payload = json.loads(sys.argv[1])
-    for item in payload.get("content", []):
-        if isinstance(item, dict) and item.get("type") == "text":
-            text = item.get("text", "")
-            if text:
-                print(text)
-                sys.exit(0)
+    choices = payload.get("choices", [])
+    if choices:
+        text = choices[0].get("message", {}).get("content", "")
+        if text:
+            print(text)
+            sys.exit(0)
 except Exception:
     pass
 PY

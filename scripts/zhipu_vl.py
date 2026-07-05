@@ -7,7 +7,7 @@ import base64, json, os, sys, urllib.request, urllib.error
 
 IMG_PATH = "/Users/loyuruan/.hermes/ef_strip_0.jpg"
 ZHIPU_KEY = os.environ.get("GLM_API_KEY", "").strip()
-ZHIPU_URL = "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions"
+ZHIPU_URL = (os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4")).rstrip("/") + "/chat/completions"
 MODEL = os.environ.get("GLM_VL_MODEL", "glm-5-turbo").strip()
 
 

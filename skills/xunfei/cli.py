@@ -24,12 +24,12 @@ if str(WORKSPACE_ROOT) not in sys.path:
 from skills.xunfei.runtime import main as runtime_main  # noqa: E402
 
 # Model config — 已从讯飞 astron-code-latest 迁移到 glm-5-turbo (zai coding endpoint)。
-# api_key 优先用 GLM_API_KEY，兼容 ZHIPU_API_KEY / ZHIPUAI_API_KEY。
+# api_key 统一用 GLM_API_KEY（从 .env 读），不再保留历史 ZHIPU_* fallback。
 MODEL_INFO = {
     "alias": "glm-5-turbo",
-        "endpoint": "https://open.bigmodel.cn/api/coding/paas/v4",
+        "endpoint": os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4"),
     "api_key_env": "GLM_API_KEY",
-    "api_key_fallback_envs": ("ZHIPU_API_KEY", "ZHIPUAI_API_KEY"),
+    "api_key_fallback_envs": (),
     "max_tokens": 32768,
     "request_timeout_seconds": 120,
     "temperature": 0,
