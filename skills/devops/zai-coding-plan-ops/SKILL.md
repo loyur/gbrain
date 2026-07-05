@@ -265,6 +265,5 @@ OpenAI 兼容 API 的 `reasoning_effort` 参数可用于控制 thinking/推理�
 - `references/zcode-desktop-ops.md`:ZCode 桌面应用版本查询、升级检查、核心进程与数据位置
 - `references/multi-model-summarization-routing.md`:多模型摘要路由实践经验(2026-06-26 积压清理实测)
 - `references/rate-limiting-diagnostics.md`:429 速率限制诊断 + 凭证结构现状 + 全体连通性检查规程(2026-06-29 实测)
-- `references/glm-router-proxy-ops.md`:本地 glm_router_proxy 运维 — 超时配置、RemoteDisconnected 排查流程、重启步骤
 - `scripts/zai_health_check.py`:连通性诊断脚本(可独立跑,无依赖)
 - `templates/zai-credential-entry.json`:auth.json credential_pool 标准模板

@@ -773,7 +773,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
       json.dump(data, f, ensure_ascii=False)
   ```
   manifest路径：`~/.hermes/state/rainevo_reading/finance_compiled_manifest.json`（2026-06-24 生成，2921 条目，非实时更新）。
-- **delegate_task 子代理的 LLM provider 可能不一致** — 子代理运行时不继承主会话的 provider 连接状态（如 GLM router proxy 的连接池、已认证的会话令牌）。表现为主会话测试 GLM-5-Turbo 正常可用，但子代理报告 `RemoteDisconnected` 或 `不可用`。预防：在 subagent context 中显式指定 fallback chain 或 provider 参数；不相信子代理的"LLM 不可用"报告而不验证。
+- **delegate_task 子代理的 LLM provider 可能不一致** — 子代理运行时不继承主会话的 provider 连接状态（如已认证的会话令牌）。表现为主会话测试 GLM-5-Turbo 正常可用，但子代理报告 `RemoteDisconnected` 或 `不可用`。预防：在 subagent context 中显式指定 fallback chain 或 provider 参数；不相信子代理的"LLM 不可用"报告而不验证。
 - **概念目录 prompt 审计** — 创建新 compiled 目录后必须同时创建 `prompts/{domain}/{目录名}.md` 覆盖层。审计命令：
   ```bash
   for d in $MACWIKI/{domain}/*/; do

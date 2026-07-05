@@ -13,7 +13,7 @@
 | 4 | **编译模块** | `skills/rainevo/wiki_manager/daily_info_compile.py` | 三档路由、final reduce、audit fallback |
 | 5 | **爬虫后处理** | `scripts/postcrawl_refine.py` | healthcheck probe、easy/medium provider model |
 | 6 | **预处理** | `scripts/daily_info_preprocess.py` | triage 注释 |
-| 7 | **路由代理** | `scripts/glm_router_proxy.py` | 默认 model（保留旧 map 做兼容） |
+| 7 | **路由代理** | ~~`scripts/glm_router_proxy.py`~~（2026-07-05 移除，zai 直连 coding plan 端点） | 已删除，不再需要 |
 | 8 | **Cron 环境变量** | `scripts/cron/no_agent/crawl-*.sh` ×5 | `SF_CRAWLER_PREPROCESS_REMOTE_MODEL` |
 | 9 | **工具脚本** | `scripts/zhipu_vl.py` | 默认 `GLM_VL_MODEL` |
 | 10 | **批量重编** | `scripts/batch_recompile_v3_daemon.py`, `batch_recompile_v3.sh` | docstring/comment |

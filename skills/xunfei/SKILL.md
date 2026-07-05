@@ -22,41 +22,28 @@ description: glm-5-turbo 远程模型 — OpenAI 兼容 API（zai coding endpoin
 
 - `api_key_env`: `GLM_API_KEY`（主，从环境变量读取，不在文件中存储明文）
 - fallback envs: `ZHIPU_API_KEY`、`ZHIPUAI_API_KEY`
-- 实际 endpoint 通过本地 GLM Router Proxy 转发，见下方「GLM Router Proxy」节
 
-## 当前架构：GLM Router Proxy
+## 当前架构：直连 zai coding plan
 
-> 2026-06-29 引入。原因：zai coding plan 的 OpenAI 协议端点（`open.bigmodel.cn/api/coding/paas/v4`）持续 429 速率限制，但同一 token 走 Anthropic 协议端点（`open.bigmodel.cn/api/anthropic/v1/messages`）正常工作。
+> 2026-07-05 起，去掉本地 GLM Router Proxy，所有 GLM 调用直连 zai coding plan 的 OpenAI 协议端点。
 
-所有 GLM 调用经过本地 proxy（`127.0.0.1:8888`），proxy 内部：
-1. 优先请求 **OpenAI 端点**（`open.bigmodel.cn/api/coding/paas/v4`）
-2. 若返回 HTTP 429 或超时（>25s），**自动 fallback** 到 **Anthropic 端点**（`open.bigmodel.cn/api/anthropic/v1/messages`），做协议/认证/模型名映射
+所有 GLM 调用直连 `https://open.bigmodel.cn/api/coding/paas/v4`，用 `GLM_API_KEY` 做 Bearer 认证。
+429/超时由各调用方自己的 fallback chain 兜底（rainevo `llm_config.py` 三级链 glm-5-turbo→glm-5.2→deepseek；
+hermes profile 的 fallback_model 走 deepseek）。
 
-### Proxy 管理
+### 直连测试
 
 ```bash
-# 启动（后台运行，日志到 ~/.hermes/logs/glm_router.log）
-scripts/glm_router.sh start
-
-# 停止
-scripts/glm_router.sh stop
-
-# 状态 + healthz 检查
-scripts/glm_router.sh status
-
-# 重启
-scripts/glm_router.sh restart
-
-# 直接测试
-curl http://127.0.0.1:8888/v1/chat/completions \
+curl https://open.bigmodel.cn/api/coding/paas/v4/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $GLM_API_KEY" \
   -d '{"model":"glm-5-turbo","messages":[{"role":"user","content":"回复OK"}],"max_tokens":64}'
 ```
 
 ### 涉及模块
 
-以下模块的 GLM 调用已全部统一走 proxy（commit `12783c05`）：
-- `config.yaml` — `providers.zai.api` 指向 `http://127.0.0.1:8888/v1`
+以下模块的 GLM 调用全部直连 zai coding plan 端点：
+- `config.yaml` — `providers.zai.api`
 - `scripts/postcrawl_refine.py` — healthcheck + easy/medium 摘要
 - `skills/xunfei/runtime.py` + `cli.py` — 历史调用入口
 - `scripts/zhipu_vl.py` — 视觉调用
@@ -64,36 +51,8 @@ curl http://127.0.0.1:8888/v1/chat/completions \
 - `skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh` — batch 预处理
 - 5 个 crawl cron 脚本 — crawl-01~05
 
-### ⚠️ Pitfall: proxy 必须运行
-
-如果 proxy 未运行：
-- GLM 模型调用直接失败（fallback 各模块自己的 deepseek 兜底链）
-- `scripts/glm_router.sh start` 立即拉起
-
-### ⚠️ Pitfall: RemoteDisconnected — 代理运行但上游断连
-
-当代理运行正常（进程存在、port 8888 LISTEN、`/healthz` 返回 `{"status":"ok"}`）但 GLM 调用报错：
-
-```
-zai/glm-5-turbo failed: local provider failed; falling back: RemoteDisconnected: Remote end closed connection without response
-```
-
-**诊断要点**：
-1. 代理日志在失败时间窗口通常 **无记录** — 因为连接在 proxy 的 logging 之前就被上游 RST，不走 HTTP 响应路径
-2. 这不是代理故障，是 **zai 上游 API 的瞬态 TCP 连接重置**（对端主动关闭连接）
-3. 代理的 25s 超时 + 429 fallback 逻辑 **没有覆盖这种场景**（RST 发生在 TCP 层面，不是 HTTP 响应）
-4. 同一时间段的其他请求（如 refine-crawl 在 ±5min 内成功）不影响此判断
-
-**处理**：
-- 直接补跑即可 — 代理健康状态下重试通常能过
-- 不需要重启 proxy、不需要改配置、不需要修代码
-
-**完整诊断步骤**：
-详见 `references/glm-router-remotedisconnected-diagnosis.md`
-
-### 参考
-
-详细 proxy 架构、协议映射表、fallback 逻辑见 `references/glm-router-proxy.md`。
+> 历史：2026-06-29 曾引入本地 GLM Router Proxy 做 OpenAI↔Anthropic 协议 fallback，解决早高峰 429。
+> 后 429 主因由移时调度覆盖（`llm-peak-avoidance-20260629.md`），proxy 价值下降，于 2026-07-05 移除。
 
 ## 用法
 
