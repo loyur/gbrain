@@ -55,10 +55,15 @@ _RETRIABLE_HTTP_CODES = {429, 500, 502, 503, 504}
 
 # ── Configuration Loaders ────────────────────────────────────────────────────
 
-def _load_env() -> None:
-    """Load Hermes .env files into os.environ once."""
+def _load_env(force: bool = False) -> None:
+    """Load Hermes .env files into os.environ.
+
+    Uses a global flag to skip re-reading on subsequent calls.
+    If *force* is True the flag is reset so the files are read again.
+    Retries up to 3 times with 0.1 s sleep on I/O errors.
+    """
     global _ENV_LOADED
-    if _ENV_LOADED:
+    if _ENV_LOADED and not force:
         return
 
     hermes_root = _find_hermes_root(Path(__file__).resolve())
@@ -66,21 +71,33 @@ def _load_env() -> None:
         hermes_root / "skills" / "rainevo" / ".env",
         hermes_root / ".env",
     ]
-    for env_path in candidates:
-        if not env_path.exists():
-            continue
-        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.partition("=")
-            key = key.strip()
-            value = value.strip().strip('"').strip("'")
-            if key == "LLM_MODEL":
-                continue
-            if key and key not in os.environ:
-                os.environ[key] = value
-    _ENV_LOADED = True
+
+    last_exc: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            for env_path in candidates:
+                if not env_path.exists():
+                    continue
+                for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, _, value = line.partition("=")
+                    key = key.strip()
+                    value = value.strip().strip('"').strip("'")
+                    if key == "LLM_MODEL":
+                        continue
+                    if key and key not in os.environ:
+                        os.environ[key] = value
+            _ENV_LOADED = True  # mark success only after I/O completes
+            return  # success — don't retry
+        except Exception as exc:
+            last_exc = exc
+            LOGGER.debug("_load_env attempt %d/3 failed: %s", attempt, exc)
+            if attempt < 3:
+                time.sleep(0.1)
+
+    LOGGER.warning("_load_env failed after 3 attempts: %s", last_exc)
 
 
 def _find_hermes_root(start: Path) -> Path:
@@ -203,18 +220,55 @@ def _get_openai_compatible_api_key(provider: str) -> str:
     return ""
 
 
+def _expand_shell_var(value: str) -> str:
+    """Expand ${VAR} shell-variable syntax in config values via os.environ."""
+    import re
+    m = re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", value.strip())
+    if m:
+        resolved = os.environ.get(m.group(1), "")
+        if not resolved:
+            LOGGER.warning(
+                "_expand_shell_var: ${%s} found but env var is empty/missing",
+                m.group(1),
+            )
+        return resolved
+    return value
+
+
 def _get_openai_compatible_base_url(provider: str) -> str:
     _load_env()
     provider_config = _read_hermes_provider(provider)
     for key_name in ("baseUrl", "base_url", "apiBase", "api_base", "api"):
         value = provider_config.get(key_name)
         if isinstance(value, str) and value.strip():
-            return value.strip().rstrip("/")
+            expanded = _expand_shell_var(value)
+            if expanded:
+                return expanded.strip().rstrip("/")
 
     env_key = f"{provider.upper().replace('-', '_')}_BASE_URL"
     base_url = os.environ.get(env_key, "").strip()
     if base_url:
         return base_url.rstrip("/")
+
+    # Fallback: retry env load once in case the first attempt failed.
+    # This self-heals when concurrent cron tasks caused the initial load to miss vars.
+    env_key_val = os.environ.get(env_key, "").strip()
+    if not env_key_val:
+        LOGGER.debug(
+            "base_url for %s still unresolved — forcing env reload",
+            provider,
+        )
+        _load_env(force=True)
+        env_key_val = os.environ.get(env_key, "").strip()
+        if env_key_val:
+            return env_key_val.rstrip("/")
+        # Retry config-based lookup after reload
+        for key_name in ("baseUrl", "base_url", "apiBase", "api_base", "api"):
+            value = provider_config.get(key_name)
+            if isinstance(value, str) and value.strip():
+                expanded = _expand_shell_var(value)
+                if expanded:
+                    return expanded.strip().rstrip("/")
 
     if provider == "ollama":
         return "http://127.0.0.1:11434/v1"
