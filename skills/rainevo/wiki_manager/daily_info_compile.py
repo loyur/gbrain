@@ -859,8 +859,9 @@ def compile_shard(shard: SourceShard, target_date: str, model: str | None = None
     result_text = call_llm_str(
         prompt=user_prompt,
         system_prompt=_load_system_prompt(),
-        max_tokens=6144,
+        max_tokens=16384,
         model=model,
+        timeout=180,
     )
 
     evidence_ids = [str(it.get("id", "")) for it in shard.items]
@@ -979,7 +980,7 @@ def reduce_final_batches(
         result = call_llm_str(
             prompt=user_prompt,
             system_prompt=_load_system_prompt(),
-            max_tokens=8192,
+            max_tokens=16384,
             model=_reduce_model,
             timeout=180,
         )
@@ -1523,11 +1524,11 @@ def _run_structure_audit(day: str, compiled_page_text: str) -> dict[str, Any]:
         result = call_llm(
             prompt=user_prompt,
             system_prompt=system_prompt,
-            max_tokens=2048,
+            max_tokens=8192,
             temperature=0.0,
             model=model,
             route=None,  # explicit model → chain=[model]; route is ignored when model is set
-            timeout=120,
+            timeout=180,
         )
         total_retries += result.get("retries", 0)
         model_used = result.get("model", model)
@@ -1618,7 +1619,8 @@ def compile_with_llm(raw_content: str, target_date: str, sources_line: str) -> s
     result = call_llm_str(
         prompt=user_prompt,
         system_prompt=_load_system_prompt(),
-        max_tokens=8192,
+        max_tokens=16384,
+        timeout=180,
     )
 
     if not result.strip():
