@@ -1,7 +1,7 @@
 ---
 name: content-to-wiki
-version: 1.2.0
-description: 外部内容（微信文章、网页文章、市场日报等）→ macraw raw → macwiki compiled 通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
+version: 1.3.0
+description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层）→ macwiki（compiled层）通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
 triggers:
   - 微信文章
   - 公众号文章
@@ -35,8 +35,10 @@ triggers:
 ## 定位
 
 当用户分享外部内容时，自动遵循 **raw → compiled** 双步入库：
-- **raw** → 保存完整原文到 `macraw/`
+- **raw** → 保存完整原文到 `macraw/`（macraw 本身即 raw 层，**不嵌套 `raw/` 子目录**）
 - **compiled** → 精炼摘要到对应的 wiki 板块
+
+> ⚠️ **macraw 目录规则（2026-07-05 确立）**：macraw 本身就是 raw 层。新增内容直接写入 `macraw/{分类}/` 对应子目录（如 `macraw/finance/daily-digest/`、`macraw/finance/ai-computing/`），**禁止写入 `macraw/finance/raw/` 或任何含 `raw/` 子目录的路径**。旧存文件（`macraw/finance/raw/` 下 ~2115 文件）保留不动，新旧划断。
 
 **与同类 skill 的分工：**
 - `daily-reading-note`：豆瓣读书笔记专用（Perplexity 搜索 → macraw/reading → macwiki/reading）
@@ -47,13 +49,13 @@ triggers:
 
 | 内容类型 | 路由 |
 |---------|------|
-| **市场日报 / TMT日报** | 走本 skill → `macraw/{标识}-{date}` raw → `finance/每日信息汇总/{date}` compiled |
+| **市场日报 / TMT日报** | 走本 skill → `macraw/finance/daily-digest/{标识}-{date}` raw → `finance/每日信息汇总/{date}` compiled |
 | **AI/技术/方法论文章** | 走本 skill → `macraw/ai/{slug}` raw → `ai/AI技术与模型/` 或对应板块 compiled |
 | **A股个股研报/调研纪要** | `news-data-ingest`（入库 `news_data`）+ 玄武更新对应个股 wiki（若需深度沉淀） |
 | **知识星球附件** | `zsxq-attachment-ingestion`（自动 pipeline） |
 | **读书笔记** | `daily-reading-note`（豆瓣+Perplexity） |
 | **群聊汇总/散户情绪** | 派玄武编译到 `macwiki/finance/compiled/散户情绪/`。**触发关键词**：标题或正文含「群聊围观记录」「群聊精华」「散户情绪」「情绪观察」「看多看空」「分歧」「灵魂标的」。**排除条件**：来源为券商研报/官方公众号/财经媒体 → 不走散户情绪，走对应专业分类。详见下方「散户情绪分类规则」|
-| **行业/产业分析文章**（算力/半导体/新能源等产业链深度） | 走本 skill → `macraw/{前缀}-{标识}-{date}` raw → **双路由 compiled**：① 所属行业板块页 + ② `finance/每日信息汇总/{date}` 追加章节 |
+| **行业/产业分析文章**（算力/半导体/新能源等产业链深度） | 走本 skill → `macraw/finance/{板块目录}/{前缀}-{标识}-{date}` raw → **双路由 compiled**：① 所属行业板块页 + ② `finance/每日信息汇总/{date}` 追加章节 |
 
 ## 散户情绪分类规则（2026-07-05 新增）
 
@@ -130,6 +132,16 @@ triggers:
 - 如果没有重复 → 继续 Step 3
 
 ### Step 3: 保存 raw 到 macraw
+
+**macraw 路径规则（2026-07-05 确立）：**
+- macraw 本身即 raw 层，**禁止写入含 `raw/` 子目录的路径**
+- 新增文件直接按分类写入对应子目录，如：
+  - `macraw/finance/daily-digest/{标识}-{date}`（日报类）
+  - `macraw/finance/ai-computing/{标识}-{date}`（算力/技术类）
+  - `macraw/finance/market-hotspots/{标识}-{date}`（市场热点）
+  - `macraw/ai/{slug}`（非金融的 AI/技术文章）
+  - `macraw/reading/{slug}`（读书笔记）
+- **旧存 `macraw/finance/raw/` 下文件保留不动，新旧划断**
 
 **slug 前缀规范：**
 | 来源 | 前缀 | 示例 |
@@ -279,7 +291,7 @@ tags: [标签1, 标签2]
 7. **delegate_task 路径陷阱**：用 `delegate_task` 派工编译时，子代理可能写入 `~/macwiki/` 而非正确的 `~/.hermes/skills/rainevo/memory/macwiki/`。**预防**：在 context 中显式写全绝对路径
 
 8. **⚠️ gbrain `put_page` 路径嵌套（P0）**：gbrain 的 defaut source 指向 `macwiki/` 目录。使用 `put_page(slug="macraw/...")` 时，DB 记录正确但文件系统落盘在 `macwiki/macraw/...`（嵌套）。使独立 `macraw/` 目录下的文件无法通过 Obsidian 或文件系统访问。**修复**：
-   - 对 raw 内容：改用文件系统直接写入 `~/.hermes/skills/rainevo/memory/macraw/{标识}-{date}.md`
+   - 对 raw 内容：改用文件系统直接写入 `~/.hermes/skills/rainevo/memory/macraw/{分类目录}/{标识}-{date}.md`（**禁止写入含 `raw/` 子目录的路径**）
    - 对 compiled 内容：slug 不要加 `macwiki/` 前缀（直接用 `reading/xxx` 而非 `macwiki/reading/xxx`），因为 gbrain source 已是 macwiki
    - **验证**：`ls ~/.hermes/skills/rainevo/memory/macwiki/macraw/ 2>/dev/null && echo '⚠️ 有非法目录' || echo '✅ 无嵌套'`
 
