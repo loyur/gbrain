@@ -498,6 +498,16 @@ def main(argv: list[str] | None = None) -> int:
 
     concepts = fetch_concept_members(refresh_cache=refresh)
     mapping = build_code_to_themes(concepts)
+
+    # 输出反向映射缓存（供 normalizers.py 路径A使用）
+    state_dir = STATE_DIR
+    state_dir.mkdir(parents=True, exist_ok=True)
+    stock_concept_file = state_dir / "tushare_stock_concept_map.json"
+    serializable = {k: sorted(v) if isinstance(v, set) else v for k, v in mapping.items()}
+    with open(stock_concept_file, 'w', encoding='utf-8') as f:
+        json.dump(serializable, f, ensure_ascii=False)
+    print(f"[INFO] 反向映射已写入 {stock_concept_file} ({len(mapping)} stocks)")
+
     only = set(args.only) if args.only else None
     report = process(mapping, dry_run=not args.apply, only=only)
 

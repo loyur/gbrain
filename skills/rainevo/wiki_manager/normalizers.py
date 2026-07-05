@@ -11,6 +11,110 @@ from .classification import get_classification_rules
 from ._shared import WORKSPACE_ROOT, DomainConfig, infer_category
 from .renderer import _obsidian_link_target, _wiki_relative
 
+# ---------------------------------------------------------------------------
+# tushare 概念路由缓存（路径A：股票代码→概念→板块）
+# ---------------------------------------------------------------------------
+_TUSHARE_SECTOR_MAP: dict[str, str] | None = None
+_TUSHARE_STOCK_CONCEPT_MAP: dict[str, list[str]] | None = None
+
+
+def _load_tushare_sector_map() -> dict[str, str]:
+    """加载概念→板块映射表。返回 {概念名: 板块名}，排除概念不包含。"""
+    global _TUSHARE_SECTOR_MAP
+    if _TUSHARE_SECTOR_MAP is not None:
+        return _TUSHARE_SECTOR_MAP
+    map_path = WORKSPACE_ROOT / "config" / "tushare_concept_sector_map.yaml"
+    if not map_path.exists():
+        _TUSHARE_SECTOR_MAP = {}
+        return _TUSHARE_SECTOR_MAP
+    try:
+        import yaml
+        with open(map_path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except Exception as e:
+        import sys
+        print(f"[WARN] 加载 tushare sector map 失败: {e}", file=sys.stderr)
+        _TUSHARE_SECTOR_MAP = {}
+        return _TUSHARE_SECTOR_MAP
+    result: dict[str, str] = {}
+    for sector, concepts in data.get("classifications", {}).items():
+        if sector == "排除":
+            continue
+        if isinstance(concepts, list):
+            for c in concepts:
+                result[c] = sector
+    _TUSHARE_SECTOR_MAP = result
+    return _TUSHARE_SECTOR_MAP
+
+
+def _load_tushare_stock_concept_map() -> dict[str, list[str]]:
+    """加载股票→概念反向映射。返回 {股票代码: [概念名]}。"""
+    global _TUSHARE_STOCK_CONCEPT_MAP
+    if _TUSHARE_STOCK_CONCEPT_MAP is not None:
+        return _TUSHARE_STOCK_CONCEPT_MAP
+    map_path = WORKSPACE_ROOT / "state" / "rainevo" / "tushare_stock_concept_map.json"
+    if not map_path.exists():
+        _TUSHARE_STOCK_CONCEPT_MAP = {}
+        return _TUSHARE_STOCK_CONCEPT_MAP
+    try:
+        with open(map_path, encoding="utf-8") as f:
+            loaded: dict[str, list[str]] = json.load(f)
+        _TUSHARE_STOCK_CONCEPT_MAP = loaded
+    except Exception as e:
+        import sys
+        print(f"[WARN] 加载 tushare stock-concept map 失败: {e}", file=sys.stderr)
+        _TUSHARE_STOCK_CONCEPT_MAP = {}
+    return _TUSHARE_STOCK_CONCEPT_MAP
+
+
+_STOCK_CODE_RE = re.compile(r"\b(\d{6})\.(?:SZ|SH)\b")
+
+
+def _tushare_concept_route(
+    title: str,
+    body: str,
+) -> tuple[str, str] | None:
+    """
+    路径A：从正文中提取股票代码 → 查 tushare 反向映射 → 概念名 → 板块映射。
+    返回 (category, subcategory) 或 None。
+    优先级高于现有 _finance_concept_candidate()。
+    """
+    sector_map = _load_tushare_sector_map()
+    stock_map = _load_tushare_stock_concept_map()
+    if not sector_map or not stock_map:
+        return None
+
+    # 从正文提取股票代码
+    haystack = f"{title} {body[:3000]}"
+    codes = set(_STOCK_CODE_RE.findall(haystack))
+    if not codes:
+        return None
+
+    # 查反向映射：每个代码→概念名列表→板块
+    sector_votes: dict[str, int] = {}
+    concept_hits: list[str] = []
+    for code in codes:
+        concepts = stock_map.get(code, [])
+        for concept_name in concepts:
+            sector = sector_map.get(concept_name)
+            if sector:
+                sector_votes[sector] = sector_votes.get(sector, 0) + 1
+                concept_hits.append(concept_name)
+
+    if not sector_votes:
+        return None
+
+    # 取票数最多的板块
+    best_sector = max(sector_votes, key=lambda k: sector_votes[k])
+    # 取该板块下命中的第一个概念名作为 subcategory
+    subcategory: str | None = None
+    for cn in concept_hits:
+        if sector_map.get(cn) == best_sector:
+            subcategory = cn
+            break
+
+    return (best_sector, subcategory) if subcategory else None
+
 
 FINANCE_SOURCE_CATEGORY_MAP_FALLBACK = get_classification_rules().finance_source_category_map()
 FINANCE_CATEGORY_ALIASES_FALLBACK = get_classification_rules().finance_category_aliases()
@@ -1301,6 +1405,10 @@ def _finance_concept_candidate(
     config: DomainConfig | None = None,
 ) -> tuple[str, str] | None:
     """Return a conservative Finance category/concept candidate from content."""
+    # 路径A: tushare 反向映射优先
+    tushare_result = _tushare_concept_route(title, body)
+    if tushare_result:
+        return tushare_result
     rules = get_classification_rules()
     categories = set(config.categories) if config is not None else set(rules.domain_categories("finance"))
     strict_categories_in_path = categories.intersection(FINANCE_PATH_STRICT_CATEGORIES).intersection(raw_path.parts)

@@ -460,6 +460,30 @@ def build_concept_candidates(compiled_root: Path, config: dict[str, Any]) -> lis
             target = compiled_root / category / f"{slug_name(str(concept))}.md"
             add_candidate(candidates, str(concept), category, target)
 
+    # tushare 概念来源：从 tushare_concept_sector_map.yaml 读取概念→板块映射，
+    # 若对应编译文件已存在则加入候选（供 cleanup 路由使用）
+    _tushare_sector_map_path = WORKSPACE_ROOT.parent / "config" / "tushare_concept_sector_map.yaml"
+    if _tushare_sector_map_path.exists():
+        try:
+            import yaml
+            with open(_tushare_sector_map_path, encoding="utf-8") as _f:
+                _ts_data = yaml.safe_load(_f)
+            _ts_classifications = _ts_data.get("classifications", {}) if isinstance(_ts_data, dict) else {}
+            for _sector, _concepts in _ts_classifications.items():
+                if _sector == "排除":
+                    continue
+                _sector_norm = normalize_category(str(_sector), aliases)
+                if _sector_norm in NON_TARGET_CATEGORIES or _sector_norm not in DURABLE_TARGET_CATEGORIES:
+                    continue
+                if not isinstance(_concepts, list):
+                    continue
+                for _concept in _concepts:
+                    _target = compiled_root / _sector_norm / f"{slug_name(str(_concept))}.md"
+                    if _target.exists():
+                        add_candidate(candidates, str(_concept), _sector_norm, _target)
+        except Exception:
+            pass  # tushare 映射缺失时不阻塞现有逻辑
+
     category_rules = config.get("category_rules", {}).get("finance", {})
     if isinstance(category_rules, dict):
         for category, keywords in category_rules.items():
