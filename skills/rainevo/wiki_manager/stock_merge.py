@@ -1530,11 +1530,21 @@ def _process_stock_raw_group(
             )
         parts.append("## 最新 raw 来源（完整内容）\n\n" + "\n\n---\n\n".join(recent_entries))
 
-        merged_body = existing_block + "\n\n---\n\n" + "\n\n---\n\n".join(parts)
+        # Full compilation path — inject existing compiled content (fix: existing body missing)
+        if existing_body:
+            existing_for_prompt = existing_body[:8000] if len(existing_body) > 8000 else existing_body
+            merged_body = (
+                "### 已有 compiled 页面内容（必须完整保留，不可丢弃任何 section）\n"
+                f"{existing_for_prompt}\n\n"
+                "### 新增 raw 素材（请整合到上方已有页面中，保留已有内容，追加/更新新信息）\n"
+                + existing_block + "\n\n---\n\n" + "\n\n---\n\n".join(parts)
+            )
+        else:
+            merged_body = existing_block + "\n\n---\n\n" + "\n\n---\n\n".join(parts)
         manual_notes = _manual_notes(existing_body)
 
         prompt = _build_unified_prompt(
-            config.domain, title, resolved_category, merged_body, raw_sources, manual_notes
+            config.domain, title, resolved_category, merged_body, raw_sources, manual_notes, existing_body=existing_body
         )
         raw_stats_key = ",".join(raw_sources)
         generated, provider_used = call_with_fallback(

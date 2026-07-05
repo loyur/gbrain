@@ -97,13 +97,23 @@ def _compile_target_to_shadow(job: TargetJob, *, raw_root: Path, compiled_root: 
     for idx, item in recent_items:
         recent_entries.append("## Raw 来源 S%d: %s\n- 原始标题: %s\n\n%s" % (idx, _wiki_relative(item["raw_path"]), item["title"], item["body"].strip()))
     parts.append("## 最新 raw 来源（完整内容）\n\n" + "\n\n---\n\n".join(recent_entries))
-    merged_body = "\n\n---\n\n".join(parts)
+    # Full compilation path — inject existing compiled content (fix: existing body missing)
+    if existing_body:
+        existing_for_prompt = existing_body[:8000] if len(existing_body) > 8000 else existing_body
+        merged_body = (
+            "### 已有 compiled 页面内容（必须完整保留，不可丢弃任何 section）\n"
+            f"{existing_for_prompt}\n\n"
+            "### 新增 raw 素材（请整合到上方已有页面中，保留已有内容，追加/更新新信息）\n"
+            + "\n\n---\n\n".join(parts)
+        )
+    else:
+        merged_body = "\n\n---\n\n".join(parts)
     raw_sources = [_wiki_relative(item["raw_path"]) for item in loaded_files]
     if job.target_kind == "stock" and job.stock_code:
         title = f"{job.stock_name} ({job.stock_code})" if job.stock_name else job.stock_code
     else:
         title = job.target_title
-    prompt = _build_unified_prompt(config.domain, title, job.target_category, merged_body, raw_sources, manual_notes)
+    prompt = _build_unified_prompt(config.domain, title, job.target_category, merged_body, raw_sources, manual_notes, existing_body=existing_body)
     raw_stats_key = ",".join(raw_sources)
     generated, provider_used = call_with_fallback(prompt, max_tokens=8000, system_context=system_context, raw_path=raw_stats_key)
     attempts = fallback_stats.records_for_path(raw_stats_key)
