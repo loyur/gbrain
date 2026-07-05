@@ -67,6 +67,60 @@ def _load_tushare_stock_concept_map() -> dict[str, list[str]]:
     return _TUSHARE_STOCK_CONCEPT_MAP
 
 
+_TUSHARE_LONG_CONCEPTS: list[str] | None = None
+_TUSHARE_LONG_CONCEPT_MAP: dict[str, str] | None = None  # concept_name -> sector
+
+# 路径B排除的泛词（短且在新闻中频繁出现的词/短语）
+_GENERIC_WORDS = frozenset({
+    "昨日涨停", "今日涨停", "连续涨停", "涨停板",
+    "ST板块", "*ST", "风险警示",
+    "昨曾涨停", "曾涨停",
+})
+
+
+def _load_tushare_long_concepts() -> tuple[list[str], dict[str, str] | None]:
+    """加载 ≥5 字非泛词概念名列表及其板块映射（路径B用）"""
+    global _TUSHARE_LONG_CONCEPTS, _TUSHARE_LONG_CONCEPT_MAP
+    if _TUSHARE_LONG_CONCEPTS is not None:
+        return _TUSHARE_LONG_CONCEPTS, _TUSHARE_LONG_CONCEPT_MAP
+    sector_map = _load_tushare_sector_map()
+    if not sector_map:
+        _TUSHARE_LONG_CONCEPTS = []
+        _TUSHARE_LONG_CONCEPT_MAP = {}
+        return _TUSHARE_LONG_CONCEPTS, _TUSHARE_LONG_CONCEPT_MAP
+    long_concepts = []
+    concept_to_sector = {}
+    for name, sector in sector_map.items():
+        if sector == "排除":
+            continue
+        if name in _GENERIC_WORDS:
+            continue
+        if len(name) >= 5:
+            long_concepts.append(name)
+            concept_to_sector[name] = sector
+    # 按名称长度降序排列（长概念优先匹配，减少子串冲突）
+    _TUSHARE_LONG_CONCEPTS = sorted(long_concepts, key=len, reverse=True)
+    _TUSHARE_LONG_CONCEPT_MAP = concept_to_sector
+    return _TUSHARE_LONG_CONCEPTS, _TUSHARE_LONG_CONCEPT_MAP
+
+
+def _tushare_concept_text_match(title: str, body: str) -> tuple[str, str] | None:
+    """路径B: 受限正文匹配 — 仅 ≥5 字非泛词概念名。
+
+    在 title + body[:800] 中查找 tushare 概念名子串匹配。
+    作为路径A的弱信号补充，不独立决策。
+    """
+    long_concepts, concept_to_sector = _load_tushare_long_concepts()
+    if not long_concepts or concept_to_sector is None:
+        return None
+    haystack = f"{title} {body[:800]}".lower()
+    for name in long_concepts:
+        if name.lower() in haystack:
+            sector = concept_to_sector[name]
+            return (str(sector), name)
+    return None
+
+
 _STOCK_CODE_RE = re.compile(r"\b(\d{6})\.(?:SZ|SH)\b")
 
 
@@ -1409,6 +1463,10 @@ def _finance_concept_candidate(
     tushare_result = _tushare_concept_route(title, body)
     if tushare_result:
         return tushare_result
+    # 路径B: 受限正文匹配（仅≥5字非泛词概念）
+    text_match_result = _tushare_concept_text_match(title, body)
+    if text_match_result:
+        return text_match_result
     rules = get_classification_rules()
     categories = set(config.categories) if config is not None else set(rules.domain_categories("finance"))
     strict_categories_in_path = categories.intersection(FINANCE_PATH_STRICT_CATEGORIES).intersection(raw_path.parts)

@@ -608,6 +608,12 @@ def _process_raw_file(
                 subcats = get_classification_rules().finance_subcategories()
                 for cat_subcats in subcats.values():
                     allowed_concepts.extend(cat_subcats)
+                # 路径C: 注入 tushare 概念名作为 LLM 可选标签
+                from .normalizers import _load_tushare_sector_map
+                _tushare_map = _load_tushare_sector_map()
+                for concept_name, sector in _tushare_map.items():
+                    if sector != "排除" and concept_name not in allowed_concepts:
+                        allowed_concepts.append(concept_name)
             try:
                 llm_route_result = llm_route_raw(
                     raw_path=raw_path,
