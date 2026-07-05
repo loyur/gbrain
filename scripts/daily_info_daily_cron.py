@@ -365,7 +365,7 @@ def main() -> int:
                     "topic",
                     *dry,
                 ],
-                1800,
+                2400,  # was 1800; evening batch with 67 items / 9 shards + reduce needs headroom
             )
             results.append(compile_result)
             ok = compile_result["ok"]

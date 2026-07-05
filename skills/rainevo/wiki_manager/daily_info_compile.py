@@ -970,6 +970,10 @@ def reduce_final_batches(
     # API key HTTP 401, observed 2026-06-15/16). Previously this was a single
     # hardcoded model with no fallback, so one provider auth failure aborted the
     # entire compile (rc=1, empty content).
+    #
+    # timeout=180: default 90s per call × 5 retries × 2 fallback models can
+    # blow past the cron wrapper's compile timeout.  180s per single call is
+    # generous enough for 8K-token outputs while bounding worst-case wall time.
     result = ""
     for _reduce_model in ("zai/glm-5-turbo", "deepseek/deepseek-v4-flash"):
         result = call_llm_str(
@@ -977,6 +981,7 @@ def reduce_final_batches(
             system_prompt=_load_system_prompt(),
             max_tokens=8192,
             model=_reduce_model,
+            timeout=180,
         )
         if result.strip():
             break
@@ -1192,27 +1197,14 @@ def main_batched(args: argparse.Namespace) -> int:
         page_path = page_root / f"{target_date}.md"
         final_page = preserve_append_sections(page_path, final_page)
 
-        # ── Structure audit before writing ────────────────────────────────
-        # Run _run_structure_audit to catch template drift before persisting.
-        # Audit no longer blocks the write — all severities (including blocking)
-        # degrade to a warning and the page is still written, so a transient
-        # audit failure can never prevent the day's output from landing.
-        if not args.dry_run:
-            try:
-                audit_result = _run_structure_audit(target_date, final_page)
-                if not audit_result.get("ok") or not audit_result.get("pass"):
-                    severity = audit_result.get("severity", "none")
-                    print(
-                        f"[daily_info_compile] AUDIT WARNING (severity={severity}): "
-                        f"continuing despite audit issues",
-                        file=sys.stderr,
-                    )
-            except Exception as audit_exc:
-                print(
-                    f"[daily_info_compile] AUDIT ERROR: structure audit failed with "
-                    f"exception ({audit_exc}) — continuing (degraded)",
-                    file=sys.stderr,
-                )
+        # ── Structure audit is handled by the cron wrapper ──────────────
+        # The cron wrapper (daily_info_daily_cron.py L396) independently calls
+        # _run_structure_audit AFTER this compile subprocess exits.  Running
+        # the audit *inside* the compile subprocess is redundant and was the
+        # root cause of rc=124 timeouts: the 2-model fallback audit chain adds
+        # up to 2 × 120s × 5 retries = 1200s, which together with shard
+        # compilation + reduce exceeds the cron wrapper's 1800s timeout.
+        # Removed: the old L1195-1215 block that called _run_structure_audit here.
 
         # ── Empty-content protection ──────────────────────────────────────
         # Don't overwrite a substantial existing page with near-empty output
