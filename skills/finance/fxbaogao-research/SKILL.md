@@ -179,6 +179,10 @@ fxbaogao 爬虫写入 `news_data` 后，经 `postcrawl_refine.py` 的 `route_cat
 - `position_operation_log.py` 用的是 `quantity, operation_time, recommendation_snapshot_id`（过时）
 - **写入入口仅 `record_trade.py`**，不要依赖 `ensure_schema()` 判断列名
 
+## 入库统计查询
+
+如需查询 fxbaogao 最近 N 天的入库量/日均，参见 `references/ingestion-stats-check.md`。
+
 ## 陷阱
 
 - **paragraph 的 keyword 不能传空字符串**——会触发 300011 auth 错误，与 key 无关

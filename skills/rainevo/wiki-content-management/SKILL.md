@@ -492,6 +492,106 @@ When intentionally changing behavior (e.g., relaxing exit code checks), the auto
 
 4. **批量操作**：确认全部 raw 存在后，删除 compiled 文件 → 清理 compiled manifest → 触发全量 compile
 
+## _resolve_category 路由优先链（关键架构知识）
+
+`_resolve_category()`（`normalizers.py:1098`）是编译管线将 raw 文件映射到 compiled 分类的核心函数。它的优先链如下，**前序命中会短路后续步骤**：
+
+```
+1. CLI --category 参数                    → 直接归一化返回
+2. frontmatter category 字段             → 归一化后返回（或 pending）
+3. _finance_raw_parent_category():        ← 此步读取 source_category_map
+   a) source_special 检查（如 stock tokens）
+   b) source_category_map 显式映射        ← ⚡ 强映射，命中即返回
+   c) config.categories 直接命中         ← 目录名恰好是合法 category
+   d) category_aliases 别名解析
+4. concept_candidate（正文概念关键词匹配）  ← 概念弱匹配
+5. infer_category (keyword rules)         ← 基于正文关键词的兜底分类
+6. FINANCE_PENDING_CATEGORY ("__pending__") ← 不落盘、不报错
+```
+
+### ⚠️ source_category_map 是强映射，绕过 infer_category
+
+这是最常被误解的点。当 `_finance_raw_parent_category()` 在 `source_category_map` 中命中一个 raw 父目录名时，返回的 category 在 `_resolve_category()` 后续流程中有特殊处理（`normalizers.py:1154-1177`）：
+
+```python
+parent_category = _finance_raw_parent_category(...)  # 从 source_category_map 命中
+if parent_category:
+    if parent_category in FINANCE_PATH_STRICT_CATEGORIES:  # {"交易规则","系统运维"}
+        return parent_category                            # → 直接返回，无进一步路由
+    parent_is_concept_category = bool(finance_subcategories().get(parent_category))
+    if parent_subcategory or not parent_is_concept_category:
+        return parent_category  # ← 非概念板块（如 每日信息汇总）直接返回，跳过 infer_category
+```
+
+**关键行为**：当 `parent_category` 不是概念板块（没有 `concept_wikis` 子分类）时，`_resolve_category()` **立即返回**，不会调用 `infer_category()` 做基于内容的关键词匹配。这意味着：
+- **raw 文件被 source_category_map 命中后，其内容完全不参与分类决策**
+- 正文中的个股代码、行业关键词等完全被忽略
+- 这与其他分类字段（frontmatter、concept_candidate、infer_category）不同——那些在特定条件下可以被后续步骤覆盖
+
+**诊断方式** — 判断一个 raw 目录是否正在被强映射劫持：
+```python
+from skills.rainevo.wiki_manager.classification import get_classification_rules
+rules = get_classification_rules()
+mapped = rules.finance_source_category_map()
+print(mapped)  # 显示所有 source_category_map 条目
+# 如果目标 raw 目录名在此字典中 → 所有该目录的文件被强映射
+```
+
+### 修复模式：让特定来源走 LLM 内容分类而非硬路由
+
+当需要让某类来源（如知识星球）的 raw 文件按实际内容分类（个股分析→个股分析/，宏观研究→宏观研究/，而非全部塞到每日信息汇总），需同时修改两处：
+
+| 层面 | 操作 | 文件 |
+|------|------|------|
+| **编译侧**（分类决策） | 从 `source_category_map` 移除该来源的硬映射 | `config/wiki_classification.yaml` |
+| **采集侧**（raw 写入路径） | 确保 raw 文件不被写入其他有映射的目录 | `scripts/postcrawl_refine.py` |
+
+**两处必须同时检查**。只改编译侧的话，如果 raw 文件已经在一个有映射的目录下（如 `每日信息汇总/`，因 `每日信息汇总: "每日信息汇总"` 映射存在），仍会被强映射回该分类。
+
+**验证方法**：对目标 raw 文件手动计算分类，确认 `_resolve_category` 走到 `infer_category` 分支：
+```python
+# 在 wiki_manager 目录下运行
+from pathlib import Path
+from skills.rainevo.wiki_manager.normalizers import _resolve_category, _finance_raw_parent_category
+from skills.rainevo.wiki_manager.compiler import DomainConfig
+raw_path = Path("macraw/finance/raw/知识星球/sample.md")
+raw_root = Path("macraw/finance/raw")
+title = "..."  # 从 frontmatter 读取
+body = "..."   # 从正文读取
+parent = _finance_raw_parent_category(raw_path, raw_root, title, body, config)
+print(f"parent_category={parent}")  # 应为 ""（如果映射已被移除）
+if not parent:
+    print("→ 走 infer_category 分支（基于内容分类）✅")
+else:
+    print(f"→ 被强映射到 {parent}（source_category_map 仍命中）⚠️")
+```
+
+### ◇ 每日信息汇总目录污染审计（2026-07-05 实战：172 文件，92.4% 违规）
+
+`每日信息汇总/` 目录被 wiki_manager 管道错误 dump 了 159 个 raw 源文件（知识星球/韭研公社/发现报告等）。这些文件的 frontmatter `category` 已正确标记为 `散户情绪`/其他分类，但物理目录仍在 `每日信息汇总/`。这是**管道路由缺陷**——编译后文件未按 raw 的 category 路由到正确目录。
+
+**快速诊断：**
+```bash
+cd "$MACWIKI/finance/每日信息汇总"
+for f in *.md; do
+  cat=$(head -5 "$f" | grep 'category:' | sed 's/.*category:\s*//' | sed 's/"//g')
+  echo "$f | category=$cat"
+done | grep -v 'category=每日信息汇总' | wc -l
+# 输出>0 → 目录被污染
+```
+
+**文件分型映射（2026-07-05 实战）：**
+
+| 类型 | 文件名特征 | 建议路由 |
+|------|-----------|---------|
+| 个股分析/推荐 | 含股票名+代码+「建议关注」等 | `个股分析/` |
+| 券商研报 | 含券商名（中信/华泰/招商） | `个股分析/` |
+| 发现报告 | 前缀 `发现报告(XXX证券)-` | `个股分析/` 或 `宏观研究/` |
+| 散户情绪 | frontmatter `category: 散户情绪` | `散户情绪/` |
+| 新闻快讯 | 单条新闻 | `散户情绪/` 或 `每日简报/` |
+
+**详细操作步骤、根因分析和预防措施：** 见 `references/daily-info-directory-contamination-audit.md`。
+
 macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`、`rainevo/`），由坚果云同步。**不要对 finance/ compiled 页面执行 `git add + commit`**——git 会拒绝。变更通过坚果云实时生效。
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
@@ -706,6 +806,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **Cron `no_agent` log empty for wiki compile** — actual output goes to `logs/wiki_compile_router_cron.log`, not the per-job `no_agent` log file
 - **review_gate flags intentional behavior changes as regression** — document rationale and override when verified correct
 - **`compile_config.py` dataclass default 与 `_shared.py` fallback 必须一致** — quality gate 默认模式在两处定义：`compile_config.py:123` 的 dataclass 默认和 `_shared.py:get_quality_gate_mode()` 的 fallback。历史上曾不一致（dataclass 是 `"hard"` 但 fallback 是 `"shadow"`），commit `8eb42f63` + `eb57f71` 已统一为 `"hard"`。切换 gate 模式时**必须同时检查两处** + `_shared.py` 的 docstring，避免再次漂移。
+- **⚠️ macraw 目录迁移 ≠ macwiki 自动同步 — 双 vault 并行不继承** — macraw 和 macwiki 是 `memory/` 下的同级并行目录。迁移 macraw 的目录名/文件名（如 `finance/个股分析/` → `finance/stock-analysis/`）**不会自动影响 macwiki**。macwiki 的目录名由 `wiki_classification.yaml` + `index.md` 定义，不继承 macraw。要同步 macwiki 需要独立迁移方案：同时改 yaml + index.md + compiled 目录 + prompts/ overlay 文件名 + 替换文件内路径引用 + 验证。详见 `references/macraw-macwiki-vault-architecture.md`。实战教训（2026-07-05）：迁完 macraw 36,000 文件后发现 macwiki 仍有 34 个中文目录、9,852 个中文 wikilink、955 个断裂链接。
 - **`compile` command cannot target specific stocks** — it scans ALL raw files in the domain (~7 min for 5000+ finance raws), then compiles only those needing recompilation. `--limit` truncates after scan, not before. To force recompile specific stocks: delete their compiled files + clear compiled state entries, then run full `compile`.
 - **🚨 `notify-review` contract drift** — `maintenance.py:notify_review()` outputs `path`, `updated`, `stale_days` but consumers read non-existent `title` and `days_since_review` fields, silently outputting `?`. Diagnosis: check consumer's JSON key expectation vs `maintenance.py:308-314` output dict keys. Fix: either add `title` to `notify_review()` output (extract from frontmatter or filename), or update the consumer to use `path` + derive title from filename. 2026-07-04 audit confirmed the drift was live for 3+ days unnoticed.
 - **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
@@ -751,6 +852,9 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   2. Pause the cron job: `cronjob action=pause job_id=<wiki-compile-all-tiers>`  
   3. Resume cron only after manual compile is fully done  
   Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops, (c) 9+ hour runs that never complete.
+- **⚠️ source_category_map 强映射绕过 infer_category（2026-07-05 发现根因）** — `_finance_raw_parent_category()` 在 `source_category_map` 中命中 raw 父目录时，`_resolve_category()` 对于非概念板块**直接返回 mapped category，跳过 infer_category**（`normalizers.py:1168`）。这意味着 raw 文件的内容（个股代码、行业关键词）对分类决策完全无影响。2026-07-05 修复：`知识星球: "每日信息汇总"` 从 `source_category_map` 移除，让知识星球走 LLM 内容分类。诊断：`_finance_raw_parent_category` 返回非空字符串且目标不是概念板块时 → 强映射生效。详见本章「_resolve_category 路由优先链」一节和 `references/source-category-map-routing-deep-dive.md`。
+- **⚠️ 编译侧 + 采集侧双路由** — `_resolve_category()`（编译侧）和 `scripts/postcrawl_refine.py`（采集侧，`ROUTING_MATRIX` 第 54-65 行）是两个独立的路由决策点。采集侧决定 raw 文件写入哪个 raw 目录，编译侧决定 raw 文件编译到哪个 compiled 分类。两者可能冲突：`postcrawl_refine.py` 将 zsxq 兜底路由到 `每日信息汇总/` raw 目录后，编译侧即使移除了 `知识星球` 映射，仍可能因 `每日信息汇总: "每日信息汇总"` 映射将文件强映射回每日信息汇总。排障时**必须同时检查两处**，不能只看一边。
+- **⚠️ wiki_manager 管道将 raw 源文件 dump 到 `每日信息汇总/` 编译目录（2026-07-05 发现）** — 上述强映射机制导致 frontmatter `category: 散户情绪` 的编译产物被写入 `每日信息汇总/` 而非对应分类目录。2026-07-05 审计发现 159/172 文件违规。诊断：扫描 category vs 目录名一致性（见上方「◇ 每日信息汇总目录污染审计」）。预防：编译路由时增加断言——如果 raw 的 `category` 不是 `每日信息汇总`，产物不写入 `每日信息汇总/`；同时 `每日信息汇总/` 只接受 `YYYY-MM-DD.md` 命名格式。详见 `references/daily-info-directory-contamination-audit.md`。
 - **delegate_task 做编译会超时** — `delegate_task` 默认 600s 超时，而 `wiki_manager compile` 扫描 5000+ raws 就需要 ~7 分钟。派青龙/玄武做编译任务时，要么用 `background=true` + `notify_on_complete` 走异步模式，要么依赖 cron 管线自动编译。不要派同步 `delegate_task` 执行全量编译——必然超时。如果编译进度已由 cron 覆盖，不应手动派编译任务浪费 token。  
 - **库存编译不自动重编** — V3 模板上线后，存量 compiled 页面（69% 仍为旧格式）不会自动刷新。管线只对"新 raw 进来"触发增量编译。批量重编存量页的方式：  
   (A) 删 old compiled + 清 compiled_state → 跑全量 `compile`。2849 个股 ≈ 24h 连续编译

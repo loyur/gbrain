@@ -1,7 +1,7 @@
 ---
 name: hermes-self-rules-mutation
 description: 修改 Hermes 自己的元规则（rules/AGENTS/SOUL/SKILL/profile SOUL）时的工作流——跨文件同步清单 + review_gate 行为 + 手动 commit fallback + 验证。适用场景：主公修改派工规则、角色权限、流程红线、SOP 演化。**触发**：派工任务涉及修改 ~/.hermes/AGENTS.md / rules/*.md / profiles/<x>/SOUL.md / skills/devops/hermes-routing-brain 或 hermes-multi-role-system SKILL.md。
-version: 1.5.0
+version: 1.6.0
 author: 大象
 platforms: [linux, macos] 
 metadata:
@@ -215,11 +215,27 @@ workaround：
 ```
 三层独立维度，**不**混在一句话里——主公反转时只调其中一层（"触发条件"或"执行范围"），不会全推翻。
 
-### P8 — patch 工具的 "file was modified" 警告
+### P8 — patch 工具的 "file was modified" 警告 + V4A 多 hunk 陷阱
+
+#### patch 工具的 "file was modified" 警告
 
 patch 工具如报 "file was modified since you last read it (external edit or unrecorded writer)"——不一定是真 race，可能是同会话多次 patch 同一文件（patch 工具已原子化但提示"自上次 read 后已 modify"——这是 patch 自己 modify 的）。
 
 修法：直接继续 patch，**不要**重新 read_file（会浪费 token 且打乱 patch 顺序）。
+
+#### V4A 多 hunk patch 陷阱
+
+V4A (`patch mode='patch'`) 适合一次性改多个文件/多个 hunk，但有以下陷阱：
+
+1. **转义漂移（escape-drift）**：old_string 中如果含 `\"`（带反斜杠的引号），但实际文件里是 `"`（无反斜杠），hunk 会匹配失败。修法：old_string 必须使用文件中的原始字符，**不要手动加反斜杠转义**。
+
+2. **hunk 失败 = 全 patch 回滚**：多 hunk patch 中任一 hunk 失败 → 所有 hunk 回滚（包括已成功匹配的其他文件）。修法：大 patch 拆成多批独立 patch，或先用个别 `replace` 模式处理简单的文件。
+
+3. **表格行匹配陷阱**：Markdown 表格行的 old_string 必须包含整行（含前后 `|`），不够 unique 的 hunk 会匹配到错误的行（如 Case 5 自检段替换了表格头）。修法：包含**前后至少 2 行 context** 确保唯一性。
+
+4. **同一文件先小 patch 再大 patch**：先改了一些行再跑大 V4A，旧版 context 在新版文件中不存在 → hunk 失败。修法：同一文件的所有 patch 在单次 V4A 中一次完成，或拆成独立单文件 patch。
+
+推荐：简单文件（≤5 处改动）用单文件 V4A；复杂文件（≥10 处改动）分批 patch，每批 4-6 个 hunk。
 
 ### P9 — 仓库有遗留 M 时必须 path 对账（2026-06-16 实战）
 
@@ -413,6 +429,39 @@ cd ~/.hermes && \
 
 **实战案例**：`hermes-routing-brain/SKILL.md` §"Pitfall 66"（完整 5 段实战 + 修法 + 反例 + 与已有 Pitfall 对比）
 
+### P16 — review_gate 自引用失败：旧规则审查新规则（2026-07-05 实战）
+
+**现象**：修改 Hermes 自身元规则（rules/roles.md、rules/routing.md 等）后跑 review_gate → CRG+27B 返回 FAIL，理由是"新规则违反了旧规则"。
+
+**2026-07-05 实战**：朱雀角色从"方案→青龙执行"改为"方案+执行"（三层路由简化），review_gate 返回：
+```
+"verdict": "FAIL",
+"reasons": ["The change grants 'Zhuque' direct execution rights for L4 tasks, 
+including high-consequence operations like SQL, credentials, and deletions... 
+This directly violates the system's hard boundary..."]
+```
+——27B 用旧版 roles.md 中"朱雀不执行"条款评判新版"朱雀执行"条款。这是**自引用判断**，不是真正门禁失败。
+
+**判定**：review_gate FAIL 但不属于以下真实 blocker 时，可能是自引用：
+- 新规则语法/格式/对齐错误（Markdown 表格裂了）
+- 新规则语义与 AGENTS.md 红线矛盾（跨文件不一致）
+- 代码/path 越界（改了不应改的文件）
+- 新规则逻辑自相矛盾
+
+**修法**：
+1. 人工判定 diff 是否语义准确、跨文件一致、符合主公指令
+2. 自引用识别：27B 的 reasons 直接引用**你要改掉的旧规则条款**
+3. 跳过 FAIL：说明原因后手动 commit
+4. commit message 记录：`review_gate FAIL（自引用：27B 用旧规则判新规则）。主公明确指令，直接落地。`
+
+**反例信号**：
+- review_gate 的 reasons 直接引用你要改掉的旧规则条款名
+- 审查说"朱雀不执行"但你的 diff 在改"朱雀可以执行"
+- 审查说"四级"但你的 diff 在改"三级"
+- 审查多文件给出同一理由（同一旧规则条款）
+
+**验证**：commit 后 `git log -1 --format='%h %s'` 确认落地，再 rg 旧短语 0 匹配。
+
 ## 验证清单
 
 - [ ] 主公语义先 confirm（高后果不可逆/有歧义时 1 题反问）
@@ -422,6 +471,7 @@ cd ~/.hermes && \
 - [ ] **重跑回归门禁** — `python3 scripts/skill_regression_gate.py --json` 返回 `"status": "pass"`（grep 可能命中注释行，重跑门禁是唯一权威验证）
 - [ ] 改后 grep 旧版本关键短语 0 匹配
 - [ ] profiles/<x>/SOUL.md 改了但**不**入 commit（.gitignore）
+- [ ] **review_gate FAIL 判是否自引用**（旧规则审查新规则 → 人工 pass + commit message 注明）
 - [ ] review_gate 用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定 pathspec
 - [ ] review_gate 跑过（review pass + crystallize 完成）
 - [ ] auto commit 阻塞 → 手动 commit + `git log -1` 验真

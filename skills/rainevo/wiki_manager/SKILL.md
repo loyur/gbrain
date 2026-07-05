@@ -9,7 +9,38 @@ tags: [wiki, compilation, finance, rainevo]
 `skills/rainevo/wiki_manager` is the Wiki compilation and health module for Rainevo.
 Wiki maintenance and compilation are also documented in the project `README.md`.
 
-## 双 Vault 定位（2026-06-23 主公明确）
+## 双 Vault 定位（2026-06-23 主公明确）＋ 同步保护（2026-07-05 实战）
+
+### ⚠️ Pitfall — macraw 迁移 ≠ macwiki 自动同步
+
+**现象**：macraw 全部迁移为英文 slug（Phase 1-5+F, 35,856 文件）后，macwiki 检查发现：34 个中文目录名 + 3,705 个中文文件名 + 9,852 个中文 wikilink + 955 个断裂 wikilink。macwiki 完全未同步。
+
+**根因**：macraw 和 macwiki 是并行但独立的双 vault：
+- macraw = 原始素材目录（文件来自爬虫/采集）
+- macwiki = LLM 编译产物（从 macraw 经编译流水线生成）
+
+macraw 的文件名/目录名变更**不自动传播**到 macwiki。macwiki 是编译流水线写入的独立文件系统。
+
+**正确做法**（macraw 迁移后）：
+1. 对 macwiki 执行独立检查（7 项：中文文件名/目录名/wikilink/旧路径引用/总文件数/index完整性/断裂链接）
+2. 选择方案：(a) **重新编译** macwiki（从已迁移的 macraw 重新生成）或 (b) **手动迁移** macwiki 目录名+文件名+wikilink替换
+3. reading/ 模块不经过编译流水线，需单独处理
+
+**详见** `file-structure-migration` skill 的 `references/dual-vault-migration-sync-2026-07-05.md`。
+
+### ⚠️ Pitfall — 编译/巡检前检查双 vault 目录结构是否一致
+
+编译脚本扫描 macraw 路径（`raw_dir.rglob("*.md")`）并写入 macwiki。如果 macraw 目录名已改但 macwiki 未同步，编译脚本可能找不到预期目标路径而失败。
+
+**preflight check**（编译/巡检前必跑）：
+
+```bash
+echo "=== macraw ai/ 目录 ==="
+find ~/.hermes/skills/rainevo/memory/macraw/ai -type d -maxdepth 1 | sort
+echo "=== macwiki ai/ 目录 ==="
+find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
+# 如果 macraw 已英文名但 macwiki 仍中文 = 不同步
+```
 
 ### ⚠️ Pitfall — 分类规则改动必须通过 index 一致性门禁（2026-06-24）
 
@@ -25,7 +56,7 @@ Wiki maintenance and compilation are also documented in the project `README.md`.
 
 详见 `wiki-content-management` skill 的 `references/classification-alignment-gate.md`。
 
-## 双 Vault 定位（2026-06-23 主公明确）
+## 双 Vault 定位（2026-06-23 主公明确）＋ 同步保护
 
 知识库采用双 vault 模型，物理位置均在 `skills/rainevo/memory/`：
 
@@ -566,13 +597,43 @@ grep -rn '\[\[.*\]\]' {ai,finance}/ --include='*.md' ! -name 'index.md' | \
 
 # 5.2 检查每一条是否存在
 while IFS= read -r link; do
-  # 去除锚点（# 后面的子标题部分）
   target=$(echo "$link" | cut -d'#' -f1)
-  # 去除 / 后缀（目录链接）
   target=$(echo "$target" | sed 's|/$||')
-  # 检查 .md 文件是否存在
   if [ ! -f "$MACWIKI/$target.md" ] && [ ! -d "$MACWIKI/$target" ]; then
     echo "❌ BROKEN: [[$link]]"
+  fi
+done < /tmp/all_wikilinks.txt
+```
+
+### ⚠️ Pitfall — "Broken wikilink" 原始计数几乎全是假阳性
+
+**现象**：grep 直接统计的断裂数字（如 747、4034）可能 **99%+ 是假阳性**。
+
+**根因**：macwiki 中的"断裂链接"来自 3 种不同来源，仅第 3 层是真断裂：
+
+| 层 | 来源 | 性质 | 示例 |
+|----|------|------|------|
+| L1 | index.md 简写引用 | **假阳性**—文件在下级子目录存在 | `[[000001.SZ-平安银行]]` 实际在 `finance/个股分析/` 下 |
+| L2 | cross_references 概念标签 | **假阳性**—标签数据误放引用字段 | `5G`、`新能源汽车`、`半导体` |
+| L3 | 时间戳 slug / 真正缺失文件 | **真断裂**—需编译或删除 | `20260630_160101-知识星球-...` |
+
+**正确做法**：不要直接报告 grep 结果。先用 `references/wikilink-integrity-decomposition.md` 的三层分析法分解，再报告真正断裂的数量。
+
+**分解脚本片段**：
+```python
+broken = []  # grep 结果
+actual_missing = []
+for ref in broken:
+    found = False
+    for prefix in ['', 'finance/个股分析/', 'finance/港股/', 'finance/北交所/', 'finance/美股和其他/']:
+        if os.path.isfile(f'./{prefix}{ref}.md'):
+            found = True
+            break
+    if not found:
+        actual_missing.append(ref)
+```
+
+**反例（2026-07-05）**：原始计数从 4034 经三层分解最终仅 ~15 个真正断裂。99.6% 假阳性。
   fi
 done < /tmp/all_wikilinks.txt
 ```

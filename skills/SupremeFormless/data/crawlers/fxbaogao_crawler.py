@@ -593,7 +593,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="发现报告爬虫")
-    parser.add_argument("--limit", type=int, default=180, help="最大篇数")
+    parser.add_argument("--limit", type=int, default=300, help="最大篇数")
     parser.add_argument("--dry-run", action="store_true", help="预览不写库")
     parser.add_argument("--date", help="指定日期 YYYY-MM-DD（默认今天）")
     args = parser.parse_args()

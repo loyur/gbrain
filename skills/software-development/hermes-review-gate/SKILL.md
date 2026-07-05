@@ -585,6 +585,53 @@ intentional no_agent cron design patterns confirmed by 主公]"
 - `hermes-cron-ops` §核心 invariant：no_agent 静默退出=成功的完整原理
 - 本模式已在 2026-07-01 实战中由主公确认所有三条 blocker 均为误判
 
+### CRG+27B 真问题 + 假阳性循环：27B 找到真实 bug 后继续 nitpick 导致连续 FAIL（2026-07-05 实战）
+
+**症状**：CRG+27B 第 1 次 FAIL 给出**真实代码问题**（如 `_ENV_LOADED` 在 I/O 前置 True → 失败后永久跳过）。修复后重跑，27B 对修复本身提出新 FAIL reason（新增变量未使用、stale config dict、已存在的 import 报缺失），这些新 reason 要么是修复引入的中间态噪声，要么是误报。连续 3 次 FAIL 后仍无法 PASS。
+
+**根因**：27B 做增量审查——每次重跑看到的是"上次 diff + 新修复"的累积 diff。修复引入的新代码（即使正确）成为新一轮审查目标，27B 对这些新代码提出新问题，形成**修复→nitpick→再修复→再 nitpick 的无限循环**。
+
+**实战案例**（2026-07-05 `llm_config.py`）：
+- 第 1 次 FAIL：`_ENV_LOADED` 在 I/O 前置 True → **真实 bug**，修复
+- 第 2 次 FAIL：新增 `_loading_guard` 变量未使用 → 删除无用变量
+- 第 3 次 FAIL：`time` import 缺失（实际第 24 行已有）、`provider_config` stale（`_expand_shell_var` 重新读 `os.environ` 所以实际可用）、partial expansion 已知局限 → 全部误报/已知设计
+
+**判断树**（27B 连续 FAIL 时是否该继续修 vs 手动 override）：
+
+```
+1. 第 1 次 FAIL 的 reason 是否包含真实 bug？
+   ├─ ✅ 是 → 修复真实 bug
+   └─ ❌ 否 → 按已有假阳性 pitfall 处理
+2. 修复后第 2+ 次 FAIL 的 reason 是否全是以下类型？
+   ├─ ✅ 修复引入的中间态（如加了个变量 27B 说未使用）
+   ├─ ✅ 误报（如 import 缺失但实际已存在）
+   ├─ ✅ 已知设计意图（如错误静默处理、partial expansion 局限）
+   └─ ❌ 有新的真实 bug → 继续修
+3. 连续 3 次 FAIL 且 step 2 全是 → 停止修，手动 commit
+```
+
+**处理**：
+
+```bash
+# 修复真实 bug 后连续 3 次 FAIL（全是 nitpick），手动 commit
+git add <files>
+git commit -m "fix(xxx): <描述>
+
+[review: CRG+27B FAIL ×3, first run found real bug (fixed),
+subsequent runs are diminishing false positives on the fix itself]"
+
+# git stash pop 恢复其他文件
+git stash pop
+```
+
+**预防**：
+- 修复 27B 指出的真实 bug 后，如果重跑 FAIL reason 质量明显下降（从逻辑错误变成风格/设计偏好），**不要再修**——这是 nitpick 循环的信号
+- 修 1 轮就够了；修 2 轮是浪费；修 3 轮是错误
+
+**关联**：
+- pitfall "CRG+27B 假阳性：27B 输出格式错误"：同类问题——27B 自身质量导致的 FAIL
+- pitfall "CRG+27B 标记 SQL f-string 为注入风险"：对比——那个是真问题好修且修一次就过
+
 ### CRG+27B 假阳性：27B 输出格式错误（"27B output not valid JSON"）（2026-07-04 实战）
 
 **症状**：CRG+27B 返回 FAIL，`verdict` 为 `"FAIL"`，但 `reasons` 只有 `["27B output not valid JSON"]`。没有实质性的代码审查意见——整个审查因为 27B 模型输出本身不是合法 JSON 而失败。

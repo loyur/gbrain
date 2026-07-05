@@ -190,7 +190,7 @@ about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> 
 
 **D. 非财经技术/AI 文章**
 - 按上方 macraw→macwiki 表格路由
-- 例 Browser Harness → `ai/ai技术与模型/`
+- 例 Browser Harness → `ai/AI技术与模型/`
 
 > reading 域合法分类仅：`个人成长`、`人文历史`、`商业管理`、`投资理财`、`科技前沿`、`跨分类随机`、`archive`。技术/科技文章默认归 `科技前沿`，无 `articles` 分类。
 - 编译为 `type: compiled`，domain 对应
@@ -351,7 +351,7 @@ up 100 bad pages is enormous.
 - **Bulk processing without sample test.** Test on 3-5 items first. Fix quality issues in the approach, not via one-off patches.
 - **Paraphrasing the user's original thinking.** The user's exact language IS the insight. Capture verbatim phrasing for ideas, theses, and frameworks.
 - **Stock wiki: 默认新建而不是更新已有页面。** 入库个股调研纪要/分析前，必须先用 `search` 或 `query` 确认该个股（按代码+名称）是否已有 wiki 页。有则更新其 compiled_truth（追加新信息到对应章节），无则新建。新建 slug 必须符合 `{代码}.{市场}-{中文名}` 格式（如 `002600.sz-领益智造`），不得用英文名/拼音（如 `002600.sz-lingyi-zhizao`）。——主公 2026-06-29 纠正
-- **macraw slug 含中文路径失败：** `macraw/` 层级的 slug 含中文有时会触发 `addTag failed` 导致页面创建失败。macraw slug 优先用英文/拼音 + 日期（如 `lingyi-zhizao-call-20260628`），避免纯中文字段。macwiki 层级（`ai/ai技术与模型/` `finance/个股分析/` ）中文可正常工作。——2026-06-29 Session Pitfall
+- **macraw slug 含中文路径失败：** `macraw/` 层级的 slug 含中文有时会触发 `addTag failed` 导致页面创建失败。macraw slug 优先用英文/拼音 + 日期（如 `lingyi-zhizao-call-20260628`），避免纯中文字段。macwiki 层级（`ai/AI技术与模型/` `finance/个股分析/` ）中文可正常工作。——2026-06-29 Session Pitfall
 - **财经研报/群聊总结 不要走 `news_data` 入库。** 这类内容知识沉淀价值 > 事实归档价值，走 macraw→macwiki 路线编译到 `finance/每日信息汇总/`。——参见 `news-data-ingest` skill 的「不适用」小节
 
 ## Output Format

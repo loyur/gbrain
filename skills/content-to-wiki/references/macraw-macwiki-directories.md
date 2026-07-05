@@ -30,7 +30,7 @@
 |----------|----------|------|
 | 每日信息汇总 | `finance/每日信息汇总/2026-06-29` | 每日市场/行业信息聚合 |
 | 个股分析 | `finance/个股分析/002475.sz-立讯精密` | 个股深度分析 |
-| AI技术 | `ai/ai技术与模型/browser-harness-浏览器自动化框架` | AI/技术类 |
+| AI技术 | `ai/AI技术与模型/browser-harness-浏览器自动化框架` | AI/技术类 |
 | 读书笔记 | `macwiki/reading/人文历史/reading-perplexity-{slug}-{date}` | 读书笔记编译版 |
 | 散户情绪 | `finance/compiled/散户情绪/` | 群聊围观/情绪观察 |
 
