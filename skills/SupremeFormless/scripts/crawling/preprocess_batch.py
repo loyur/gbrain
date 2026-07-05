@@ -245,7 +245,7 @@ def write_preprocess_result(item: NewsItem) -> bool:
             cur.execute(
                 """
                 UPDATE news_data
-                SET extended_fields = extended_fields || %s::jsonb
+                SET extended_fields = coalesce(extended_fields, '{}'::jsonb) || %s::jsonb
                 WHERE msg_id = %s
                   AND extended_fields->>'llm_preprocess' IS NULL
                 """,
