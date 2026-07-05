@@ -416,10 +416,24 @@ def run_batch(
                     stats["success"] += 1
                     logger.info("  ✓ processed %s", msg_id)
                 else:
-                    # Already processed by another run (race), count as skip
-                    _mark_success(queue_conn, msg_id)
-                    stats["skipped"] += 1
-                    logger.info("  - skipped %s (already in DB)", msg_id)
+                    # write_preprocess_result 返回 False 有两种情况：
+                    #   1. llm_result 为空（_preprocess_news_item 返回 success=True 但
+                    #      没产出 llm_preprocess 结果）→ 真失败，标 failed，否则 queue 永久
+                    #      误标 success 会让这条再也被拉不到（PG 仍 IS NULL 但 queue 说 success）
+                    #   2. 真 race（另一进程刚写完，rowcount=0）→ 标 success 合理。
+                    #      但 llm_result 非空说明本进程算出了结果，只是被别人抢先，仍算处理完。
+                    llm_result = item.extra.get("llm_preprocess")
+                    if llm_result:
+                        # 本进程有结果但 UPDATE 0 行（被别人抢先），当 success
+                        _mark_success(queue_conn, msg_id)
+                        stats["success"] += 1
+                        logger.info("  ✓ processed %s (race, already written)", msg_id)
+                    else:
+                        # success=True 但 llm_preprocess 为空 → 假成功，标 failed 让其可重试
+                        _mark_failed(queue_conn, msg_id, "preprocess success but empty llm_preprocess")
+                        stats["failed"] += 1
+                        stats["errors"].append({"msg_id": msg_id, "error": "empty llm_preprocess despite success"})
+                        logger.warning("  ✗ false-success %s: empty llm_preprocess", msg_id)
             else:
                 _mark_failed(queue_conn, msg_id, error)
                 stats["failed"] += 1
