@@ -234,7 +234,7 @@ def _fetch_report_list_cli(
     """
     seen: dict[int, dict[str, Any]] = {}  # reportId -> report
     window_start_ts, window_end_ts = _cst_window_ts(window_days)
-    time_arg = f"last{window_days}days"
+    time_arg = str(window_days)
     logger.info("CST 窗口: %s ~ %s (window_days=%d)", 
                 datetime.fromtimestamp(window_start_ts, CST).strftime("%Y-%m-%d %H:%M"),
                 datetime.fromtimestamp(window_end_ts, CST).strftime("%Y-%m-%d %H:%M"),
