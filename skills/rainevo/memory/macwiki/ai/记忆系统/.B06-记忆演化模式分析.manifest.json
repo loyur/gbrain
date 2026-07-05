@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/B06-记忆演化模式分析.md",
+  "raw_files": [
+    "macraw/ai/memory-system/B06-记忆演化模式分析.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/B06-记忆演化模式分析.md": "7432b06c5cc33379adbb8d065845885db26651f52c6bd9b30c5e715d18b5f3d8"
+  },
+  "last_compiled_at": "2026-06-30T05:13:03+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "4ab5ac2e10bf05e381009a789072be3096cf6c087a8f152881819b1798aa5f3b"
+}

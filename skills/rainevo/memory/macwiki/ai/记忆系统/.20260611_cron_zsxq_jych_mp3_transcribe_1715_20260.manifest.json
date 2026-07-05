@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/20260611_cron_zsxq_jych_mp3_transcribe_1715_20260.md",
+  "raw_files": [
+    "macraw/ai/hermes-session/2026-06-11/20260611_cron_zsxq_jych_mp3_transcribe_1715_20260.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/hermes-session/2026-06-11/20260611_cron_zsxq_jych_mp3_transcribe_1715_20260.md": "47fedf570fd20c686fb47c8641af20547856e3d20f187b30f5bbe52bf944001e"
+  },
+  "last_compiled_at": "2026-07-04T11:09:05+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "48456a480eae02413fef50397b5b99a947c79266a490830c0d8cb2badc49a1c7"
+}

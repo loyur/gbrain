@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-wolong-role-config.md",
+  "raw_files": [
+    "macraw/ai/knowledge-wolong-role-config.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-wolong-role-config.md": "f0dc56d50aa833a215a2326828f62f5643e0c69a4edc4196a491b809c3ea49b7"
+  },
+  "last_compiled_at": "2026-06-30T03:55:09+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "629895e0b8b5d4761f7000413122714bced09f777a2cb12e3c6ccdc4dd7e9ced"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/E02-记忆分层写入规则.md",
+  "raw_files": [
+    "macraw/ai/memory-system/E02-记忆分层写入规则.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/E02-记忆分层写入规则.md": "7b9802b84516d0537875a61647a9ced64ccb9e1993b21328b0142ee1934f8d95"
+  },
+  "last_compiled_at": "2026-06-30T05:13:17+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "7f4f00b0d6183b80a0e3c5e2793d61b53e00b6c58fface35f491a48f75b7b843"
+}

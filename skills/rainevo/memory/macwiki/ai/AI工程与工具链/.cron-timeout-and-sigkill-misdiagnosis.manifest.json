@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/cron-timeout-and-sigkill-misdiagnosis.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/cron-timeout-and-sigkill-misdiagnosis.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/cron-timeout-and-sigkill-misdiagnosis.md": "a139866074e442de854884b5bed578a318b04202f52d627144880647749e0414"
+  },
+  "last_compiled_at": "2026-06-30T05:09:30+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "c6d82ff9c38f96fe4574d54ba773bb46cfb07b211433373f30a698ad81706396"
+}

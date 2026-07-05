@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-e03-wiki编译工作流.md",
+  "raw_files": [
+    "macraw/ai/knowledge-e03-wiki编译工作流.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-e03-wiki编译工作流.md": "30b6f4e9e0a6475c25cce6d2ae955f8cb32501308696eb99e22c546bd90f9c12"
+  },
+  "last_compiled_at": "2026-06-30T03:51:20+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "153fb9afd257af98f3662425ddf3451269dd07b4e775d4fd2eab33bd39f9ddb5"
+}

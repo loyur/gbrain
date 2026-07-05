@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/wiki-recall-and-promotion-design.md",
+  "raw_files": [
+    "macraw/ai/memory-system/wiki-recall-and-promotion-design.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/wiki-recall-and-promotion-design.md": "51b1016f7a0776c6880b50cd845a9f3cd53a8b5a307b5b1093cd8176392ba4d9"
+  },
+  "last_compiled_at": "2026-06-30T05:21:50+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "4502d9ba77a2fa5bc2b320bba873b7345ff8c7070f8562178f5512fc7f51d79e"
+}

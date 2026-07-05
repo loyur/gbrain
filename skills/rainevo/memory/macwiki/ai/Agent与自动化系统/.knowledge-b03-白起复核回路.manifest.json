@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/knowledge-b03-白起复核回路.md",
+  "raw_files": [
+    "macraw/ai/knowledge-b03-白起复核回路.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-b03-白起复核回路.md": "e8f69181f6525ee0fbe1e1dcb3a65fc7d12f8c7f256efca2f4ab1424cbf656a9"
+  },
+  "last_compiled_at": "2026-06-30T03:58:23+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "77197c83ecc71e08121628432332baa2595f215608f3fedea50727a8b38d5ce2"
+}

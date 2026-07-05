@@ -1,0 +1,12 @@
+{
+  "target_path": "finance/散户情绪/wechat-inbound-20260703-mp.weixin.qq.com-s-3txQfFhYqU6.md",
+  "raw_files": [
+    "macraw/finance/retail-sentiment/wechat-inbound-20260703-mp.weixin.qq.com-s-3txQfFhYqU6.md"
+  ],
+  "raw_hashes": {
+    "macraw/finance/retail-sentiment/wechat-inbound-20260703-mp.weixin.qq.com-s-3txQfFhYqU6.md": "4a0bd3c4809d7c5702f1185b29c89bab4d20035cca41598e349e3cdd154ee2bc"
+  },
+  "last_compiled_at": "2026-07-05T05:21:29+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "df94f51d3b801e7e9616d5ef6eaf95b1c50dc1d16d83dbd41f25c8fc0e30adab"
+}

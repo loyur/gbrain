@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/A05-模型配置与选型.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/A05-模型配置与选型.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/A05-模型配置与选型.md": "e420857a8f244a2f9883336224b4ad866e276411149faed34877ee40e02da51c"
+  },
+  "last_compiled_at": "2026-06-30T05:07:26+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "039574dc1fbeaad3ad7f41b62685efac2d0ffc54a71156ae1624f29a808aa446"
+}

@@ -1,0 +1,13 @@
+{
+  "target_path": "ai/AI技术与模型/conclusion-2026-07-01-auto-review-gate.md",
+  "raw_files": [
+    "review_gate",
+    "auto_crystallize"
+  ],
+  "raw_hashes": {
+    "macraw/ai/learnings/conclusion-2026-07-01-auto-review-gate.md": "b1e9fb7b9319c52db241f4d2380f045170fe0ae6c4ff70d1464ed02307c3c001"
+  },
+  "last_compiled_at": "2026-07-05T09:14:46+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "3a40dd6e0cf165f7cfcc897ddf14862dc067e9ab1961a6274236d674f2591769"
+}

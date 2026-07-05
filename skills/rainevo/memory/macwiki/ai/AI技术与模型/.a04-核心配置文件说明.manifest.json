@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/a04-核心配置文件说明.md",
+  "raw_files": [
+    "macraw/ai/a04-核心配置文件说明.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/a04-核心配置文件说明.md": "cc85ace9cfc137bd6de90f1bacf41d6626aac88b47c941b3b239e6ad81d5b663"
+  },
+  "last_compiled_at": "2026-06-28T09:53:45+00:00",
+  "llm_provider": "xunfei",
+  "compiled_body_hash": "cdf5019bf70842d330aaf425b34b017b1e45c8d0b53711b654472dbffe4b7d69"
+}

@@ -1,0 +1,13 @@
+{
+  "target_path": "ai/Agent与自动化系统/wiki-ai-consolidated-2026-04-23.md",
+  "raw_files": [
+    "memory/obsidian-export/wiki/macraw/ai/wiki-memevo-2026-04-23.md",
+    "memory/obsidian-export/wiki/macraw/ai/wiki-dxwx-2026-04-23.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/system-architecture/wiki-ai-consolidated-2026-04-23.md": "ff0114b4f69a8786ea221ff5d2355e3cf9a365d6b897e18d869f36a2b65dc6da"
+  },
+  "last_compiled_at": "2026-06-30T05:06:38+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "6eb4a88e67a7a5707f3614d485a1d6b6a1b590fbeb34e79ce5b093b3c54263d2"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-f03-模型配置踩坑记录.md",
+  "raw_files": [
+    "macraw/ai/knowledge-f03-模型配置踩坑记录.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-f03-模型配置踩坑记录.md": "8dcf04cc22c867f3ee0f9f50d8ccab42e6bc397a251748cf0ae2789253d7c80a"
+  },
+  "last_compiled_at": "2026-06-30T03:53:03+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "678bc28620fdf8c23ebe0412887f13232cf7ebbfdee97136c502eb5f39e50aca"
+}

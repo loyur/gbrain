@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-ai-wiki-content-plan.md",
+  "raw_files": [
+    "macraw/ai/knowledge-ai-wiki-content-plan.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-ai-wiki-content-plan.md": "97dc5624c02aefedde9272e64a50d77640d93ca1742e1b4df53d28351db7c59e"
+  },
+  "last_compiled_at": "2026-06-29T14:21:51+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "a7044a0ab66363bf31916fad7e171e77e4973f100d7e2bb7727981dc89af5b28"
+}

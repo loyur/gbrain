@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/多智能体交易框架.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/多智能体交易框架.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/多智能体交易框架.md": "2ff8231a98bd9b73d7574247181449a088d6fb0fea6d8f6b4cbb7b0bc8ccba14"
+  },
+  "last_compiled_at": "2026-06-30T05:10:24+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "09365eb30f255c8ec2206ae490c3f2ba45f84fb2ab124cad403ca44974dcb677"
+}

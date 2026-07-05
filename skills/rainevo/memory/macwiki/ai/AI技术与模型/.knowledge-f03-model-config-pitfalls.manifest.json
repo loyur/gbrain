@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-f03-model-config-pitfalls.md",
+  "raw_files": [
+    "macraw/ai/knowledge-f03-model-config-pitfalls.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-f03-model-config-pitfalls.md": "f8e0f9f4d81384201f6ecd8530e6a2133ee19ec5da6b211fe8e806b848a1e79b"
+  },
+  "last_compiled_at": "2026-06-30T03:52:28+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "ef3c69b988ae63e7470249f73e6d35c38e8f96cb5d121030bc12fddc55f61729"
+}

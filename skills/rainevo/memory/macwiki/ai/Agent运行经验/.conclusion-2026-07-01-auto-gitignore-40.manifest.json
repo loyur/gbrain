@@ -1,0 +1,13 @@
+{
+  "target_path": "ai/Agent运行经验/conclusion-2026-07-01-auto-gitignore-40.md",
+  "raw_files": [
+    "review_gate",
+    "auto_crystallize"
+  ],
+  "raw_hashes": {
+    "macraw/ai/learnings/conclusion-2026-07-01-auto-gitignore-40.md": "2a146758ec90720d5773f39f8ee44df7d8f214e846e0835208bcd6d8a0556508"
+  },
+  "last_compiled_at": "2026-07-01T05:21:02+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "39b790d223aa665095f3556906d554cd77463560f45e480227efa8f9b4d2059a"
+}

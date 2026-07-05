@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/A04-核心配置文件说明.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/A04-核心配置文件说明.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/A04-核心配置文件说明.md": "d9a65d864ea29dc956166b74b750972aa7af1df8fb537aa0cb85e00b058678d1"
+  },
+  "last_compiled_at": "2026-06-30T05:07:17+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "b5a61cc850a676f0c3bee729107b7e95771cc45533125921b687fd704afd2aec"
+}

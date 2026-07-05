@@ -1,0 +1,12 @@
+{
+  "target_path": "finance/宏观研究/券商研报.md",
+  "raw_files": [
+    "macraw/finance/macro-research/20260701_204019-东方财富研报-26H1净利润超预期维持买进的投资建议-125327.md"
+  ],
+  "raw_hashes": {
+    "macraw/finance/macro-research/20260701_204019-东方财富研报-26H1净利润超预期维持买进的投资建议-125327.md": "c185ed2efe4f53922615ce8c0315b02062af218d37db79ea2bc643e18303742d"
+  },
+  "last_compiled_at": "2026-07-05T05:35:48+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "bc37aa7df9d3bb0e9331211ed2656805152f59939148f3bd978db7e700812d56"
+}

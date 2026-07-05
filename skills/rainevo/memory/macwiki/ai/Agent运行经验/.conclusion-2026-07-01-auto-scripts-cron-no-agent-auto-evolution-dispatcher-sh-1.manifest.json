@@ -1,0 +1,13 @@
+{
+  "target_path": "ai/Agent运行经验/conclusion-2026-07-01-auto-scripts-cron-no-agent-auto-evolution-dispatcher-sh-1.md",
+  "raw_files": [
+    "review_gate",
+    "auto_crystallize"
+  ],
+  "raw_hashes": {
+    "macraw/ai/learnings/conclusion-2026-07-01-auto-scripts-cron-no-agent-auto-evolution-dispatcher-sh-1.md": "ca39e2ed0d104b9f6a1c7e5e39151e1722ca958e3452c589ee14d7e10a617428"
+  },
+  "last_compiled_at": "2026-07-01T05:22:06+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "21f69b9f5c5570d069eb9954130e86063b0ff916fd74c524d4f3d611efa6d3e3"
+}

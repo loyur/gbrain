@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-d03-session管理与子agent.md",
+  "raw_files": [
+    "macraw/ai/knowledge-d03-session管理与子agent.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-d03-session管理与子agent.md": "743cf57e886dc8ea33e56ce0174a331192b8bc7a0857a5aaaa44230347185542"
+  },
+  "last_compiled_at": "2026-06-30T03:53:03+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "29c3b0f52348ed714c6fef87a52845b32ce4029a5f97743f6f6417e345f7a6c0"
+}

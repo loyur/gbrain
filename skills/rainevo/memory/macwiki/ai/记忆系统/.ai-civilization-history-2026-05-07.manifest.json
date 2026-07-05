@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/ai-civilization-history-2026-05-07.md",
+  "raw_files": [
+    "macraw/ai/memory-system/ai-civilization-history-2026-05-07.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/ai-civilization-history-2026-05-07.md": "3bc8d27f9b6f97a221f4387d2936ec2bc5f63fd25c737fe4958f0ea6b14a5529"
+  },
+  "last_compiled_at": "2026-06-30T05:15:26+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "c2825e282026463f284db97568103ab433a24f0b8423dd3b2c65361079e57b30"
+}

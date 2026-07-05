@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/E04-记忆操作流程指南.md",
+  "raw_files": [
+    "macraw/ai/memory-system/E04-记忆操作流程指南.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/E04-记忆操作流程指南.md": "7b712b496df0d672bd4bf74cee228296e75d92795ae5b40133cda53a6402295a"
+  },
+  "last_compiled_at": "2026-06-30T05:13:35+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "385428cfaeff82517176d1ad194acba47ad60fc0c71a8b66e4571a1759e9f7b1"
+}

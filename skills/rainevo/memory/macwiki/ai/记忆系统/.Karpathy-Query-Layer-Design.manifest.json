@@ -1,0 +1,15 @@
+{
+  "target_path": "ai/记忆系统/Karpathy-Query-Layer-Design.md",
+  "raw_files": [
+    "karpathy:llm-wiki-methodology",
+    "memevo:SKILL.md",
+    "wiki:finance/index.md",
+    "wiki:ai/index.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/Karpathy-Query-Layer-Design.md": "527611adaf613abfeacc460e4066788c1fe4dde7d9381a3397166737694cdc99"
+  },
+  "last_compiled_at": "2026-06-30T05:13:46+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "1d2aaa1d5a07ea7719dc21b6f24151ed2da7ecbe0144cc236da784f064b866ed"
+}

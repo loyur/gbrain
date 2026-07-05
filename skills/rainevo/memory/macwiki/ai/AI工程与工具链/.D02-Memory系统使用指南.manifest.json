@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/D02-Memory系统使用指南.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/D02-Memory系统使用指南.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/D02-Memory系统使用指南.md": "1a876faec488775321869c7c0804ac845410d954d6b43222ea434744d5a2299f"
+  },
+  "last_compiled_at": "2026-06-30T05:07:49+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "bdc4267f5d4a09a67641babc7d3cd2685e1b3e5ef0266e81e0418bee7546dfd0"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/模型配置变更记录.md",
+  "raw_files": [
+    "macraw/ai/system-architecture/模型配置变更记录.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/system-architecture/模型配置变更记录.md": "fc4525929107a8a10d8322cad7b6faf3cf0ad21bdd199667de7d36658dd03c30"
+  },
+  "last_compiled_at": "2026-06-30T05:06:48+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "8d24bb113748f3dc42b33f5c2698b62e6dcb8f814f50dbfe564d6144279438f1"
+}

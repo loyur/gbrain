@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/排障检查清单.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/排障检查清单.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/排障检查清单.md": "0c8ad1ba33f394f23cd64df21b3203536209a3ce6e47a233cf978936619de79d"
+  },
+  "last_compiled_at": "2026-06-30T05:10:32+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "f0bce08e90a848dbc01a39e4b4bec0b639daf56a8d41639f330e91acdbd64c40"
+}

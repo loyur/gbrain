@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/模型配置演化.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/模型配置演化.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/模型配置演化.md": "717d85e652508218955cb66271ba23421e1683ea2c2673053ddd913862e8bc0b"
+  },
+  "last_compiled_at": "2026-06-30T05:12:16+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "1e2e638842da207c4318e76f3e57a4f9070ed6ac6777dbdd16d265c442ea4755"
+}

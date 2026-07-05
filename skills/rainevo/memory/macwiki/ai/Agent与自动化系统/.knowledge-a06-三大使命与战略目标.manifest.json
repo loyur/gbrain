@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/knowledge-a06-三大使命与战略目标.md",
+  "raw_files": [
+    "macraw/ai/knowledge-a06-三大使命与战略目标.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-a06-三大使命与战略目标.md": "b16fd8126599226f913e887745443a4d181d63fe3231471a2a78d62c7f1bf7d6"
+  },
+  "last_compiled_at": "2026-06-30T03:57:49+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "33f0aa409276e714356c0d03eed15e5c3e1463e5503c32f37039b7d6b171faa6"
+}

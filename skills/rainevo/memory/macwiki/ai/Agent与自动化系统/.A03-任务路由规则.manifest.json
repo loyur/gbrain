@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/A03-任务路由规则.md",
+  "raw_files": [
+    "macraw/ai/system-architecture/A03-任务路由规则.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/system-architecture/A03-任务路由规则.md": "d506d698a60a76571b4843d6e5fbe5239c2b76788555001ca69c47104d8e9554"
+  },
+  "last_compiled_at": "2026-06-30T05:05:35+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "afe12028284b12fa0eea6fb98fb87e9052e84ea4054a9c8b1fd7344589f07339"
+}

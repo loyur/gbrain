@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-d01-openclaw工具链总览.md",
+  "raw_files": [
+    "macraw/ai/knowledge-d01-openclaw工具链总览.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-d01-openclaw工具链总览.md": "d264ba9c0446980d4de8ca859ee657e8b6708877cef1ca7468f0c75fdf02cf13"
+  },
+  "last_compiled_at": "2026-06-30T03:52:29+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "505c6cd16f9a6c39ff943b51457946c8b08c9ec721bb5164536788190f1fd9bb"
+}

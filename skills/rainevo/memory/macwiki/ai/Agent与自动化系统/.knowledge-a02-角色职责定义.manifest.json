@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/knowledge-a02-角色职责定义.md",
+  "raw_files": [
+    "macraw/ai/knowledge-a02-角色职责定义.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-a02-角色职责定义.md": "470d6448e85fba1bcddee8d219baa833631edf52d3d50fba9629d10a7b44db26"
+  },
+  "last_compiled_at": "2026-06-30T03:57:16+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "311b32963b02ed3e3a7a8daed843fbca37a473982194e8b09884c788e1007a26"
+}

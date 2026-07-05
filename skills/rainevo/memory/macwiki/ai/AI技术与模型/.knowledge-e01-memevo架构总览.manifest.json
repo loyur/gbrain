@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-e01-memevo架构总览.md",
+  "raw_files": [
+    "macraw/ai/knowledge-e01-memevo架构总览.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-e01-memevo架构总览.md": "bcba27e1c30d91cfe17538c2f382562d2d788fa41bfbe201f37b11f3c05b565a"
+  },
+  "last_compiled_at": "2026-06-30T03:53:36+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "821fcc050414aef3cf17058f14368cc437da7383b33bac617a725e4acdcb38b4"
+}

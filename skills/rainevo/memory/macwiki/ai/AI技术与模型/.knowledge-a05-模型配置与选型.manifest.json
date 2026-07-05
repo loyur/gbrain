@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/knowledge-a05-模型配置与选型.md",
+  "raw_files": [
+    "macraw/ai/knowledge-a05-模型配置与选型.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-a05-模型配置与选型.md": "33eecabcbed4467354d22681eb998e5982fd8490e0ab35345ff6975cff9b06b8"
+  },
+  "last_compiled_at": "2026-06-30T03:34:50+00:00",
+  "llm_provider": "zai",
+  "compiled_body_hash": "8dd99b3a72df61ac0012b36efec72f803bdcfb0f0a8247a744463fb00ab17883"
+}

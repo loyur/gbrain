@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/wiki-emergency-manual-design.md",
+  "raw_files": [
+    "macraw/ai/system-architecture/internal/wiki-emergency-manual-design.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/system-architecture/internal/wiki-emergency-manual-design.md": "1e31b12a77f78e71f0bc0dd425547efd0eef218bd05007e19f2da71188935348"
+  },
+  "last_compiled_at": "2026-06-30T03:56:44+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "29342e06a6aeb59b42256058ce1dda98776b6d8a4abfdb50b8849e2b6d59ba5b"
+}

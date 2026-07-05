@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/E01-Memevo架构总览.md",
+  "raw_files": [
+    "macraw/ai/memory-system/E01-Memevo架构总览.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/E01-Memevo架构总览.md": "37c0d8c8770cc4603c5ca0fd22446b7282f9301ddce6ea603d44c99523e81fea"
+  },
+  "last_compiled_at": "2026-06-30T05:13:10+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "cd069c288c3b245625e7256ef13a428fa2dcc8780d07815e5c2c0f7b6ac5b4ce"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/AI子系统重构.md",
+  "raw_files": [
+    "macraw/ai/system-architecture/AI子系统重构.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/system-architecture/AI子系统重构.md": "5b1aab12c89d7a6f4b3f2d1a8bae10bd9e9d6d7410f52597df091a94b18b57c8"
+  },
+  "last_compiled_at": "2026-06-30T05:06:16+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "24f396b53e3be90da8a7bc074a2c5833cdd9347e5032994784768660eb47bc87"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/D04-Skill调用机制.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/D04-Skill调用机制.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/D04-Skill调用机制.md": "a2acc806ffdf2255eeb7f78f9e69039e8f4a7aa2480e6d6eb278d4b4aa2d6374"
+  },
+  "last_compiled_at": "2026-06-30T05:08:44+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "d0f2955f044e321df1608d69d5e0b2233cdd6fb3d0dcf9c84282a60c5419df0b"
+}

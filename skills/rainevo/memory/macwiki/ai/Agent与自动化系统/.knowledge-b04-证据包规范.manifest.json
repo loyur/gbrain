@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/Agent与自动化系统/knowledge-b04-证据包规范.md",
+  "raw_files": [
+    "macraw/ai/knowledge-b04-证据包规范.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/knowledge-b04-证据包规范.md": "ca0d47f3a8e1c0299d158811c3d742f0958b2797dcecdd2f9870655b160b536a"
+  },
+  "last_compiled_at": "2026-06-30T03:58:55+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "9be1a8a82fb997e6bae6af75aebf87159d96d90d97b8c9ec18d3ae505fdaf4cb"
+}

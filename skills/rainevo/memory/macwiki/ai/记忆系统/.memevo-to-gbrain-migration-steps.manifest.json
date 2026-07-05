@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/记忆系统/memevo-to-gbrain-migration-steps.md",
+  "raw_files": [
+    "macraw/ai/memory-system/memevo-to-gbrain-migration-steps.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/memevo-to-gbrain-migration-steps.md": "1eba05f30d3505ee1edea172c005e7373039c900e08899c09a5c30a90d257352"
+  },
+  "last_compiled_at": "2026-06-30T05:15:52+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "b32209ba5055436a860e49c70c2de15068c4dcc177fc0db10f50dc460a8ab16d"
+}

@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI技术与模型/browser-use-技术研究报告.md",
+  "raw_files": [
+    "macraw/ai/ai-tech-models/browser-use-技术研究报告.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-tech-models/browser-use-技术研究报告.md": "6642c40321820f948569bbcaef57121cac9da9ed226b265b13f021230e8e18fb"
+  },
+  "last_compiled_at": "2026-06-30T03:33:53+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "2b0a259907320992d59bb1c1848d7c0e7c77fb6c3e83c822653922cc4aa1d257"
+}

@@ -1,0 +1,15 @@
+{
+  "target_path": "ai/记忆系统/wiki-memevo-2026-04-23.md",
+  "raw_files": [
+    "skills/memevo/SKILL.md",
+    "scripts/memory_consolidation/fusion_write.py",
+    "scripts/memory_consolidation/fusion_recall.py",
+    "MEMORY.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/memory-system/wiki-memevo-2026-04-23.md": "04f9d5aeafd51e62b3ddaf07414ec0bc9e946a933fe790d33b85f37f78914983"
+  },
+  "last_compiled_at": "2026-06-30T05:21:43+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "533261b0036a2d980aa2030fe893c0f30cf9c617a5369e45ee24761ad70f7fc4"
+}

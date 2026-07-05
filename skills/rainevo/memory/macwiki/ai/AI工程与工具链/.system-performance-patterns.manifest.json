@@ -1,0 +1,12 @@
+{
+  "target_path": "ai/AI工程与工具链/system-performance-patterns.md",
+  "raw_files": [
+    "macraw/ai/ai-engineering-toolchain/system-performance-patterns.md"
+  ],
+  "raw_hashes": {
+    "macraw/ai/ai-engineering-toolchain/system-performance-patterns.md": "7ee85bc9dcc2668bf8b2a358f153c31e51fb275b73d69a354b8c6225713ca4f3"
+  },
+  "last_compiled_at": "2026-06-30T05:10:18+00:00",
+  "llm_provider": "deepseek",
+  "compiled_body_hash": "9bc94028d532f7c3e430185977836205205abf766f4b1f251b910de61f0f5cc1"
+}
