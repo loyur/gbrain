@@ -115,6 +115,10 @@ def enforce_compiled_size(
     strategy: str | None = None,
 ) -> SizeGateResult:
     max_bytes = max_bytes or configured_max_bytes()
+    if not content or not content.strip():
+        existing_size = path.stat().st_size if path.exists() else 0
+        _append_alert({"path": _display_path(path), "action": "reject_empty", "bytes": 0, "existing_bytes": existing_size})
+        return SizeGateResult(path=path, action="reject_empty", ok=False, original_bytes=0, error="empty content rejected")
     original_bytes = byte_len(content)
     strategy = strategy or configured_strategy()
 
