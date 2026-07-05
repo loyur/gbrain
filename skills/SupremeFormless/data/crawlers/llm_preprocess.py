@@ -149,14 +149,16 @@ REMOTE_MODEL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_MODEL",
     os.environ.get("DEEPSEEK_MODEL", ""),
 )
-REMOTE_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_TIMEOUT", "30"))
+REMOTE_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_TIMEOUT", "60"))
+# remote 路径（GLM-5-turbo）独立 max_tokens：复杂 preprocess prompt 的结构化 JSON 输出
+# 可能较长，4000 给足空间。env 可覆盖。注意：全局 MAX_TOKENS(600) 只用于本地 llama。
+REMOTE_MAX_TOKENS = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_MAX_TOKENS", "4000"))
 REMOTE_MAX_RETRIES = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_MAX_RETRIES", "1"))
 REMOTE_CONCURRENCY = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_CONCURRENCY", "3"))
-# GLM-5-turbo 等 reasoning 模型默认会先思考（reasoning_content）再输出 content，
-# 思考过程会消耗 max_tokens 并显著增加延迟（实测单条 10-30s，600 max_tokens 常被
-# reasoning 吃光导致 content 为空）。preprocess 是结构化 JSON 任务，不需要思考，
-# 关闭后：reasoning_tokens=0、响应 <5s、max_tokens=600 充裕。
-# 设 SF_CRAWLER_PREPROCESS_REMOTE_DISABLE_THINKING=0 可关闭此行为。
+# GLM-5-turbo 是 reasoning 模型，默认会先思考（reasoning_content）。preprocess 是结构化
+# JSON 任务不需要思考，关闭后 reasoning_tokens=0、响应更快。即便关闭后也保留充足的
+# REMOTE_MAX_TOKENS(4000) 和 REMOTE_TIMEOUT(60s) 余量，抗长 prompt 和网络抖动。
+# 设 SF_CRAWLER_PREPROCESS_REMOTE_DISABLE_THINKING=0 可重新启用思考。
 REMOTE_DISABLE_THINKING = os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_DISABLE_THINKING", "1").strip().lower() not in {"0", "false", "no"}
 LLAMA_BASE_URL = os.environ.get("SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
 LLAMA_API_KEY = os.environ.get("SF_CRAWLER_PREPROCESS_LLAMA_API_KEY", "local")
@@ -730,7 +732,7 @@ def _call_remote(title: str, content: str, source: str) -> tuple[dict[str, Any] 
         "model": REMOTE_MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0,
-        "max_tokens": MAX_TOKENS,
+        "max_tokens": REMOTE_MAX_TOKENS,
         "response_format": {"type": "json_object"},
     }
     # 关闭 GLM-5-turbo reasoning 模型的思考过程（preprocess 是结构化 JSON 任务，不需要思考）。
