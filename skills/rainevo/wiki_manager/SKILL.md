@@ -1442,6 +1442,21 @@ print('CONTAINS overlay key:', '<key>' in result)
 "
 ```
 
+### 增量编译核心规则：先读再编译（commit 4a52e242）
+
+`normalizers.py:_build_unified_prompt` 新增 `existing_body` 参数（默认 `""`），当非空时注入「先读再编译」核心规则到 LLM prompt：
+
+1. **完整保留已有 section**，不可丢弃任何已有章节或内容
+2. 新 raw 素材追加到对应 section，矛盾信息标注冲突
+3. 已有页面无新素材涉及的内容原样保留
+4. 禁止覆盖式重写——输出必须是「已有内容 + 新增量」的合并结果
+
+**注入位置**：`_safe_substitute` 之后、个股约束注入之前。仅当 `existing_body` 非空时生效，全量编译不受影响。
+
+**调用点**：`batch.py` 的 `_process_raw_file` 传入 `existing_body=existing_body`（第 829 行初始化，第 831 行有条件填充）。
+
+**不改模板文件**——规则直接注入到 prompt 末尾，`prompts/finance.md` / `prompts/ai.md` / `prompts/reading.md` 保持简洁。
+
 ### ⚠️ Pitfall — Compile pipeline only scans `.md` raw files
 
 The compile pipeline (`compiler.py:233`) uses `raw_dir.rglob("*.md")` — it **silently ignores JSON, CSV, and other formats**. If a crawler writes `.json` raw data (e.g. `retail_sentiment_a_share.py` outputs JSON), those files are invisible to the compile system.
