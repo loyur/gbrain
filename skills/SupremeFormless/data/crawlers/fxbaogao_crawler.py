@@ -51,6 +51,8 @@ CONTENT_HASH_UNIQUE_MARKER = "uq_news_data_source_content_hash_active"
 EMPTY_SEARCH_ENABLED = True   # 是否跑空词全局搜索（stage 1）
 
 # 机构轮询（stage 2）：当日活跃核心 + 头部机构补充，共 47 家
+# ⚠️ 定期维护提示：此列表应每季度审查一次，增减机构以保持覆盖面。
+#    可用 --list-orgs 查看当前列表。
 ORG_POLL_NAMES = [
     # 当日活跃核心（22家，6/28实测>0）
     "国泰君安证券", "华泰期货", "东吴证券", "国金证券", "国盛证券",
@@ -67,6 +69,8 @@ ORG_POLL_NAMES = [
 ]
 
 # 关键词补充（stage 3）：全赛道兜底，18 个
+# ⚠️ 定期维护提示：此列表应每季度审查一次，跟随市场热点调整。
+#    可用 --list-keywords 查看当前列表。
 SUPPLEMENT_KEYWORDS = [
     "AI", "半导体", "新能源", "消费", "医药", "金融", "周期", "军工", "机器人",
     "汽车", "传媒", "房地产", "基建", "农业", "有色", "电子", "化工", "机械",
@@ -78,6 +82,13 @@ DETAIL_FALLBACK_KEYWORDS = ["最新", "行业", "投资", "摘要"]
 FXBAOGAO_CLI = os.environ.get("FXBAOGAO_CLI", str(Path.home() / ".local" / "bin" / "fxbaogao"))
 CLI_TIMEOUT = 30  # seconds per subprocess call
 _EM_RE = re.compile(r"</?em>")
+
+
+def _try_pdf_extract(pdf_url: str) -> str:
+    """尝试下载 PDF 并提取文本。当前环境无 PDF 解析依赖，仅记录日志。"""
+    # venv 中未安装 pymupdf/pdfplumber/fitz，无法实际提取 PDF
+    logger.warning("pdf_fallback_unavailable: 缺少 pymupdf/pdfplumber 依赖，无法提取 PDF 文本")
+    return ""
 
 
 def _strip_em_tags(text: str) -> str:
@@ -555,6 +566,28 @@ def run(limit: int = 180, dry_run: bool = False, window_days: int = 1) -> dict[s
         detail_keywords = _select_detail_keywords(report)  # fallback 链保证非空（改动4）
         paragraph_keyword_calls += len(detail_keywords)
         detail = _fetch_detail_cli(doc_id, detail_keywords, search_paragraphs=search_paras)
+
+        # Phase 3 改动1: detail 空结果 retry（间隔 1.5s 重试 1 次）
+        if not detail:
+            logger.info("detail 为空 doc_id=%s，1.5s 后 retry...", doc_id)
+            time.sleep(1.5)
+            detail = _fetch_detail_cli(doc_id, detail_keywords, search_paragraphs=search_paras)
+            if not detail:
+                logger.warning("detail_empty_after_retry doc_id=%s", doc_id)
+            else:
+                logger.info("detail retry 成功 doc_id=%s", doc_id)
+
+        # Phase 3 改动2: PDF fallback（当 detail 仍为空且有 PDF 链接时尝试提取）
+        if not detail and report.get("pdfUrl"):
+            pdf_url = report["pdfUrl"]
+            logger.info("尝试 PDF fallback doc_id=%s url=%s", doc_id, pdf_url)
+            pdf_text = _try_pdf_extract(pdf_url)
+            if pdf_text:
+                detail = {"content": pdf_text, "summary_html": ""}
+                logger.info("PDF fallback 成功 doc_id=%s (%d 字)", doc_id, len(pdf_text))
+            else:
+                logger.warning("PDF fallback 失败 doc_id=%s pdf_fallback_unavailable", doc_id)
+
         details[doc_id] = detail
     logger.info(
         "detail 调用 %d 篇，paragraph 关键词调用 %d 次",
@@ -621,7 +654,18 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="预览不写库")
     parser.add_argument("--date", help="指定日期 YYYY-MM-DD（默认今天）")
     parser.add_argument("--window-days", type=int, default=1, help="回补天数（默认1=最近24h，设3可补抓3天内报告）")
+    parser.add_argument("--list-orgs", action="store_true", help="打印当前机构列表并退出")
+    parser.add_argument("--list-keywords", action="store_true", help="打印当前关键词列表并退出")
     args = parser.parse_args()
+
+    if args.list_orgs:
+        for org in ORG_POLL_NAMES:
+            print(org)
+        return
+    if args.list_keywords:
+        for kw in SUPPLEMENT_KEYWORDS:
+            print(kw)
+        return
 
     result = run(limit=args.limit, dry_run=args.dry_run, window_days=args.window_days)
     print(json.dumps(result, ensure_ascii=False))
