@@ -2,7 +2,6 @@
 """Unified quality CLI for rainevo wiki compilation pipeline.
 
 Usage:
-  python3 skills/rainevo/wiki_manager/quality.py gate --domain ai --threshold 5 --post-check --auto-heal --json
   python3 skills/rainevo/wiki_manager/quality.py check --domain ai --json
   python3 skills/rainevo/wiki_manager/quality.py heal --domain ai --dry-run
   python3 skills/rainevo/wiki_manager/quality.py compiled-audit --domain all --sample-limit 20 --json
@@ -22,7 +21,6 @@ from typing import Any
 SCRIPTS_DIR = Path(__file__).resolve().parent
 
 SUBCOMMANDS = {
-    "gate": "wiki_compile_gate.py",
     "check": "wiki_consistency_check.py",
     "heal": "wiki_heal_watcher.py",
     "templates": "prompt_template_audit.py",

@@ -217,9 +217,6 @@ def main(argv: list[str] | None = None) -> int:
     p_lint = sub.add_parser("lint")
     p_lint.add_argument("--domain", "--wiki", dest="domain", choices=["ai", "finance", "reading", "all"], default="all")
 
-    p_gate = sub.add_parser("gate")
-    p_gate.add_argument("--domain", "--wiki", dest="domain", choices=["ai", "finance", "reading", "all"], default="all")
-
     p_maintain = sub.add_parser("maintain")
     p_maintain.add_argument("--domain", "--wiki", dest="domain", choices=["ai", "finance", "reading", "all"], default="all")
     p_maintain.add_argument("--dry-run", action="store_true")
@@ -354,12 +351,6 @@ def main(argv: list[str] | None = None) -> int:
             extra_args.append("--dry-run")
         extra_args.extend(unknown_args)
         return _run_collect(args.domain, extra_args)
-
-    if args.command == "gate":
-        return _call_python(
-            _wiki_manager_path("wiki_compile_gate.py"),
-            ["--domain", args.domain, *unknown_args],
-        )
 
     if args.command == "quality":
         return _call_python(_wiki_manager_path("quality.py"), [*args.quality_args, *unknown_args])

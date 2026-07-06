@@ -55,7 +55,6 @@ python3 skills/rainevo/wiki_manager/wiki_consistency_check.py --domain all --jso
 | 旧路径 | canonical 路径 |
 |--------|----------------|
 | `skills/rainevo/scripts/wiki_compile.py` | `skills/rainevo/scripts/wiki.py compile` |
-| `skills/rainevo/scripts/wiki_compile_gate.py` | `skills/rainevo/wiki_manager/wiki_compile_gate.py` |
 | `skills/rainevo/scripts/wiki_consistency_check.py` | `skills/rainevo/wiki_manager/wiki_consistency_check.py` |
 | `skills/rainevo/scripts/wiki_heal_watcher.py` | `skills/rainevo/heal/wiki_heal_watcher.py` |
 | `skills/rainevo/wiki_manager/wiki_heal_watcher.py` | `skills/rainevo/heal/wiki_heal_watcher.py` |

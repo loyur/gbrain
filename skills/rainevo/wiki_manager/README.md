@@ -58,9 +58,9 @@ python3 -m skills.rainevo.cli index --domain all --incremental
 |---|---|
 | `collect` | Thin wrapper over the existing domain collectors. Collectors write raw only. |
 | `compile` | Existing raw to compiled compiler with plan/resume support. |
-| `gate` | Thin wrapper over `wiki_compile_gate.py`. |
 | `maintain` | Existing maintenance entry for migration/index upkeep. |
-| `quality` | Thin wrapper over `quality.py gate/check/heal/templates/compiled-audit/patrol/query`. |
+| `quality` | Thin wrapper over `quality.py check/heal/templates/compiled-audit/patrol/query`. |
+| `finance-quality-gate` | Module-owned finance raw quality gate (`finance_quality_gate.py`). |
 | `crossref` | Existing full or incremental cross-reference refresh. |
 | `semantic-crossref` / `crossref-suggest` | Legacy-backed LLM association engine that writes `## 关联知识`; not equivalent to deterministic `crossref`. |
 | `build-index` | Rebuilds compiled wiki category/root indexes. |
@@ -141,7 +141,7 @@ but should not remove the shell path until cron has migrated.
 | Compile | `compiler.py`, `batch.py`, `planner.py`, `compile_config.py`, `stock_merge.py` |
 | State/index | `state_index.py`, `run_report.py`, `indexer.py` |
 | Collection | `base_collector.py`, `collect_*_sources.py`, `collect_finance_wiki_*.py` |
-| Quality/gates | `quality.py`, `wiki_compile_gate.py`, `wiki_consistency_check.py`, `wiki_patrol.py`, `wiki_full_patrol.py` |
+| Quality/gates | `quality.py`, `wiki_consistency_check.py`, `wiki_patrol.py`, `wiki_full_patrol.py` |
 | Maintenance | `maintenance.py`, `cleanup_orphans.py`, `query.py`, `thesis_tracker.py` |
 | Utility migrations | `health_check.py`, `finance_quality_gate.py`, `vault_index.py`, `internal_links.py`, `finance_link_builder.py` |
 | Cross-reference | `crossrefs.py`, compiler incremental refresh hooks; `../scripts/wiki_cross_references.py` stays legacy-backed because it is an LLM write engine. |

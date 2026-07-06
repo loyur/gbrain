@@ -899,8 +899,9 @@ def _compute_macraw_filepath(
         mid = len(filename) // 2
         filename = filename[:90] + "..." + filename[-105:]
 
-    # ⚠️ Phase 2 (2026-07-06): crawler 输出已从 raw/ 重定向到 daily-info/
-    # raw/ 保持 Frozen，不再新增文件
+    # ⚠️ Phase 2 (2026-07-06): postcrawl_refine 输出已从 raw/ 重定向到 daily-info/
+    # 注: raw/ 目录本身仍活跃 — decompose.py / generate_review.py /
+    # retail_sentiment_a_share.py 会继续往 finance/raw/ 写 (历史链路保留)
     subdir_path = macraw_root / "finance" / "daily-info" / subdir
     return subdir_path / filename
 
