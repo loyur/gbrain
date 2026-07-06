@@ -112,6 +112,7 @@ class SourceBatch:
     source_keys: list[str] = field(default_factory=list)
     items: list[dict] = field(default_factory=list)
     shards: list[SourceShard] = field(default_factory=list)
+    truncated: dict | None = None  # {"dropped_shards": N, "dropped_items": M, "source_key": str} or None
 
 
 # ── arg parsing ────────────────────────────────────────────────────────────
@@ -139,7 +140,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Batch grouping policy (default: topic)")
     p.add_argument("--max-shard-items", type=int, default=40)
     p.add_argument("--max-shard-chars", type=int, default=100_000)
-    p.add_argument("--max-batch-shards", type=int, default=8)
+    p.add_argument("--max-batch-shards", type=int, default=20,
+                   help="Max shards per batch before truncation (default 20; raised from 8 after P2 concurrency)")
     p.add_argument("--max-shard-workers", type=int, default=4,
                    help="Max concurrent workers for shard compilation within a batch (default 4)")
     p.add_argument("--fail-on-partial", action="store_true",
@@ -737,13 +739,24 @@ def build_source_batches(
                     input_chars=current_chars,
                 ))
 
-        # Limit shards per batch
+        # Limit shards per batch (data-loss guard: truncation drops the tail)
+        truncated_info = None
         if len(shards) > max_batch_shards:
-            print(f"[daily_info_compile] WARNING: {bname} has {len(shards)} shards, "
-                  f"truncating to {max_batch_shards}", file=sys.stderr)
+            dropped = shards[max_batch_shards:]
+            dropped_items = sum(len(s.items) for s in dropped)
+            first_dropped_key = dropped[0].source_key if dropped else ""
+            print(f"[daily_info_compile] ERROR: {bname} has {len(shards)} shards, "
+                  f"truncating to {max_batch_shards} — DROPPING {len(dropped)} shards / "
+                  f"{dropped_items} items (source_key={first_dropped_key})", file=sys.stderr)
+            truncated_info = {
+                "dropped_shards": len(dropped),
+                "dropped_items": dropped_items,
+                "source_key": first_dropped_key,
+            }
             shards = shards[:max_batch_shards]
 
-        batch = SourceBatch(name=bname, source_keys=bkeys, items=bitems, shards=shards)
+        batch = SourceBatch(name=bname, source_keys=bkeys, items=bitems, shards=shards,
+                            truncated=truncated_info)
         batches.append(batch)
 
     return batches
@@ -1172,6 +1185,7 @@ def main_batched(args: argparse.Namespace) -> int:
             "status": br.get("status"),
             "source_counts": br.get("source_counts", {}),
             "shard_count": len(shard_results),
+            "truncated": batch.truncated,
         }
 
         if br.get("status") in ("partial", "failed"):
