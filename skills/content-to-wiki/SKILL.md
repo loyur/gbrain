@@ -1,7 +1,7 @@
 ---
 name: content-to-wiki
-version: 1.10.0
-description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层）→ macwiki（compiled层）通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
+version: 1.11.0
+description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层，2目录）→ macwiki（compiled层，2方向）通用入库流程。v1.11.0 收敛：macraw 入库只有 daily-info / concept-stock 两个目录；编译方向只有「每日信息汇总」和「概念 wiki / 个股 wiki」两个出口。
 triggers:
   - 微信文章
   - 公众号文章
@@ -43,65 +43,96 @@ triggers:
 - **raw** → 保存完整原文到 `macraw/`（macraw 本身即 raw 层，**不嵌套 `raw/` 子目录**）
 - **compiled** → 精炼摘要到对应的 wiki 板块
 
-> ⚠️ **macraw 目录规则（2026-07-05 确立）**：macraw 本身就是 raw 层。新增内容直接写入 `macraw/{分类}/` 对应子目录（如 `macraw/finance/daily-digest/`、`macraw/finance/ai-computing/`），**禁止写入 `macraw/finance/raw/` 或任何含 `raw/` 子目录的路径**。旧存文件（`macraw/finance/raw/` 下 ~2115 文件）保留不动，新旧划断。
+> ⚠️ **macraw 2 目录规则（2026-07-06 v1.11.0 确立）**：
+> macraw/finance 入库收敛为 **2 个目录**，按**编译目标**分类（不是按内容主题/来源）：
+> - `macraw/finance/daily-info/` — 当日信息流（市场/行业/政策/宏观/散户情绪等综合信息），编译到 `finance/每日信息汇总/{date}`
+> - `macraw/finance/concept-stock/` — 涉及具体概念/板块/个股的深度材料，编译到概念 wiki 或个股 wiki
+>
+> 编译方向**只有两个**（严格 2 出口，不再有 Step 4/4a/4b/4c 多路由）：
+> 1. `daily-info/` → `finance/每日信息汇总/{date}`
+> 2. `concept-stock/` → `finance/{板块}/{概念}.md` 或 `finance/个股分析/{code}-{name}.md`（经 Step 3.5 检测门决定走概念还是个股）
+>
+> **旧目录**（daily-digest/zsxq/stock-analysis/ai-computing/other-news 等 21 个）新旧划断保留，不再新增文件。
 
 **与同类 skill 的分工：**
 - `daily-reading-note`：豆瓣读书笔记专用（Perplexity 搜索 → macraw/reading → macwiki/reading）
 - `news-data-ingest`：A股财经/股票内容入库到 `news_data` 表（雪球/研报等 → DB）
 - `content-to-wiki`：**通用外部内容**（市场日报、TMT日报、公众号文章、网页文章、方法论等 → brain）
 
-## 覆盖范围与管道边界
+## 覆盖范围与管道边界（v1.11.0 — 严格 2 方向编译）
 
-content-to-wiki **覆盖**以下所有 compiled 页面类型（domain=finance 时触发）：
+content-to-wiki **覆盖**以下所有 compiled 页面类型（domain=finance 时触发）。
 
-| compiled 页面类型 | 更新机制 | 触发角色 | 实时性 |
-|------------------|---------|---------|--------|
-| **行业板块页**（如 `finance/AI算力/光模块.md`） | content-to-wiki Step 4 主流程编译 | 大象（实时，入库即编译） | ✅ 实时 |
-| **每日信息汇总**（如 `finance/每日信息汇总/2026-07-06`） | content-to-wiki Step 4a 交叉编译追加 | 大象（实时，评分≥2 触发） | ✅ 实时 |
-| **概念指数 wiki**（如 `finance/AI算力/人工智能.md`） | content-to-wiki Step 4b 交叉编译（新增） | 大象（实时，检测到概念关联时触发） | ✅ 实时 |
-| **个股 wiki**（如 `finance/个股分析/000001.SZ-平安银行.md`） | content-to-wiki **Step 4-stock 主编译**（纯个股分析文章）或 Step 4c 交叉编译（行业文章提及个股） | 大象（实时） | ✅ 实时 |
+**编译方向只有两个**（从 macraw 2 目录出发）：
 
-> **补充机制**：即使 content-to-wiki 未触发 Step 4b/4c，编译管线（玄武 batch.py cron）仍会全量扫描 macraw 并增量编译遗漏的概念/个股页面。Step 4b/4c 是**实时加速通道**，不替代 cron 的兜底。
+| macraw 目录 | 编译方向 | compiled 目标 | 触发条件 |
+|------------|---------|--------------|---------|
+| `macraw/finance/daily-info/` | **方向 A：每日信息汇总** | `finance/每日信息汇总/{date}` | 内容是当日市场/行业/政策/宏观等综合信息流（非聚焦单一概念或个股） |
+| `macraw/finance/concept-stock/` | **方向 B-1：概念 wiki** | `finance/{板块}/{概念名}.md` | Step 3.5 判定非纯个股分析，且内容聚焦特定概念/板块/产业链 |
+| `macraw/finance/concept-stock/` | **方向 B-2：个股 wiki** | `finance/个股分析/{code}-{name}.md` | Step 3.5 判定为纯个股分析文章 |
 
-**数据流关系**（实时联动 + cron 兜底）：
+> 🔴 **v1.11.0 约束**：不再有 Step 4a（交叉编译到每日信息汇总）、Step 4b（概念指数交叉编译）、Step 4c（个股交叉编译）三个附加路由。编译就是 2 选 1：要么进每日信息汇总，要么进概念/个股 wiki。一篇文章**不跨方向**编译。
+
+**数据流关系（v1.11.0 简化）**：
 ```
-content-to-wiki 入库 raw ───→ macraw/finance/...
-                                     │
-                          Step 3.5 个股检测路由门
-                                     │
-                      ┌──────────────┴── 纯个股分析？
+外部内容入库
+     │
+     ▼
+Step 3 判定 macraw 目录（daily-info vs concept-stock）
+     │
+     ├──→ daily-info/ ───→ 方向 A：编译到 finance/每日信息汇总/{date}
+     │
+     └──→ concept-stock/ ───→ Step 3.5 个股检测门
+                                   │
+                      ┌────────────┴── 纯个股分析？
                       │ 是                              │ 否
                       ▼                                 ▼
-              Step 4-stock 个股 wiki        ┌──────────────┬──────────────┬──────────────┐
-              （主编译，替代 4/4a/4b）        ▼              ▼              ▼              ▼
-                                   Step 4 板块页   Step 4a 每日汇总  Step 4b 概念   Step 4c 个股
-                                   （实时编译）     （实时追加）     指数交叉编译    交叉编译
-                                                                   （均实时触发）
-                                     │
-                                     ▼
-                           编译管线 cron 全量扫描（兜底：补充遗漏）
+              方向 B-2：个股 wiki          方向 B-1：概念 wiki
+              finance/个股分析/{code}-{name}   finance/{板块}/{概念}
 ```
 
-**关键约束**（2026-07-06 更新）：
-- content-to-wiki 产出六件事：① raw 入库 ②（行业文章）对应板块页 ③（可选）每日信息汇总追加 ④（可选）概念指数交叉编译 ⑤（可选）个股交叉编译 ⑥（纯个股分析文章）**Step 4-stock 个股 wiki 主编译**
-- Step 4b/4c 仅在 domain=finance 时触发
-- Step 4-stock 仅在 Step 3.5 判定为纯个股分析文章时触发（替代 Step 4/4a/4b）
-- Step 4b/4c/4-stock 遵循**追加而非覆盖**原则（先 get_page 读取已有内容，合并后整体写入）
-- 编译管线 cron 仍是兜底机制——Step 4b/4c/4-stock 的实时加速不替代 batch.py 全量扫描
+**关键约束**（2026-07-06 v1.11.0 更新）：
+- content-to-wiki 产出三件事：① raw 入库到 daily-info 或 concept-stock ② 编译到唯一目标（每日信息汇总 / 概念 wiki / 个股 wiki 三选一） ③ 验证
+- **一篇 raw 只走一个编译方向**——daily-info 的内容不交叉编译到概念/个股 wiki；concept-stock 的内容不交叉编译到每日信息汇总
+- Step 3.5 个股检测门**保留**（v1.10.0 逻辑），仅在 concept-stock 目录内触发，判定走概念 wiki 还是个股 wiki
+- 编译管线 cron 仍是兜底机制——按 macraw_compile_route 表（wiki_classification.yaml）路由
 
-## 路由决策表
+## 路由决策表（v1.11.0 — macraw 2 目录入库判定）
 
-| 内容类型 | 路由 |
-|---------|------|
-| **市场日报 / TMT日报** | 走本 skill → `macraw/finance/daily-digest/{标识}-{date}` raw → `finance/每日信息汇总/{date}` compiled |
+入库第一步是判定 raw 走 `daily-info/` 还是 `concept-stock/`。判定依据是**编译目标**，不是内容主题或来源。
 
-> ⚠️ 个股分析类文章（雪球个人分析、个股深度研报）**走本 skill 但路由特殊**：raw 照常入库 → **Step 3.5 强制判定为纯个股分析** → **Step 4-stock 个股 wiki 主编译**（先 get_page 读取，再追加到 `finance/个股分析/{stock}-{name}`），**不新建行业页，不交叉编译到每日信息汇总**。详见 Step 3.5 和 Step 4-stock。 |
-| **AI/技术/方法论文章** | 走本 skill → `macraw/ai/{slug}` raw → `ai/AI技术与模型/` 或对应板块 compiled |
-| **A股个股研报/调研纪要** | `news-data-ingest`（入库 `news_data`）+ 玄武更新对应个股 wiki（若需深度沉淀） |
-| **知识星球附件** | `zsxq-attachment-ingestion`（自动 pipeline） |
-| **读书笔记** | `daily-reading-note`（豆瓣+Perplexity） |
-| **群聊汇总/散户情绪** | 派玄武编译到 `macwiki/finance/compiled/散户情绪/`。**触发关键词**：标题或正文含「群聊围观记录」「群聊精华」「散户情绪」「情绪观察」「看多看空」「分歧」「灵魂标的」。**排除条件**：来源为券商研报/官方公众号/财经媒体 → 不走散户情绪，走对应专业分类。详见下方「散户情绪分类规则」|
-| **行业/产业分析文章**（算力/半导体/新能源等产业链深度） | 走本 skill → `macraw/finance/{板块目录}/{前缀}-{标识}-{date}` raw → **双路由 compiled**：① 所属行业板块页 + ② `finance/每日信息汇总/{date}` 追加章节 |
+### macraw 目录判定（必读 — Step 3 执行前先判定）
+
+| 内容特征 | macraw 目录 | 编译方向 |
+|---------|-----------|---------|
+| 当日市场综述、TMT日报、大盘盘面、宏观利率/汇率、政策快讯、行业新闻速递、散户情绪/群聊汇总、知识星球当日快讯 | `macraw/finance/daily-info/` | → 每日信息汇总 |
+| 聚焦特定概念板块的产业链深度（算力、光模块、半导体、新能源、机器人等） | `macraw/finance/concept-stock/` | → 概念 wiki |
+| 聚焦 1-3 只特定个股的深度分析（雪球个股专栏、券商个股研报、调研纪要） | `macraw/finance/concept-stock/` | → 个股 wiki（Step 3.5 判定） |
+
+**判定规则（LLM 回答 1 个问题）**：
+> 本文的分析主体是**当日综合信息流**（涵盖多个不相关主题/板块/个股的当日快讯汇总），还是**聚焦特定概念/板块/个股**的深度材料？
+> - 综合信息流 → `daily-info/`
+> - 聚焦单一主题 → `concept-stock/`
+
+**边界情况**：
+- TMT日报/市场日报即使提到具体个股/概念，主体是综合信息流 → `daily-info/`
+- 产业链深度即使举例多个个股，主体是产业链 → `concept-stock/`（概念 wiki）
+- 纯个股研报 → `concept-stock/`（Step 3.5 会判定走个股 wiki）
+
+### 完整路由决策表
+
+| 内容类型 | macraw 目录 | 编译方向 |
+|---------|-----------|---------|
+| **市场日报 / TMT日报 / 弹幕组** | `macraw/finance/daily-info/{前缀}-{date}` | → `finance/每日信息汇总/{date}` |
+| **宏观/政策/利率快讯** | `macraw/finance/daily-info/{前缀}-{date}` | → `finance/每日信息汇总/{date}` |
+| **散户情绪/群聊汇总** | `macraw/finance/daily-info/{前缀}-{date}` | → `finance/每日信息汇总/{date}` |
+| **知识星球当日快讯** | `macraw/finance/daily-info/{前缀}-{date}` | → `finance/每日信息汇总/{date}` |
+| **行业/产业链深度**（算力/半导体/新能源等） | `macraw/finance/concept-stock/{前缀}-{date}` | → `finance/{板块}/{概念}.md`（概念 wiki） |
+| **个股分析/研报/调研纪要** | `macraw/finance/concept-stock/{前缀}-{date}` | → `finance/个股分析/{code}-{name}.md`（Step 3.5 → Step 4-stock） |
+| **AI/技术/方法论文章**（非金融） | `macraw/ai/{slug}` | → `ai/{板块}/` |
+| **读书笔记** | `macraw/reading/{slug}` | → `reading/{板块}/` |
+
+> ⚠️ **散户情绪仍走 daily-info**：散户情绪/群聊汇总作为当日信息流的一部分，编译到每日信息汇总的对应章节，不再单独编译到 `finance/散户情绪/`。下方的「散户情绪分类规则」用于判定内容是否属于散户情绪（从而入 daily-info），而非单独编译出口。
 
 ## 散户情绪分类规则（2026-07-05 新增）
 
@@ -163,15 +194,15 @@ content-to-wiki 入库 raw ───→ macraw/finance/...
 
 ### Step 3: 保存 raw 到 macraw
 
-**macraw 路径规则（2026-07-05 确立）：**
-- macraw 本身即 raw 层，**禁止写入含 `raw/` 子目录的路径**
-- 新增文件直接按分类写入对应子目录，如：
-  - `macraw/finance/daily-digest/{标识}-{date}`（日报类）
-  - `macraw/finance/ai-computing/{标识}-{date}`（算力/技术类）
-  - `macraw/finance/market-hotspots/{标识}-{date}`（市场热点）
-  - `macraw/ai/{slug}`（非金融的 AI/技术文章）
+**macraw 路径规则（2026-07-06 v1.11.0 确立）：**
+- macraw/finance 入库只有 **2 个目录**（按编译目标分类）：
+  - `macraw/finance/daily-info/{前缀}-{标识}-{date}`（当日综合信息流 → 编译到每日信息汇总）
+  - `macraw/finance/concept-stock/{前缀}-{标识}-{date}`（概念/板块/个股深度 → 编译到概念 wiki 或个股 wiki）
+- 非金融类：
+  - `macraw/ai/{slug}`（AI/技术文章）
   - `macraw/reading/{slug}`（读书笔记）
-- **旧存 `macraw/finance/raw/` 下文件保留不动，新旧划断**
+- **禁止写入** `macraw/finance/raw/` 或任何旧目录（daily-digest/zsxq/stock-analysis/ai-computing/other-news 等）
+- **旧目录文件保留不动，新旧划断**
 
 **slug 前缀规范：**
 | 来源 | 前缀 | 示例 |
@@ -231,7 +262,8 @@ bun run src/cli.ts capture --file /tmp/content_raw.md --slug macraw/{标识}-{da
 ### Step 3.5: 🔴 个股分析强制路由检测门（不可跳过）
 
 **位置**：raw 保存（Step 3）之后、compiled 编译（Step 4）之前。
-**目的**：在编译目标决策之前，拦截纯个股分析类文章，强制路由到 Step 4-stock 个股 wiki 主编译，避免个股内容被误编到行业板块目录。
+**触发条件（v1.11.0）**：仅当 raw 入库到 `macraw/finance/concept-stock/` 时执行。若 raw 入库到 `daily-info/`，**跳过本步**，直接走方向 A（每日信息汇总）。
+**目的**：判定 concept-stock 内的文章走概念 wiki（方向 B-1）还是个股 wiki（方向 B-2），避免个股内容被误编到概念/板块目录。
 
 **检测流程（LLM 必须依次回答以下 3 个问题，全部为"是"才判定为纯个股分析文章）：**
 
@@ -249,17 +281,17 @@ bun run src/cli.ts capture --file /tmp/content_raw.md --slug macraw/{标识}-{da
 - 标题含股票代码、个股名称、"个股"、"深度"、"研报"、"调研"等
 - 来源为雪球个股专栏、券商个股研报、调研纪要等
 
-**判定结果与路由**：
+**判定结果与路由（v1.11.0）：**
 
 | 问题 1-3 | 判定 | 路由 |
 |---------|------|------|
-| 全部"是" | ✅ **纯个股分析文章** | → **Step 4-stock**（个股 wiki 主编译），**跳过** Step 4/4a/4b；可选执行 Step 4c 对其他提及个股 |
-| 问题 1 或 2 为"否" | ❌ 行业/产业链文章 | → 正常 Step 4 → 4a → 4b → 4c 流程 |
+| 全部"是" | ✅ **纯个股分析文章** | → **方向 B-2：个股 wiki**（Step 4-stock，`finance/个股分析/{code}-{name}`） |
+| 问题 1 或 2 为"否" | ❌ 概念/产业链文章 | → **方向 B-1：概念 wiki**（Step 4，`finance/{板块}/{概念}`） |
 
 **强制约束**：
-- 判定为纯个股分析后，**禁止**创建独立行业板块 compiled 页（如 `finance/AI算力/xxx.md`），**禁止**交叉编译到每日信息汇总
-- 判定为纯个股分析后，即使 raw 文件物理位于行业目录（如 `macraw/finance/ai-computing/`），compiled 仍只写入个股 wiki
-- 此检测门不可因"觉得 Step 4c 会兜底"而跳过——Step 4c 是行业文章的附加步骤，无法替代主编译路径
+- 判定为纯个股分析后，**禁止**创建概念 wiki 页（如 `finance/AI算力/xxx.md`），**禁止**交叉编译到每日信息汇总
+- 判定为纯个股分析后，即使 raw 文件物理位于 `concept-stock/` 目录，compiled 仍只写入个股 wiki
+- 此检测门不可因"觉得 Step 4c 会兜底"而跳过——v1.11.0 已移除 Step 4c，个股编译只有 Step 4-stock 一个出口
 
 **典型正向案例**（判定为纯个股分析）：
 - 雪球「高测股份磷化铟分析」→ 个股 wiki `finance/个股分析/688556.SH-高测股份`

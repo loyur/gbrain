@@ -374,18 +374,25 @@ ai:
     运维: Agent运行经验
     进化: 自动进化
 finance:
+  # ── macraw 目录 → compiled 路由（v1.11.0：收敛为 2 目录） ──
+  # macraw 入库只有 2 个目录：daily-info / concept-stock
+  # 旧目录（daily-digest/stock-analysis/zsxq/ai-computing 等）新旧划断保留，不在此表
   source_category_map:
-    stock: 个股分析
+    # 新 2 目录（v1.11.0）→ 走 LLM 分类路由（不硬映射到单一 compiled category）
+    daily-info: ""
+    concept-stock: ""
+    # 旧目录兼容（保留行为，划断后不再新增文件）
     每日信息汇总: 每日信息汇总
-    其他新闻: 每日信息汇总
-    宏观分析: 宏观研究
-    市场热点: 散户情绪
-    雪球: 个股分析
-    群围观记录: 散户情绪
   category_aliases:
     AI板块: AI算力
     板块: 每日信息汇总
     热点: 每日信息汇总
+  # macraw 新目录 → 编译方向（编译管线读取此表判断走哪个编译出口）
+  # daily-info → finance/每日信息汇总/{date}
+  # concept-stock → finance/{概念板块}/{概念名} 或 finance/个股分析/{code}-{name}
+  macraw_compile_route:
+    daily-info: daily-summary
+    concept-stock: concept-or-stock
   source_special: {}
   concept_wikis:
     AI算力:
