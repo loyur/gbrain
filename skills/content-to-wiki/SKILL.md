@@ -1,6 +1,6 @@
 ---
 name: content-to-wiki
-version: 1.6.0
+version: 1.8.0
 description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层）→ macwiki（compiled层）通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
 triggers:
   - 微信文章
@@ -49,6 +49,39 @@ triggers:
 - `daily-reading-note`：豆瓣读书笔记专用（Perplexity 搜索 → macraw/reading → macwiki/reading）
 - `news-data-ingest`：A股财经/股票内容入库到 `news_data` 表（雪球/研报等 → DB）
 - `content-to-wiki`：**通用外部内容**（市场日报、TMT日报、公众号文章、网页文章、方法论等 → brain）
+
+## 覆盖范围与管道边界
+
+content-to-wiki **覆盖**以下所有 compiled 页面类型（domain=finance 时触发）：
+
+| compiled 页面类型 | 更新机制 | 触发角色 | 实时性 |
+|------------------|---------|---------|--------|
+| **行业板块页**（如 `finance/AI算力/光模块.md`） | content-to-wiki Step 4 主流程编译 | 大象（实时，入库即编译） | ✅ 实时 |
+| **每日信息汇总**（如 `finance/每日信息汇总/2026-07-06`） | content-to-wiki Step 4a 交叉编译追加 | 大象（实时，评分≥2 触发） | ✅ 实时 |
+| **概念指数 wiki**（如 `finance/AI算力/人工智能.md`） | content-to-wiki Step 4b 交叉编译（新增） | 大象（实时，检测到概念关联时触发） | ✅ 实时 |
+| **个股 wiki**（如 `finance/个股分析/000001.SZ-平安银行.md`） | content-to-wiki Step 4c 交叉编译（新增） | 大象（实时，检测到个股关联时触发） | ✅ 实时 |
+
+> **补充机制**：即使 content-to-wiki 未触发 Step 4b/4c，编译管线（玄武 batch.py cron）仍会全量扫描 macraw 并增量编译遗漏的概念/个股页面。Step 4b/4c 是**实时加速通道**，不替代 cron 的兜底。
+
+**数据流关系**（实时联动 + cron 兜底）：
+```
+content-to-wiki 入库 raw ───→ macraw/finance/...
+                                     │
+                      ┌──────────────┼──────────────┬──────────────┐
+                      ▼              ▼              ▼              ▼
+                 Step 4 板块页   Step 4a 每日汇总  Step 4b 概念   Step 4c 个股
+                 （实时编译）     （实时追加）     指数交叉编译    交叉编译
+                                                                （均实时触发）
+                                     │
+                                     ▼
+                           编译管线 cron 全量扫描（兜底：补充遗漏）
+```
+
+**关键约束**（2026-07-06 更新）：
+- content-to-wiki 产出五件事：① raw 入库 ② 对应板块页 ③（可选）每日信息汇总追加 ④（可选）概念指数交叉编译 ⑤（可选）个股交叉编译
+- Step 4b/4c 仅在 domain=finance 时触发
+- Step 4b/4c 遵循**追加而非覆盖**原则（先 get_page 读取已有内容，合并后整体写入）
+- 编译管线 cron 仍是兜底机制——Step 4b/4c 的实时加速不替代 batch.py 全量扫描
 
 ## 路由决策表
 
@@ -297,8 +330,184 @@ tags: [标签1, 标签2]
 - 个股分析/深度研报（已有对应个股 wiki 或行业 wiki）
 - 散户情绪/群聊讨论
 - 短文/新闻快讯（<200 字且无深度分析）
+
+#### Step 4b: 概念指数交叉编译（domain=finance 时执行）
+
+当 Step 4 编译的内容 domain=finance 时，**必须检测**是否涉及已知概念指数并增量追加到对应概念 wiki 页面。
+
+**触发条件**（全部满足）：
+1. domain=finance
+2. Step 4 编译目标不是概念 wiki 页本身（避免自引用循环）
+3. 原文内容与至少一个已知概念指数有语义关联
+
+**概念检测方法（三条路径，按优先级依次尝试）**：
+
+1. **路径 A — 股票代码反向映射**：从原文提取的股票代码 → 查该股所属概念板块 → 映射到概念指数
+   - 提取 A 股代码（`000001.SZ`、`688981.SH` 等格式，或纯数字 6 位）→ 通过 tushare 概念成分表反向查找所属概念
+   - 如果原文包含个股信息，此路径最可靠
+
+2. **路径 B — 概念名直接匹配**：检查原文标题+正文前 1600 字是否包含已知概念名称（≥5 字非泛词）
+   - 已知概念列表参见 `wiki_classification.yaml` 的 `finance.subcategories` 各 category 下的 allowed 列表
+   - 常见概念示例：人工智能、光模块、HBM、算力、CPO、机器人、储能、创新药 等
+
+3. **路径 C — LLM 语义判断（兜底）**：当路径 A/B 未命中时，LLM 根据正文内容判断是否涉及已知概念
+   - 使用 `mcp_rainevo_search(query=\"{概念名}\")` 搜索现有概念 wiki 页面作为参考
+   - 仅当 LLM 置信度 ≥ medium 时触发编译
+
+**概念 slug 计算规则**：
+- slug 格式：`finance/{category}/{concept_stem}.md`
+- `category` = 检测到的大类（如 `AI算力`、`新能源`、`医药`、`高端制造` 等）
+- `concept_stem` = 概念名经过别名映射后的结果（关键别名映射：`AI算力+高速铜连接` → `铜缆高速连接`、`AI算力+铜连接` → `铜缆高速连接`；无别名则直接使用 subcategory 末段）
+- **注意**：category 必须在 `wiki_classification.yaml` 的 `finance.categories` 白名单中
+
+**概念 wiki frontmatter 模板（新建页面时使用）**：
+```yaml
+---
+title: {概念名}
+type: concept
+domain: finance
+category: {category}
+stock_count: N
+concept_code: {概念代码}.TI
+created: YYYY-MM-DD
+tags:
+  - 概念题材
+  - {概念名}
+status: draft
+confidence: medium
+---
+# {概念名}
+
+## 概念简介
+
+{概念} 是同花顺/国证概念题材板块，共 N 只成分股。
+
+## 关联个股
+
+成分股清单待补充。概念代码：{concept_code}
+
+> 数据来源：同花顺 iFinD
+```
+
+**概念 wiki 追加流程（6 步标准化，不可跳过中间步骤）**：
+
+1. **计算概念 slug**：按上述 slug 计算规则得到目标 `finance/{category}/{concept_stem}`
+2. **读取现有概念页面**：`mcp_rainevo_get_page(slug="finance/{category}/{concept_stem}")`
+   - 返回 not found → 按上方模板**新建**概念 wiki 页面
+   - 返回有内容 → 进入第 3 步
+3. **提取摘要**：从当前入库的原文中提炼 2-4 句与该概念直接相关的核心信息（涨价/供需/政策/技术突破等定量定性要点）
+4. **拼接追加内容**：在已有页面 body 末尾追加新章节：
+   ```
+   ## {date} 更新
+
+   {摘要内容}
+
+   > 来源：[[macraw/{raw_slug}|原始文档]]
+   ```
+5. **保留完整内容写入**：`mcp_rainevo_put_page(slug="finance/{category}/{concept_stem}", content=合并后完整内容)`
+   - ⚠️ **必须包含原有所有内容 + 新追加章节**，不可覆盖
+6. **验证**：`mcp_rainevo_get_page(slug="finance/{category}/{concept_stem}")` 确认可读
+
+**概念检测评分卡（总分 ≥ 3 才触发 Step 4b）**：
+
+| # | 判断标准 | 分值 |
+|---|---------|------|
+| 1 | 原文包含已知概念的显式提及（概念名出现在标题或正文前 200 字） | +3 |
+| 2 | 原文通过股票代码反向映射关联到概念板块 | +2 |
+| 3 | LLM 判断内容与概念语义高度相关（置信度 high） | +2 |
+| 4 | LLM 判断内容与概念语义相关（置信度 medium） | +1 |
+| 5 | 主公明确要求「也编译到概念 wiki」 | +3 |
+
+#### Step 4c: 个股交叉编译（domain=finance 时执行）
+
+当 Step 4 编译的内容 domain=finance 时，**必须检测**是否涉及特定个股并增量追加到对应个股 wiki 页面。
+
+**触发条件**（全部满足）：
+1. domain=finance
+2. 原文包含至少一个有效的 A 股代码或明确的个股名称引用
+
+**个股检测方法（LLM 主导 + 格式校验）**：
+
+1. **从原文提取候选个股**：LLM 扫描全文提取：
+   - 标准格式的股票代码：`{6位数字}.{交易所前缀}`（如 `688981.SH`、`300059.SZ`）
+   - 纯 6 位数字代码（LLM 需推断交易所）
+   - 被明确讨论的个股名称（如「海光信息本周涨幅…」「联特科技发布…」）
+2. **股票代码校验规则**：
+   - **SZ（深交所）**：`000/001/002/003/200/300/301` 前缀
+   - **SH（上交所）**：`600/601/603/605/688/689` 前缀
+   - **BJ（北交所）**：`400/83x-87x/920` 前缀（`920xxx` 自动修正为 `.BJ`）
+   - **HK**：5 位数字
+   - **TW**：4 位数字
+   - **US**：`[A-Z]{1,6}.US` 格式
+   - 纯 6 位数字无前缀时：LLM 根据数字范围推断交易所
+3. **歧义名称过滤**：以下名称不触发个股编译（`_STOCK_AMBIGUOUS_NAMES`）：
+   - 常见歧义词如「新能源」「半导体」「光模块」等属于板块名而非个股名
+4. **股票名称别名系统**：LLM 识别常见简称/别名（如「中芯」→「中芯国际」、「海光」→「海光信息」）
+
+**个股 wiki slug 格式**：
+- 格式：`finance/个股分析/{code}.{exchange}-{name}.md`
+- 示例：`finance/个股分析/300059.SZ-东方财富.md`
+- `name` 使用官方全称（不是简称）
+
+**个股 wiki frontmatter 模板（新建页面时使用）**：
+```yaml
+---
+title: "{股票名称}"
+type: stock_wiki
+domain: finance
+category: 个股分析
+stock_code: "{code}.{exchange}"
+stock_name: "{股票名称}"
+tags:
+  - 个股
+  - {所属概念1}
+  - {所属概念2}
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+status: draft
+confidence: medium
+---
+# {股票名称}
+
+## 关键验证点
+
+| 验证点 | 验证内容 | 验证方式 |
+|--------|----------|----------|
+| ... | ... | ... |
+
+## 最新动态
+
+{摘要内容}
+
+> 来源：[[macraw/{raw_slug}|原始文档]]
+```
+
+**个股 wiki 追加流程（6 步标准化，不可跳过中间步骤）**：
+
+1. **计算个股 slug**：按格式 `finance/个股分析/{code}.{exchange}-{name}.md`
+2. **读取现有个股页面**：`mcp_rainevo_get_page(slug="finance/个股分析/{code}.{exchange}-{name}")`
+   - 返回 not found → 按上方模板**新建**个股 wiki 页面
+   - 返回有内容 → 进入第 3 步
+3. **提取个股相关信息**：从原文中提炼与该个股直接相关的核心信息（业绩/订单/技术/产能/观点等），2-5 句精炼摘要
+4. **拼接追加内容**：在已有页面末尾追加（或找到"最新动态"章节末尾追加）：
+   ```
+   ### {date} {来源}
+
+   {摘要内容}
+
+   > 来源：[[macraw/{raw_slug}|原始文档]]
+   ```
+5. **保留完整内容写入**：`mcp_rainevo_put_page(slug="finance/个股分析/{code}.{exchange}-{name}", content=合并后完整内容)`
+   - ⚠️ **必须包含原有所有内容 + 新追加内容**，不可覆盖
+6. **验证**：`mcp_rainevo_get_page(slug="finance/个股分析/{code}.{exchange}-{name}")` 确认可读
+
+**个股检测边界规则**：
+- 仅提取原文中**被明确讨论**的个股（有独立分析段落或具体数据点），不提取仅作为举例一笔带过的个股
+- 单次入库最多编译 5 只个股（避免过度编译）；超过 5 只时，优先选择原文中讨论篇幅最深的
+- 已有个股 wiki 页面内容过长（>100KB）时，仅追加到"最新动态"章节末尾，不再补充其他章节
+
 ### Step 5: 验证
-用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。
+用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。如执行了 Step 4b/4c，还需验证对应概念/个股 wiki 页面。
 
 ### Step 6: 🔄 每日信息汇总补编译（从 macraw 重编恢复）
 
@@ -461,3 +670,22 @@ Raw 文件天然按目录分类：
       b. 编译后验证：检查 compiled 页的 `domain` 字段是否在白名单内，不在则拒绝写入并报错
       c. 已生成的非法目录（如 `macwiki/optics/`）直接删除——macwiki 是编译产物，出问题直接重新编译
     - **排查命令**：`find ~/.hermes/skills/rainevo/memory/macwiki -maxdepth 1 -type d ! -name '.*' | sort` — 列出所有顶层目录，检查是否有非预期英文目录（合法目录应为 `ai`、`finance`、`reading` 等中文或白名单值）
+
+16. **⚠️ Step 4b 概念 slug 的 category 必须在白名单内（2026-07-06 新增）**：
+    - **问题**：LLM 检测到概念后可能自造不在 `wiki_classification.yaml` 的 category 值（如 `量子计算`、`脑机接口`），导致编译管线 `_assert_category_allowed` 拒绝或写入到非预期目录
+    - **修法**：Step 4b 检测到概念后，必须将 category 映射到已知的 `finance.categories` 白名单值。找不到精确匹配时使用最接近的父类（如 `量子计算` → `AI算力`、`脑机接口` → `AI算力`），并在摘要中标注「归类于 {mapped_category}」
+    - **验证**：写入前确认 category 在白名单内
+
+17. **⚠️ Step 4c 个股代码格式必须标准化（2026-07-06 新增）**：
+    - **问题**：原文中个股代码格式不统一（`300059`、`SZ300059`、`300059.SZ`、`sz300059` 混用），LLM 提取后若不标准化，`get_page`/`put_page` 查找 slug 会失败
+    - **修法**：提取后统一为大写 `{code}.{EXCHANGE}` 格式（如 `300059.SZ`、`688981.SH`），再拼接 slug。920xxx 前缀自动修正为 `.BJ`
+    - **验证**：slug 中个股代码格式为 `[0-9]{6}.(SZ|SH|BJ|HK|TW|US|[A-Z]+)`
+
+18. **⚠️ Step 4b/4c 不等于全量概念/个股编译（2026-07-06 新增）**：
+    - **边界**：Step 4b/4c 是**单篇入库的增量交叉编译**，只处理当前入库的 raw 内容中检测到的概念/个股关联。它不负责全量概念列表维护（如概念成分股更新、概念简介补充等），这些仍由编译管线 cron 处理
+    - **不要**：在 Step 4b 中新建大量概念页面（仅当当前内容与该概念直接相关时才新建）；在 Step 4c 中填充个股 wiki 的所有章节（只追加"最新动态"片段）
+    - **记住**：Step 4b/4c 是实时加速通道，cron 才是完整编译
+
+19. **⚠️ Step 4c 个股 wiki 追加到已有页面时，frontmatter updated 字段必须同步更新（2026-07-06 新增）**：
+    - **问题**：追加个股信息后，`put_page` 写入的 content 中 frontmatter 的 `updated` 仍是旧日期，导致时间排序不准
+    - **修法**：合并时更新 frontmatter 的 `updated` 为当天日期（`YYYY-MM-DD`），`created` 保持不变
