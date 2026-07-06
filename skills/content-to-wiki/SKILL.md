@@ -199,19 +199,24 @@ Step 3 判定 macraw 目录（daily-info vs concept-stock）
 
 **执行逻辑**：
 1. 在 Step 3 判定目标路径后，校验路径是否在 **Active 目录白名单** 中：
-   - `macraw/finance/daily-info/`（当日综合信息流）
-   - `macraw/finance/concept-stock/`（概念/板块/个股深度）
-   - `macraw/ai/`（AI/技术/方法论文章）
-   - `macraw/reading/`（读书笔记）
+   - **finance 域**（全部 19 个子目录均可写）：`daily-info/`、`concept-stock/`、`daily-digest/`、`stock-analysis/`、`stock/`、`zsxq/`、`xueqiu/`、`other-news/`、`macro-research/`、`macro-analysis/`、`market-hotspots/`、`retail-sentiment/`、`policy/`、`methodology/`、`trading-rules/`、`ai-computing/`、`new-energy/`、`consumer-healthcare/`、`cyclical-industries/`
+   - **ai 域**：`macraw/ai/`（14 个子目录均可写）
+   - **reading 域**：`macraw/reading/`（平铺结构）
+   - `raw/` 为历史遗留，不建议新增写入
 2. 如果路径不在白名单 → **拒绝写入**，报错：`⛔ 写入目标 {path} 不是 Active 目录，拒绝写入。请检查路由决策。`
 3. 白名单来源：`macwiki/finance/index.md` 的「Active 目录白名单」段落。
+4. LLM 写入前必须**精准归类**到合适的子目录（按内容主题），不得全部堆入 `daily-info/`。
 
 ### Step 3: 保存 raw 到 macraw
 
-**macraw 路径规则（2026-07-06 v1.11.0 确立）：**
-- macraw/finance 入库只有 **2 个目录**（按编译目标分类）：
-  - `macraw/finance/daily-info/{前缀}-{标识}-{date}`（当日综合信息流 → 编译到每日信息汇总）
-  - `macraw/finance/concept-stock/{前缀}-{标识}-{date}`（概念/板块/个股深度 → 编译到概念 wiki 或个股 wiki）
+**macraw 路径规则（2026-07-06 v1.12.0 更新）：**
+- macraw 3 域不变（finance/ai/reading），子目录细分归类
+- **finance 域 19 个子目录全部 active**，按内容主题精准归类：
+  - 信息流类 → `daily-info/`、`daily-digest/`、`zsxq/`、`xueqiu/`、`other-news/`
+  - 深度分析类 → `concept-stock/`、`stock-analysis/`、`stock/`
+  - 行业/板块类 → `ai-computing/`、`new-energy/`、`consumer-healthcare/`、`cyclical-industries/`
+  - 宏观/政策类 → `macro-research/`、`macro-analysis/`、`policy/`、`market-hotspots/`
+  - 方法/规则类 → `methodology/`、`trading-rules/`、`retail-sentiment/`
 - 非金融类：
   - `macraw/ai/{slug}`（AI/技术文章）
   - `macraw/reading/{slug}`（读书笔记）

@@ -118,11 +118,42 @@ macraw/
 
 ## Active 目录白名单（写入路径校验基准）
 
-> 以下白名单为所有写入 `macraw/` 操作的唯一合法目标路径，源自 Phase 2 强制路径校验规则。不在白名单中的路径会被拒绝写入。
+> 以下白名单为所有写入 `macraw/` 操作的唯一合法目标路径。不在白名单中的路径会被拒绝写入。
+> 2026-07-06 主公确认：finance 全部子目录保留 active，可继续写入。
 
-| 域 | Active 目录 | 用途 |
-|----|------------|------|
-| finance | `macraw/finance/daily-info/` | 当日综合信息流 |
-| finance | `macraw/finance/concept-stock/` | 概念/板块/个股深度材料 |
-| ai | `macraw/ai/` | AI/技术/方法论文章 |
-| reading | `macraw/reading/` | 读书笔记 |
+### finance 域（19 个子目录，全部 active）
+
+| # | 子目录 | 用途 |
+|---|--------|------|
+| 1 | `daily-info/` | 当日综合信息流 |
+| 2 | `concept-stock/` | 概念/板块/个股深度材料 |
+| 3 | `daily-digest/` | 每日摘要汇总 |
+| 4 | `stock-analysis/` | 个股深度分析 |
+| 5 | `stock/` | 个股基础数据 |
+| 6 | `zsxq/` | 知识星球内容 |
+| 7 | `xueqiu/` | 雪球内容 |
+| 8 | `other-news/` | 其他新闻 |
+| 9 | `macro-research/` | 宏观研究 |
+| 10 | `macro-analysis/` | 宏观分析 |
+| 11 | `market-hotspots/` | 市场热点 |
+| 12 | `retail-sentiment/` | 散户情绪 |
+| 13 | `policy/` | 政策 |
+| 14 | `methodology/` | 方法论/交易规则 |
+| 15 | `trading-rules/` | 交易规则 |
+| 16 | `ai-computing/` | AI算力 |
+| 17 | `new-energy/` | 新能源 |
+| 18 | `consumer-healthcare/` | 消费医药 |
+| 19 | `cyclical-industries/` | 周期行业 |
+| 20 | `raw/` | 历史遗留未分类（不建议新增写入） |
+
+### ai 域
+
+| 子目录 | 用途 |
+|--------|------|
+| `macraw/ai/` | AI/技术/方法论文章（14 个子目录均可写） |
+
+### reading 域
+
+| 子目录 | 用途 |
+|--------|------|
+| `macraw/reading/` | 读书笔记（平铺结构） |

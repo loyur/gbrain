@@ -202,3 +202,4 @@ perplexity_cookies.json
 /scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh
 # Added by code-review-graph
 .code-review-graph/
+.obsidian/
