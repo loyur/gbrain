@@ -1,85 +1,93 @@
 # macraw / macwiki 目录结构速查
 
 > 外部内容入库时参考此文件确定目标目录。
+> **v1.11.0 (2026-07-06)**：finance 入库只走 2 个 Active 目录；21 个旧目录 frozen。
 
 ## Brain 根路径
 
 所有页面存储在 Rainevo brain 中，通过 slug 定位。
 文件物理路径：`~/.hermes/skills/rainevo/memory/macwiki/`
 
+## 权威索引
+
+**`macwiki/finance/index.md` 是目录体系的唯一权威基准。** 未经主公授权不得新增/删除/改名任何目录。
+
 ## macraw（原始稿 - type=raw）
 
-> ⚠️ **铁律（2026-07-05 主公三次纠正）**：macraw 本身即 raw 层，**不嵌套 raw 子目录**。新增内容写入 `macraw/{分类}/` 对应子目录，不写根目录。旧存 `finance/raw/` 文件新旧划断保留。
+> ⚠️ **铁律（2026-07-06 v1.11.0 确立）**：
+> - finance 入库**只走** `daily-info/` + `concept-stock/` 两个目录
+> - 非金融类走 `macraw/ai/` 或 `macraw/reading/`
+> - **禁止写入** 21 个 frozen 旧目录
+> - 旧目录文件保留不动，新旧划断
 
-### macraw 子目录结构
+### Active 目录（finance）
 
-| 子目录 | 用途 |
-|--------|------|
-| `macraw/finance/daily-digest/` | 市场日报、TMT日报 |
-| `macraw/finance/stock/` | 个股 |
-| `macraw/finance/stock-analysis/` | 个股分析 |
-| `macraw/finance/macro-analysis/` | 宏观分析 |
-| `macraw/finance/policy/` | 政策解读 |
-| `macraw/finance/market-hotspots/` | 市场热点/行业新闻 |
-| `macraw/finance/other-news/` | 其他新闻 |
-| `macraw/finance/zsxq/` | 知识星球 |
-| `macraw/finance/xueqiu/` | 雪球 |
-| `macraw/finance/retail-sentiment/` | 散户情绪/群聊 |
-| `macraw/finance/ai-computing/` | AI算力/技术 |
-| `macraw/finance/methodology/` | 方法论 |
-| `macraw/finance/research-notes/` | 研报/调研纪要 |
-| `macraw/finance/new-energy/` | 新能源 |
-| `macraw/ai/` | AI/技术文章（非财经类） |
-| `macraw/reading/` | 读书笔记 |
+| 子目录 | 用途 | 编译方向 |
+|--------|------|---------|
+| `macraw/finance/daily-info/` | 当日综合信息流（市场日报/TMT日报/弹幕组/宏观政策快讯/散户情绪/群聊汇总） | → `finance/每日信息汇总/{date}` |
+| `macraw/finance/concept-stock/` | 聚焦特定概念/板块/个股的深度材料（行业产业链/个股研报/调研纪要） | → `finance/{板块}/{概念}.md` 或 `finance/个股分析/{code}-{name}.md` |
 
-### slug → 物理路径映射
+### Active 目录（非 finance）
 
-| 内容类型 | slug 示例 | 物理路径 | 说明 |
-|---------|----------|---------|------|
-| 市场/TMT日报 | `macraw/danmu-tmt-daily-2026-07-05` | `macraw/finance/daily-digest/danmu-tmt-daily-2026-07-05.md` | 弹幕组TMT日报 |
-| AI/算力技术 | `macraw/industry-vcsel-cpo-inp-2026-07-05` | `macraw/finance/ai-computing/industry-vcsel-cpo-inp-2026-07-05.md` | 行业技术分析 |
-| AI方法论 | `macraw/ai/sag-plus-llm-wiki` | `macraw/ai/sag-plus-llm-wiki.md` | 技术方法论 |
-| 读书笔记 | `macraw/reading/reading-perplexity-{slug}-{date}` | `macraw/reading/reading-perplexity-{slug}-{date}.md` | Perplexity 搜索笔记 |
+| 子目录 | 用途 | 编译方向 |
+|--------|------|---------|
+| `macraw/ai/` | AI/技术/方法论文章（非财经类） | → `ai/{板块}/` |
+| `macraw/reading/` | 读书笔记 | → `reading/{板块}/` |
+
+### Frozen 目录（finance — 21 个，划断 2026-07-06）
+
+> 🧊 这些目录不再新增文件。完整列表及文件数见 `macwiki/finance/index.md`。
+
+| # | 目录 | 文件数 | 旧用途 |
+|---|------|--------|--------|
+| 1 | `zsxq/` | 16,445 | 知识星球 |
+| 2 | `other-news/` | 10,923 | 其他新闻 |
+| 3 | `stock-analysis/` | 3,767 | 个股分析 |
+| 4 | `raw/` | 2,458 | 旧 raw（嵌套，已废弃） |
+| 5 | `macro-analysis/` | 1,839 | 宏观分析 |
+| 6 | `stock/` | 667 | 个股 |
+| 7 | `daily-digest/` | 464 | 市场日报/TMT日报 |
+| 8 | `market-hotspots/` | 348 | 市场热点 |
+| 9 | `xueqiu/` | 174 | 雪球 |
+| 10 | `trading-rules/` | 57 | 交易规则 |
+| 11 | `policy/` | 51 | 政策解读 |
+| 12 | `ai-computing/` | 19 | AI算力 |
+| 13 | `retail-sentiment/` | 18 | 散户情绪 |
+| 14 | `methodology/` | 12 | 方法论 |
+| 15 | `new-energy/` | 7 | 新能源 |
+| 16 | `cyclical-industries/` | 4 | 周期行业 |
+| 17 | `consumer-healthcare/` | 4 | 消费医药 |
+| 18 | `macro-research/` | 3 | 宏观研究 |
+| 19 | `group-chat-logs/` | 2 | 群聊日志 |
+| 20 | `semiconductor/` | 1 | 半导体 |
+| 21 | `research-notes/` | 1 | 研报 |
+
+### slug → 物理路径映射（v1.11.0 Active 目录）
+
+| 内容类型 | slug 示例 | 物理路径 | 编译方向 |
+|---------|----------|---------|---------|
+| 市场日报/TMT日报/弹幕组 | `macraw/finance/daily-info/danmu-tmt-daily-2026-07-06` | `macraw/finance/daily-info/danmu-tmt-daily-2026-07-06.md` | → 每日信息汇总 |
+| 群聊汇总/散户情绪 | `macraw/finance/daily-info/duanzi-daily-2026-07-06` | `macraw/finance/daily-info/duanzi-daily-2026-07-06.md` | → 每日信息汇总 |
+| 行业产业链深度 | `macraw/finance/concept-stock/industry-vcsel-cpo-inp-2026-07-06` | `macraw/finance/concept-stock/industry-vcsel-cpo-inp-2026-07-06.md` | → 概念 wiki |
+| 个股研报 | `macraw/finance/concept-stock/report-cicc-stock-2026-07-06` | `macraw/finance/concept-stock/report-cicc-stock-2026-07-06.md` | → 个股 wiki |
+| AI/技术文章 | `macraw/ai/sag-plus-llm-wiki` | `macraw/ai/sag-plus-llm-wiki.md` | → ai/{板块} |
+| 读书笔记 | `macraw/reading/reading-perplexity-{slug}-{date}` | `macraw/reading/reading-perplexity-{slug}-{date}.md` | → reading/{板块} |
 
 **slug 规范：**
-- 优先用 `macraw/{前缀}-{标识}-{YYYY-MM-DD}` 格式
+- 优先用 `macraw/{domain}/{目录}/{前缀}-{标识}-{YYYY-MM-DD}` 格式
 - ⚠️ **slug 避免中文汉字**（gbrain `validateSlug()` 的 `toLowerCase()` + addTag 精确匹配有 bug）
 - 建议按来源加前缀：`wx-`（微信）、`danmu-`（弹幕组）、`zsxq-`（知识星球）、`web-`（网页）、`report-`（研报）、`policy-`（政策）、`industry-`（行业）
-- 示例：`macraw/wx-deepseek-analysis-2026-07-01` ✅
-- 避免：`macraw/弹幕组TMT日报_2026-06-30` ❌
+- 示例：`macraw/finance/daily-info/wx-deepseek-analysis-2026-07-01` ✅
 
 ## macwiki / compiled（编译稿 - type=compiled）
 
 | wiki 板块 | slug 示例 | 说明 |
 |----------|----------|------|
-| 每日信息汇总 | `finance/每日信息汇总/2026-06-29` | 每日市场/行业信息聚合 |
+| 每日信息汇总 | `finance/每日信息汇总/2026-07-06` | 每日市场/行业信息聚合 |
 | 个股分析 | `finance/个股分析/002475.sz-立讯精密` | 个股深度分析 |
-| AI技术 | `ai/AI技术与模型/browser-harness-浏览器自动化框架` | AI/技术类 |
+| 概念 wiki | `finance/AI算力/光模块` | 概念/板块 wiki |
+| AI技术 | `ai/AI技术与模型/browser-harness` | AI/技术类 |
 | 读书笔记 | `reading/人文历史/reading-perplexity-{slug}-{date}` | 读书笔记编译版 |
-| 散户情绪 | `finance/compiled/散户情绪/` | 群聊围观/情绪观察 |
-
-## 典型编译页格式
-
-参考 `finance/每日信息汇总/2026-06-29`：
-
-**frontmatter：**
-```yaml
-type: compiled
-domain: finance
-category: 每日信息汇总
-status: published
-provenance:
-  workflow: content-to-wiki
-  compiled_at: YYYY-MM-DD
-  raw_slug: macraw/{slug}
-tags: [每日信息汇总, 相关标签]
-```
-
-**body：**
-- 来源引用（`> 来源：...`）
-- 分区块精炼摘要
-- 关键数据点突出标记
-- 末尾 `[[macraw/{slug}|原始文档]]` wikilink
 
 ## 经验教训
 
@@ -96,5 +104,10 @@ Rainevo MCP `put_page` 在写入含中文汉字的 slug 时，自动 tag reconci
 
 ### macraw 不嵌套 raw 子目录（2026-07-05）
 - **错误**：`macraw/{slug}.md`（根目录平铺）或 `macraw/finance/raw/{slug}.md`（嵌套 raw）
-- **正确**：`macraw/finance/daily-digest/{slug}.md`（直接分类子目录）
-- **旧存**：`macraw/finance/raw/` 下 2115 文件保留，新旧划断
+- **正确**：`macraw/finance/daily-info/{slug}.md` 或 `macraw/finance/concept-stock/{slug}.md`
+- **旧存**：`macraw/finance/raw/` 下 2,458 文件保留，新旧划断
+
+### v1.11.0 目录收敛（2026-07-06）
+- 从 21 个旧目录收敛到 2 个 Active 目录（daily-info + concept-stock）
+- 编译方向从多路由收敛到 2 出口（每日信息汇总 + 概念/个股 wiki）
+- 旧目录 frozen 后仍由编译管线 cron 兜底编译
