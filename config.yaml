@@ -1,6 +1,6 @@
 model:
   provider: zai
-  default: glm-5-turbo
+  default: glm-5.2
   max_tokens: 131072
   fallback_model:
     provider: deepseek
@@ -50,10 +50,10 @@ providers:
         context_length: 32768
         max_output_tokens: 32768
 fallback_providers:
-- deepseek
+  - deepseek
 credential_pool_strategies: {}
 toolsets:
-- hermes-cli
+  - hermes-cli
 max_concurrent_sessions: null
 agent:
   max_turns: 200
@@ -73,13 +73,13 @@ agent:
   gateway_auto_continue_freshness: 3600
   image_input_mode: auto
   disabled_toolsets:
-  - browser
-  - code_execution
-  - vision
-  - image_gen
-  - tts
-  - messaging
-  - computer_use
+    - browser
+    - code_execution
+    - vision
+    - image_gen
+    - tts
+    - messaging
+    - computer_use
   reasoning_effort: medium
 terminal:
   backend: local
@@ -336,9 +336,9 @@ display:
   runtime_footer:
     enabled: false
     fields:
-    - model
-    - context_pct
-    - cwd
+      - model
+      - context_pct
+      - cwd
   copy_shortcut: auto
 dashboard:
   theme: default
@@ -446,8 +446,8 @@ skills:
   guard_agent_created: false
   write_approval: false
   disabled:
-  - apple-notes
-  - apple-reminders
+    - apple-notes
+    - apple-reminders
 curator:
   enabled: true
   interval_hours: 168
@@ -489,11 +489,11 @@ discord:
     speech_gain: 1.0
     ack_enabled: true
     ack_phrases:
-    - Let me look into that.
-    - One moment.
-    - Checking on that now.
-    - Give me a sec.
-    - On it.
+      - Let me look into that.
+      - One moment.
+      - Checking on that now.
+      - Give me a sec.
+      - On it.
 whatsapp: {}
 telegram:
   reactions: false
@@ -517,28 +517,28 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: false
 command_allowlist:
-- process management (bg processes, subprocess launch)
-- stop/restart hermes gateway (kills running agents)
-- file read/write operations (cron scripts, compiled pages)
-- kill hermes/gateway process (self-termination)
-- git operations (add, commit, push, pull)
-- pipe remote content to shell
-- overwrite project env/config via redirection
-- kill process via pgrep expansion (self-termination)
-- overwrite system file via redirection
-- python script execution (skills/rainevo/scripts/*)
-- stop/restart system service
-- shell command via -c/-lc flag
-- force kill processes
-- network fetch/download (crawlers, API calls)
-- shell command execution via subprocess
-- execute_code
-- macOS system operations (xattr, launchctl)
-- delete in root path
-- script execution via heredoc
-- in-place edit of Hermes config/env
-- script execution via -e/-c flag
-- recursive delete
+  - process management (bg processes, subprocess launch)
+  - stop/restart hermes gateway (kills running agents)
+  - file read/write operations (cron scripts, compiled pages)
+  - kill hermes/gateway process (self-termination)
+  - git operations (add, commit, push, pull)
+  - pipe remote content to shell
+  - overwrite project env/config via redirection
+  - kill process via pgrep expansion (self-termination)
+  - overwrite system file via redirection
+  - python script execution (skills/rainevo/scripts/*)
+  - stop/restart system service
+  - shell command via -c/-lc flag
+  - force kill processes
+  - network fetch/download (crawlers, API calls)
+  - shell command execution via subprocess
+  - execute_code
+  - macOS system operations (xattr, launchctl)
+  - delete in root path
+  - script execution via heredoc
+  - in-place edit of Hermes config/env
+  - script execution via -e/-c flag
+  - recursive delete
 quick_commands: {}
 platform_hints: {}
 hooks: {}
@@ -658,7 +658,7 @@ mcp_servers:
   codebase-memory:
     command: /Users/loyuruan/.local/bin/codebase-memory-mcp
     args:
-    - serve
+      - serve
     timeout: 120
     connect_timeout: 60
     enabled: true
@@ -666,8 +666,8 @@ mcp_servers_disabled_for_performance:
   glm-vision:
     command: npx
     args:
-    - -y
-    - '@z_ai/mcp-server@latest'
+      - -y
+      - '@z_ai/mcp-server@latest'
     env:
       Z_AI_API_KEY: ${GLM_API_KEY}
       Z_AI_MODE: ZHIPU
@@ -679,4 +679,4 @@ agents:
       subagent_auto_approve: true
 platform_toolsets:
   cli:
-  - hermes-cli
+    - hermes-cli
