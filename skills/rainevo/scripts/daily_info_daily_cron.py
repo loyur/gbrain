@@ -300,7 +300,7 @@ def main() -> int:
             "append_raw",
             [
                 py,
-                "scripts/daily_info_append_raw.py",
+                "skills/rainevo/scripts/daily_info_append_raw.py",
                 "--date",
                 day,
                 "--window",
@@ -336,7 +336,7 @@ def main() -> int:
                 "stderr_tail": "",
                 "command": [
                     py,
-                    "scripts/daily_info_compile.py",
+                    "skills/rainevo/scripts/daily_info_compile.py",
                     "--date",
                     day,
                     "--page-root",
@@ -359,7 +359,7 @@ def main() -> int:
                 "compile",
                 [
                     py,
-                    "scripts/daily_info_compile.py",
+                    "skills/rainevo/scripts/daily_info_compile.py",
                     "--date",
                     day,
                     "--page-root",

@@ -1,7 +1,7 @@
 import json
 import sys
 
-from scripts import daily_info_compile as compile_mod
+from skills.rainevo.scripts import daily_info_compile as compile_mod
 
 
 def test_default_compile_loads_items_for_tags(tmp_path, monkeypatch):

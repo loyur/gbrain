@@ -42,7 +42,7 @@ trap cleanup EXIT
 
 echo "=== $(date) START compile detached PID=$$ DATE=$DATE ===" | tee "$LOG_FILE"
 
-python3 scripts/daily_info_compile.py \
+python3 skills/rainevo/scripts/daily_info_compile.py \
     --date "$DATE" \
     --page-root skills/rainevo/memory/macwiki/finance/每日信息汇总 \
     --state-root state/daily_info \

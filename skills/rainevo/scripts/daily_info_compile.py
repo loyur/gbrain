@@ -7,7 +7,13 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-_workspace = str(Path(__file__).resolve().parents[1])
+def _find_workspace_root(start):
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+_workspace = str(_find_workspace_root(Path(__file__).resolve()))
 if _workspace not in sys.path:
     sys.path.insert(0, _workspace)
 

@@ -1,6 +1,6 @@
 import json
 
-from scripts import daily_info_append_raw as append_raw
+from skills.rainevo.scripts import daily_info_append_raw as append_raw
 
 
 def test_upsert_section_appends_then_replaces():

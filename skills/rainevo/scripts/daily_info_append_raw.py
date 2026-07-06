@@ -8,7 +8,13 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start):
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
 _CANDIDATE_PAGE_ROOTS = [
     WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance/每日信息汇总",
