@@ -392,7 +392,7 @@ The canonical stock output format (as defined in `prompts/finance/个股分析.m
 
 ## Incremental Compile Router (Cron)
 
-The cron system runs `scripts/wiki_compile_router.py` on fixed windows (01:20, 05:20, 09:20, 13:20, 17:20, 21:20) plus a full-route at 22:20. The router scans raw files, classifies by difficulty (top 10% → 玄武 DeepSeek "high" tier, rest → Xunfei parallel tier), then runs bounded `wiki_manager compile` subprocesses.
+The cron system runs `skills/rainevo/scripts/wiki_compile_router.py`（cron 走 `rainevo compile route` CLI） on fixed windows (01:20, 05:20, 09:20, 13:20, 17:20, 21:20) plus a full-route at 22:20. The router scans raw files, classifies by difficulty (top 10% → 玄武 DeepSeek "high" tier, rest → Xunfei parallel tier), then runs bounded `wiki_manager compile` subprocesses.
 
 ### wiki_manager compile Return Codes
 
@@ -544,7 +544,7 @@ print(mapped)  # 显示所有 source_category_map 条目
 | 层面 | 操作 | 文件 |
 |------|------|------|
 | **编译侧**（分类决策） | 从 `source_category_map` 移除该来源的硬映射 | `config/wiki_classification.yaml` |
-| **采集侧**（raw 写入路径） | 确保 raw 文件不被写入其他有映射的目录 | `scripts/postcrawl_refine.py` |
+| **采集侧**（raw 写入路径） | 确保 raw 文件不被写入其他有映射的目录 | `skills/rainevo/scripts/postcrawl_refine.py` |
 
 **两处必须同时检查**。只改编译侧的话，如果 raw 文件已经在一个有映射的目录下（如 `每日信息汇总/`，因 `每日信息汇总: "每日信息汇总"` 映射存在），仍会被强映射回该分类。
 
@@ -853,12 +853,12 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   3. Resume cron only after manual compile is fully done  
   Failure to do this causes: (a) 5+ compile processes fighting over same files, (b) infinite re-scan loops, (c) 9+ hour runs that never complete.
 - **⚠️ source_category_map 强映射绕过 infer_category（2026-07-05 发现根因）** — `_finance_raw_parent_category()` 在 `source_category_map` 中命中 raw 父目录时，`_resolve_category()` 对于非概念板块**直接返回 mapped category，跳过 infer_category**（`normalizers.py:1168`）。这意味着 raw 文件的内容（个股代码、行业关键词）对分类决策完全无影响。2026-07-05 修复：`知识星球: "每日信息汇总"` 从 `source_category_map` 移除，让知识星球走 LLM 内容分类。诊断：`_finance_raw_parent_category` 返回非空字符串且目标不是概念板块时 → 强映射生效。详见本章「_resolve_category 路由优先链」一节和 `references/source-category-map-routing-deep-dive.md`。
-- **⚠️ 编译侧 + 采集侧双路由** — `_resolve_category()`（编译侧）和 `scripts/postcrawl_refine.py`（采集侧，`ROUTING_MATRIX` 第 54-65 行）是两个独立的路由决策点。采集侧决定 raw 文件写入哪个 raw 目录，编译侧决定 raw 文件编译到哪个 compiled 分类。两者可能冲突：`postcrawl_refine.py` 将 zsxq 兜底路由到 `每日信息汇总/` raw 目录后，编译侧即使移除了 `知识星球` 映射，仍可能因 `每日信息汇总: "每日信息汇总"` 映射将文件强映射回每日信息汇总。排障时**必须同时检查两处**，不能只看一边。
+- **⚠️ 编译侧 + 采集侧双路由** — `_resolve_category()`（编译侧）和 `skills/rainevo/scripts/postcrawl_refine.py`（采集侧，`ROUTING_MATRIX` 第 54-65 行）是两个独立的路由决策点。采集侧决定 raw 文件写入哪个 raw 目录，编译侧决定 raw 文件编译到哪个 compiled 分类。两者可能冲突：`postcrawl_refine.py` 将 zsxq 兜底路由到 `每日信息汇总/` raw 目录后，编译侧即使移除了 `知识星球` 映射，仍可能因 `每日信息汇总: "每日信息汇总"` 映射将文件强映射回每日信息汇总。排障时**必须同时检查两处**，不能只看一边。
 - **⚠️ wiki_manager 管道将 raw 源文件 dump 到 `每日信息汇总/` 编译目录（2026-07-05 发现）** — 上述强映射机制导致 frontmatter `category: 散户情绪` 的编译产物被写入 `每日信息汇总/` 而非对应分类目录。2026-07-05 审计发现 159/172 文件违规。诊断：扫描 category vs 目录名一致性（见上方「◇ 每日信息汇总目录污染审计」）。预防：编译路由时增加断言——如果 raw 的 `category` 不是 `每日信息汇总`，产物不写入 `每日信息汇总/`；同时 `每日信息汇总/` 只接受 `YYYY-MM-DD.md` 命名格式。详见 `references/daily-info-directory-contamination-audit.md`。
 - **delegate_task 做编译会超时** — `delegate_task` 默认 600s 超时，而 `wiki_manager compile` 扫描 5000+ raws 就需要 ~7 分钟。派青龙/玄武做编译任务时，要么用 `background=true` + `notify_on_complete` 走异步模式，要么依赖 cron 管线自动编译。不要派同步 `delegate_task` 执行全量编译——必然超时。如果编译进度已由 cron 覆盖，不应手动派编译任务浪费 token。  
 - **库存编译不自动重编** — V3 模板上线后，存量 compiled 页面（69% 仍为旧格式）不会自动刷新。管线只对"新 raw 进来"触发增量编译。批量重编存量页的方式：  
   (A) 删 old compiled + 清 compiled_state → 跑全量 `compile`。2849 个股 ≈ 24h 连续编译
-  (B) 用 `~/.hermes/scripts/batch_recompile_v3_daemon.py` 后台脚本（2026-06-24 实战）。按 raw 数据量降序，每只 ~20-30s，666 只 ≈ 3.5-5.5h。日志 `/tmp/stock_recompile_{PID}.log`，进度 `/tmp/stock_recompile_progress.json`，支持 `--resume` 断点续跑。
+  (B) 用 `~/.hermes/skills/rainevo/scripts/batch_recompile_v3_daemon.py` 后台脚本（2026-06-24 实战）。按 raw 数据量降序，每只 ~20-30s，666 只 ≈ 3.5-5.5h。日志 `/tmp/stock_recompile_{PID}.log`，进度 `/tmp/stock_recompile_progress.json`，支持 `--resume` 断点续跑。
   (C) `delegate_task` 分批定向喂 raw + V3 模板，每批 5-10 只，可控可中断
 - **概念题材文件必须 `type: concept`** — 这是管线识别概念页的唯一标记，缺少则不会被自动更新。
 - **概念文件名含特殊字符** — DRG/DIP 含 `/`，创建前需 `re.sub(r'[/\\\\:*?\"<>|]', '_', name)` 否则 FileNotFoundError。
@@ -888,7 +888,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
   ```
 - **AI 域编号 prompt 不匹配**（2026-06-24 发现）— AI 域 8 个目录有编号式 prompt（`01-AI技术与模型.md`）但 `_load_prompt()` 按目录名加载，不匹配。修复方式是创建同名无编号文件（内容从编号文件复制）。编号文件保留不动。
 - **⚠️ gbrain `put_page` 可覆盖编译管线输出** — 外部的 gbrain `put_page` 调用（如 `capture-cli`）会覆盖每日信息汇总编译管道写入的文件。2026-06-30 实际发生：晚间编译成功产出 23KB，但随后 `capture-cli` 在 00:17 导入时覆盖为 1.5KB 空壳。空内容保护（commit `4bae0afd`）只能防范**编译脚本自身**产出空内容，**无法防范非编译写入**（如 gbrain `put_page`）。如果 compiled 页面突然变空，检查 frontmatter 的 `captured_at` 和 `source` — 若显示 gbrain/capture-cli 来源，说明覆盖来自外部。详见 `references/gbrain-put-page-overwrite-2026-07-01.md`。
-- **⚠️ `_run_structure_audit` 跑在错误的时间点 — daily_info_compile 无写入前 LLM 审阅** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码——`daily_info_daily_cron.py` 实际存在于 `~/.hermes/scripts/daily_info_daily_cron.py`（原分析误称已不存在），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地。需要将审计调入 `atomic_write_text()` 之前才能发挥阻断作用。
+- **⚠️ `_run_structure_audit` 跑在错误的时间点 — daily_info_compile 无写入前 LLM 审阅** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码——`daily_info_daily_cron.py` 实际存在于 `~/.hermes/skills/rainevo/scripts/daily_info_daily_cron.py`（原分析误称已不存在），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地。需要将审计调入 `atomic_write_text()` 之前才能发挥阻断作用。
 - **⚠️ 每日信息汇总体积超标** — `每日信息汇总/` 下 compiled 页面常远超过 50KB 上限。2026-07-04 审计实测：`2026-06-28.md` = 534KB，`2026-06-29.md` = 176KB，`2026-07-03.md` = 295KB。14 个文件中 5 个超过 100KB。单页太大导致 LLM 读取时 token 耗尽（AI 编译目的受损）。根本原因：每日累计追加（`preserve_append_sections`）未设体积门禁，交易日数据堆积不触发自动分片。需要`daily_info_compile` 加 `--max-page-bytes` 参数，超限时自动拆为早间/午间/晚间或按日分页。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
 - **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
@@ -941,7 +941,7 @@ Even after the SYSTEM_PROMPT was fixed (rule 6: "不要输出板块归类"), act
 
 ## LLM Audit 兜底审查模式 (2026-06-15 落地，2026-07-04 朱雀验证纠正)
 
-`_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码。`daily_info_daily_cron.py` 实际存在于 `~/.hermes/scripts/daily_info_daily_cron.py`（原分析误称\"已不存在于磁盘\"），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地——效果上等价于没有有效审计。
+`_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码。`daily_info_daily_cron.py` 实际存在于 `~/.hermes/skills/rainevo/scripts/daily_info_daily_cron.py`（原分析误称\"已不存在于磁盘\"），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地——效果上等价于没有有效审计。
 
 **`main_batched` 流程（当前 daily_info_compile 主力入口）无 LLM 审阅环节：**
 

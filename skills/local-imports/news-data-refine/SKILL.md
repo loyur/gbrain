@@ -23,7 +23,7 @@ triggers:
                 → wiki compile (xuanwu)
 ```
 
-**核心脚本**: `scripts/postcrawl_refine.py` (699+ 行，持续演化中)
+**核心脚本**: `skills/rainevo/scripts/postcrawl_refine.py` (699+ 行，持续演化中)
 
 **macraw 根目录**: `skills/rainevo/memory/macraw/finance/raw/`
 
@@ -64,7 +64,7 @@ triggers:
 **教训**：
 - 每新增一个爬虫 source，必须同步在 `route_category()` 或 `ROUTING_MATRIX` 中添加路由规则
 - `DEFAULT_FALLBACK_SUBDIR` 不应直接指向 `每日信息汇总`（风险面太大），理想目标是 `其他新闻` 或 `宏观研究`
-- 验证方式：`grep -c "每日信息汇总" scripts/postcrawl_refine.py` 检查 fallback 指向
+- 验证方式：`grep -c "每日信息汇总" skills/rainevo/scripts/postcrawl_refine.py` 检查 fallback 指向
 
 ### 已修复的路由条目（2026-07-02 commit 92d64265）
 
@@ -311,7 +311,7 @@ rm -f /tmp/hermes-postcrawl-refine.lock
 
 ### 测试路由（如果改过规则）
 ```bash
-./venvs/no-agent-runtime/bin/python scripts/postcrawl_refine.py --window manual-backlog --limit 1000 --dry-run
+./venvs/no-agent-runtime/bin/python skills/rainevo/scripts/postcrawl_refine.py --window manual-backlog --limit 1000 --dry-run
 ```
 
 ### 正式跑（B 方案：积压 >5000 时推荐）
@@ -320,7 +320,7 @@ rm -f /tmp/hermes-postcrawl-refine.lock
 
 ```bash
 cd /Users/loyuruan/.hermes
-python3 scripts/postcrawl_refine.py --window backlog-catchup --limit 30000 --fallback-summary content-prefix
+python3 skills/rainevo/scripts/postcrawl_refine.py --window backlog-catchup --limit 30000 --fallback-summary content-prefix
 ```
 
 **⚠️ 每日 session reset 杀进程**：Hermes 每日重置会终止上一会话启动的 `terminal(background=true)` 进程。超长 catchup（>1h）可能中途被 SIGTERM（exit 143）。已写入的文件不丢（后续重跑时已存在→duplicate_skipped），但 marker 不更新。检测：
@@ -332,7 +332,7 @@ find skills/rainevo/memory/macraw/finance/raw/ -name "*.md" -newer state/refine/
 
 **非 B 方案（正常 LLM 摘要）**：
 ```bash
-./venvs/no-agent-runtime/bin/python scripts/postcrawl_refine.py --window manual-backlog --limit 1000
+./venvs/no-agent-runtime/bin/python skills/rainevo/scripts/postcrawl_refine.py --window manual-backlog --limit 1000
 ```
 
 ### 执行顺序铁律（2026-06-27 主公明确）
@@ -439,7 +439,7 @@ find skills/rainevo/memory/macraw/finance/raw/ -type f -name "*.md" -newer state
 3. 重新启动 catchup（同一入参，已有文件会被跳过）：
    ```bash
    cd /Users/loyuruan/.hermes
-   python3 scripts/postcrawl_refine.py --window manual-backlog --limit 30000 --fallback-summary content-prefix
+   python3 skills/rainevo/scripts/postcrawl_refine.py --window manual-backlog --limit 30000 --fallback-summary content-prefix
    ```
 4. 如果 kill 发生在 session 切换时，需要手动重跑——cron 仅 500/次，无法替代全量 catchup
 

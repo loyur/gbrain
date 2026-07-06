@@ -44,7 +44,7 @@ curl https://open.bigmodel.cn/api/coding/paas/v4/chat/completions \
 
 以下模块的 GLM 调用全部直连 zai coding plan 端点：
 - `config.yaml` — `providers.zai.api`
-- `scripts/postcrawl_refine.py` — healthcheck + easy/medium 摘要
+- `skills/rainevo/scripts/postcrawl_refine.py` — healthcheck + easy/medium 摘要
 - `skills/xunfei/runtime.py` + `cli.py` — 历史调用入口
 - `scripts/zhipu_vl.py` — 视觉调用
 - `skills/SupremeFormless/data/crawlers/llm_preprocess.py` — remote backend

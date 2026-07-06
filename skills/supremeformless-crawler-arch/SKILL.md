@@ -219,7 +219,7 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 
 ### 核心脚本
 
-**`scripts/postcrawl_refine.py`**（574 行，2026-06-26 新建）：
+**`skills/rainevo/scripts/postcrawl_refine.py`**（574 行，2026-06-26 新建）：
 - 增量读取：marker 文件记录 `last_processed_id`，POLL 模式
 - LLM 提炼：调用 `skills.SupremeFormless.core.llm.caller.call_llm()` 做单条摘要
 - Fallback：LLM 不可用时调用 deepseek-v4-flash（OpenAI 兼容 API，key 在 `.env`）
@@ -323,17 +323,17 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 ```bash
 # dry-run
 cd /Users/loyuruan/.hermes
-python scripts/postcrawl_refine.py --window crawl-03-noon --dry-run
+python skills/rainevo/scripts/postcrawl_refine.py --window crawl-03-noon --dry-run
 
 # 实际跑
-python scripts/postcrawl_refine.py --window crawl-02-morning --limit 100
+python skills/rainevo/scripts/postcrawl_refine.py --window crawl-02-morning --limit 100
 
 # 验证
 ls -la skills/rainevo/memory/macraw/finance/*/
 cat state/refine/marker.json
 
 # 去重验证（连续两次，第二次 fetched=0）
-python scripts/postcrawl_refine.py --window crawl-03-noon
+python skills/rainevo/scripts/postcrawl_refine.py --window crawl-03-noon
 ```
 
 **详见 `references/postcrawl-refine-pipeline-2026-06-26.md`** — 实现细节、会话 trace、路由映射表。

@@ -1381,7 +1381,7 @@ echo "顶部引用块: $(head -10 "$f" | grep -E '数据来源|生成时间')"  
 
 **改 SYSTEM_PROMPT 时必须做的同步**：
 1. 改 `daily_info_compile.py:989-1053` 的 `SYSTEM_PROMPT` 字符串
-2. 改完后跑一次小规模补跑验证：`/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/daily_info_daily_cron.py --window midday 2>&1 | head -50`（不动 cron）
+2. 改完后跑一次小规模补跑验证：`/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/rainevo.py compile daily --window midday 2>&1 | head -50`（不动 cron；脚本位置在 `skills/rainevo/scripts/daily_info_daily_cron.py`，统一走 `rainevo compile` CLI 入口）
 3. 检查输出 `.md` 文件（1）无 ``` code fence 包裹（2）无 板块归类/免责声明/摘要/关键信息/来源锚点 这五个 06-07 没有的章节
 4. **不**改 `prompts/finance/每日信息汇总.md`——SYSTEM_PROMPT 改这个 overlay 无效（**反之**亦然：改 overlay 不影响 SYSTEM_PROMPT 路径）
 
