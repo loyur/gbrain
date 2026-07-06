@@ -1,6 +1,6 @@
 ---
 name: content-to-wiki
-version: 1.8.0
+version: 1.9.0
 description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层）→ macwiki（compiled层）通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
 triggers:
   - 微信文章
@@ -249,7 +249,28 @@ tags: [标签1, 标签2]
 **字段约束说明：**
 - `type` 枚举：`raw` | `compiled` | `analysis` | `concept`（compiled 页面固定为 `compiled`）
 - `domain` 可选值：`finance` / `ai` / `reading`
-- `category` 可选值：参见 `wiki_classification.yaml` 中对应 domain 的 categories 列表
+- `category` **必须使用中文 canonical 名称，禁止使用英文别名或自造值**。当 macraw 文件来自英文别名目录（如 `ai-computing`）时，必须映射到中文 canonical 名（如 `AI算力`）。
+  - domain=finance 时，category 必须是以下白名单之一（禁止自造新值）：
+    `AI算力`, `新能源`, `消费医药`, `高端制造`, `金融地产`, `周期行业`, `宏观研究`, `政策`, `市场热点`, `方法论`, `交易规则`, `每日简报`, `每日信息汇总`, `个股分析`, `散户情绪`, `概念题材`, `港股`, `美股和其他`, `北交所`
+  - domain=ai 时，category 必须是：`AI技术与模型`, `AI工程与工具链`, `AI基础设施`, `AI产品与应用`, `Agent与自动化系统`, `Agent运行经验`, `AI热点与信息`, `记忆系统`, `自动进化`, `工作流程`, `治理安全与评测`
+  - domain=reading 时无 category 约束
+- **macraw 子目录 → compiled category 映射表（domain=finance 时）：**
+  ```
+  macraw/finance/ai-computing/    →  category: AI算力
+  macraw/finance/daily-digest/    →  category: 每日信息汇总（或对应行业板块）
+  macraw/finance/stock/           →  category: 个股分析
+  macraw/finance/stock-analysis/  →  category: 个股分析
+  macraw/finance/macro-analysis/  →  category: 宏观研究
+  macraw/finance/policy/          →  category: 政策
+  macraw/finance/market-hotspots/ →  category: 市场热点
+  macraw/finance/methodology/     →  category: 方法论
+  macraw/finance/new-energy/      →  category: 新能源
+  macraw/finance/retail-sentiment/→  category: 散户情绪
+  macraw/finance/zsxq/            →  category: 每日信息汇总（或根据内容分类）
+  macraw/finance/xueqiu/          →  category: 个股分析（或对应行业板块）
+  macraw/finance/research-notes/  →  category: 宏观研究
+  ```
+  **写入前必须验证**：当 domain=finance 时，检查 category 值是否在 finance 白名单中。不在白名单则拒绝写入，重新评估 category 映射。
 - `status` 枚举：`draft` | `published` | `archived`（compiled 页面固定为 `published`）
 - `confidence` 枚举：`low` | `medium` | `high`（compiled 页面默认 `medium`）
 - `date` 为内容日期，**不是**编译日期（`compiled_at` 才是编译日期）
@@ -689,3 +710,12 @@ Raw 文件天然按目录分类：
 19. **⚠️ Step 4c 个股 wiki 追加到已有页面时，frontmatter updated 字段必须同步更新（2026-07-06 新增）**：
     - **问题**：追加个股信息后，`put_page` 写入的 content 中 frontmatter 的 `updated` 仍是旧日期，导致时间排序不准
     - **修法**：合并时更新 frontmatter 的 `updated` 为当天日期（`YYYY-MM-DD`），`created` 保持不变
+
+20. **⚠️ compiled category 必须使用中文 canonical 名称，禁止英文别名或自造值（2026-07-06 新增）**：
+    - **问题**：LLM 编译时使用了 macraw 目录的英文别名 `ai-computing` 作为 compiled page 的 category，导致 macwiki 冒出 `finance/ai-computing/` 英文子目录，而非正确的 `finance/AI算力/`。
+    - **根因**：compiled frontmatter 的 `category` 字段虽然标注了白名单限制，但 LLM 编译时直接复制了 macraw 子目录的英文名（`ai-computing`），未映射回 canonical 中文名（`AI算力`）。
+    - **修法**：
+      a. 编译时按「macraw 子目录 → compiled category 映射表」映射 category 值
+      b. 映射后验证 category 在 domain 白名单内
+      c. 已生成的非法目录（如 `macwiki/finance/ai-computing/`）直接删除，重新编译到正确位置（macwiki 是编译产物）
+    - **排查命令**：`ls ~/.hermes/skills/rainevo/memory/macwiki/finance/` — 检查是否有英文名子目录（如 `ai-computing`、`daily-digest` 等），正常应为中文 canonical 目录名
