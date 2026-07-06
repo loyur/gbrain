@@ -192,6 +192,20 @@ Step 3 判定 macraw 目录（daily-info vs concept-stock）
 - 任一检测命中且确认完全重复（同来源+同日期+同标题）→ 跳过入库，告知用户「该内容已于今日入库」
 - 任一检测命中但版本不同 → 询问用户是否要覆盖或追加
 
+
+### Step 2.5: 🛑 写入前强制路径校验（不可跳过，2026-07-06 Phase 2 新增）
+
+> **位置**：重复检测之后、保存 raw 之前。
+
+**执行逻辑**：
+1. 在 Step 3 判定目标路径后，校验路径是否在 **Active 目录白名单** 中：
+   - `macraw/finance/daily-info/`（当日综合信息流）
+   - `macraw/finance/concept-stock/`（概念/板块/个股深度）
+   - `macraw/ai/`（AI/技术/方法论文章）
+   - `macraw/reading/`（读书笔记）
+2. 如果路径不在白名单 → **拒绝写入**，报错：`⛔ 写入目标 {path} 不是 Active 目录，拒绝写入。请检查路由决策。`
+3. 白名单来源：`macwiki/finance/index.md` 的「Active 目录白名单」段落。
+
 ### Step 3: 保存 raw 到 macraw
 
 **macraw 路径规则（2026-07-06 v1.11.0 确立）：**

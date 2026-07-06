@@ -5,7 +5,7 @@ domain: "finance"
 sources: []
 provenance: {workflow: wiki_manager}
 created: "2026-07-06"
-updated: "2026-07-06"
+updated: "2026-07-07"
 status: "published"
 confidence: "medium"
 generated_by: "wiki_manager"
@@ -59,16 +59,17 @@ generated_by: "wiki_manager"
 | `macraw/ai/` | AI/技术/方法论文章（非财经类） | → `ai/{板块}/` |
 | `macraw/reading/` | 读书笔记 | → `reading/{板块}/` |
 
-### Frozen 目录（finance — 21 个旧目录，划断日期 2026-07-06）
+### Frozen 目录（finance — 18 个旧目录，划断日期 2026-07-06）
 
 > 🧊 **划断规则**：这些目录不再新增任何文件。已有文件保留不动，由编译管线 cron 兜底编译（按 `wiki_classification.yaml` 路由）。
+> `raw/` 目录：crawler 写入已通过 Phase 2 封堵（2026-07-06 重定向到 daily-info/），不再新增文件。
 
 | # | 目录 | 文件数 | 旧用途 |
 |---|------|--------|--------|
 | 1 | `macraw/finance/zsxq/` | 16,445 | 知识星球 |
 | 2 | `macraw/finance/other-news/` | 10,923 | 其他新闻 |
 | 3 | `macraw/finance/stock-analysis/` | 3,767 | 个股分析 |
-| 4 | `macraw/finance/raw/` | 2,458 | 旧 raw（嵌套 raw，已废弃） |
+| 4 | `macraw/finance/raw/` | 2,458 | 旧 raw（嵌套 raw，Phase 2 crawler 写入已封堵） |
 | 5 | `macraw/finance/macro-analysis/` | 1,839 | 宏观分析 |
 | 6 | `macraw/finance/stock/` | 667 | 个股 |
 | 7 | `macraw/finance/daily-digest/` | 464 | 市场日报/TMT日报/弹幕组 |
@@ -83,51 +84,45 @@ generated_by: "wiki_manager"
 | 16 | `macraw/finance/cyclical-industries/` | 4 | 周期行业 |
 | 17 | `macraw/finance/consumer-healthcare/` | 4 | 消费医药 |
 | 18 | `macraw/finance/macro-research/` | 3 | 宏观研究 |
-| 19 | `macraw/finance/group-chat-logs/` | 2 | 群聊日志 |
-| 20 | `macraw/finance/semiconductor/` | 1 | 半导体 |
-| 21 | `macraw/finance/research-notes/` | 1 | 研报/调研纪要 |
 
-> 共 37,271 文件。划断日期：2026-07-06。
-
-### 删除候选（低文件数目录）
-
-> 以下目录文件极少，可考虑归档/删除，但需主公授权：
-
-| 目录 | 文件数 | 建议 |
-|------|--------|------|
-| `group-chat-logs/` | 2 | 归档删除（2 文件可合并到 daily-info 的群聊类目） |
-| `semiconductor/` | 1 | 归档删除（内容已覆盖于 ai-computing） |
-| `research-notes/` | 1 | 归档删除（内容已覆盖于 macro-analysis） |
-| `raw/` | 2,458 | 暂不处理（文件量大，但命名混乱且嵌套层级错误，等主公决策） |
+> 共 37,267 文件。划断日期：2026-07-06。
 
 ### macraw 完整目录树（全局视图）
 
 ```
 macraw/
 ├── finance/                          ← domain=finance
-│   ├── daily-info/                    ← 🔵 Active (0 文件)
+│   ├── daily-info/                   ← 🔵 Active (0 文件)
 │   ├── concept-stock/                ← 🔵 Active (0 文件)
-│   ├── daily-digest/                  ← 🧊 Frozen (464 文件)
-│   ├── zsxq/                          ← 🧊 Frozen (16,445 文件)
-│   ├── other-news/                    ← 🧊 Frozen (10,923 文件)
-│   ├── stock-analysis/                ← 🧊 Frozen (3,767 文件)
-│   ├── raw/                           ← 🧊 Frozen (2,458 文件)
-│   ├── macro-analysis/                ← 🧊 Frozen (1,839 文件)
-│   ├── stock/                         ← 🧊 Frozen (667 文件)
-│   ├── market-hotspots/                ← 🧊 Frozen (348 文件)
-│   ├── xueqiu/                        ← 🧊 Frozen (174 文件)
-│   ├── trading-rules/                 ← 🧊 Frozen (57 文件)
-│   ├── policy/                        ← 🧊 Frozen (51 文件)
-│   ├── ai-computing/                  ← 🧊 Frozen (19 文件)
-│   ├── retail-sentiment/              ← 🧊 Frozen (18 文件)
-│   ├── methodology/                   ← 🧊 Frozen (12 文件)
-│   ├── new-energy/                    ← 🧊 Frozen (7 文件)
-│   ├── cyclical-industries/           ← 🧊 Frozen (4 文件)
-│   ├── consumer-healthcare/           ← 🧊 Frozen (4 文件)
-│   ├── macro-research/                ← 🧊 Frozen (3 文件)
-│   ├── group-chat-logs/              ← 🧊 Frozen (2 文件) ⚠️ 删除候选
-│   ├── semiconductor/                  ← 🧊 Frozen (1 文件)  ⚠️ 删除候选
-│   └── research-notes/                 ← 🧊 Frozen (1 文件)  ⚠️ 删除候选
-├── ai/                                ← 🔵 Active (655 文件)
-└── reading/                           ← 🔵 Active (50 文件)
+│   ├── daily-digest/                 ← 🧊 Frozen (464 文件)
+│   ├── zsxq/                         ← 🧊 Frozen (16,445 文件)
+│   ├── other-news/                   ← 🧊 Frozen (10,923 文件)
+│   ├── stock-analysis/               ← 🧊 Frozen (3,767 文件)
+│   ├── raw/                          ← 🧊 Frozen (2,458 文件) 🔒 Phase 2 crawler 写入已封堵
+│   ├── macro-analysis/               ← 🧊 Frozen (1,839 文件)
+│   ├── stock/                        ← 🧊 Frozen (667 文件)
+│   ├── market-hotspots/              ← 🧊 Frozen (348 文件)
+│   ├── xueqiu/                       ← 🧊 Frozen (174 文件)
+│   ├── trading-rules/                ← 🧊 Frozen (57 文件)
+│   ├── policy/                       ← 🧊 Frozen (51 文件)
+│   ├── ai-computing/                 ← 🧊 Frozen (19 文件)
+│   ├── retail-sentiment/             ← 🧊 Frozen (18 文件)
+│   ├── methodology/                  ← 🧊 Frozen (12 文件)
+│   ├── new-energy/                   ← 🧊 Frozen (7 文件)
+│   ├── cyclical-industries/          ← 🧊 Frozen (4 文件)
+│   ├── consumer-healthcare/          ← 🧊 Frozen (4 文件)
+│   └── macro-research/               ← 🧊 Frozen (3 文件)
+├── ai/                               ← 🔵 Active (655 文件)
+└── reading/                          ← 🔵 Active (50 文件)
 ```
+
+## Active 目录白名单（写入路径校验基准）
+
+> 以下白名单为所有写入 `macraw/` 操作的唯一合法目标路径，源自 Phase 2 强制路径校验规则。不在白名单中的路径会被拒绝写入。
+
+| 域 | Active 目录 | 用途 |
+|----|------------|------|
+| finance | `macraw/finance/daily-info/` | 当日综合信息流 |
+| finance | `macraw/finance/concept-stock/` | 概念/板块/个股深度材料 |
+| ai | `macraw/ai/` | AI/技术/方法论文章 |
+| reading | `macraw/reading/` | 读书笔记 |

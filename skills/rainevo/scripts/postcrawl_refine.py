@@ -899,7 +899,9 @@ def _compute_macraw_filepath(
         mid = len(filename) // 2
         filename = filename[:90] + "..." + filename[-105:]
 
-    subdir_path = macraw_root / "finance" / "raw" / subdir
+    # ⚠️ Phase 2 (2026-07-06): crawler 输出已从 raw/ 重定向到 daily-info/
+    # raw/ 保持 Frozen，不再新增文件
+    subdir_path = macraw_root / "finance" / "daily-info" / subdir
     return subdir_path / filename
 
 
@@ -1218,7 +1220,8 @@ def main() -> int:
                 continue
 
             # ── Duplicate check BEFORE LLM ──
-            target_dir = MACRAW_ROOT / "finance" / "raw" / subdir
+            # ⚠️ Phase 2 (2026-07-06): 输出路径从 raw/ → daily-info/
+            target_dir = MACRAW_ROOT / "finance" / "daily-info" / subdir
             filepath = _compute_macraw_filepath(item, MACRAW_ROOT, subdir)
 
             if filepath.exists():
