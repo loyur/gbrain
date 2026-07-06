@@ -325,59 +325,79 @@ def main() -> int:
             raw_page_path = str(append_payload["raw_page_path"])
 
     compile_skipped = False
-    if ok:
-        if args.dry_run and not Path(raw_page_path).exists():
-            compile_skipped = True
-            results.append({
-                "name": "compile",
-                "ok": True,
-                "returncode": 0,
-                "stdout_tail": "",
-                "stderr_tail": "",
-                "command": [
-                    py,
-                    "skills/rainevo/scripts/daily_info_compile.py",
-                    "--date",
-                    day,
-                    "--page-root",
-                    str(PAGE_ROOT),
-                    "--state-root",
-                    str(STATE_ROOT),
-                    "--raw-page-path",
-                    raw_page_path,
-                    "--batch-mode",
-                    "source-map-reduce",
-                    "--source-batches",
-                    "topic",
-                    *dry,
-                ],
-                "skipped": True,
-                "skip_reason": "dry_run_raw_stage_not_materialized",
-            })
-        else:
-            compile_result = run_step(
-                "compile",
-                [
-                    py,
-                    "skills/rainevo/scripts/daily_info_compile.py",
-                    "--date",
-                    day,
-                    "--page-root",
-                    str(PAGE_ROOT),
-                    "--state-root",
-                    str(STATE_ROOT),
-                    "--raw-page-path",
-                    raw_page_path,
-                    "--batch-mode",
-                    "source-map-reduce",
-                    "--source-batches",
-                    "topic",
-                    *dry,
-                ],
-                2400,  # was 1800; evening batch with 67 items / 9 shards + reduce needs headroom
-            )
-            results.append(compile_result)
-            ok = compile_result["ok"]
+    _zero_data_skip = False  # marker: 0-data is normal, not a failure
+    # ── 0-data guard: preprocess returned no items, skip compile + audit ──
+    try:
+        preprocess_payload = json.loads(preprocess_result.get("stdout_tail") or "{}")
+        row_count = int(preprocess_payload.get("row_count", -1))
+    except (json.JSONDecodeError, ValueError, TypeError):
+        row_count = -1
+    if row_count == 0:
+        compile_skipped = True
+        results.append({
+            "name": "compile",
+            "ok": True,
+            "returncode": 0,
+            "stdout_tail": "",
+            "stderr_tail": "",
+            "command": ["<skip>", "0_data", day, args.window],
+            "skipped": True,
+            "skip_reason": "preprocess_returned_0_items_no_new_data_to_compile",
+        })
+        ok = False  # skip audit+important_report; exit 0 overall
+        _zero_data_skip = True  # marker for final return
+    elif ok and args.dry_run and not Path(raw_page_path).exists():
+        compile_skipped = True
+        results.append({
+            "name": "compile",
+            "ok": True,
+            "returncode": 0,
+            "stdout_tail": "",
+            "stderr_tail": "",
+            "command": [
+                py,
+                "skills/rainevo/scripts/daily_info_compile.py",
+                "--date",
+                day,
+                "--page-root",
+                str(PAGE_ROOT),
+                "--state-root",
+                str(STATE_ROOT),
+                "--raw-page-path",
+                raw_page_path,
+                "--batch-mode",
+                "source-map-reduce",
+                "--source-batches",
+                "topic",
+                *dry,
+            ],
+            "skipped": True,
+            "skip_reason": "dry_run_raw_stage_not_materialized",
+        })
+    elif ok:
+        compile_result = run_step(
+            "compile",
+            [
+                py,
+                "skills/rainevo/scripts/daily_info_compile.py",
+                "--date",
+                day,
+                "--page-root",
+                str(PAGE_ROOT),
+                "--state-root",
+                str(STATE_ROOT),
+                "--raw-page-path",
+                raw_page_path,
+                "--batch-mode",
+                "source-map-reduce",
+                "--source-batches",
+                "topic",
+                *dry,
+            ],
+            2400,  # was 1800; evening batch with 67 items / 9 shards + reduce needs headroom
+        )
+        results.append(compile_result)
+        ok = compile_result["ok"]
 
     # ── Post-compile finality scan ──
     if ok and _FINALITY_CHECK_ENABLED and not compile_skipped:
@@ -468,7 +488,7 @@ def main() -> int:
     print(json.dumps(feishu_payload, ensure_ascii=False))
     if not args.dry_run and audit_blocked:
         print("[WARN] DeepSeek audit blocked delivery, summary saved", file=sys.stderr)
-    return 0 if ok else 1
+    return 0 if _zero_data_skip else (0 if ok else 1)
 
 
 if __name__ == "__main__":
