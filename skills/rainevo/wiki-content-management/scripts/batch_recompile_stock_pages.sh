@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # daemon 实际在 workspace 根的 scripts/（不在本 wrapper 同目录）。
 # 从本脚本位置推算 workspace root: skills/rainevo/wiki-content-management/scripts → 上三级。
 WORKSPACE_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-DAEMON="$WORKSPACE_ROOT/scripts/batch_recompile_v3_daemon.py"
+DAEMON="$WORKSPACE_ROOT/skills/rainevo/scripts/batch_recompile_v3_daemon.py"
 BATCH="${1:-666}"
 
 # Validate that --batch is a positive integer

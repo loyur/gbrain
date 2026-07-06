@@ -12,7 +12,13 @@ from typing import Any, Iterable, List, Sequence, Tuple
 
 
 # Keep imports local so the script can run from workspace root directly.
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start: Path) -> Path:
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 sys.path.insert(0, str(WORKSPACE_ROOT / "skills" / "rainevo"))
 
 try:

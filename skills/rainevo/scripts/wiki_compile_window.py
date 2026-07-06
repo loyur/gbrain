@@ -15,7 +15,13 @@ from pathlib import Path
 from typing import Sequence
 
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start: Path) -> Path:
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 LOCK_ROOT = WORKSPACE_ROOT / "run" / "locks"
 VALID_DOMAINS = ("ai", "finance", "reading")
 LOCK_STALE_SECONDS = 6 * 60 * 60
