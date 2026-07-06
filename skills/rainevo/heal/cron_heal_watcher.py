@@ -28,7 +28,7 @@ if str(WORKSPACE) not in sys.path:
     sys.path.insert(0, str(WORKSPACE))
 USER_HOME = WORKSPACE.parents[1]
 
-from scripts.cron_failure_modes import classify_failure_text, retry_write_operation
+from skills.rainevo.heal.cron_failure_modes import classify_failure_text, retry_write_operation
 
 CRON_JOBS_PATH = Path.home() / ".hermes" / "cron" / "jobs.json"
 CRON_OUTPUT_PATH = Path.home() / ".hermes" / "cron" / "output"

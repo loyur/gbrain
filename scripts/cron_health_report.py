@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from scripts.cron_failure_modes import classify_cron_event_failure
+    from skills.rainevo.heal.cron_failure_modes import classify_cron_event_failure
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
     from cron_failure_modes import classify_cron_event_failure
 
