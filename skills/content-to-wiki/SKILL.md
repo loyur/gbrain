@@ -1,7 +1,7 @@
 ---
 name: content-to-wiki
-version: 1.11.0
-description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层，2目录）→ macwiki（compiled层，2方向）通用入库流程。v1.11.0 收敛：macraw 入库只有 daily-info / concept-stock 两个目录；编译方向只有「每日信息汇总」和「概念 wiki / 个股 wiki」两个出口。
+version: 1.12.0
+description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层，2目录）→ macwiki（compiled层，2方向）通用入库流程。v1.12.0 新增 P0 规则：禁止 put_page 到每日信息汇总 compiled 页面（cron 独占）。
 triggers:
   - 微信文章
   - 公众号文章
@@ -323,11 +323,11 @@ bun run src/cli.ts capture --file /tmp/content_raw.md --slug macraw/{标识}-{da
 
 ### Step 4: 编译到 wiki
 
-> 🔴 **前置检查**：如 Step 3.5 判定本文为「纯个股分析文章」，**跳过本 Step 及 4a/4b**，直接转 [Step 4-stock](#step-4-stock-个股-wiki-主编译纯个股分析文章专用)。本 Step 仅处理行业/产业链/方法论/日报类内容。
+> 🔴 **前置检查**：如 Step 3.5 判定本文为「纯个股分析文章」，**跳过本 Step 及 4b**，直接转 [Step 4-stock](#step-4-stock-个股-wiki-主编译纯个股分析文章专用)。本 Step 仅处理行业/产业链/方法论/日报类内容。
 
 **⚠️ 编译执行顺序约束（不可违反）：**
 1. raw 写入（Step 3）必须在 compiled 写入（Step 4）之前完成
-2. compiled 写入到行业板块页必须在每日信息汇总追加（Step 4a）之前完成
+2. compiled 写入到行业板块页必须在每日信息汇总（由 cron 编译，content-to-wiki 不碰）之前完成
 3. Step 3.5 必须先于 Step 4 执行——纯个股分析文章不走本 Step
 
 根据路由决策表选目标目录，创建 compiled 页。
@@ -398,61 +398,10 @@ tags: [标签1, 标签2]
 [[macraw/{slug}|原始文档]]
 ```
 
-#### Step 4a: 交叉编译到每日信息汇总（行业/产业分析文章必须执行）
-
-当文章属于 **行业/产业分析** 类（算力、半导体、新能源、IDC、消费、医药等产业链深度），或涵盖 **重大市场信号**（涨价、政策、巨头战略转变等）时，除了编译到行业板块页外，**还必须在** `finance/每日信息汇总/{date}` 追加一节。
-
-> ⚠️ **个股分析类文章绝对不交叉编译到每日信息汇总**。雪球个人分析、个股研报等只走个股 wiki，不建独立行业页。
-
-**追加操作的 5 步标准化流程（必须逐行遵守，不可跳过中间步骤）：**
-
-1. **读取现有页面**：调用 `mcp_rainevo_get_page(slug="finance/每日信息汇总/{date}")`
-   - 确保读到的 field 是 `compiled_truth`，而不是 frontmatter 或 metadata
-2. **判断是否存在**：
-   - 返回 `not found` 或 404 → 按下方追加场景 body 模板**新建**整页（编号从 §1 开始）
-   - 返回有内容 → 进入第 3 步
-3. **读取已有编号**：从现有 `compiled_truth` 中找到最后一个章节的编号：
-   - 中文数字格式：提取中文数字（一、二、三、…）→ 转为整数 N
-   - 阿拉伯数字格式：提取数字 → N
-   - 新章节编号 = N+1（用原文格式：中文数字就用中文数字，阿拉伯就用阿拉伯）
-4. **拼接新内容**：将新的分析精炼为一个新章节，追加到现有 `compiled_truth` 末尾（参见下方追加场景 body 模板）
-5. **写入合并后的完整内容**：调用 `mcp_rainevo_put_page(slug="finance/每日信息汇总/{date}", content=合并后的完整 frontmatter + 所有章节正文)`
-   ⚠️ **关键：content 参数必须包含原有所有章节 + 新章节，不允许缺失任何原有内容**
-
-**追加场景 body 模板（当页面已存在、需要追加新章节时使用）：**
-```
-## {N}. {章节标题}
-
-[Source: {source_name}, {date}]
-
-**核心论点**: 2-3 句概括
-
-**关键信号/数据点**:
-- 数据/事件 1：...
-- 数据/事件 2：...
-- 数据/事件 3：...
-
-**产业链映射**: 该信息涉及的板块映射和可投资标的
-
-[[macraw/{slug}|原始文档]]
-```
-> ⚠️ 追加模板只新增一个 H2 章节及其子节，**不能改动**原有章节的内容。追加完成后必须校验总章节数比之前多 1。
-
-**交叉编译评分卡（总分 ≥ 2 才触发交叉编译，仅 0-1 条则不编译到每日信息汇总）：**
-
-| # | 判断标准 | 分值 |
-|---|---------|------|
-| 1 | 文章涉及头部科技公司（Meta、字节、微软、英伟达等）的**战略转变**（非股价/市值变动） | +1 |
-| 2 | 文章包含**可量化的价格/供需拐点数据**（如「IDC涨价5-10%」「DRAM合约价+32% QoQ」） | +2 |
-| 3 | 文章有明确的**产业链映射**（如「利好光模块/液冷/IDC」等投资标的映射） | +1 |
-| 4 | 文章内容影响多个财经分类（如既是算力又是宏观又是消费电子） | +1 |
-| 5 | 主公明确要求「也要放进每日信息汇总」 | +3 |
-
-**排除条件（命中任一 → 即使评分 ≥2 也不交叉编译）：**
-- 纯资讯快讯（100 字以内、无分析维度的股价/市值变动）
-- 个股分析/深度研报（已有对应个股 wiki 或行业 wiki）
-- 散户情绪/群聊讨论
-- 短文/新闻快讯（<200 字且无深度分析）
+> 🔴 **P0 规则（v1.12.0 新增，2026-07-06 重申）— content-to-wiki 禁止 put_page 到每日信息汇总 compiled 页面**
+> - `finance/每日信息汇总/{date}` 由 cron `rainevo.py compile daily` 独占维护
+> - 交叉编译（Step 4a 旧逻辑）已永久移除
+> - 如需反映入库内容到每日信息汇总，由 cron compile pipeline 侧处理，content-to-wiki 不做
 
 #### Step 4b: 概念指数交叉编译（domain=finance 时执行）
 
@@ -631,7 +580,7 @@ confidence: medium
 
 ### Step 4-stock: 个股 wiki 主编译（纯个股分析文章专用）
 
-> **触发条件**：Step 3.5 判定本文为「纯个股分析文章」时，**只走本 Step**，跳过 Step 4/4a/4b。
+> **触发条件**：Step 3.5 判定本文为「纯个股分析文章」时，**只走本 Step**，跳过 Step 4/4b。
 > **与 Step 4c 的区别**：Step 4c 是行业文章提及个股时的**附加**交叉编译；Step 4-stock 是纯个股文章的**主编译**路径，目标是把个股文章深度沉淀到对应个股 wiki 页面，而非创建行业板块页。
 
 **核心原则：先读取，再追加，不创建独立文件。**
@@ -741,12 +690,12 @@ provenance:
 ```
 
 **Step 4-stock 与 Step 4c 的边界**：
-- 纯个股分析文章（Step 3.5 全部为"是"）→ 只走 Step 4-stock，跳过 Step 4/4a/4b
-- 行业/产业链文章（Step 3.5 问题 1 或 2 为"否"）→ 走 Step 4 → 4a → 4b → 4c，Step 4c 负责把提及的个股交叉编译到对应 wiki
+- 纯个股分析文章（Step 3.5 全部为"是"）→ 只走 Step 4-stock，跳过 Step 4/4b
+- 行业/产业链文章（Step 3.5 问题 1 或 2 为"否"）→ 走 Step 4 → 4b → 4c，Step 4c 负责把提及的个股交叉编译到对应 wiki
 - **混合情况**：若 Step 3.5 判定为纯个股分析但文中还提及 2-3 只其他个股，对主角个股走 Step 4-stock，对其他个股可执行 Step 4c 交叉编译
 
 ### Step 5: 验证
-用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。如执行了 Step 4b/4c，还需验证对应概念/个股 wiki 页面。**如执行了 Step 4-stock（纯个股分析主编译），必须验证对应个股 wiki 页面的新追加片段可见，且原有内容未被覆盖**。
+用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4b/4c，还需验证对应概念/个股 wiki 页面。**如执行了 Step 4-stock（纯个股分析主编译），必须验证对应个股 wiki 页面的新追加片段可见，且原有内容未被覆盖**。
 
 ### Step 6: 🔄 每日信息汇总补编译（从 macraw 重编恢复）
 
@@ -899,7 +848,7 @@ Raw 文件天然按目录分类：
     - **验证**：重新编译后检查目标 compiled 目录的文件数量是否回归正常（如 172→14）
     - **相关文件**：`~/.hermes/config/wiki_classification.yaml` — 由 `ClassificationRules` 类热重载，修改即时生效
 
-14. **⚠️ 覆盖 vs 追加（2026-07-05 教训）**：`put_page` 是覆盖操作。写入已存在的 compiled 页面时，**必须**先 `get_page` 读取原内容，合并后整体写入（追加模式）。直接 `put_page` 新内容到已有页面会导致**旧内容全部丢失**。2026-07-05 盘点发现 62/567（11%）compiled 页面被覆盖而非追加。Step 4a 的 5 步标准化流程是强制流程，不可跳过任何中间步骤。
+14. **⚠️ 覆盖 vs 追加（2026-07-05 教训）**：`put_page` 是覆盖操作。写入已存在的 compiled 页面时，**必须**先 `get_page` 读取原内容，合并后整体写入（追加模式）。直接 `put_page` 新内容到已有页面会导致**旧内容全部丢失**。2026-07-05 盘点发现 62/567（11%）compiled 页面被覆盖而非追加。Step 4b/4c/4-stock 的标准化追加流程是强制流程，不可跳过任何中间步骤。
 
 15. **⚠️ compiled frontmatter domain 必须使用白名单值，禁止 LLM 自由生成英文 domain（2026-07-06 教训）**：
     - **问题**：LLM 编译时把磷化铟衬底（AI计算/光模块，属于 finance 域）的 domain 判成了 `optics`（英文语义直译），导致 macwiki 冒出 `optics/` 英文子目录
@@ -946,7 +895,7 @@ Raw 文件天然按目录分类：
       c. macraw 子目录→category 映射表（`ai-computing → AI算力`）让 LLM 直接按物理路径分类，忽略了内容主体是个股
     - **修法（v1.10.0）**：
       a. 新增 **Step 3.5 个股分析强制路由检测门**：raw 保存后、compiled 编译前，LLM 必须回答 3 个问题判定是否为纯个股分析文章
-      b. 新增 **Step 4-stock 个股 wiki 主编译路径**：判定为纯个股分析后，只走 Step 4-stock（先 get_page 读取个股 wiki，再追加），跳过 Step 4/4a/4b
+      b. 新增 **Step 4-stock 个股 wiki 主编译路径**：判定为纯个股分析后，只走 Step 4-stock（先 get_page 读取个股 wiki，再追加），跳过 Step 4/4b
       c. Step 4 开头加前置检查：如 Step 3.5 判定为纯个股分析，跳过本 Step
     - **验证**：编译后检查个股 wiki 页面是否包含新追加片段；检查行业板块页是否被错误写入个股内容
     - **排查命令**：
@@ -956,3 +905,12 @@ Raw 文件天然按目录分类：
       # 检查个股 wiki 是否有对应更新
       grep -l "磷化铟\|InP" ~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/688556.SH-高测股份.md 2>/dev/null
       ```
+
+22. **⚠️ P0 — content-to-wiki 不得 put_page 到每日信息汇总 compiled 页面（2026-07-06 新增）**：
+    - **现象**：put_page 覆盖了 cron `rainevo.py compile daily` 生成的每日信息汇总版本，frontmatter/provenance 被替换，编译记录丢失
+    - **根因**：多个写入者（content-to-wiki + cron compile pipeline）共享同一 compiled 页面 slug，put_page 是覆盖写入
+    - **修复**：回退 gbrain 版本到 cron 的版本（`get_versions` 找到 cron 版本号 → `revert_version`），或让 cron 重新编译
+    - **预防**：
+      - content-to-wiki 的 Step 4a 已替换为禁止规则
+      - `finance/每日信息汇总/{date}` 的所有修改只能由 cron 完成
+      - 如需在每日信息汇总中体现 content-to-wiki 的入库内容，应在 cron 的 compile pipeline 侧处理

@@ -21,6 +21,41 @@ for p in [SKILLS_PARENT, RAINEVO, WIKI_MGR]:
     if p not in sys.path:
         sys.path.insert(0, p)
 
+# ---------------------------------------------------------------------------
+# AUTO region write helper (mirrors batch_recompile_v3.py / wiki_manager pattern)
+# ---------------------------------------------------------------------------
+_AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
+_AUTO_END = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+
+
+def _write_auto_region(out_path, new_content: str) -> None:
+    """Write compiled content preserving non-AUTO sections (frontmatter, manual notes).
+
+    1. File doesn't exist → write wrapped in AUTO markers.
+    2. File has AUTO markers → replace only the content between them.
+    3. File has no AUTO markers → keep existing content, append AUTO-wrapped new content.
+    """
+    wrapped = f"{_AUTO_START}\n{new_content.strip()}\n{_AUTO_END}\n"
+
+    if not isinstance(out_path, Path):
+        out_path = Path(out_path)
+
+    if not out_path.exists():
+        out_path.write_text(wrapped, encoding="utf-8")
+        return
+
+    existing = out_path.read_text(encoding="utf-8")
+
+    if _AUTO_START in existing and _AUTO_END in existing:
+        start = existing.index(_AUTO_START)
+        end = existing.rfind(_AUTO_END) + len(_AUTO_END)
+        merged = existing[:start] + wrapped + existing[end:]
+        out_path.write_text(merged, encoding="utf-8")
+    else:
+        # No AUTO markers — preserve existing, append new
+        out_path.write_text(existing.rstrip("\n") + "\n\n" + wrapped, encoding="utf-8")
+
+
 # ── Constants ────────────────────────────────────────────────────
 MACWIKI = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析"))
 MACRAW = Path(os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/个股分析"))
@@ -188,8 +223,8 @@ def compile_stock(stock_entry, call_llm):
     if "#" not in llm_result[:200]:
         return False, "not_markdown"
     
-    # Write
-    target.write_text(llm_result.strip(), encoding="utf-8")
+    # Write output — AUTO region replace (never overwrite existing content)
+    _write_auto_region(target, llm_result.strip())
     size = target.stat().st_size
     
     if size > 20480:
