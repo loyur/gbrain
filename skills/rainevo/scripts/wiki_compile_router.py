@@ -15,7 +15,15 @@ from pathlib import Path
 from typing import Any, Sequence
 
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start: Path) -> Path:
+    """向上查找含 skills/rainevo + scripts 的 workspace root。
+    适配脚本在不同目录层级的位置（曾从 scripts/ 迁到 skills/rainevo/scripts/）。"""
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 WIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki"
 PLAN_ROOT = WORKSPACE_ROOT / "state/compile_plans"
 LOCK_ROOT = WORKSPACE_ROOT / "run/locks"
