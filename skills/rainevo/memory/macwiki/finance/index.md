@@ -4,8 +4,8 @@ type: "index"
 domain: "finance"
 sources: []
 provenance: {workflow: wiki_manager}
-created: "2026-07-05"
-updated: "2026-07-05"
+created: "2026-07-06"
+updated: "2026-07-06"
 status: "published"
 confidence: "medium"
 generated_by: "wiki_manager"
@@ -25,8 +25,8 @@ generated_by: "wiki_manager"
 - [[散户情绪/|散户情绪]]（7篇）
 - [[新能源/|新能源]]（64篇）
 - [[方法论/|方法论]]（8篇）
-- [[每日信息汇总/|每日信息汇总]]（13篇）
-- [[每日简报/|每日简报]]（8篇）
+- [[每日信息汇总/|每日信息汇总]]（14篇）
+- [[每日简报/|每日简报]]（9篇）
 - [[消费医药/|消费医药]]（104篇）
 - [[金融地产/|金融地产]]（33篇）
 - [[高端制造/|高端制造]]（45篇）
