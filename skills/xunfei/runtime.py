@@ -62,6 +62,9 @@ def _call_chat(
         "max_tokens": max_tokens,
         "stream": False,
     }
+    # 讯飞 key 过期后此 shim 已内部改指 glm-5-turbo（reasoning 模型），关闭思考。
+    if "glm-5" in model.lower() or "deepseek" in model.lower():
+        payload["thinking"] = {"type": "disabled"}
 
     headers = {
         "Content-Type": "application/json",

@@ -625,6 +625,7 @@ def run_provider_healthcheck() -> dict:
             glm_base, glm_token, "glm-5-turbo",
             _HEALTH_SMOKE_SHORT, "助手",
             max_tokens=800, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
+            extra_body={"thinking": {"type": "disabled"}},
         )
         if r["ok"]:
             status = "degraded" if r["elapsed_ms"] > 20000 else "ok"
@@ -824,6 +825,7 @@ def call_llm_summary(
             result = _try_provider(
                 "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=60,
+                extra_body={"thinking": {"type": "disabled"}},
             )
             if result:
                 return result
@@ -836,6 +838,7 @@ def call_llm_summary(
             result = _try_provider(
                 "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=30,
+                extra_body={"thinking": {"type": "disabled"}},
             )
             if result:
                 return result

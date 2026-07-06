@@ -28,6 +28,9 @@ def describe_image(image_path: str, prompt: str = "描述这张图片的内容�
             ]
         }]
     }
+    # glm-5-turbo 是 reasoning 模型，关闭思考（图片描述不需要思考过程）。
+    if "glm-5" in MODEL.lower():
+        payload["thinking"] = {"type": "disabled"}
 
     req = urllib.request.Request(
         ZHIPU_URL,

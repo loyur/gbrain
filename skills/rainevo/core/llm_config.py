@@ -372,10 +372,13 @@ def _call_openai_compatible_llm(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    # 为推理模型关闭 thinking 模式，避免思考过程消耗输出 token。
-    if "deepseek" in model_id.lower():
+    # 为 reasoning 模型关闭 thinking 模式：思考过程会消耗输出 token 并显著增加延迟
+    # （GLM-5-turbo 实测单条 10-30s，reasoning_tokens 常吃满 max_tokens 导致 content 空）。
+    # 覆盖 deepseek + glm-5 系列（glm-5-turbo / glm-5.2 等都是 reasoning 模型）。
+    model_lower = model_id.lower()
+    if "deepseek" in model_lower or "glm-5" in model_lower:
         payload["thinking"] = {"type": "disabled"}
-    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
+    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_lower.endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
 
