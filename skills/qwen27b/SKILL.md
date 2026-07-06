@@ -127,6 +127,16 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 
 当前代码分析走 **CodeBase Memory MCP**（替代已退役的 CodeGraph），通过 `config.yaml` 各 profile 的 mcp_servers 配置暴露给 agent。索引方式：`codebase-memory-mcp cli index_repository '{"repo_path": "."}'`。支持搜索代码、追踪调用链、架构概览和变更检测。详见 `skills/devops/codebase-memory-mcp/SKILL.md`。
 
+## 模型采购与 MTP 注意事项
+
+采购或重建 `qwen27b` / 同族 Qwen3 GGUF 时，参见 **[references/model-sourcing.md](references/model-sourcing.md)**。关键坑：
+
+- **MTP head 丢失**：官方 `ollama pull qwen3:30b-a3b` 走标准 llama.cpp 转换会**丢弃 MTP 头**。本地 `qwen27b` 是从保留 MTP 的 GGUF 手搓 Modelfile 构建的，不可直接用官方 tag 替换。
+- **ModelScope 镜像**：Ollama registry 慢时，魔搭社区有 `unsloth/Qwen3-30B-A3B-GGUF` 等 GGUF 镜像，用 `modelscope download` 拉本地后走 Modelfile 导入。
+- **Wiki 编译选型**：30B-A3B MoE 是速度档（30-50 tok/s）；32B dense 是质量档（慢 3-5×，质量+2-5%）。推荐分层 fallback：本地 MoE → 本地 dense → 远程 glm-5.2。
+- **实测结论（2026-07-06）**：`ollama pull qwen3:30b-a3b`（base 权重）**不适合** Wiki 编译——①默认 256K ctx 导致 70GB 内存占用 + 23% CPU offload（4.9 tok/s）；②base 模型不遵循格式指令，输出自我推理流水账。要引入本地编译须用 Instruct-2507 GGUF + 强制限 ctx。详见 references/model-sourcing.md 的"Field-tested verdict"和"Context-length trap"。
+- **Qwen3 Ollama ctx 陷阱**：所有 Qwen3 系列 `ollama pull` tag 默认 256K context。64GB 机器上 KV cache 约 52GB，强制 CPU offload 导致吞吐崩塌 20-50×。调用时**必须**显式设 `options.num_ctx`（≤32768）或在 Modelfile 里 `PARAMETER num_ctx`。
+
 ## 验证步骤
 
 ```bash
