@@ -777,7 +777,7 @@ def _mark_news_row_ingested(manifest: dict[str, Any], markdown: str, wiki_raw_pa
 def run_compile() -> dict[str, Any]:
     cmd = [
         sys.executable,
-        str(WORKSPACE_ROOT / "scripts" / "wiki_compile_router.py"),
+        str(WORKSPACE_ROOT / "skills" / "rainevo" / "scripts" / "wiki_compile_router.py"),
         "--domains",
         "finance",
         "--tiers",

@@ -1021,7 +1021,7 @@ def trigger_compile(macraw_files: list[Path], dry_run: bool = False) -> dict:
             return {"returncode": -1, "stdout_tail": "", "stderr_tail": str(e)}
 
     full_cmd = [
-        sys.executable, "scripts/wiki_compile_router.py",
+        sys.executable, "skills/rainevo/scripts/wiki_compile_router.py",
         "--domains", "finance", "--tiers", "parallel", "--max-parallel", "20",
     ]
     result = _run(full_cmd, timeout=600)
@@ -1029,7 +1029,7 @@ def trigger_compile(macraw_files: list[Path], dry_run: bool = False) -> dict:
         # Retry: 单域串行 + 短超时降级
         logger.warning("wiki compile timed out, retrying in degraded single-domain mode")
         degrade_cmd = [
-            sys.executable, "scripts/wiki_compile_router.py",
+            sys.executable, "skills/rainevo/scripts/wiki_compile_router.py",
             "--domains", "finance", "--tiers", "serial",
         ]
         retry = _run(degrade_cmd, timeout=300)
