@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
 import os
 import sys
@@ -139,6 +140,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-shard-items", type=int, default=40)
     p.add_argument("--max-shard-chars", type=int, default=100_000)
     p.add_argument("--max-batch-shards", type=int, default=8)
+    p.add_argument("--max-shard-workers", type=int, default=4,
+                   help="Max concurrent workers for shard compilation within a batch (default 4)")
     p.add_argument("--fail-on-partial", action="store_true",
                    help="Abort final page write if any batch fails")
     p.add_argument("--max-page-size", type=int, default=50 * 1024,
@@ -1087,13 +1090,17 @@ def main_batched(args: argparse.Namespace) -> int:
     shard_idx = 0
 
     for batch in batches:
-        shard_results: list[dict] = []
-        for shard in batch.shards:
-            assignment = shard_assignments[shard_idx] if shard_assignments else {"model": None, "tier": "parallel"}
-            shard_idx += 1
+        n = len(batch.shards)
+        workers = max(1, min(args.max_shard_workers, n))
+        shard_results: list[dict] = [None] * n  # 保序占位
+
+        def _run_one(i, _batch=batch, _base_idx=shard_idx):
+            """Compile one shard; write its dedicated output file. Returns (i, sr)."""
+            shard = _batch.shards[i]
+            assignment = shard_assignments[_base_idx + i] if shard_assignments else {"model": None, "tier": "parallel"}
             # parallel tier → None (defaults to glm-5-turbo chain, fallback to deepseek)
             # high tier → hard_model (玄武 DeepSeek, top 10% hardest)
-            model_call = assignment["model"]  # None for parallel, "deepseek/..." for high
+            model_call = assignment["model"]
             try:
                 sr = compile_shard(shard, target_date, model=model_call)
             except Exception as e:
@@ -1110,13 +1117,27 @@ def main_batched(args: argparse.Namespace) -> int:
                     "compiled_md": "",
                     "error": str(e),
                 }
-                any_failed = True
-
-            shard_results.append(sr)
-
-            # Write individual shard output
-            shard_path = compiled_dir / f"{batch.name}.source-{shard.source_key}.shard-{shard.shard_no:03d}.md"
+            # Write individual shard output (each thread writes a distinct path)
+            shard_path = compiled_dir / f"{_batch.name}.source-{shard.source_key}.shard-{shard.shard_no:03d}.md"
             shard_path.write_text(sr.get("compiled_md", "") or "(compile failed)", "utf-8")
+            return i, sr
+
+        if workers == 1:
+            # Serial path (small batches / debugging)
+            for i in range(n):
+                _, sr = _run_one(i)
+                shard_results[i] = sr
+                if not sr.get("ok"):
+                    any_failed = True
+        else:
+            # Concurrent path — pool.map preserves order; result collection is single-threaded
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for i, sr in pool.map(_run_one, range(n)):
+                    shard_results[i] = sr
+                    if not sr.get("ok"):
+                        any_failed = True
+
+        shard_idx += n  # align with pre-computed shard_assignments
 
         # Reduce batch
         br = reduce_source_batch(batch, shard_results)
