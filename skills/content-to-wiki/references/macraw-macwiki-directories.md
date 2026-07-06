@@ -14,11 +14,12 @@
 
 ## macraw（原始稿 - type=raw）
 
-> ⚠️ **铁律（2026-07-06 v1.11.0 确立）**：
+> ⚠️ **铁律（2026-07-06 v1.11.0 确立，2026-07-07 Phase 2 更新）**：
 > - finance 入库**只走** `daily-info/` + `concept-stock/` 两个目录
 > - 非金融类走 `macraw/ai/` 或 `macraw/reading/`
-> - **禁止写入** 21 个 frozen 旧目录
+> - **禁止写入** 18 个 frozen 旧目录
 > - 旧目录文件保留不动，新旧划断
+> - `raw/` 的 crawler 写入已通过 Phase 2 封堵（输出重定向到 daily-info/）
 
 ### Active 目录（finance）
 
@@ -34,9 +35,10 @@
 | `macraw/ai/` | AI/技术/方法论文章（非财经类） | → `ai/{板块}/` |
 | `macraw/reading/` | 读书笔记 | → `reading/{板块}/` |
 
-### Frozen 目录（finance — 21 个，划断 2026-07-06）
+### Frozen 目录（finance — 18 个，划断 2026-07-06）
 
 > 🧊 这些目录不再新增文件。完整列表及文件数见 `macwiki/finance/index.md`。
+> 3 个文件极少的目录（group-chat-logs/、semiconductor/、research-notes/）已于 Phase 1 (2026-07-07) 删除。
 
 | # | 目录 | 文件数 | 旧用途 |
 |---|------|--------|--------|
@@ -58,9 +60,6 @@
 | 16 | `cyclical-industries/` | 4 | 周期行业 |
 | 17 | `consumer-healthcare/` | 4 | 消费医药 |
 | 18 | `macro-research/` | 3 | 宏观研究 |
-| 19 | `group-chat-logs/` | 2 | 群聊日志 |
-| 20 | `semiconductor/` | 1 | 半导体 |
-| 21 | `research-notes/` | 1 | 研报 |
 
 ### slug → 物理路径映射（v1.11.0 Active 目录）
 
@@ -103,6 +102,7 @@ Rainevo MCP `put_page` 在写入含中文汉字的 slug 时，自动 tag reconci
 - 兜底：如果用 `mcp_rainevo_put_page` 连续失败 3 次导致 MCP 被标记为 unreachable，等待 ~60s auto-retry 冷却后改用 `gbrain capture --file` CLI 配合英文 slug 写入
 
 ### macraw 不嵌套 raw 子目录（2026-07-05）
+<!-- 2026-07-06 路径已迁移至 daily-info/，下方描述为历史规范 -->
 - **错误**：`macraw/{slug}.md`（根目录平铺）或 `macraw/finance/raw/{slug}.md`（嵌套 raw）
 - **正确**：`macraw/finance/daily-info/{slug}.md` 或 `macraw/finance/concept-stock/{slug}.md`
 - **旧存**：`macraw/finance/raw/` 下 2,458 文件保留，新旧划断

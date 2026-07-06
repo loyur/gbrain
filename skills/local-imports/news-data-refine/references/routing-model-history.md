@@ -6,6 +6,7 @@
 ## 路由修复（2026-06-26）
 
 ### 问题
+<!-- 2026-07-06 路径已迁移至 daily-info/，此处为历史记录 -->
 `postcrawl_refine.py` 的 `ROUTING_MATRIX` 和 `route_category()` fallback 硬编码了 `({"jiuyan"}, set(), "韭研公社")` 和 `({"jinfutou_zsxq"}, set(), "金斧头")`，但 `macraw/finance/raw/` 下没有这两个目录。
 
 ### 修复

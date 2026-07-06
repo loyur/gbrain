@@ -231,20 +231,22 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 
 ### 路由矩阵
 
+> **2026-07-06 v1.11.0 路径规范化**：所有 refine 输出统一写入 `macraw/finance/daily-info/`，不再写入旧分类子目录。旧目录已 Frozen，仅编译存量。
+
 | source | category | macraw 子目录 |
 |---|---|---|
-| `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/宏观分析/` |
-| `zsxq` | 个股分析 | `finance/个股分析/` |
-| `zsxq` | 其他/空 | `finance/知识星球/` |
-| `jiuyan` | 匹配已有目录名 | 按 category 精确匹配已有目录 |
-| `jiuyan` | 不匹配/无 | `finance/其他新闻/` |
-| `eastmoney_news` | 任何 | `finance/宏观分析/` |
-| `jinfutou_zsxq` | 任何 | `finance/其他新闻/` |
-| `xueqiu` | 任何 | `finance/雪球/` |
-| 情绪/retail | — | `finance/散户情绪/` |
-| 其他/未知 | — | `finance/其他新闻/` |
+| `zsxq` | 宏观经济/市场热点/行业资讯 | `finance/daily-info/` |
+| `zsxq` | 个股分析 | `finance/daily-info/` |
+| `zsxq` | 其他/空 | `finance/daily-info/` |
+| `jiuyan` | 匹配已有目录名 | `finance/daily-info/` |
+| `jiuyan` | 不匹配/无 | `finance/daily-info/` |
+| `eastmoney_news` | 任何 | `finance/daily-info/` |
+| `jinfutou_zsxq` | 任何 | `finance/daily-info/` |
+| `xueqiu` | 任何 | `finance/daily-info/` |
+| 情绪/retail | — | `finance/daily-info/` |
+| 其他/未知 | — | `finance/daily-info/` |
 
-**⚠️ 路由硬约束：`subdir_path.mkdir(parents=True, exist_ok=True)` 会自动创建不存在的目录，主公视为 bug。修改路由时目标子目录必须先存在于 `macraw/finance/` 下。** 2026-06-26 主公两次纠正：①删除 jiuyan→韭研公社 和 jinfutou→金斧头 的硬编码；②让 LLM 做好分类归类，按已有目录路由。jiuyan 已改为 category 匹配已有目录或 fallback 到"其他新闻"。**不做 LLM 摘要时也要确保路由准确，不新建目录。**
+**⚠️ 路由硬约束（v1.11.0 更新）：所有 refine 输出**只允许**写入 `macraw/finance/daily-info/`（信息流类）和 `macraw/finance/concept-stock/`（概念/个股类）。禁止写入任何旧目录（`宏观分析/`、`个股分析/`、`知识星球/` 等），这些目录已 Frozen。`subdir_path.mkdir(parents=True, exist_ok=True)` 仍会自动创建子目录，但 refine 脚本路由逻辑应确保只输出到 Active 目录。**
 
 ### Cron 调度（5 个 refine job）
 

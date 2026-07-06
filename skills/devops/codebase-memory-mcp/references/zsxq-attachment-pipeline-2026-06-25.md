@@ -49,6 +49,6 @@ zsxq attachment (PDF/DOCX/MP3)
   → zsxq_notebooklm_jobs/{job_id}/
   → 本地提取（pymupdf/python-docx/faster-whisper）
   → LLM 摘要（call_llm_str deepseek）
-  → macraw/finance/raw/{分类}/zsxq-local-{...}.md
+  → macraw/finance/daily-info/{分类}/zsxq-local-{...}.md  <!-- 2026-07-06 路径已从 raw/ 迁移至 daily-info/ -->
   → wiki_compile_router → macwiki/finance/{分类}/
 ```

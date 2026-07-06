@@ -133,6 +133,7 @@ find <macraw_path>/finance/stock -name '*ETF*' -o -name '*指数*'
 
 #### raw/ 镜像结构冗余
 
+<!-- 2026-07-06 路径已迁移至 daily-info/，此处为历史记录 -->
 检查 `<macraw_path>/ai/raw/` 和 `<macraw_path>/finance/raw/` 是否与顶层目录存在结构重复。
 
 **常见模式**：

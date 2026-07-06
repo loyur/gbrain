@@ -40,7 +40,7 @@ tags:
 | `scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh` | cron 定时任务（每日 16:30） |
 | `data/crawlers/run/zsxq_attachments/` | 已下载的附件缓存 |
 | `data/crawlers/run/zsxq_notebooklm_jobs/` | job 工作目录（manifest/sources/result） |
-| `../../rainevo/memory/macraw/finance/raw/` | 写入 macraw（按分类子目录） |
+| `../../rainevo/memory/macraw/finance/daily-info/` | 写入 macraw（按分类子目录） |
 
 ## cron 配置
 

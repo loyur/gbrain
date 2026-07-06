@@ -52,7 +52,7 @@ news_data 积压数据（28,374 条）按内容长度 + 预摘要分 4 档：
 
 ### 路由到现有目录
 - 硬编码路由（jiuyan→韭研公社, jinfutou→金斧头）会新建不存在的目录
-- 主公要求：只写现有 `macraw/finance/raw/` 中的目录，不新建
+- 主公要求：只写现有 `macraw/finance/daily-info/` 中的目录，不新建  <!-- 2026-07-06 路径已从 raw/ 迁移至 daily-info/，此处为历史记录 -->
 - 解决方案：删除硬编码路由，让无匹配 category 的数据 fallback 到"其他新闻"
 
 ## 性能数据
