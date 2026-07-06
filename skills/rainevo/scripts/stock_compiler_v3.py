@@ -37,6 +37,38 @@ DELAY_BETWEEN_BATCHES = 1.0  # 批次间延时（秒）
 MAX_RETRIES = 3
 
 # ---------------------------------------------------------------------------
+# AUTO region write helper (mirrors wiki_manager/normalizers.py pattern)
+# ---------------------------------------------------------------------------
+_AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
+_AUTO_END = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+
+
+def _write_auto_region(out_path, new_content: str) -> None:
+    """Write compiled content preserving non-AUTO sections (frontmatter, manual notes).
+
+    1. File doesn't exist → write wrapped in AUTO markers.
+    2. File has AUTO markers → replace only the content between them.
+    3. File has no AUTO markers → keep existing content, append AUTO-wrapped new content.
+    """
+    wrapped = f"{_AUTO_START}\n{new_content.strip()}\n{_AUTO_END}\n"
+
+    if not out_path.exists():
+        out_path.write_text(wrapped, encoding="utf-8")
+        return
+
+    existing = out_path.read_text(encoding="utf-8")
+
+    if _AUTO_START in existing and _AUTO_END in existing:
+        start = existing.index(_AUTO_START)
+        end = existing.rfind(_AUTO_END) + len(_AUTO_END)
+        merged = existing[:start] + wrapped + existing[end:]
+        out_path.write_text(merged, encoding="utf-8")
+    else:
+        # No AUTO markers — preserve existing, append new
+        out_path.write_text(existing.rstrip("\n") + "\n\n" + wrapped, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 def extract_stock_code(name: str) -> str:
@@ -679,10 +711,10 @@ def main():
                     save_progress(progress)
                     continue
 
-                # Write output
+                # Write output — AUTO region replace (never overwrite existing content)
                 out_path = get_compiled_path(code, stock_name)
                 out_path.parent.mkdir(parents=True, exist_ok=True)
-                out_path.write_text(result, encoding='utf-8')
+                _write_auto_region(out_path, result)
 
                 log(f"  ✅ 写入 {out_path.name} ({len(result)} chars)")
                 stats["success"] += 1

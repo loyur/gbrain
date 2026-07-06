@@ -50,6 +50,41 @@ COMPILE_RULES = """
 9. 空章节不占位
 """
 
+# ---------------------------------------------------------------------------
+# AUTO region write helper (mirrors wiki_manager/normalizers.py pattern)
+# ---------------------------------------------------------------------------
+_AUTO_START = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
+_AUTO_END = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
+
+
+def _write_auto_region(out_path, new_content: str) -> None:
+    """Write compiled content preserving non-AUTO sections (frontmatter, manual notes).
+
+    1. File doesn't exist → write wrapped in AUTO markers.
+    2. File has AUTO markers → replace only the content between them.
+    3. File has no AUTO markers → keep existing content, append AUTO-wrapped new content.
+    """
+    wrapped = f"{_AUTO_START}\n{new_content.strip()}\n{_AUTO_END}\n"
+
+    if not isinstance(out_path, Path):
+        out_path = Path(out_path)
+
+    if not out_path.exists():
+        out_path.write_text(wrapped, encoding="utf-8")
+        return
+
+    existing = out_path.read_text(encoding="utf-8")
+
+    if _AUTO_START in existing and _AUTO_END in existing:
+        start = existing.index(_AUTO_START)
+        end = existing.rfind(_AUTO_END) + len(_AUTO_END)
+        merged = existing[:start] + wrapped + existing[end:]
+        out_path.write_text(merged, encoding="utf-8")
+    else:
+        # No AUTO markers — preserve existing, append new
+        out_path.write_text(existing.rstrip("\n") + "\n\n" + wrapped, encoding="utf-8")
+
+
 def get_raw_content(stock_name, stock_code):
     """Find and read all raw files for a stock."""
     code_short = stock_code.split('.')[0]  # e.g. "688556" from "688556.SH"
@@ -148,9 +183,8 @@ def recompile_stock(stock_file, stock_name):
         print(f"  FAIL {stock_name}: LLM returned empty/short result")
         return False
     
-    # Write output
-    with open(target, 'w') as f:
-        f.write(result)
+    # Write output — AUTO region replace (never overwrite existing content)
+    _write_auto_region(target, result)
     print(f"  ✅ {stock_name}: {len(result)}B written")
     return True
 
