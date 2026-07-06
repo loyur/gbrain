@@ -34,6 +34,12 @@ def find_workspace_root(start: Path) -> Path:
 
 WORKSPACE_ROOT = find_workspace_root(Path(__file__).resolve())
 
+# 复用 rainevo 统一的 reasoning 模型配置（thinking 关闭的单一事实来源）。
+# 避免本文件再硬编码 "glm-5"/"deepseek" 判定，与 llm_config / caller.py 保持一致。
+if str(WORKSPACE_ROOT) not in sys.path:
+    sys.path.insert(0, str(WORKSPACE_ROOT))
+from skills.rainevo.core.llm_config import apply_reasoning_payload
+
 # GLM coding-plan 统一 endpoint（glm-5.2 / glm-5-turbo 共用同一 coding plan）。
 # 所有 GLM 调用方应统一用此 base_url + .env 的 GLM_API_KEY，不再各自硬编码或读 auth.json。
 _GLM_BASE_URL = os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4")
@@ -480,6 +486,8 @@ def _probe_provider(
     }
     if extra_body:
         payload.update(extra_body)
+    # reasoning 模型自动关闭 thinking（通过 rainevo 统一工具，单一事实来源）
+    apply_reasoning_payload(payload, model)
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers: dict = {
         "Content-Type": "application/json",
@@ -599,7 +607,6 @@ def run_provider_healthcheck() -> dict:
             ds_base, ds_key, "deepseek-v4-flash",
             _HEALTH_SMOKE_SHORT, "助手",
             max_tokens=100, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
-            extra_body={"thinking": {"type": "disabled"}},
         )
         if r["ok"]:
             status = "ok"
@@ -625,7 +632,6 @@ def run_provider_healthcheck() -> dict:
             glm_base, glm_token, "glm-5-turbo",
             _HEALTH_SMOKE_SHORT, "助手",
             max_tokens=800, temperature=0.1, timeout=HEALTHCHECK_TIMEOUT,
-            extra_body={"thinking": {"type": "disabled"}},
         )
         if r["ok"]:
             status = "degraded" if r["elapsed_ms"] > 20000 else "ok"
@@ -825,7 +831,6 @@ def call_llm_summary(
             result = _try_provider(
                 "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=60,
-                extra_body={"thinking": {"type": "disabled"}},
             )
             if result:
                 return result
@@ -838,7 +843,6 @@ def call_llm_summary(
             result = _try_provider(
                 "glm5turbo", glm_base, glm_token, "glm-5-turbo",
                 max_tokens=1200, timeout=30,
-                extra_body={"thinking": {"type": "disabled"}},
             )
             if result:
                 return result
@@ -857,7 +861,6 @@ def call_llm_summary(
     result = _try_provider(
         "deepseek", ds_base, ds_key, "deepseek-v4-flash",
         max_tokens=800, timeout=30,
-        extra_body={"thinking": {"type": "disabled"}},
     )
     return result
 

@@ -42,6 +42,40 @@ _DEFAULT_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.co
 _HERMES_CONFIG_PATH = Path.home() / ".hermes" / "config.yaml"
 _ENV_LOADED = False
 
+# ── Reasoning Model Configuration ────────────────────────────────────────────
+# GLM-5 系列 / DeepSeek 都是 reasoning 模型，默认会先思考（消耗 reasoning_tokens、
+# 显著增加延迟）。编译管道的结构化 JSON 任务不需要思考，统一关闭。
+#
+# 这是 thinking 配置的**单一事实来源**——caller.py / postcrawl_refine.py / xunfei /
+# zhipu_vl / zai_health_check 等所有 LLM 调用点都应复用这里的工具，避免再出现
+# "改了 llm_config 漏了 caller" 的分散问题（详见 commit 8f5729a2 修了 8 处的教训）。
+
+# reasoning 模型识别模式（子串匹配，lowercase）。新增 reasoning 模型只需在此添加。
+REASONING_MODEL_PATTERNS: tuple[str, ...] = ("deepseek", "glm-5")
+
+
+def is_reasoning_model(model_id: str) -> bool:
+    """判断 model_id 是否是 reasoning 模型（需要关闭 thinking）。
+
+    用子串匹配：deepseek-*, glm-5-turbo, glm-5.2 等都命中。
+    glm-4.x 等非 reasoning 模型不命中。
+    """
+    if not model_id:
+        return False
+    model_lower = model_id.lower()
+    return any(pattern in model_lower for pattern in REASONING_MODEL_PATTERNS)
+
+
+def apply_reasoning_payload(payload: dict, model_id: str) -> None:
+    """对 reasoning 模型原地注入 thinking={type:disabled}。
+
+    幂等：已注入或非 reasoning 模型时不做任何事。
+    调用方构造完基础 payload 后调用此函数即可，无需自己判断模型类型。
+    """
+    if is_reasoning_model(model_id) and "thinking" not in payload:
+        payload["thinking"] = {"type": "disabled"}
+
+
 # ── Retry Configuration ────────────────────────────────────────────────────
 
 _MAX_RETRIES = 3                              # max retries per call
@@ -372,13 +406,9 @@ def _call_openai_compatible_llm(
         "max_tokens": max_tokens,
         "temperature": temperature,
     }
-    # 为 reasoning 模型关闭 thinking 模式：思考过程会消耗输出 token 并显著增加延迟
-    # （GLM-5-turbo 实测单条 10-30s，reasoning_tokens 常吃满 max_tokens 导致 content 空）。
-    # 覆盖 deepseek + glm-5 系列（glm-5-turbo / glm-5.2 等都是 reasoning 模型）。
-    model_lower = model_id.lower()
-    if "deepseek" in model_lower or "glm-5" in model_lower:
-        payload["thinking"] = {"type": "disabled"}
-    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_lower.endswith("qwen27b"):
+    # reasoning 模型关闭 thinking（统一通过 apply_reasoning_payload，单一事实来源）
+    apply_reasoning_payload(payload, model_id)
+    if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
 

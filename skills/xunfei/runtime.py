@@ -63,8 +63,13 @@ def _call_chat(
         "stream": False,
     }
     # 讯飞 key 过期后此 shim 已内部改指 glm-5-turbo（reasoning 模型），关闭思考。
-    if "glm-5" in model.lower() or "deepseek" in model.lower():
-        payload["thinking"] = {"type": "disabled"}
+    # 复用 rainevo 统一配置（带 fallback 保证独立可用）。
+    try:
+        from skills.rainevo.core.llm_config import apply_reasoning_payload
+        apply_reasoning_payload(payload, model)
+    except ImportError:
+        if "glm-5" in model.lower() or "deepseek" in model.lower():
+            payload["thinking"] = {"type": "disabled"}
 
     headers = {
         "Content-Type": "application/json",

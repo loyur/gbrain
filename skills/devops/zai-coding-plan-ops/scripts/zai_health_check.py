@@ -57,10 +57,13 @@ def check_model(model: str, url: str, api_key: str, timeout: int = 30) -> dict:
         "temperature": 0,
     }
     # glm-5 / deepseek 是 reasoning 模型，ping 时关闭思考，避免 reasoning 延迟
-    # 让健康检查误判为 degraded/timeout。
-    model_lower = model.lower()
-    if "glm-5" in model_lower or "deepseek" in model_lower:
-        payload["thinking"] = {"type": "disabled"}
+    # 让健康检查误判为 degraded/timeout。复用 rainevo 统一配置。
+    try:
+        from skills.rainevo.core.llm_config import apply_reasoning_payload
+        apply_reasoning_payload(payload, model)
+    except ImportError:
+        if "glm-5" in model.lower() or "deepseek" in model.lower():
+            payload["thinking"] = {"type": "disabled"}
     body = json.dumps(payload).encode()
     req = urllib.request.Request(
         url, data=body,

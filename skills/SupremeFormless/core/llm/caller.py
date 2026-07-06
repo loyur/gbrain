@@ -445,11 +445,15 @@ def _call_openai_compatible_llm(
     if provider in {"localmodel-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
-    # reasoning 模型（deepseek / glm-5 系列）关闭思考：避免 reasoning_tokens 吃满
-    # max_tokens 导致 content 为空，并显著降低延迟（GLM-5-turbo 单条 10-30s → ~3s）。
-    model_lower = model_id.lower()
-    if "deepseek" in model_lower or "glm-5" in model_lower:
-        payload["thinking"] = {"type": "disabled"}
+    # reasoning 模型关闭 thinking：复用 rainevo 统一配置（单一事实来源），
+    # 避免 caller.py 和 llm_config 各自硬编码导致不同步。带 fallback 保证 SF 可独立。
+    try:
+        from skills.rainevo.core.llm_config import apply_reasoning_payload
+        apply_reasoning_payload(payload, model_id)
+    except ImportError:
+        # fallback: rainevo 不可用时本地判定（与 rainevo 保持同步）
+        if "deepseek" in model_id.lower() or "glm-5" in model_id.lower():
+            payload["thinking"] = {"type": "disabled"}
     if response_format:
         payload["response_format"] = response_format
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
