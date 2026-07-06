@@ -8,7 +8,7 @@ LOG_FILE="$LOG_DIR/postcrawl-refine-04_${stamp}.log"
 
 cd "$HERMES_HOME"
 "$HERMES_HOME/venvs/no-agent-runtime/bin/python" \
-  scripts/postcrawl_refine.py \
+  skills/rainevo/scripts/postcrawl_refine.py \
   --window crawl-04-post-market \
   >> "$LOG_FILE" 2>&1
 rc=$?
