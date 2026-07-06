@@ -452,3 +452,12 @@ Raw 文件天然按目录分类：
     - **相关文件**：`~/.hermes/config/wiki_classification.yaml` — 由 `ClassificationRules` 类热重载，修改即时生效
 
 14. **⚠️ 覆盖 vs 追加（2026-07-05 教训）**：`put_page` 是覆盖操作。写入已存在的 compiled 页面时，**必须**先 `get_page` 读取原内容，合并后整体写入（追加模式）。直接 `put_page` 新内容到已有页面会导致**旧内容全部丢失**。2026-07-05 盘点发现 62/567（11%）compiled 页面被覆盖而非追加。Step 4a 的 5 步标准化流程是强制流程，不可跳过任何中间步骤。
+
+15. **⚠️ compiled frontmatter domain 必须使用白名单值，禁止 LLM 自由生成英文 domain（2026-07-06 教训）**：
+    - **问题**：LLM 编译时把磷化铟衬底（AI计算/光模块，属于 finance 域）的 domain 判成了 `optics`（英文语义直译），导致 macwiki 冒出 `optics/` 英文子目录
+    - **根因**：compiled frontmatter 模板的 `domain` 字段虽然文档标注了可选值 `finance | ai | reading`，但 LLM 编译时未受约束，按内容语义自由生成了白名单以外的英文 domain，wiki_manager 按 domain 值建目录
+    - **修法**：
+      a. 编译时在 prompt 中**硬约束** domain 白名单：`domain 只能是 finance | ai | reading 之一，禁止自造新值`
+      b. 编译后验证：检查 compiled 页的 `domain` 字段是否在白名单内，不在则拒绝写入并报错
+      c. 已生成的非法目录（如 `macwiki/optics/`）直接删除——macwiki 是编译产物，出问题直接重新编译
+    - **排查命令**：`find ~/.hermes/skills/rainevo/memory/macwiki -maxdepth 1 -type d ! -name '.*' | sort` — 列出所有顶层目录，检查是否有非预期英文目录（合法目录应为 `ai`、`finance`、`reading` 等中文或白名单值）

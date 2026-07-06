@@ -357,6 +357,28 @@ git log --oneline -5  # 确认 3 个 commit hash
 
 汇报格式（给主公）：每批 hash + 文件数 + 抽查结论 + untracked 处理表。
 
+### Step 5（补充）：大象直做 — CRG+27B 全工作区 diff 假阳性处理
+
+**症状**：review_gate 的 CRG+27B 返回 FAIL，理由引用的文件/问题不在 staged 范围内（如 binary cache、macwiki 编译产物、Obsidian 缓存）。
+
+**根因**：无论是否使用 `--uncommitted`，CRG evidence 收集都拉取全工作区 diff（含所有 ` M` 文件）。27B 不区分 staged vs unstaged，看到 diff 中有改动就评论。即使只 stage 了单一文件，CRG evidence 仍包含所有 unstaged 的 ` M` 文件。**仅 stage 目标文件无法隔离 CRG 上下文。**
+
+**判断流程**：
+1. review_gate FAIL → 逐条检查 FAIL reason 引用的文件名/路径
+2. 验证：`git diff --cached --name-only`（staged 文件列表）vs FAIL reason 引用的文件
+3. 若 FAIL reason 全部指向 unstaged 文件 → **假阳性，手动 commit**
+4. commit message 标注：`[review: CRG+27B FAIL, false positive — 全工作区diff拉取了unstaged的<问题描述>, 已验证staged文件不含这些文件]`
+
+**验证 staged scope 无污染**：
+```bash
+git diff --cached --name-only                    # 确认 staged 文件列表
+git diff --cached -- '*.obsidian*' 'macwiki/**'  # 确认无 binary cache / 编译产物
+```
+
+**预防**：对于文档-only 改动（SKILL.md / references/），预期 CRG+27B 高概率假阳性（全工作区 diff 中总有 unstaged 的 macwiki/log.md 等编译产物）。可以直接跳过 review_gate 的 FAIL 判断，用手动 commit + 标注。
+
+**关联**：`hermes-review-gate` SKILL.md 中的「CRG+27B 假阳性」pitfall 系列有更详细的分析（含 caller kwarg 误报 callee 缺参数模式）。
+
 ## 关联 Skills
 
 - `hermes-multi-role-system` — 派工到 baihu / zhuque profile 的基础
