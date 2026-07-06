@@ -117,14 +117,26 @@ def build_compile_command(args: argparse.Namespace) -> list[str]:
     """rainevo compile <subcommand> — 编译管道统一入口。
 
     子命令转发到 skills/rainevo/scripts/ 下的对应脚本。
+    核心编译管道 (cron 调度): refine / route / daily / daily-preprocess。
+    手动重编工具: stock / batch-recompile / batch-daemon / recompile-full /
+    recompile-summaries / refined-batch / window。
     编译管道脚本全部整合在 rainevo 模块内（详见整合 plan 阶段 3）。
     """
     sub = getattr(args, "compile_command", None)
     script_map = {
+        # 核心编译管道 (cron 调度)
         "refine": "postcrawl_refine.py",
         "route": "wiki_compile_router.py",
         "daily": "daily_info_daily_cron.py",
         "daily-preprocess": "daily_info_preprocess.py",
+        # 手动重编工具 (无 cron, 手动触发)
+        "stock": "stock_compiler_v3.py",
+        "batch-recompile": "batch_recompile_v3.py",
+        "batch-daemon": "batch_recompile_v3_daemon.py",
+        "recompile-full": "compiled_recompile_full.py",
+        "recompile-summaries": "llm_recompile_summaries.py",
+        "refined-batch": "refined_compile_batch.py",
+        "window": "wiki_compile_window.py",
     }
     if sub in script_map:
         return [sys.executable, _compile_script(script_map[sub]), *args.compile_args]
@@ -293,7 +305,12 @@ def doctor(_args: argparse.Namespace) -> int:
 # Fix: strip the passthrough tail from argv *before* argparse sees it, stash
 # it on the namespace, and let builders consume the stash directly.
 _PASSTHROUGH_SUBS = {"wiki", "quality"}
-_PASSTHROUGH_COMPILE_SUBS = {"refine", "route", "daily", "daily-preprocess"}
+_PASSTHROUGH_COMPILE_SUBS = {
+    "refine", "route", "daily", "daily-preprocess",
+    "stock", "batch-recompile", "batch-daemon",
+    "recompile-full", "recompile-summaries",
+    "refined-batch", "window",
+}
 _PASSTHROUGH_HEAL_TARGETS = {"maintain", "cron", "system", "wiki"}
 
 
@@ -355,13 +372,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     quality.add_argument("quality_args", nargs=argparse.REMAINDER)
     quality.set_defaults(builder=build_quality_command)
 
-    compile_cmd = sub.add_parser("compile", help="Run compile pipeline (refine/route/daily)")
+    compile_cmd = sub.add_parser("compile", help="Run compile pipeline (refine/route/daily + manual recompile tools)")
     compile_sub = compile_cmd.add_subparsers(dest="compile_command", required=True)
     for name, help_text in [
         ("refine", "postcrawl refine (macraw summary)"),
         ("route", "wiki compile router (tiered model dispatch)"),
         ("daily", "daily_info daily cron orchestration"),
         ("daily-preprocess", "daily_info preprocess (LLM triage)"),
+        ("stock", "stock_compiler_v3 — individual stock V3 template compile"),
+        ("batch-recompile", "batch_recompile_v3 — batch recompile from stock list"),
+        ("batch-daemon", "batch_recompile_v3_daemon — background daemon for bulk stock recompile"),
+        ("recompile-full", "compiled_recompile_full — full recompile of all compiled pages"),
+        ("recompile-summaries", "llm_recompile_summaries — fill missing 摘要/关键信息 placeholders"),
+        ("refined-batch", "refined_compile_batch — refined batch compile"),
+        ("window", "wiki_compile_window — single bounded compile window with tiered routing"),
     ]:
         sp = compile_sub.add_parser(name, help=help_text)
         sp.add_argument("compile_args", nargs=argparse.REMAINDER)

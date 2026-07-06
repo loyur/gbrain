@@ -12,9 +12,8 @@
 
 | 文件 | 变量/参数 | 说明 |
 |---|---|---|
-| `scripts/daily_info_daily_cron.py` L21 | `PAGE_ROOT` | 编译产出根目录（最关键） |
-| `scripts/daily_info_append_raw.py` | `--page-root` 参数 | raw append 目标 |
-| `scripts/daily_info_compile_detached.sh` | （如有引用 PAGE_ROOT） | 独立编译入口 |
+| `skills/rainevo/scripts/daily_info_daily_cron.py` L21 | `PAGE_ROOT` | 编译产出根目录（最关键） |
+| `skills/rainevo/scripts/daily_info_append_raw.py` | `--page-root` 参数 | raw append 目标 |
 | `skills/rainevo/wiki_manager/cleanup_expired.py` L21 | `DEFAULT_COMPILED_ROOT` | 过期清理路径 |
 | `skills/rainevo/wiki_manager/daily_info_compile.py` | 编译器内部路径 | AI 编译逻辑 |
 | `skills/rainevo/scripts/daily_info_important_report.py` | JSON 产出路径 | 重要资讯摘要 |

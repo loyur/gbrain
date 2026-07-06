@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from skills.rainevo.core.llm_config import call_llm_str
 
 WORKSPACE = Path("/Users/loyuruan/.hermes")

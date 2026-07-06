@@ -7,12 +7,14 @@ import json
 import os
 import random
 import re
+import sys
 from datetime import date
 from pathlib import Path
 from difflib import unified_diff
 from typing import Any, Iterable
 
-from wiki_manager._shared import load_markdown, dump_markdown, today_str
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from skills.rainevo.wiki_manager._shared import load_markdown, dump_markdown, today_str
 
 BASE_DIR = Path("/Users/loyuruan/.hermes")
 ROOT = BASE_DIR / "skills" / "rainevo" / "memory" / "macwiki" / "finance"

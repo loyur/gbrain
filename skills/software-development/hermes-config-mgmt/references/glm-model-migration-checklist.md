@@ -16,7 +16,7 @@
 | 7 | **路由代理** | ~~`scripts/glm_router_proxy.py`~~（2026-07-05 移除，zai 直连 coding plan 端点） | 已删除，不再需要 |
 | 8 | **Cron 环境变量** | `scripts/cron/no_agent/crawl-*.sh` ×5 | `SF_CRAWLER_PREPROCESS_REMOTE_MODEL` |
 | 9 | **工具脚本** | `scripts/zhipu_vl.py` | 默认 `GLM_VL_MODEL` |
-| 10 | **批量重编** | `scripts/batch_recompile_v3_daemon.py`, `batch_recompile_v3.sh` | docstring/comment |
+| 10 | **批量重编** | `skills/rainevo/scripts/batch_recompile_v3_daemon.py`, ~~`batch_recompile_v3.sh`~~（2026-07-06 删除，过时 venv 路径，功能由 `.py` 版 + CLI `compile batch-daemon` 覆盖） | docstring/comment |
 | 11 | **测试断言** | `skills/rainevo/wiki_manager/tests/test_daily_info_template.py` | model label、assertion 值 |
 | 12 | **模型名常量** | `_DEFAULT_MODEL` **保留不变**（向后兼容） | 只改值，不改名 |
 
