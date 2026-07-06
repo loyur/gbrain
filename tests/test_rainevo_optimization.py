@@ -113,7 +113,7 @@ def test_state_index_manifest_replaces_candidate_rglob(tmp_path: Path, monkeypat
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_root = tmp_path / "raw"
-    compiled_root = tmp_path / "compiled"
+    compiled_root = tmp_path / "finance"
     state_dir = tmp_path / "state"
     raw_path = raw_root / "example.md"
     compiled_path = compiled_root / "nested" / "example.md"
@@ -145,7 +145,7 @@ def test_finance_source_freshness_checks_concept_wiki_target(tmp_path: Path) -> 
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_root = tmp_path / "finance" / "raw"
-    compiled_root = tmp_path / "finance" / "compiled"
+    compiled_root = tmp_path / "finance"
     raw_path = raw_root / "AI算力" / "光模块" / "memo.md"
     concept_path = compiled_root / "AI算力" / "光模块.md"
     raw_path.parent.mkdir(parents=True)
@@ -185,7 +185,7 @@ def test_stock_merge_writes_canonical_obsidian_page(tmp_path: Path, monkeypatch)
     from skills.rainevo.wiki_manager.core import dump_markdown, get_domain_config, load_markdown
 
     raw_root = tmp_path / "raw"
-    compiled_root = tmp_path / "compiled"
+    compiled_root = tmp_path / "finance"
     raw_root.mkdir()
     raw_a = raw_root / "300750.SZ-宁德时代.md"
     raw_b = raw_root / "sz300750-宁德时代.from_sources.md"
@@ -254,7 +254,7 @@ def test_compile_routes_content_matched_raw_to_existing_canonical_stock(tmp_path
     from skills.rainevo.wiki_manager.core import dump_markdown, get_domain_config, load_markdown
 
     raw_root = tmp_path / "raw"
-    compiled_root = tmp_path / "compiled"
+    compiled_root = tmp_path / "finance"
     raw_root.mkdir()
 
     canonical = compiled_root / "个股分析" / "新能源" / "300750.SZ-宁德时代.md"
@@ -336,7 +336,7 @@ def test_compile_plan_only_creates_plan_without_llm(tmp_path: Path, monkeypatch)
     from skills.rainevo.wiki_manager.core import DomainConfig
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_dir.mkdir(parents=True)
     raw_path = raw_dir / "AI算力" / "算力更新.md"
     raw_path.parent.mkdir()
@@ -378,7 +378,7 @@ def test_compile_plan_since_accepts_timezone_aware_iso(tmp_path: Path, monkeypat
     from skills.rainevo.wiki_manager.core import DomainConfig
 
     raw_dir = tmp_path / "ai" / "raw"
-    compiled_dir = tmp_path / "ai" / "compiled"
+    compiled_dir = tmp_path / "ai"
     raw_dir.mkdir(parents=True)
     raw_path = raw_dir / "AI技术与模型" / "source.md"
     raw_path.parent.mkdir()
@@ -415,7 +415,7 @@ def test_compile_plan_source_info_exposes_stock_and_concept_targets(tmp_path: Pa
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_dir.mkdir(parents=True)
     raw_path = raw_dir / "个股分析" / "300750.SZ-宁德时代.md"
     raw_path.parent.mkdir()
@@ -453,7 +453,7 @@ def test_compile_plan_source_info_routes_non_stock_concept_out_of_stock_parent(t
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "finance_raw" / "个股分析" / "ima-2026-05-20-AI应用行业报告.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text("# AI应用行业报告\n\n企业级 AI 应用和大模型落地。", encoding="utf-8")
@@ -492,7 +492,7 @@ def test_compile_plan_source_info_keeps_invalid_finance_category_pending(tmp_pat
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "QMT实盘" / "交易策略" / "qmt-automation-loop.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text(
@@ -528,7 +528,7 @@ def test_compile_plan_source_info_keeps_qmt_candidate_out_of_research(tmp_path: 
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "交易规则" / "交易策略" / "qmt-automation-loop.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text("# QMT automation loop\n\nQMT 实盘策略和 xtquant 通信链路。\n", encoding="utf-8")
@@ -561,7 +561,7 @@ def test_compile_plan_source_info_uses_frontmatter_tags_for_stock_concept_target
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "个股分析" / "NVDA.US-英伟达.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text(
@@ -705,7 +705,7 @@ def test_compile_plan_stock_concept_candidate_ignores_body_only_weak_concept(tmp
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "个股分析" / "汽车" / "tsls-特斯拉1倍做空股票ETF.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text(
@@ -741,7 +741,7 @@ def test_compile_plan_industry_report_does_not_become_stock_from_body_code_only(
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "个股分析" / "ima-2026-05-20-全球AI应用产品梳理.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text("# 全球AI应用产品梳理\n\n报告正文偶然提到 000300.SH，但主题是 AI 应用产业。", encoding="utf-8")
@@ -774,7 +774,7 @@ def test_compile_plan_source_report_ignores_report_title_stock_code(tmp_path: Pa
     from skills.rainevo.wiki_manager.state_index import StateIndex
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_path = raw_dir / "AI算力" / "ima-2026-05-20-全球AI应用产品梳理.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text(
@@ -917,7 +917,7 @@ def test_compile_enrichment_adds_timeline_and_real_cross_links(tmp_path: Path, m
     from skills.rainevo.wiki_manager.core import dump_markdown, get_domain_config, load_markdown
 
     raw_root = tmp_path / "raw"
-    compiled_root = tmp_path / "compiled"
+    compiled_root = tmp_path / "finance"
     raw_root.mkdir()
     raw_path = raw_root / "sectors-ai-compute.md"
     raw_path.write_text(
@@ -987,7 +987,7 @@ def test_finance_process_raw_file_writes_to_subcategory(tmp_path: Path, monkeypa
     from skills.rainevo.wiki_manager.core import get_domain_config
 
     raw_root = tmp_path / "raw"
-    compiled_root = tmp_path / "compiled"
+    compiled_root = tmp_path / "finance"
     raw_path = raw_root / "宏观研究" / "ima-券商策略研报.md"
     raw_path.parent.mkdir(parents=True)
     raw_path.write_text("# 券商策略研报\n\n行业专题研究。", encoding="utf-8")
@@ -1279,7 +1279,7 @@ def test_consistency_check_validates_canonical_stock_raw_files(tmp_path: Path) -
     from skills.rainevo.wiki_manager.core import DomainConfig, dump_markdown
 
     raw_dir = tmp_path / "finance" / "raw"
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_dir.mkdir(parents=True)
     (compiled_dir / "个股分析").mkdir(parents=True)
     raw_a = raw_dir / "300750.SZ-宁德时代.md"
@@ -1477,7 +1477,7 @@ def test_daily_compile_record_ignores_pytest_tmp_paths_batch(tmp_path: Path) -> 
     from skills.rainevo.wiki_manager.batch import _append_finance_daily_compile_record
     from skills.rainevo.wiki_manager.core import DomainConfig
 
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_dir = tmp_path / "finance" / "raw"
     raw_dir.mkdir(parents=True)
     compiled_dir.mkdir(parents=True)
@@ -1523,7 +1523,7 @@ def test_daily_compile_record_ignores_pytest_tmp_paths_stock_merge(tmp_path: Pat
     from skills.rainevo.wiki_manager.stock_merge import _append_finance_daily_compile_record
     from skills.rainevo.wiki_manager.core import DomainConfig
 
-    compiled_dir = tmp_path / "finance" / "compiled"
+    compiled_dir = tmp_path / "finance"
     raw_dir = tmp_path / "finance" / "raw"
     raw_dir.mkdir(parents=True)
     compiled_dir.mkdir(parents=True)

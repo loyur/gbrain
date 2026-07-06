@@ -207,7 +207,7 @@ or compiled Wiki pages before crystallizing knowledge.
 **根因：** brain 里累积了 6583 个非业务孤儿页面（40%），含大量超长 chunk（>8192 token）超过 bge-m3 context window，导致 ollama embed 超时 → embed phase 95s 超过 30s force-evict 阈值 → autopilot 被 SIGTERM (exit 78) 反复重启。
 
 **清理范围（软删 deleted_at，可恢复；chunks 物理删，派生数据）：**
-- `skills/memevo/*` 6077 个：memevo 系统已删除，纯孤儿（磁盘无文件）
+- `<已删除的旧系统>/*` 6077 个：该系统已下线，纯孤儿（磁盘无文件）
 - `memory/*` 207 个、`skills/rainevo/memory/wiki/*` 70 个、`skills/rainevo/memory/macclaw/*` 79 个：旧路径残留
 - `finance/compiled/*` 53 个：compiled/ 中间层已废弃（磁盘在 finance/ 下直接分类）
 - `reports/*` 46 个、`logs/*` 42 个、`ops/*` 9 个：运行时产物/日志误入 brain

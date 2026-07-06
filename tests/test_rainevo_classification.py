@@ -80,24 +80,25 @@ def test_finance_parent_alias_and_subcategory_from_yaml_rules() -> None:
 
 def test_finance_compile_target_uses_inferred_subcategory() -> None:
     raw_path = Path("/tmp/wiki/finance/raw/宏观研究/ima-券商策略研报.md")
-    compiled_root = Path("/tmp/wiki/finance/compiled")
+    compiled_root = Path("/tmp/wiki/finance")
 
     subcategory = _infer_subcategory(raw_path, "宏观研究", "券商策略研报", "行业专题研究。")
     target_dir = _compiled_target_dir(compiled_root, "finance", "宏观研究")
     target_path = _compiled_target_path(compiled_root, "finance", "宏观研究", raw_path, subcategory)
 
     assert subcategory == "券商研报"
-    assert target_dir == Path("/tmp/wiki/finance/compiled/宏观研究")
-    assert target_path == Path("/tmp/wiki/finance/compiled/宏观研究/券商研报.md")
+    assert target_dir == Path("/tmp/wiki/finance/宏观研究")
+    assert target_path == Path("/tmp/wiki/finance/宏观研究/券商研报.md")
 
 
 def test_finance_xiaozuowen_compile_target_uses_daily_page() -> None:
     raw_path = Path("/tmp/wiki/finance/raw/小作文/wechat-inbound.md")
-    compiled_root = Path("/tmp/wiki/finance/compiled")
+    compiled_root = Path("/tmp/wiki/finance")
     day = datetime.now().date().isoformat()
 
+    # v1.11.0: 小作文/散户情绪归入每日信息汇总统一编译 (不再单独小作文目录)
     assert _compiled_target_path(compiled_root, "finance", "小作文", raw_path) == (
-        Path(f"/tmp/wiki/finance/compiled/小作文/{day}-小作文.md")
+        Path(f"/tmp/wiki/finance/每日信息汇总/{day}.md")
     )
 
 

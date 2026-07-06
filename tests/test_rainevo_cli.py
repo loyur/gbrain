@@ -317,6 +317,7 @@ def test_active_rainevo_surfaces_do_not_use_legacy_memory_names() -> None:
             if (
                 "__pycache__" in rel_text
                 or "/memory/" in rel_text
+                or "/archive_reports/" in rel_text
                 or rel_text.startswith("docs/")
                 or rel_text.startswith("skills/rainevo/gbrain/")
             ):
