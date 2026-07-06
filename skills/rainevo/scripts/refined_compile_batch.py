@@ -19,15 +19,15 @@ def _find_workspace_root(start: Path) -> Path:
     return Path(__file__).resolve().parents[3]
 
 WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
-sys.path.insert(0, str(WORKSPACE_ROOT / "skills" / "rainevo"))
+sys.path.insert(0, str(WORKSPACE_ROOT))
 
 try:
     import yaml  # type: ignore
 except Exception:  # pragma: no cover
     yaml = None
 
-from wiki_manager._shared import dump_markdown, today_str  # noqa: E402
-from core.llm_config import call_llm  # noqa: E402
+from skills.rainevo.wiki_manager._shared import dump_markdown, today_str  # noqa: E402
+from skills.rainevo.core.llm_config import call_llm  # noqa: E402
 
 
 SOURCE_ROOT = (

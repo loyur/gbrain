@@ -21,7 +21,7 @@ sys.path.insert(0, str(RAINEVO_DIR / '..'))  # skills
 
 import datetime
 
-from wiki_manager._shared import (
+from skills.rainevo.wiki_manager._shared import (
     load_markdown,
     dump_markdown,
     WORKSPACE_ROOT,
@@ -29,7 +29,7 @@ from wiki_manager._shared import (
     today_str,
     now_iso,
 )
-from wiki_manager.stock_merge import (
+from skills.rainevo.wiki_manager.stock_merge import (
     _STOCK_NOISE_TAGS,
     _STOCK_PROVENANCE_MERGE_FIELDS_TO_STRIP,
     STOCK_CANONICAL_PAGE_KIND,

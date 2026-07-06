@@ -18,7 +18,7 @@ STRUCTURAL_PAGE_NAMES = {
 }
 
 FORBIDDEN_MARKERS = {
-    "generated_by: scripts/daily_info_append_raw.py": "generated_by_append_raw",
+    "generated_by: skills/rainevo/scripts/daily_info_append_raw.py": "generated_by_append_raw",
     "daily-info-raw:start": "daily_info_raw_marker",
     "cleanup_expired_wiki:": "cleanup_append_marker",
     "heuristic compile": "heuristic_text_marker",

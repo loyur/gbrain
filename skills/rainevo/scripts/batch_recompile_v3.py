@@ -6,6 +6,9 @@ Mode 1: --stocks comma-separated list of stock filenames
 Mode 2: --list JSON file with stock entries [{file, name, raw_files, ...}]
 """
 import json, os, re, sys, subprocess
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 MACWIKI = os.path.expanduser("~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析")
 MACRAW = os.path.expanduser("~/.hermes/skills/rainevo/memory/macraw/finance/个股分析")
@@ -118,7 +121,7 @@ Raw 源文件内容：
 def call_llm(prompt):
     """Call LLM with fallback chain."""
     try:
-        from wiki_manager.llm_adapter import call_with_fallback
+        from skills.rainevo.wiki_manager.llm_adapter import call_with_fallback
         result, provider = call_with_fallback(prompt)
         return result or ""
     except Exception as e:

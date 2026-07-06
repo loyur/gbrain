@@ -18,7 +18,6 @@ WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
 _CANDIDATE_PAGE_ROOTS = [
     WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance/每日信息汇总",
-    WORKSPACE_ROOT / "skills/rainevo/memory/macclaw/finance/compiled/每日信息汇总",
 ]
 DEFAULT_PAGE_ROOT = next((p for p in _CANDIDATE_PAGE_ROOTS if p.exists()), _CANDIDATE_PAGE_ROOTS[0])
 DEFAULT_RAW_PAGE_ROOT = STATE_ROOT
@@ -172,7 +171,7 @@ def build_raw_section(target_date: str, window: str, summary: dict, parts: list[
         marker_start(target_date, window),
         f"## {label}原始分片归档（{target_date}）",
         "",
-        "- 本区块由 `scripts/daily_info_append_raw.py` 生成。",
+        "- 本区块由 `skills/rainevo/scripts/daily_info_append_raw.py` 生成。",
         "- 内容来自预处理分片，保留完整原文；分片只是读取边界，不代表压缩摘要。",
         f"- window: {summary.get('start', '-')} -> {summary.get('end', '-')}",
         f"- row_count: {summary.get('row_count', 0)}",
@@ -204,7 +203,7 @@ def default_page(target_date: str) -> str:
             "category: 每日信息汇总",
             "status: staged",
             f"updated_at: {datetime.now().isoformat(timespec='seconds')}",
-            "generated_by: scripts/daily_info_append_raw.py",
+            "generated_by: skills/rainevo/scripts/daily_info_append_raw.py",
             "requires_final_llm_compile: true",
             "tags:",
             "  - 每日信息汇总",
@@ -249,7 +248,7 @@ def main() -> int:
     # individual finance/raw/stock/<code>/ files.
     # Derive wiki root from runtime --page-root so split outputs land
     # in the correct tree even when a non-default page root is used.
-    runtime_wiki_root = Path(args.page_root).parents[2]  # .../compiled/每日信息汇总 -> .../macclaw
+    runtime_wiki_root = Path(args.page_root).parents[2]  # .../finance/每日信息汇总 -> .../macwiki
     jsonl_files = jsonl_paths(day_dir, args.window)
     split_count = 0
     split_files: list[Path] = []

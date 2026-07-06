@@ -76,7 +76,7 @@ def log(msg):
 def load_llm():
     """Lazy-load LLM adapter."""
     try:
-        from wiki_manager.llm_adapter import call_with_fallback
+        from skills.rainevo.wiki_manager.llm_adapter import call_with_fallback
         return call_with_fallback
     except ImportError:
         log("WARN: wiki_manager.llm_adapter not available, trying direct")
@@ -93,7 +93,7 @@ import sys
 for p in ['{skills_parent}', '{rainevo_path}', '{rainevo_path}/wiki_manager']:
     if p not in sys.path:
         sys.path.insert(0, p)
-from wiki_manager.llm_adapter import call_with_fallback
+from skills.rainevo.wiki_manager.llm_adapter import call_with_fallback
 result, provider = call_with_fallback('''{prompt.replace(chr(39), chr(39)+chr(34)+chr(39)+chr(34)+chr(39))}''')
 print(result)
 """],

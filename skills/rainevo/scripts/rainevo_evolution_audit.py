@@ -406,7 +406,7 @@ def build_actions(topic_results: list[dict[str, Any]], category_coverage: dict[s
             "type": "compile_pending",
             "title": "存在 raw 待编译",
             "reason": f"pending_raw={pending_raw['total']}",
-            "command": ".venv/bin/python skills/rainevo/scripts/wiki_compile_gate.py --domain all --threshold 1 --post-check --json",
+            "command": "python scripts/rainevo.py compile route --domains all --tiers all --json",
         })
     if freshness["stale_count"]:
         actions.append({
