@@ -19,7 +19,14 @@ import urllib.parse
 import psycopg
 from psycopg.rows import dict_row
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start: Path) -> Path:
+    """向上查找含 skills/rainevo + scripts 的 workspace root。"""
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 HERMES_HOME = Path(os.environ.get("HERMES_HOME", Path.home() / ".hermes")).expanduser()
 if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))

@@ -2,7 +2,7 @@ from datetime import date, datetime
 import json
 import subprocess
 
-from scripts import daily_info_preprocess as preprocess
+from skills.rainevo.scripts import daily_info_preprocess as preprocess
 
 
 # --- Existing tests (preserved) ---

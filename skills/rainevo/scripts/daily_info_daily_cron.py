@@ -17,7 +17,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1]
+def _find_workspace_root(start: Path) -> Path:
+    """向上查找含 skills/rainevo + scripts 的 workspace root。
+    适配脚本在不同目录层级的位置（曾从 scripts/ 迁到 skills/rainevo/scripts/）。"""
+    for parent in (start, *start.parents):
+        if (parent / "skills" / "rainevo").exists() and (parent / "scripts").exists():
+            return parent
+    # fallback: 按 __file__ 深度推算（skills/rainevo/scripts/ → parents[3]）
+    return Path(__file__).resolve().parents[3]
+
+WORKSPACE_ROOT = _find_workspace_root(Path(__file__).resolve())
 STATE_ROOT = WORKSPACE_ROOT / "state" / "daily_info"
 PAGE_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance/每日信息汇总"
 
@@ -274,7 +283,7 @@ def main() -> int:
         "preprocess",
         [
             py,
-            "scripts/daily_info_preprocess.py",
+            "skills/rainevo/scripts/daily_info_preprocess.py",
             "--date",
             day,
             "--window",

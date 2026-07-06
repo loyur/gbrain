@@ -2,7 +2,7 @@ import json
 import sys
 from pathlib import Path
 
-from scripts import daily_info_daily_cron as cron
+from skills.rainevo.scripts import daily_info_daily_cron as cron
 
 
 def test_dry_run_skips_compile_when_stage_not_materialized(tmp_path, monkeypatch, capsys):

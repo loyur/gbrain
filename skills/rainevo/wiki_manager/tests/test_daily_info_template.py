@@ -456,7 +456,7 @@ def test_daily_cron_returns_failure_when_deepseek_audit_blocks(tmp_path, monkeyp
     import json
     import sys
 
-    import scripts.daily_info_daily_cron as cron
+    import skills.rainevo.scripts.daily_info_daily_cron as cron
     from skills.rainevo.wiki_manager import daily_info_compile
 
     day = "2026-06-15"
