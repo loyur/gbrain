@@ -1,6 +1,6 @@
 ---
 name: content-to-wiki
-version: 1.9.0
+version: 1.10.0
 description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层）→ macwiki（compiled层）通用入库流程。覆盖分类路由、slug 规范（英文/pinyin）、内容编译、重复检测和验证。
 triggers:
   - 微信文章
@@ -59,7 +59,7 @@ content-to-wiki **覆盖**以下所有 compiled 页面类型（domain=finance �
 | **行业板块页**（如 `finance/AI算力/光模块.md`） | content-to-wiki Step 4 主流程编译 | 大象（实时，入库即编译） | ✅ 实时 |
 | **每日信息汇总**（如 `finance/每日信息汇总/2026-07-06`） | content-to-wiki Step 4a 交叉编译追加 | 大象（实时，评分≥2 触发） | ✅ 实时 |
 | **概念指数 wiki**（如 `finance/AI算力/人工智能.md`） | content-to-wiki Step 4b 交叉编译（新增） | 大象（实时，检测到概念关联时触发） | ✅ 实时 |
-| **个股 wiki**（如 `finance/个股分析/000001.SZ-平安银行.md`） | content-to-wiki Step 4c 交叉编译（新增） | 大象（实时，检测到个股关联时触发） | ✅ 实时 |
+| **个股 wiki**（如 `finance/个股分析/000001.SZ-平安银行.md`） | content-to-wiki **Step 4-stock 主编译**（纯个股分析文章）或 Step 4c 交叉编译（行业文章提及个股） | 大象（实时） | ✅ 实时 |
 
 > **补充机制**：即使 content-to-wiki 未触发 Step 4b/4c，编译管线（玄武 batch.py cron）仍会全量扫描 macraw 并增量编译遗漏的概念/个股页面。Step 4b/4c 是**实时加速通道**，不替代 cron 的兜底。
 
@@ -67,21 +67,27 @@ content-to-wiki **覆盖**以下所有 compiled 页面类型（domain=finance �
 ```
 content-to-wiki 入库 raw ───→ macraw/finance/...
                                      │
-                      ┌──────────────┼──────────────┬──────────────┐
-                      ▼              ▼              ▼              ▼
-                 Step 4 板块页   Step 4a 每日汇总  Step 4b 概念   Step 4c 个股
-                 （实时编译）     （实时追加）     指数交叉编译    交叉编译
-                                                                （均实时触发）
+                          Step 3.5 个股检测路由门
+                                     │
+                      ┌──────────────┴── 纯个股分析？
+                      │ 是                              │ 否
+                      ▼                                 ▼
+              Step 4-stock 个股 wiki        ┌──────────────┬──────────────┬──────────────┐
+              （主编译，替代 4/4a/4b）        ▼              ▼              ▼              ▼
+                                   Step 4 板块页   Step 4a 每日汇总  Step 4b 概念   Step 4c 个股
+                                   （实时编译）     （实时追加）     指数交叉编译    交叉编译
+                                                                   （均实时触发）
                                      │
                                      ▼
                            编译管线 cron 全量扫描（兜底：补充遗漏）
 ```
 
 **关键约束**（2026-07-06 更新）：
-- content-to-wiki 产出五件事：① raw 入库 ② 对应板块页 ③（可选）每日信息汇总追加 ④（可选）概念指数交叉编译 ⑤（可选）个股交叉编译
+- content-to-wiki 产出六件事：① raw 入库 ②（行业文章）对应板块页 ③（可选）每日信息汇总追加 ④（可选）概念指数交叉编译 ⑤（可选）个股交叉编译 ⑥（纯个股分析文章）**Step 4-stock 个股 wiki 主编译**
 - Step 4b/4c 仅在 domain=finance 时触发
-- Step 4b/4c 遵循**追加而非覆盖**原则（先 get_page 读取已有内容，合并后整体写入）
-- 编译管线 cron 仍是兜底机制——Step 4b/4c 的实时加速不替代 batch.py 全量扫描
+- Step 4-stock 仅在 Step 3.5 判定为纯个股分析文章时触发（替代 Step 4/4a/4b）
+- Step 4b/4c/4-stock 遵循**追加而非覆盖**原则（先 get_page 读取已有内容，合并后整体写入）
+- 编译管线 cron 仍是兜底机制——Step 4b/4c/4-stock 的实时加速不替代 batch.py 全量扫描
 
 ## 路由决策表
 
@@ -89,7 +95,7 @@ content-to-wiki 入库 raw ───→ macraw/finance/...
 |---------|------|
 | **市场日报 / TMT日报** | 走本 skill → `macraw/finance/daily-digest/{标识}-{date}` raw → `finance/每日信息汇总/{date}` compiled |
 
-> ⚠️ 个股分析类文章（雪球个人分析、个股深度研报）**不走本 skill**，应直接编译到对应个股 wiki 页（`finance/个股分析/{stock}-{name}`），不新建行业页，不交叉编译到每日信息汇总。 |
+> ⚠️ 个股分析类文章（雪球个人分析、个股深度研报）**走本 skill 但路由特殊**：raw 照常入库 → **Step 3.5 强制判定为纯个股分析** → **Step 4-stock 个股 wiki 主编译**（先 get_page 读取，再追加到 `finance/个股分析/{stock}-{name}`），**不新建行业页，不交叉编译到每日信息汇总**。详见 Step 3.5 和 Step 4-stock。 |
 | **AI/技术/方法论文章** | 走本 skill → `macraw/ai/{slug}` raw → `ai/AI技术与模型/` 或对应板块 compiled |
 | **A股个股研报/调研纪要** | `news-data-ingest`（入库 `news_data`）+ 玄武更新对应个股 wiki（若需深度沉淀） |
 | **知识星球附件** | `zsxq-attachment-ingestion`（自动 pipeline） |
@@ -222,11 +228,56 @@ EOF
 bun run src/cli.ts capture --file /tmp/content_raw.md --slug macraw/{标识}-{date}
 ```
 
+### Step 3.5: 🔴 个股分析强制路由检测门（不可跳过）
+
+**位置**：raw 保存（Step 3）之后、compiled 编译（Step 4）之前。
+**目的**：在编译目标决策之前，拦截纯个股分析类文章，强制路由到 Step 4-stock 个股 wiki 主编译，避免个股内容被误编到行业板块目录。
+
+**检测流程（LLM 必须依次回答以下 3 个问题，全部为"是"才判定为纯个股分析文章）：**
+
+**问题 1 — 内容主体**：本文的分析主体是否聚焦于 1-3 只**特定个股**（含股票代码或明确公司名），而非泛行业/产业链？
+- ✅ 是：全文围绕 1-3 只个股展开，行业信息只是该个股的背景
+- ❌ 否：分析对象是整个行业/板块/产业链（即使文中举例若干个股）
+
+**问题 2 — 内容深度**：原文是否包含该个股的以下至少 2 项？
+- a) 业绩/财务数据（营收、净利、毛利率、PE、ROE 等）
+- b) 订单/产能/客户进展（具体客户名、订单量、产能数据）
+- c) 技术壁垒/产品定位（该公司独有技术、市场份额、卡位分析）
+- d) 估值/投资逻辑（针对该股的买卖逻辑、目标价、催化剂）
+
+**问题 3 — 标题/来源信号**：标题或来源是否包含个股分析信号？
+- 标题含股票代码、个股名称、"个股"、"深度"、"研报"、"调研"等
+- 来源为雪球个股专栏、券商个股研报、调研纪要等
+
+**判定结果与路由**：
+
+| 问题 1-3 | 判定 | 路由 |
+|---------|------|------|
+| 全部"是" | ✅ **纯个股分析文章** | → **Step 4-stock**（个股 wiki 主编译），**跳过** Step 4/4a/4b；可选执行 Step 4c 对其他提及个股 |
+| 问题 1 或 2 为"否" | ❌ 行业/产业链文章 | → 正常 Step 4 → 4a → 4b → 4c 流程 |
+
+**强制约束**：
+- 判定为纯个股分析后，**禁止**创建独立行业板块 compiled 页（如 `finance/AI算力/xxx.md`），**禁止**交叉编译到每日信息汇总
+- 判定为纯个股分析后，即使 raw 文件物理位于行业目录（如 `macraw/finance/ai-computing/`），compiled 仍只写入个股 wiki
+- 此检测门不可因"觉得 Step 4c 会兜底"而跳过——Step 4c 是行业文章的附加步骤，无法替代主编译路径
+
+**典型正向案例**（判定为纯个股分析）：
+- 雪球「高测股份磷化铟分析」→ 个股 wiki `finance/个股分析/688556.SH-高测股份`
+- 券商「海光信息深度研报」→ 个股 wiki `finance/个股分析/688041.SH-海光信息`
+- 调研纪要「某公司专家访谈」→ 对应个股 wiki
+
+**典型负向案例**（不判定为纯个股分析，走正常行业流程）：
+- 「全球磷化铟产业链深度」→ 行业板块页（即使举例高测股份，主体是产业链）
+- 「光模块板块 2026 展望」→ 行业板块页 + 个股交叉编译
+
 ### Step 4: 编译到 wiki
+
+> 🔴 **前置检查**：如 Step 3.5 判定本文为「纯个股分析文章」，**跳过本 Step 及 4a/4b**，直接转 [Step 4-stock](#step-4-stock-个股-wiki-主编译纯个股分析文章专用)。本 Step 仅处理行业/产业链/方法论/日报类内容。
 
 **⚠️ 编译执行顺序约束（不可违反）：**
 1. raw 写入（Step 3）必须在 compiled 写入（Step 4）之前完成
 2. compiled 写入到行业板块页必须在每日信息汇总追加（Step 4a）之前完成
+3. Step 3.5 必须先于 Step 4 执行——纯个股分析文章不走本 Step
 
 根据路由决策表选目标目录，创建 compiled 页。
 
@@ -527,8 +578,124 @@ confidence: medium
 - 单次入库最多编译 5 只个股（避免过度编译）；超过 5 只时，优先选择原文中讨论篇幅最深的
 - 已有个股 wiki 页面内容过长（>100KB）时，仅追加到"最新动态"章节末尾，不再补充其他章节
 
+### Step 4-stock: 个股 wiki 主编译（纯个股分析文章专用）
+
+> **触发条件**：Step 3.5 判定本文为「纯个股分析文章」时，**只走本 Step**，跳过 Step 4/4a/4b。
+> **与 Step 4c 的区别**：Step 4c 是行业文章提及个股时的**附加**交叉编译；Step 4-stock 是纯个股文章的**主编译**路径，目标是把个股文章深度沉淀到对应个股 wiki 页面，而非创建行业板块页。
+
+**核心原则：先读取，再追加，不创建独立文件。**
+
+**个股 wiki slug 格式**：
+- 格式：`finance/个股分析/{code}.{exchange}-{name}`（注意：`.md` 后缀由 get_page/put_page 处理，slug 不带后缀）
+- 代码必须标准化为大写格式（`688556.SH`，非 `688556.sh`）
+- name 使用官方全称（高测股份、海光信息等，非简称）
+
+**主编译流程（7 步标准化，不可跳过中间步骤）**：
+
+1. **计算个股 slug**：从原文提取个股代码+名称，标准化为 `finance/个股分析/{code}.{EXCHANGE}-{name}`
+   - 代码格式校验参照 Step 4c 的「股票代码校验规则」（SZ/SH/BJ/HK/TW/US 前缀）
+   - 920xxx 前缀自动修正为 `.BJ`
+   - ⚠️ **大小写**：交易所后缀必须大写（`.SH`/`.SZ`/`.BJ`），不要用 `.sh`/`.sz`
+
+2. **🔴 读取现有个股 wiki 页面**：`mcp_rainevo_get_page(slug="finance/个股分析/{code}.{EXCHANGE}-{name}")`
+   - 这是**强制步骤**——禁止不读取就写入
+   - 返回 not found → 按下方「个股 wiki 新建模板」**新建**个股 wiki 页面
+   - 返回有内容 → 进入第 3 步
+
+3. **解析已有页面结构**：识别现有页面的章节骨架
+   - 找到「最新动态」或「## 三、未来增长点在哪？」或最末尾的更新章节
+   - 记录现有 frontmatter（`created`、`updated`、`tags` 等字段）
+
+4. **提取本次入库的核心增量信息**：从原文提炼与该个股直接相关的：
+   - 新增订单/产能/客户进展（定量数据优先）
+   - 业绩/财务数据更新
+   - 技术壁垒/产品定位的新论据
+   - 估值/投资逻辑的新催化
+   - 风险因素变化
+   - 2-5 句精炼摘要 + 关键数据点
+
+5. **拼接追加内容**：根据页面已有结构选择追加位置
+   - **首选**：追加到「## 三、未来增长点」对应子章节（如已有「3b：磷化铟」则更新该节）
+   - **次选**：追加到「## 五、现在值得关注吗」或「最新动态」章节末尾
+   - **追加片段格式**：
+     ```
+     ### {date} {来源}
+
+     {摘要内容}
+
+     **关键数据点**：
+     - 数据 1：...
+     - 数据 2：...
+
+     > 来源：[[macraw/{raw_slug}|原始文档]]
+     ```
+   - 若原文揭示新的增长点/风险，可在对应章节新增子节（如「### 增长点 N：xxx」）
+
+6. **合并并整体写入**：
+   - 合并内容 = 原有 frontmatter（更新 `updated` 为当天）+ 原有所有章节正文 + 新追加片段
+   - `mcp_rainevo_put_page(slug="finance/个股分析/{code}.{EXCHANGE}-{name}", content=合并后完整内容)`
+   - ⚠️ **必须包含原有所有内容 + 新追加片段**，禁止覆盖
+   - ⚠️ frontmatter 的 `updated` 字段同步更新为当天日期（`YYYY-MM-DD`），`created` 保持不变
+
+7. **验证**：`mcp_rainevo_get_page(slug="finance/个股分析/{code}.{EXCHANGE}-{name}")` 确认可读，且新追加片段在页面中可见
+
+**个股 wiki 新建模板**（当页面不存在时使用）：
+```yaml
+---
+title: "{股票名称}"
+type: stock_wiki
+domain: finance
+category: 个股分析
+stock_code: "{code}.{EXCHANGE}"
+stock_name: "{股票名称}"
+tags:
+  - 个股分析
+  - {所属概念1}
+  - {所属概念2}
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+status: published
+confidence: medium
+provenance:
+  workflow: content-to-wiki
+  compiled_at: YYYY-MM-DD
+---
+# {股票名称}（{code}.{EXCHANGE}）Wiki
+
+## 一、这家公司靠什么赚钱？
+
+{核心业务 + 业务定位}
+
+## 二、现在赚得怎么样？
+
+{已确认财务数据 + 业绩解读}
+
+## 三、未来增长点在哪？
+
+{按增长点分节，每个增长点标注确定性评级}
+
+## 四、有什么风险？
+
+{按严重程度分节}
+
+## 五、现在值得关注吗？
+
+{核心矛盾 + 支持理由 + 警惕点 + 一句话总结}
+
+## 附录：来源锚点
+
+- [S1] {来源} {date}：{摘要}
+
+> 来源：[[macraw/{raw_slug}|原始文档]]
+```
+
+**Step 4-stock 与 Step 4c 的边界**：
+- 纯个股分析文章（Step 3.5 全部为"是"）→ 只走 Step 4-stock，跳过 Step 4/4a/4b
+- 行业/产业链文章（Step 3.5 问题 1 或 2 为"否"）→ 走 Step 4 → 4a → 4b → 4c，Step 4c 负责把提及的个股交叉编译到对应 wiki
+- **混合情况**：若 Step 3.5 判定为纯个股分析但文中还提及 2-3 只其他个股，对主角个股走 Step 4-stock，对其他个股可执行 Step 4c 交叉编译
+
 ### Step 5: 验证
-用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。如执行了 Step 4b/4c，还需验证对应概念/个股 wiki 页面。
+用 `mcp_rainevo_get_page` 确认 raw 和 compiled 页面均可读取。如执行了 Step 4a 交叉编译，还需验证每日信息汇总页。如执行了 Step 4b/4c，还需验证对应概念/个股 wiki 页面。**如执行了 Step 4-stock（纯个股分析主编译），必须验证对应个股 wiki 页面的新追加片段可见，且原有内容未被覆盖**。
 
 ### Step 6: 🔄 每日信息汇总补编译（从 macraw 重编恢复）
 
@@ -719,3 +886,22 @@ Raw 文件天然按目录分类：
       b. 映射后验证 category 在 domain 白名单内
       c. 已生成的非法目录（如 `macwiki/finance/ai-computing/`）直接删除，重新编译到正确位置（macwiki 是编译产物）
     - **排查命令**：`ls ~/.hermes/skills/rainevo/memory/macwiki/finance/` — 检查是否有英文名子目录（如 `ai-computing`、`daily-digest` 等），正常应为中文 canonical 目录名
+
+21. **⚠️ 纯个股分析文章被误编到行业板块目录（2026-07-06 新增，P0）**：
+    - **问题**：雪球个股分析文章（如「高测股份磷化铟分析」）的 raw 文件物理位于 `macraw/finance/ai-computing/`（因内容涉及算力/光模块），LLM 编译时按 macraw 子目录映射把它编译到 `finance/AI算力/` 行业板块页，而非追加到对应的个股 wiki `finance/个股分析/688556.SH-高测股份`。
+    - **根因**：
+      a. 路由决策表只有一行警告"个股分析类文章不走本 skill"，但没有强制的检测+路由步骤
+      b. Step 4c 个股交叉编译定位为"行业文章提及个股时的附加步骤"，在 Step 4 行业页编译之后才执行——对纯个股分析文章来说，Step 4 已经把内容编译到行业页了，Step 4c 只是补充
+      c. macraw 子目录→category 映射表（`ai-computing → AI算力`）让 LLM 直接按物理路径分类，忽略了内容主体是个股
+    - **修法（v1.10.0）**：
+      a. 新增 **Step 3.5 个股分析强制路由检测门**：raw 保存后、compiled 编译前，LLM 必须回答 3 个问题判定是否为纯个股分析文章
+      b. 新增 **Step 4-stock 个股 wiki 主编译路径**：判定为纯个股分析后，只走 Step 4-stock（先 get_page 读取个股 wiki，再追加），跳过 Step 4/4a/4b
+      c. Step 4 开头加前置检查：如 Step 3.5 判定为纯个股分析，跳过本 Step
+    - **验证**：编译后检查个股 wiki 页面是否包含新追加片段；检查行业板块页是否被错误写入个股内容
+    - **排查命令**：
+      ```bash
+      # 检查个股分析 raw 是否被误编到行业板块页
+      grep -rl "高测股份" ~/.hermes/skills/rainevo/memory/macwiki/finance/AI算力/ 2>/dev/null
+      # 检查个股 wiki 是否有对应更新
+      grep -l "磷化铟\|InP" ~/.hermes/skills/rainevo/memory/macwiki/finance/个股分析/688556.SH-高测股份.md 2>/dev/null
+      ```
