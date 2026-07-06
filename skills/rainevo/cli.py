@@ -285,7 +285,39 @@ def doctor(_args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+# ── REMAINDER passthrough fix ────────────────────────────────────────────────
+# argparse.REMAINDER silently swallows leading "--flag" args into the *parent*
+# parser's unknown-args path, producing "unrecognized arguments: --window".
+# This bit three subcommands (compile/wiki/quality/heal) whose cron wrappers
+# pass flags like `compile daily --window midday`.
+# Fix: strip the passthrough tail from argv *before* argparse sees it, stash
+# it on the namespace, and let builders consume the stash directly.
+_PASSTHROUGH_SUBS = {"wiki", "quality"}
+_PASSTHROUGH_COMPILE_SUBS = {"refine", "route", "daily", "daily-preprocess"}
+_PASSTHROUGH_HEAL_TARGETS = {"maintain", "cron", "system", "wiki"}
+
+
+def _split_passthrough(argv: list[str]) -> tuple[list[str], list[str]]:
+    """Return (head_for_argparse, passthrough_tail) for REMAINDER subcommands.
+
+    argv must be the args *after* the top-level program name.
+    Returns argv unchanged when no passthrough subcommand is present.
+    """
+    if not argv:
+        return argv, []
+    cmd = argv[0]
+    if cmd in _PASSTHROUGH_SUBS:
+        return argv[:1], argv[1:]
+    if cmd == "compile" and len(argv) > 1 and argv[1] in _PASSTHROUGH_COMPILE_SUBS:
+        return argv[:2], argv[2:]
+    if cmd == "heal" and len(argv) > 1 and argv[1] in _PASSTHROUGH_HEAL_TARGETS:
+        return argv[:2], argv[2:]
+    return argv, []
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    head_argv, passthrough = _split_passthrough(raw_argv)
     parser = argparse.ArgumentParser(description="Rainevo unified memory, evolution, and knowledge-base CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -407,7 +439,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     doctor_p = sub.add_parser("doctor", help="Aggregate Rainevo health")
     doctor_p.set_defaults(func=doctor)
 
-    return parser.parse_args(argv)
+    args = parser.parse_args(head_argv)
+    # Inject passthrough tail captured pre-argparse into the matching REMAINDER
+    # slot, so builders receive the flags argparse would have rejected.
+    if passthrough:
+        slot_map = {
+            "wiki": "wiki_args",
+            "quality": "quality_args",
+            "heal": "heal_args",
+        }
+        if args.command == "compile":
+            slot = "compile_args"
+        elif args.command in slot_map:
+            slot = slot_map[args.command]
+        else:
+            slot = None
+        if slot:
+            setattr(args, slot, passthrough)
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:

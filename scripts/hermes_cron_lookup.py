@@ -225,10 +225,42 @@ def latest_error(job: dict[str, Any], state: dict[str, Any]) -> str:
     return first_line[:200]
 
 
-def job_record(job: dict[str, Any], state_data: Any) -> dict[str, Any]:
+def _status_from_latest_run(output_dir: Path, jid: str) -> str | None:
+    """Read the most recent cron/output/{jid}/*.md and return its parsed status.
+
+    Returns None when no run file exists.  The output md is the actual run
+    artifact (written by the cron script), so it's more trustworthy than the
+    last_status field in jobs.json, which the scheduler records from exit code
+    alone — and no_agent scripts always exit 0 even on failure (they emit a
+    status=failed summary instead), so jobs.json wrongly shows "ok".
+    """
+    job_out = output_dir / jid
+    if not job_out.is_dir():
+        return None
+    try:
+        files = [f for f in job_out.iterdir() if f.is_file() and f.suffix == ".md"]
+    except OSError:
+        return None
+    # Pick the latest by filename stamp (YYYY-MM-DD_HH-MM-SS.md sorts lexically).
+    files.sort(key=lambda p: _parse_run_filename(p.name) or "", reverse=True)
+    for f in files:
+        info = _parse_run_md(f)
+        status = info.get("status")
+        if status:
+            return status
+    return None
+
+
+def job_record(job: dict[str], state_data: Any, output_dir: Path | None = None) -> dict[str, Any]:
     jid = job_id(job)
     state = state_for(job, state_data, jid)
     status = latest_status(job, state)
+    # jobs.json's last_status is unreliable for no_agent jobs (they exit 0 even
+    # on failure). When the latest output md disagrees, prefer the md.
+    if output_dir is not None:
+        run_status = _status_from_latest_run(output_dir, jid)
+        if run_status and run_status != status:
+            status = run_status
     return {
         "runner": "hermes-cron",
         "id": jid,
@@ -267,7 +299,11 @@ def _parse_run_md(path: Path) -> dict[str, str]:
     except OSError:
         return info
 
-    # Status: silent (empty output) / script failed / ...
+    # Status appears in two formats:
+    #   (a) agent-type runs: "**Status:** silent (empty output)" / "script failed"
+    #   (b) no_agent scripts: "status=failed" / "status=ok" (key=value, before
+    #       the "--- output_tail ---" block).  Only present when the script
+    #       actually wrote a failure summary; silent-success runs emit nothing.
     m = re.search(r"\*\*Status:\*\*\s*(.+)", text)
     if m:
         raw = m.group(1).strip()
@@ -278,7 +314,15 @@ def _parse_run_md(path: Path) -> dict[str, str]:
         else:
             info["status"] = raw.split()[0] if raw else "-"
     else:
-        info["status"] = "ok"  # 无显式状态的成功输出
+        m = re.search(r"(?m)^status=(\S+)", text)
+        if m:
+            raw = m.group(1).strip().strip("`\",")
+            if "fail" in raw.lower() or raw.lower() in {"error", "err"}:
+                info["status"] = "error"
+            else:
+                info["status"] = raw or "-"
+        else:
+            info["status"] = "ok"  # 无显式状态的成功输出
 
     m = re.search(r"\*\*Mode:\*\*\s*(.+)", text)
     if m:
@@ -599,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
     jobs = apply_live_overlay(jobs, load_live_jobs_overlay())
     for job in jobs:
         job.setdefault("_source", source_label)
-    records = [job_record(job, state_data) for job in jobs]
+    records = [job_record(job, state_data, cron_dir / "output") for job in jobs]
     if args.include_crontab:
         crontab_text = read_system_crontab(args.crontab_file)
         source = str(args.crontab_file) if args.crontab_file else "crontab -l"

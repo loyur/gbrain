@@ -975,8 +975,12 @@ def reduce_final_batches(
     # timeout=180: default 90s per call × 5 retries × 2 fallback models can
     # blow past the cron wrapper's compile timeout.  180s per single call is
     # generous enough for 8K-token outputs while bounding worst-case wall time.
+    # Model order: deepseek first — the final reduce prompt is large (often
+    # 40K+ chars of shard outputs), and zai/glm-5-turbo times out on it
+    # frequently (4 retries × ~40s wasted before fallback). deepseek handles
+    # the large prompt more reliably; zai stays as backstop.
     result = ""
-    for _reduce_model in ("zai/glm-5-turbo", "deepseek/deepseek-v4-flash"):
+    for _reduce_model in ("deepseek/deepseek-v4-flash", "zai/glm-5-turbo"):
         result = call_llm_str(
             prompt=user_prompt,
             system_prompt=_load_system_prompt(),
@@ -1443,15 +1447,19 @@ JSON schema：
 _AUDIT_USER_PROMPT_TEMPLATE = """\
 请审查以下 daily_info 编译产物 Markdown。
 
+白名单附注章节（PRESERVED_APPEND_HEADINGS）：
+- 「## 当日编译记录」是 compile 流程在 END marker 之后刻意保留的来源索引表（时间戳/分类/raw wiki 链接），
+  属于设计内的溯源元数据，不是 LLM 编译产物。审查时对该章节豁免规则 3、5、8。
+
 目标模板硬约束：
 1. Markdown 可以包含 YAML frontmatter，但正文必须是 daily_info 编译正文。
 2. 正文必须以 <!-- AUTO-GENERATED:WIKI-MANAGER START --> 开始，并以 <!-- AUTO-GENERATED:WIKI-MANAGER END --> 结束。
-3. END marker 之后不得有任何非空内容。
+3. END marker 之后只允许出现白名单附注章节（当日编译记录）；其他非空内容均违规。
 4. 一级主题章节标题必须使用中文数字编号（`## 一、` `## 二、` `## 三、` ...），编号需顺序递增且无重复。
-5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明。
+5. 禁止出现额外一级章节或等价 section，包括但不限于：板块归类、摘要、关键信息、来源锚点、免责声明、风险提示、法律声明。（白名单附注章节豁免）
 6. 禁止用 ``` 三反引号代码围栏包裹全文或大段正文。
 7. YAML frontmatter 中不得出现 owner 字段；tags 中不得包含 Markdown 加粗 **、反引号、换行污染或明显说明性句子。
-8. 不得出现测试路径、pytest/tmp 路径、调试记录、来源文件路径。
+8. 不得出现测试路径、pytest/tmp 路径、调试记录。（「当日编译记录」表格内的 `[[macraw/...]]` wiki 链接属于溯源锚点，豁免）
 9. 主题聚类必须符合金融行业逻辑：同一事件/同一标的应归入合理产业链章节；章节标题与内容不得明显错配；不得用空泛小作文替代信息摘要。
 
 判定规则：
