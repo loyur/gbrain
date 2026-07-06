@@ -63,7 +63,8 @@ def test_infer_category_uses_yaml_keyword_rules() -> None:
         "今日热点题材和资金流向明显。",
     )
 
-    assert category == "市场热点"
+    # 6月重构后"市场热点"分类已废弃；资金/热点综述归入每日信息汇总
+    assert category == "每日信息汇总"
 
 
 def test_finance_parent_alias_and_subcategory_from_yaml_rules() -> None:
@@ -157,10 +158,11 @@ def test_finance_ai_application_raw_under_stock_parent_routes_to_concept() -> No
     category = _resolve_category(config, raw_path, raw_root, "AI应用行业报告", {}, "企业级AI应用落地。", None)
     subcategory = _infer_subcategory(raw_path, category, "AI应用行业报告", "企业级AI应用落地。")
 
-    assert category == "行业基本面研究"
+    # 6月重构后"行业基本面研究"已废弃; AI应用类内容路由到 AI算力/AI产业
+    assert category == "AI算力"
     assert subcategory == "AI产业"
-    assert _compiled_target_path(Path("/tmp/wiki/finance/compiled"), "finance", category, raw_path, subcategory) == (
-        Path("/tmp/wiki/finance/compiled/行业基本面研究/AI产业.md")
+    assert _compiled_target_path(Path("/tmp/wiki/finance"), "finance", category, raw_path, subcategory) == (
+        Path("/tmp/wiki/finance/AI算力/AI产业.md")
     )
 
 
@@ -172,7 +174,7 @@ def test_finance_ai_application_with_split_phrase_prefers_ai_industry() -> None:
     category = _resolve_category(config, raw_path, raw_root, "AI规模化应用指南", {}, "零售和银行案例只是应用场景。", None)
     subcategory = _infer_subcategory(raw_path, category, "AI规模化应用指南", "零售和银行案例只是应用场景。")
 
-    assert category == "行业基本面研究"
+    assert category == "AI算力"
     assert subcategory == "AI产业"
 
 
@@ -232,7 +234,8 @@ def test_finance_qmt_strategy_routes_to_qmt_not_research_category() -> None:
     category = _resolve_category(config, raw_path, raw_root, "qmt automation loop", {}, "QMT 实盘策略和 xtquant 通信链路。", None)
     subcategory = _infer_subcategory(raw_path, category, "qmt automation loop", "QMT 实盘策略和 xtquant 通信链路。")
 
-    assert category == "QMT实盘"
+    # 6月重构: QMT实盘(幽灵分类)已并入交易规则
+    assert category == "交易规则"
     assert subcategory == "交易策略"
 
 

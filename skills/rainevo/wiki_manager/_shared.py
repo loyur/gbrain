@@ -265,7 +265,9 @@ def infer_category(domain: str, path: Path, title: str, body: str) -> str:
     if domain == "reading":
         return "随笔杂记"
     if domain == "finance":
-        return FINANCE_CATEGORIES[0] if FINANCE_CATEGORIES else "行业基本面研究"
+        # 无法分类的 finance 内容归入"每日信息汇总"(综合信息兜底桶),
+        # 而非 FINANCE_CATEGORIES[0](恰为"AI算力", 对非 AI 内容语义错误)
+        return "每日信息汇总" if "每日信息汇总" in FINANCE_CATEGORIES else (FINANCE_CATEGORIES[0] if FINANCE_CATEGORIES else "每日信息汇总")
     return AI_CATEGORIES[0] if AI_CATEGORIES else "raw"
 
 

@@ -404,6 +404,14 @@ def _classify_content(
     stock_info = stock_info or {}
     domain = _infer_domain(content, filename)
 
+    # 财经信号覆盖: 含明确财务/经营指标的算力链新闻应归 finance
+    # (避免 ai 硬件词 GPU/光模块/液冷/数据中心 把财经分析劫持到 ai 域)
+    if domain == "ai" and re.search(
+        r"营收|净利润|市盈率|毛利率|业绩|估值|市值|同比|环比|财报|季报|年报",
+        content,
+    ):
+        domain = "finance"
+
     # 有明确个股 → 个股分析（事实判断，优先于 LLM，不进入 LLM 分支）
     if stock_info.get("stock_code") and domain == "finance":
         return domain, "个股分析"

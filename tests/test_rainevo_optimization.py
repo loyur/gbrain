@@ -313,7 +313,7 @@ def test_compile_routes_content_matched_raw_to_existing_canonical_stock(tmp_path
         threading.Lock(),
         False,
     )
-    assert result["compiled"].endswith("compiled/个股分析/新能源/300750.SZ-宁德时代.md")
+    assert result["compiled"].endswith("finance/个股分析/新能源/300750.SZ-宁德时代.md")
     assert not (compiled_root / "市场热点" / raw.name).exists()
 
     frontmatter, body = load_markdown(canonical)
@@ -369,7 +369,9 @@ def test_compile_plan_only_creates_plan_without_llm(tmp_path: Path, monkeypatch)
     assert result["attempted_jobs"] == 0
     assert result["plan_summary"]["pending"] == 1
     assert Path(result["plan_path"]).exists()
-    assert not list(compiled_dir.rglob("*.md"))
+    # plan-only 不应生成 compiled 页; 扁平化后 compiled_dir 是 raw_dir 父目录, 需排除 raw 子树
+    new_compiled = [p for p in compiled_dir.rglob("*.md") if "raw" not in p.parts]
+    assert not new_compiled
 
 
 def test_compile_plan_since_accepts_timezone_aware_iso(tmp_path: Path, monkeypatch) -> None:
@@ -482,7 +484,7 @@ def test_compile_plan_source_info_routes_non_stock_concept_out_of_stock_parent(t
     assert candidate["category"] == "AI算力"
     assert candidate["subcategory"] == "AI产业"
     assert candidate["mode"] == "extract_concept"
-    assert candidate["target_path"].endswith("/finance/compiled/AI算力/AI产业.md")
+    assert candidate["target_path"].endswith("/finance/AI算力/AI产业.md")
     assert "/AI算力/AI产业/" not in candidate["target_path"]
 
 
@@ -1480,7 +1482,7 @@ def test_daily_compile_record_ignores_pytest_tmp_paths_batch(tmp_path: Path) -> 
     compiled_dir = tmp_path / "finance"
     raw_dir = tmp_path / "finance" / "raw"
     raw_dir.mkdir(parents=True)
-    compiled_dir.mkdir(parents=True)
+    compiled_dir.mkdir(parents=True, exist_ok=True)
     config = DomainConfig(
         domain="finance",
         root_dir=tmp_path / "finance",
@@ -1526,7 +1528,7 @@ def test_daily_compile_record_ignores_pytest_tmp_paths_stock_merge(tmp_path: Pat
     compiled_dir = tmp_path / "finance"
     raw_dir = tmp_path / "finance" / "raw"
     raw_dir.mkdir(parents=True)
-    compiled_dir.mkdir(parents=True)
+    compiled_dir.mkdir(parents=True, exist_ok=True)
     config = DomainConfig(
         domain="finance",
         root_dir=tmp_path / "finance",
