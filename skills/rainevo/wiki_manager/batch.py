@@ -41,6 +41,46 @@ def _stock_size_strategy(config: object, target_path: Path) -> str:
     return str(getattr(config, "compiled_size_strategy", None) or "passthrough").strip().lower()
 
 
+DAILY_INFO_CATEGORY = "每日信息汇总"
+DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
+
+CONCEPT_SKELETON_TAGS = ["概念题材", "concept"]
+
+
+def _build_concept_skeleton_fm(
+    concept_name: str,
+    category: str,
+    *,
+    concept_code: str | None = None,
+    stock_count: int | None = None,
+    created: str | None = None,
+) -> dict:
+    """Build unified concept-skeleton frontmatter dict.
+
+    Required fields always present; optional fields (concept_code, stock_count)
+    only included when truthy (stock_count=0 counts as truthy — it's a valid value).
+    `created` defaults to today's ISO date.
+
+    Pure function — no side effects. Used by _ensure_concept_skeleton_page to
+    keep frontmatter construction testable and consistent.
+    """
+    from datetime import date
+
+    fm: dict = {
+        "title": concept_name,
+        "type": "concept",
+        "domain": "finance",
+        "category": category,
+        "created": created or date.today().isoformat(),
+        "tags": list(CONCEPT_SKELETON_TAGS),  # copy, not reference
+    }
+    if concept_code:  # falsy (None/empty) excluded
+        fm["concept_code"] = concept_code
+    if stock_count is not None:  # 0 is valid, only None excluded
+        fm["stock_count"] = stock_count
+    return fm
+
+
 def _ensure_concept_skeleton_page(
     *,
     target_path: Path,
@@ -79,14 +119,7 @@ def _ensure_concept_skeleton_page(
     today = date.today().isoformat()
     concept_stem = target_path.stem
 
-    frontmatter = {
-        "title": concept_name,
-        "type": "concept",
-        "domain": "finance",
-        "category": category,
-        "created": today,
-        "tags": CONCEPT_SKELETON_TAGS,
-    }
+    frontmatter = _build_concept_skeleton_fm(concept_name, category, created=today)
     # Use the same normalized concept stem for the filename reference
     body = f"# {concept_name}\n\n> 自动创建的概念页面。后续 macraw 有对应 raw 源文档时，编译管线会自动更新此页面。\n"
 
@@ -108,11 +141,6 @@ def _ensure_concept_skeleton_page(
         )
         return False
 
-
-DAILY_INFO_CATEGORY = "每日信息汇总"
-DAILY_COMPILE_RECORD_HEADING = "## 当日编译记录"
-
-CONCEPT_SKELETON_TAGS = ["概念题材", "concept"]
 
 _PYTEST_TMP_MARKERS = (
     "/private/var/folders/",

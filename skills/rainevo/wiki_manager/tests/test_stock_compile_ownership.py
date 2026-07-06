@@ -109,7 +109,7 @@ class TestProcessRawFileOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_file
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         raw_file = _make_raw_stock_file(tmp_path, "300724", "捷佳伟创")
 
         compile_state = {"version": 1, "sources": {}}
@@ -149,7 +149,7 @@ class TestProcessRawFileOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_file
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         raw_file = _make_raw_stock_file(tmp_path, "300724", "捷佳伟创")
 
         compile_state = {"version": 1, "sources": {}}
@@ -184,7 +184,7 @@ class TestProcessRawFileOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_file
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         raw_file = _make_raw_stock_file(tmp_path, "999999", "未知股票")
 
         compile_state = {"version": 1, "sources": {}}
@@ -251,7 +251,7 @@ class TestProcessRawFileOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_file
 
         config = _make_domain_config("ai", tmp_path)
-        target_root = tmp_path / "ai" / "compiled"
+        target_root = tmp_path / "ai"
         raw_file = _make_ai_raw_file(tmp_path)
 
         compile_state = {"version": 1, "sources": {}}
@@ -341,7 +341,7 @@ class TestProcessRawBatchOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_batch
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         raw_file = _make_raw_stock_file(tmp_path, "300724", "捷佳伟创")
 
         compile_state = {"version": 1, "sources": {}}
@@ -384,7 +384,7 @@ class TestProcessRawBatchOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_batch
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         raw_file = _make_non_stock_raw_file(tmp_path)
 
         compile_state = {"version": 1, "sources": {}}
@@ -398,10 +398,13 @@ class TestProcessRawBatchOwnershipGuard:
             _mock_stock_helpers(None),
         ), patch(
             "skills.rainevo.wiki_manager.batch._resolve_category",
-            return_value="macro",
+            return_value="宏观研究",
+        ), patch(
+            "skills.rainevo.wiki_manager.batch._compiled_target_path",
+            return_value=target_root / "宏观研究" / (raw_file.stem + ".md"),
         ), patch(
             "skills.rainevo.wiki_manager.batch._process_raw_file",
-            return_value={"raw": "x", "compiled": "y", "category": "macro"},
+            return_value={"raw": "x", "compiled": "y", "category": "宏观研究"},
         ) as mock_single:
             results = _process_raw_batch(
                 [raw_file], config, tmp_path / "finance" / "raw", target_root,
@@ -420,7 +423,7 @@ class TestProcessRawBatchOwnershipGuard:
         from skills.rainevo.wiki_manager.batch import _process_raw_batch
 
         config = _make_domain_config("finance", tmp_path)
-        target_root = tmp_path / "finance" / "compiled"
+        target_root = tmp_path / "finance"
         stock_raw = _make_raw_stock_file(tmp_path, "300724", "捷佳伟创")
         non_stock_raw = _make_non_stock_raw_file(tmp_path)
 

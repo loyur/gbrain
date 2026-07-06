@@ -8,9 +8,11 @@ import pytest
 # Ensure the skill package is importable (also alias "skills" for llm_adapter imports)
 sys.path.insert(0, "/Users/loyuruan/.hermes/skills")
 import types
-skills_mod = types.ModuleType("skills")
-skills_mod.__path__ = ["/Users/loyuruan/.hermes/skills"]
-sys.modules["skills"] = skills_mod
+# 仅当真模块尚未注册时才注入别名，避免覆盖真实 skills 包污染后续测试的 monkeypatch。
+if "skills" not in sys.modules:
+    skills_mod = types.ModuleType("skills")
+    skills_mod.__path__ = ["/Users/loyuruan/.hermes/skills"]
+    sys.modules["skills"] = skills_mod
 from rainevo.wiki_manager.batch import (
     CONCEPT_SKELETON_TAGS,
     _build_concept_skeleton_fm,
