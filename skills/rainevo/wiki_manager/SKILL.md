@@ -88,6 +88,17 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 
 违反以上规则的 compiled 页面视为不合格，需重新编译。
 
+## 编译写入铁律（2026-07-06 新增）
+
+### 先读已有 compiled，融入追加而非覆盖
+
+1. **编译前必须读取目标 compiled 文件**：检查已有内容的结构（AUTO 区域、章节划分、manual notes）
+2. **新编译内容以 AUTO 标记替换**：只替换 `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` 到 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 之间的内容
+3. **保留人工内容**：`## Manual Notes`、`## 当日编译记录` 等章节必须完全保留
+4. **逐章节去重追加**（个股分析）：使用 `section_merge.py` 的 SectionTree + MergePlan 机制，对新 raw 逐章节去重后追加到对应章节
+5. **禁止**：任何脚本不得对 compiled 文件执行 `write_text()` 或 `open(path, 'w')` 且未先读已有内容
+6. **例外**：首次编译（目标文件不存在时）直接写入新建文件
+
 ## 文件自动入库规则（2026-06-12 主公明确）
 
 **所有收到的文件默认自动入库，不再询问主公。**

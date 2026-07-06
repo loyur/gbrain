@@ -16,3 +16,11 @@
 - 所有 compiled wiki 必须经过 LLM 最终编译
 - 12B 本地模型可做预处理（raw 整理、信息提取），最终写入 compiled 必须用 LLM 审阅理解编译
 - 编译时如发现原文过长，在 frontmatter 中标注 `oversize: true` 并通知玄武评估
+
+## 编译写入原则（2026-07-06 生效）
+
+1. **先读再写**：所有编译脚本写入 compiled 文件前，必须先读取目标文件的已有内容。
+2. **AUTO 区域替换**：使用 `<!-- AUTO-GENERATED:WIKI-MANAGER START -->` 和 `<!-- AUTO-GENERATED:WIKI-MANAGER END -->` 标记区分可自动替换区域和人工维护区域。新编译结果只替换 AUTO 区域内的内容，AUTO 区域外的内容（包括人工修正、Manual Notes 等）必须保留。
+3. **禁止直接覆盖**：不得使用 `write_text()`、`open(path, 'w')` 等方式直接覆盖 compiled 文件而不先读取已有内容。
+4. **逐章节追加**：对于个股分析等需要增量更新的 compiled 页，应使用 `section_merge.py` 的 `apply_merge_plan()` 或 `_append_under_section()` 等逐章节追加机制，而非全量重新编译覆盖。
+5. **例外**：首次编译（目标文件不存在时）直接写入新建文件，不受此规则约束。
