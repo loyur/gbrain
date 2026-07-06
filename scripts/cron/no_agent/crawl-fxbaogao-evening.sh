@@ -63,7 +63,7 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 postcrawl_start=$SECONDS
 "$HERMES_HOME/venvs/no-agent-runtime/bin/python" \
-  "$HERMES_HOME/skills/rainevo/scripts/postcrawl_refine.py" \
+  "$HERMES_HOME/scripts/rainevo.py compile refine" \
   --window crawl-fxbaogao-evening \
   >> "$run_log" 2>&1
 postcrawl_rc=$?

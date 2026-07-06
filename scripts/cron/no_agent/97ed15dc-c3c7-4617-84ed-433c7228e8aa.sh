@@ -25,7 +25,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python skills/rainevo/scripts/daily_info_daily_cron.py --window evening 2>&1
+cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/rainevo.py compile daily --window evening 2>&1
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

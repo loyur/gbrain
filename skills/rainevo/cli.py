@@ -108,6 +108,29 @@ def build_quality_command(args: argparse.Namespace) -> list[str]:
     return [sys.executable, "-m", "skills.rainevo.wiki_manager.quality", *args.quality_args]
 
 
+def _compile_script(script: str) -> str:
+    """返回 rainevo/scripts/ 下编译管道脚本的绝对路径。"""
+    return str(Path(__file__).resolve().parent / "scripts" / script)
+
+
+def build_compile_command(args: argparse.Namespace) -> list[str]:
+    """rainevo compile <subcommand> — 编译管道统一入口。
+
+    子命令转发到 skills/rainevo/scripts/ 下的对应脚本。
+    编译管道脚本全部整合在 rainevo 模块内（详见整合 plan 阶段 3）。
+    """
+    sub = getattr(args, "compile_command", None)
+    script_map = {
+        "refine": "postcrawl_refine.py",
+        "route": "wiki_compile_router.py",
+        "daily": "daily_info_daily_cron.py",
+        "daily-preprocess": "daily_info_preprocess.py",
+    }
+    if sub in script_map:
+        return [sys.executable, _compile_script(script_map[sub]), *args.compile_args]
+    return [sys.executable, "false"]  # 不应到达，argparse 已限定 choices
+
+
 def build_index_command(args: argparse.Namespace) -> list[str]:
     cmd = [
         sys.executable,
@@ -299,6 +322,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     quality = sub.add_parser("quality", help="Run Rainevo quality workflows")
     quality.add_argument("quality_args", nargs=argparse.REMAINDER)
     quality.set_defaults(builder=build_quality_command)
+
+    compile_cmd = sub.add_parser("compile", help="Run compile pipeline (refine/route/daily)")
+    compile_sub = compile_cmd.add_subparsers(dest="compile_command", required=True)
+    for name, help_text in [
+        ("refine", "postcrawl refine (macraw summary)"),
+        ("route", "wiki compile router (tiered model dispatch)"),
+        ("daily", "daily_info daily cron orchestration"),
+        ("daily-preprocess", "daily_info preprocess (LLM triage)"),
+    ]:
+        sp = compile_sub.add_parser(name, help=help_text)
+        sp.add_argument("compile_args", nargs=argparse.REMAINDER)
+        sp.set_defaults(builder=build_compile_command)
 
     index = sub.add_parser("index", help="Index compiled wiki pages into Rainevo memory")
     index.add_argument("--domain", choices=["ai", "finance", "reading", "all"], default="all")

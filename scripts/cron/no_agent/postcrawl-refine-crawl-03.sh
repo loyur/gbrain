@@ -9,7 +9,7 @@ run_log="$LOG_DIR/postcrawl-refine-03_${stamp}.log"
 start=$SECONDS
 cd "$HERMES_HOME"
 "$HERMES_HOME/venvs/no-agent-runtime/bin/python" \
-  skills/rainevo/scripts/postcrawl_refine.py \
+  scripts/rainevo.py compile refine \
   --window crawl-03-noon \
   > "$run_log" 2>&1
 rc=$?
