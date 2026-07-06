@@ -1,7 +1,8 @@
 # macraw / macwiki 目录结构速查
 
 > 外部内容入库时参考此文件确定目标目录。
-> **v1.11.0 (2026-07-06)**：finance 入库只走 2 个 Active 目录；21 个旧目录 frozen。
+> **v1.12.0 (2026-07-06)**：finance 全部 19 个子目录 active 可写入；按内容主题精准归类。
+> **v1.11.0 (2026-07-06)**：旧版规则——finance 只走 2 个 Active 目录（已废除）。
 
 ## Brain 根路径
 
@@ -14,19 +15,48 @@
 
 ## macraw（原始稿 - type=raw）
 
-> ⚠️ **铁律（2026-07-06 v1.11.0 确立，2026-07-07 Phase 2 更新）**：
-> - finance 入库**只走** `daily-info/` + `concept-stock/` 两个目录
+> ⚠️ **铁律（2026-07-06 v1.12.0 确立）**：
+> - macraw 3 域不变：finance / ai / reading
+> - **finance 全部 19 个子目录 active**，按内容主题精准归类（见分类参考表）
 > - 非金融类走 `macraw/ai/` 或 `macraw/reading/`
-> - **禁止写入** 18 个 frozen 旧目录
-> - 旧目录文件保留不动，新旧划断
-> - `raw/` 的 crawler 写入已通过 Phase 2 封堵（输出重定向到 daily-info/）
+> - 不得自造新目录，子目录以各域 index.md 为权威基准
+> - `raw/` 保留为历史遗留，**不建议新增写入**
+> - 旧 v1.11.0 的 "2 Active 目录" 规则已废除
 
-### Active 目录（finance）
+### finance 域分类参考（19 子目录全部 active）
 
-| 子目录 | 用途 | 编译方向 |
-|--------|------|---------|
-| `macraw/finance/daily-info/` | 当日综合信息流（市场日报/TMT日报/弹幕组/宏观政策快讯/散户情绪/群聊汇总） | → `finance/每日信息汇总/{date}` |
-| `macraw/finance/concept-stock/` | 聚焦特定概念/板块/个股的深度材料（行业产业链/个股研报/调研纪要） | → `finance/{板块}/{概念}.md` 或 `finance/个股分析/{code}-{name}.md` |
+> **写入前必须按内容主题精准归类**，不得全部堆入 `daily-info/`。
+
+| 归类 | 子目录 | 典型内容 |
+|------|--------|---------|
+| **信息流** | `daily-info/` | 当日市场日报、TMT 日报、弹幕组、宏观政策快讯、散户情绪汇总、群聊汇总 |
+| | `daily-digest/` | 每日摘要汇总 |
+| | `zsxq/` | 知识星球内容 |
+| | `xueqiu/` | 雪球内容 |
+| | `other-news/` | 其他新闻 |
+| **深度分析** | `concept-stock/` | 概念/板块/个股深度材料 → 编译到概念 wiki 或个股 wiki |
+| | `stock-analysis/` | 个股深度分析 |
+| | `stock/` | 个股基础数据 |
+| **行业/板块** | `ai-computing/` | AI 算力 |
+| | `new-energy/` | 新能源 |
+| | `consumer-healthcare/` | 消费医药 |
+| | `cyclical-industries/` | 周期行业 |
+| **宏观/政策** | `macro-research/` | 宏观研究 |
+| | `macro-analysis/` | 宏观分析 |
+| | `policy/` | 政策解读 |
+| | `market-hotspots/` | 市场热点 |
+| **方法/规则** | `methodology/` | 方法论 |
+| | `trading-rules/` | 交易规则 |
+| | `retail-sentiment/` | 散户情绪分析 |
+| **历史遗留** | `raw/` | 旧未分类文件，**不建议新增写入** |
+
+### 编译方向映射（v1.12.0）
+
+| 源子目录 | 编译方向 |
+|---------|---------|
+| `daily-info/`、`daily-digest/`、`zsxq/`、`xueqiu/`、`other-news/`、`market-hotspots/`、`retail-sentiment/`、`policy/`、`macro-analysis/` | → `finance/每日信息汇总/{date}` |
+| `concept-stock/`、`stock-analysis/`、`stock/` | → `finance/{板块}/{概念}.md` 或 `finance/个股分析/{code}-{name}.md` |
+| `macro-research/`、`methodology/`、`trading-rules/`、行业类（`ai-computing/`/`new-energy/`/等） | 按内容判断：信息流型→每日汇总，深度型→概念 wiki 或个股 wiki |
 
 ### Active 目录（非 finance）
 
@@ -35,33 +65,13 @@
 | `macraw/ai/` | AI/技术/方法论文章（非财经类） | → `ai/{板块}/` |
 | `macraw/reading/` | 读书笔记 | → `reading/{板块}/` |
 
-### Frozen 目录（finance — 18 个，划断 2026-07-06）
+### ~~Frozen 目录~~（已废除 v1.11.0 frozen 规则，v1.12.0 全部 active）
 
-> 🧊 这些目录不再新增文件。完整列表及文件数见 `macwiki/finance/index.md`。
+> v1.11.0 曾将 18 个旧目录标记为 frozen，v1.12.0 主公决定全部恢复 active。
+> 原文件仍在目录中保留，可继续写入新内容。
 > 3 个文件极少的目录（group-chat-logs/、semiconductor/、research-notes/）已于 Phase 1 (2026-07-07) 删除。
 
-| # | 目录 | 文件数 | 旧用途 |
-|---|------|--------|--------|
-| 1 | `zsxq/` | 16,445 | 知识星球 |
-| 2 | `other-news/` | 10,923 | 其他新闻 |
-| 3 | `stock-analysis/` | 3,767 | 个股分析 |
-| 4 | `raw/` | 2,458 | 旧 raw（嵌套，已废弃） |
-| 5 | `macro-analysis/` | 1,839 | 宏观分析 |
-| 6 | `stock/` | 667 | 个股 |
-| 7 | `daily-digest/` | 464 | 市场日报/TMT日报 |
-| 8 | `market-hotspots/` | 348 | 市场热点 |
-| 9 | `xueqiu/` | 174 | 雪球 |
-| 10 | `trading-rules/` | 57 | 交易规则 |
-| 11 | `policy/` | 51 | 政策解读 |
-| 12 | `ai-computing/` | 19 | AI算力 |
-| 13 | `retail-sentiment/` | 18 | 散户情绪 |
-| 14 | `methodology/` | 12 | 方法论 |
-| 15 | `new-energy/` | 7 | 新能源 |
-| 16 | `cyclical-industries/` | 4 | 周期行业 |
-| 17 | `consumer-healthcare/` | 4 | 消费医药 |
-| 18 | `macro-research/` | 3 | 宏观研究 |
-
-### slug → 物理路径映射（v1.11.0 Active 目录）
+### slug → 物理路径映射（v1.12.0）
 
 | 内容类型 | slug 示例 | 物理路径 | 编译方向 |
 |---------|----------|---------|---------|
@@ -69,6 +79,9 @@
 | 群聊汇总/散户情绪 | `macraw/finance/daily-info/duanzi-daily-2026-07-06` | `macraw/finance/daily-info/duanzi-daily-2026-07-06.md` | → 每日信息汇总 |
 | 行业产业链深度 | `macraw/finance/concept-stock/industry-vcsel-cpo-inp-2026-07-06` | `macraw/finance/concept-stock/industry-vcsel-cpo-inp-2026-07-06.md` | → 概念 wiki |
 | 个股研报 | `macraw/finance/concept-stock/report-cicc-stock-2026-07-06` | `macraw/finance/concept-stock/report-cicc-stock-2026-07-06.md` | → 个股 wiki |
+| 宏观研究 | `macraw/finance/macro-research/macro-q2-gdp-2026-07-06` | `macraw/finance/macro-research/macro-q2-gdp-2026-07-06.md` | → 每日汇总 或 概念 wiki |
+| 政策解读 | `macraw/finance/policy/policy-csi-reform-2026-07-06` | `macraw/finance/policy/policy-csi-reform-2026-07-06.md` | → 每日信息汇总 |
+| 交易规则/方法论 | `macraw/finance/methodology/trend-follow-v2` | `macraw/finance/methodology/trend-follow-v2.md` | → 不自动编译 |
 | AI/技术文章 | `macraw/ai/sag-plus-llm-wiki` | `macraw/ai/sag-plus-llm-wiki.md` | → ai/{板块} |
 | 读书笔记 | `macraw/reading/reading-perplexity-{slug}-{date}` | `macraw/reading/reading-perplexity-{slug}-{date}.md` | → reading/{板块} |
 
@@ -102,12 +115,16 @@ Rainevo MCP `put_page` 在写入含中文汉字的 slug 时，自动 tag reconci
 - 兜底：如果用 `mcp_rainevo_put_page` 连续失败 3 次导致 MCP 被标记为 unreachable，等待 ~60s auto-retry 冷却后改用 `gbrain capture --file` CLI 配合英文 slug 写入
 
 ### macraw 不嵌套 raw 子目录（2026-07-05）
-<!-- 2026-07-06 路径已迁移至 daily-info/，下方描述为历史规范 -->
-- **错误**：`macraw/{slug}.md`（根目录平铺）或 `macraw/finance/raw/{slug}.md`（嵌套 raw）
-- **正确**：`macraw/finance/daily-info/{slug}.md` 或 `macraw/finance/concept-stock/{slug}.md`
-- **旧存**：`macraw/finance/raw/` 下 2,458 文件保留，新旧划断
+- macraw 本身即 raw 层，不嵌套 `raw/` 子目录
+- `macraw/finance/raw/` 下 2,458 文件保留为历史遗留，v1.12.0 不建议新增写入
+- crawler 的 `_compute_macraw_filepath` 所有路由已重定向到 `daily-info/`（Phase 2 修复）
 
-### v1.11.0 目录收敛（2026-07-06）
+### v1.11.0 目录收敛（2026-07-06，已废除）
 - 从 21 个旧目录收敛到 2 个 Active 目录（daily-info + concept-stock）
-- 编译方向从多路由收敛到 2 出口（每日信息汇总 + 概念/个股 wiki）
-- 旧目录 frozen 后仍由编译管线 cron 兜底编译
+- ❌ **已被 v1.12.0 废除**：主公决定 finance 全部 19 个子目录恢复 active
+
+### v1.12.0 全目录 active（2026-07-06）
+- **核心变更**：主公选择"finance 全部 19 个子目录保留 active，可继续写入"
+- **分类原则**：按内容主题精准归类到合适的子目录，不得全部堆入 daily-info/
+- **白名单更新**：Step 2.5 路径校验从 4 条扩至 finance 19 + ai 14 + reading 1
+- **5 大分类**：信息流 / 深度分析 / 行业板块 / 宏观政策 / 方法规则

@@ -1,6 +1,6 @@
 ---
 name: news-data-refine
-description: 从 news_data 提取、LLM 摘要、按来源/分类路由、写入 macraw/finance/raw/ 目录的提炼管道。覆盖 postcrawl_refine.py 运维、积压清理、路由规则修改、模型选型、cron 调度。
+description: 从 news_data 提取、LLM 摘要、按来源/分类路由、写入 macraw/finance/daily-info/ 目录的提炼管道。覆盖 postcrawl_refine.py 运维、积压清理、路由规则修改、模型选型、cron 调度。
 triggers:
   - news_data 积压 backlog
   - postcrawl_refine 管道
@@ -14,18 +14,20 @@ triggers:
 
 # news_data → macraw 提炼管道运维
 
+> ⚠️ **Phase 2 (2026-07-06)**: 输出路径从 `raw/` → `daily-info/`。`raw/` 已 Frozen，所有新写入走 `daily-info/`。
+
 ## 管道架构
 
 ```
 爬虫 (多个 cron) → news_data (PostgreSQL)
                 → postcrawl_refine.py (每轮爬虫后触发)
-                → macraw/finance/raw/{子目录}/*.md
+                → macraw/finance/daily-info/{子目录}/*.md
                 → wiki compile (xuanwu)
 ```
 
-**核心脚本**: `skills/rainevo/scripts/postcrawl_refine.py` (699+ 行，持续演化中)
+**核心脚本**: `skills/rainevo/scripts/postcrawl_refine.py` (1360+ 行，持续演化中)
 
-**macraw 根目录**: `skills/rainevo/memory/macraw/finance/raw/`
+**macraw 根目录**: `skills/rainevo/memory/macraw/finance/daily-info/`
 
 **marker 文件**: `state/refine/marker.json` — 记录已处理的最大 news_data.id，增量模式。
 
@@ -51,13 +53,13 @@ triggers:
 
 ### ⚠️ CRITICAL PITFALL: 路由到不存在的目录
 
-`write_macraw_file()` 有 `subdir_path.mkdir(parents=True, exist_ok=True)`，会**自动创建不存在的目录**。添加新路由规则前必须验证目标目录已存在于 `macraw/finance/raw/` 下。
+`write_macraw_file()` 有 `subdir_path.mkdir(parents=True, exist_ok=True)`，会**自动创建不存在的目录**。添加新路由规则前必须验证目标目录已存在于 `macraw/finance/daily-info/` 下。
 
 ## ⚠️ CRITICAL PITFALL: 默认 fallback 污染每日信息汇总（2026-07-02 事故）
 
 `DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"`，任何不匹配 ROUTING_MATRIX 的 source 都会 fallthrough 到 `每日信息汇总` 子目录。后果：
 
-1. 单篇研报/非汇总内容被写入 `macraw/finance/raw/每日信息汇总/`
+1. 单篇研报/非汇总内容被写入 `macraw/finance/daily-info/每日信息汇总/`
 2. wiki_manager 编译时将其当作每日信息汇总的一部分，**覆盖当日编译位**
 3. 每日信息汇总 cron 的 finality_scan + deepseek_audit 全部失败（格式不合规）
 
@@ -293,7 +295,7 @@ FROM news_data WHERE id > marker值 GROUP BY 1 ORDER BY 1;
 python3 -c "
 import re; from pathlib import Path
 ids = []
-for f in Path('skills/rainevo/memory/macraw/finance/raw').rglob('*.md'):
+for f in Path('skills/rainevo/memory/macraw/finance/daily-info').rglob('*.md'):
     m = re.match(r'\d{8}_\d{6}-.+-(\d+)\.md$', f.name)
     if m:
         i = int(m.group(1))
@@ -326,7 +328,7 @@ python3 skills/rainevo/scripts/postcrawl_refine.py --window backlog-catchup --li
 **⚠️ 每日 session reset 杀进程**：Hermes 每日重置会终止上一会话启动的 `terminal(background=true)` 进程。超长 catchup（>1h）可能中途被 SIGTERM（exit 143）。已写入的文件不丢（后续重跑时已存在→duplicate_skipped），但 marker 不更新。检测：
 ```bash
 grep -E "exit code.*SIGTERM|exit code 143" <logfile> 2>/dev/null
-find skills/rainevo/memory/macraw/finance/raw/ -name "*.md" -newer state/refine/marker.json | wc -l
+find skills/rainevo/memory/macraw/finance/daily-info -name "*.md" -newer state/refine/marker.json | wc -l
 ```
 恢复：`rm -f /tmp/hermes-postcrawl-refine.lock` 后重新启动 catchup。或在 session 不易重置的时间窗口启动。
 
@@ -385,7 +387,7 @@ marker 文件 `state/refine/marker.json` 可能被意外重置。备份在 `mark
 ```bash
 # 检查最近运行结果——0 条写入即有问题
 grep -c "Written:" /tmp/postcrawl_refine_run.log 2>/dev/null || echo 0
-find skills/rainevo/memory/macraw/finance/raw -name "*.md" -newer state/refine/marker.json | wc -l
+find skills/rainevo/memory/macraw/finance/daily-info -name "*.md" -newer state/refine/marker.json | wc -l
 
 # 检查模型调用——如果全是 WARNING 则所有模型不可用
 grep -E "WARNING.*returned no content|WARNING.*call failed" <logfile> | tail -20
@@ -427,7 +429,7 @@ grep -E "WARNING.*returned no content|WARNING.*call failed" <logfile> | tail -20
 grep -E "exit code.*SIGTERM|exit code 143" <logfile>
 
 # 检查实际最新写入的文件（比 marker 更新）
-find skills/rainevo/memory/macraw/finance/raw/ -type f -name "*.md" -newer state/refine/marker.json | wc -l
+find skills/rainevo/memory/macraw/finance/daily-info/ -type f -name "*.md" -newer state/refine/marker.json | wc -l
 
 # 检查未来 cron 是否重复处理
 # refine-03/04/05 会从 marker 开始拉 500 条，发现文件已存在 → duplicate_skipped

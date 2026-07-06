@@ -330,7 +330,10 @@ def _get_openai_compatible_base_url(provider: str) -> str:
     for key_name in ("baseUrl", "base_url", "apiBase", "api_base", "api"):
         value = provider_config.get(key_name)
         if isinstance(value, str) and value.strip():
-            return value.strip().rstrip("/")
+            resolved = value.strip()
+            if "$" in resolved:
+                resolved = os.path.expandvars(resolved)
+            return resolved.rstrip("/")
 
     env_key = f"{provider.upper().replace('-', '_')}_BASE_URL"
     base_url = os.environ.get(env_key, "").strip()
