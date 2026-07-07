@@ -426,10 +426,7 @@ def build_source_graph(
             rel = _wiki_relative(compiled_path)
         except ValueError:
             continue
-        # Normalize: strip the domain prefix if present
         normalized = rel
-        if normalized.startswith("finance/compiled/"):
-            normalized = normalized[len("finance/compiled/"):]
         if normalized not in target_paths:
             graph.orphan_compiled.append(rel)
 

@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, NamedTuple
 
-from ._shared import DomainConfig, WORKSPACE_ROOT, dump_markdown, ensure_dir, get_domain_config, get_quality_gate_mode, get_llm_route_enabled, get_llm_cleaner_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
+from ._shared import DomainConfig, WORKSPACE_ROOT, _make_compile_marker, dump_markdown, ensure_dir, get_domain_config, get_quality_gate_mode, get_llm_route_enabled, get_llm_cleaner_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
 from .classification import get_classification_rules
 from .llm_adapter import call_with_fallback, fallback_stats
 from .normalizers import (
@@ -75,7 +75,7 @@ def _append_finance_daily_compile_record(
             return
 
     target_rel = _wiki_relative(target_path)
-    marker = f"<!-- finance-compiled-daily: {target_rel} <- {';'.join(raw_sources)} -->"
+    marker = _make_compile_marker(target_rel, raw_sources)
     if daily_path.exists():
         text = daily_path.read_text(encoding="utf-8")
     else:

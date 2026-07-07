@@ -7,12 +7,16 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))))
 
 from pathlib import Path
+from skills.rainevo.wiki_manager.stock_merge import _process_stock_raw_group as _stock_process_stock_raw_group
+from skills.rainevo.wiki_manager.batch import _process_raw_file as _batch_process_raw_file
 from skills.rainevo.wiki_manager.compiler import (
-    _process_stock_raw_group,
     _stock_raw_groups,
     _load_compiled_state,
     _save_compiled_state,
     _source_needs_compile,
+    _content_hash,
+    _record_compiled_state,
+    _wait_inter_file,
     load_context_seed_context,
     WIKI_ROOT,
     DomainConfig,
@@ -86,7 +90,7 @@ for code in MISSING_CODES:
             break
     else:
         try:
-            result = _process_stock_raw_group(
+            result = _stock_process_stock_raw_group(
                 raw_paths,
                 config=config,
                 source_root=source_root,
@@ -97,6 +101,10 @@ for code in MISSING_CODES:
                 dry_run=False,
                 inter_file_delay=0.1,
                 system_context=system_context,
+                content_hash=_content_hash,
+                record_compiled_state=_record_compiled_state,
+                process_raw_file=_batch_process_raw_file,
+                wait_inter_file=_wait_inter_file,
             )
             if isinstance(result, list):
                 for r in result:

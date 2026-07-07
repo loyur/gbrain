@@ -1691,90 +1691,13 @@ def compile_with_llm(raw_content: str, target_date: str, sources_line: str) -> s
 # ── main ───────────────────────────────────────────────────────────────────
 
 def main(argv: list[str] | None = None) -> int:
+    """Thin wrapper: parse args and delegate to main_batched (source-map-reduce)."""
     args = parse_args(argv)
+    # Force batch-mode for the new default; legacy non-batched path was removed.
+    if not args.batch_mode:
+        args.batch_mode = "source-map-reduce"
+    return main_batched(args)
 
-    # Route to batched mode if requested
-    if args.batch_mode:
-        return main_batched(args)
 
-    target_date = resolve_date(args.target_date)
-
-    state_root = Path(args.state_root)
-    page_root = Path(args.page_root)
-    page_path = page_root / f"{target_date}.md"
-    raw_page_path = raw_page_path_for(args, target_date)
-
-    if not raw_page_path.exists():
-        print(f"[daily_info_compile] ERROR: raw stage page not found: {raw_page_path}", file=sys.stderr)
-        return 1
-
-    raw_content = raw_page_path.read_text("utf-8")
-    print(f"[daily_info_compile] Loaded raw stage page: {raw_page_path} ({len(raw_content)} chars)", file=sys.stderr)
-
-    # Collect source stats
-    source_stats = collect_source_stats(state_root, target_date)
-    item_source_counts, all_items = load_daily_items(state_root, target_date)
-    if not source_stats:
-        source_stats = item_source_counts
-    src_line = sources_line_from_stats(source_stats)
-
-    # Compile via LLM
-    try:
-        compiled_body = compile_with_llm(raw_content, target_date, src_line)
-    except Exception as exc:
-        print(f"[daily_info_compile] ERROR: LLM compile failed: {exc}", file=sys.stderr)
-        print(json.dumps({
-            "ok": False,
-            "date": target_date,
-            "error": str(exc),
-            "page_path": str(page_path),
-            "raw_page_path": str(raw_page_path),
-            "dry_run": args.dry_run,
-        }, ensure_ascii=False))
-        return 1
-
-    # Assemble final page
-    # Extract tags from compiled_body and all_items
-    _body_tags = extract_tags_from_final_body(compiled_body)
-    _item_tags = extract_tags_from_all_items(all_items)
-    _deduped_tags: list[str] = []
-    _seen: set[str] = set()
-    for t in _body_tags + _item_tags:
-        if t not in _seen:
-            _seen.add(t)
-            _deduped_tags.append(t)
-    frontmatter = page_frontmatter(target_date, src_line, tags=_deduped_tags)
-    final_page = frontmatter + "\n" + compiled_body + "\n"
-    final_page = preserve_append_sections(
-        page_path, final_page, max_page_bytes=args.max_page_bytes)
-
-    if args.dry_run:
-        out_path = write_dry_run_page(state_root, target_date, final_page)
-        print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)", file=sys.stderr)
-    else:
-        written_paths = split_large_page(page_path, final_page, max_size=args.max_page_size)
-        print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
-              f"({len(final_page)} chars)", file=sys.stderr)
-
-    # Report
-    report = {
-        "ok": True,
-        "date": target_date,
-        "raw_chars": len(raw_content),
-        "compiled_chars": len(final_page),
-        "sources": source_stats,
-        "tag_item_count": len(all_items),
-        "dry_run": args.dry_run,
-        "page_path": str(page_path),
-        "raw_page_path": str(raw_page_path),
-    }
-    print(json.dumps(report, ensure_ascii=False))
-
-    # 编译成功且非 dry_run：刷新 finance 域 index.md/log.md（修复历史 stale 问题）
-    if not args.dry_run:
-        _refresh_finance_index_after_compile(
-            target_date,
-            compiled_items=[{"compiled": str(page_path)}],
-        )
-
-    return 0
+if __name__ == "__main__":
+    sys.exit(main())

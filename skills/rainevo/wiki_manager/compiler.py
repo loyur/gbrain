@@ -1129,7 +1129,7 @@ def _compile_domain_with_plan(
                 _, stock_group = unit["handler_args"]
                 result = _run_with_thread_timeout(
                     compile_config.per_job_timeout_seconds,
-                    _process_stock_raw_group,
+                    _stock_process_stock_raw_group,
                     stock_group,
                     config=config,
                     source_root=source_root,
@@ -1140,12 +1140,16 @@ def _compile_domain_with_plan(
                     dry_run=dry_run,
                     inter_file_delay=0 if dry_run else delay,
                     system_context=system_context,
+                    content_hash=_content_hash,
+                    record_compiled_state=_record_compiled_state,
+                    process_raw_file=_batch_process_raw_file,
+                    wait_inter_file=_wait_inter_file,
                 )
             else:
                 raw_path = _resolve_plan_raw_path(job.raw_path, source_root)
                 result = _run_with_thread_timeout(
                     compile_config.per_job_timeout_seconds,
-                    _process_raw_file,
+                    _batch_process_raw_file,
                     raw_path,
                     config=config,
                     source_root=source_root,
@@ -1156,6 +1160,8 @@ def _compile_domain_with_plan(
                     dry_run=dry_run,
                     inter_file_delay=0 if dry_run else delay,
                     system_context=system_context,
+                    record_compiled_state=_record_compiled_state,
+                    wait_inter_file=_wait_inter_file,
                 )
             return {"ok": True, "jobs": unit["jobs"], "result": result}
         except (CompileJobTimeoutError, TimeoutError) as exc:
@@ -1500,96 +1506,6 @@ def _call_with_configured_llm(
     return content, provider_model
 
 
-def _process_raw_file(
-    raw_path,
-    config,
-    source_root,
-    target_root,
-    category,
-    compile_state,
-    state_lock,
-    dry_run,
-    inter_file_delay: float = 0,
-    system_context: str = "",
-):
-    _batch_module.call_with_fallback = _call_with_configured_llm
-    return _batch_process_raw_file(
-        raw_path,
-        config,
-        source_root,
-        target_root,
-        category,
-        compile_state,
-        state_lock,
-        dry_run,
-        inter_file_delay,
-        system_context,
-        record_compiled_state=_record_compiled_state,
-        wait_inter_file=_wait_inter_file,
-    )
-
-
-def _process_raw_batch(
-    raw_paths: list[Path],
-    config,
-    source_root,
-    target_root,
-    category,
-    compile_state,
-    state_lock,
-    dry_run,
-    inter_file_delay,
-    system_context,
-) -> list[dict[str, Any] | None]:
-    _batch_module.call_with_fallback = _call_with_configured_llm
-    return _batch_process_raw_batch(
-        raw_paths,
-        config,
-        source_root,
-        target_root,
-        category,
-        compile_state,
-        state_lock,
-        dry_run,
-        inter_file_delay,
-        system_context,
-        record_compiled_state=_record_compiled_state,
-        wait_inter_file=_wait_inter_file,
-        process_raw_file=_process_raw_file,
-    )
-
-
-def _process_stock_raw_group(
-    raw_paths: list[Path],
-    config,
-    source_root,
-    target_root,
-    category,
-    compile_state,
-    state_lock,
-    dry_run,
-    inter_file_delay: float = 0,
-    system_context: str = "",
-):
-    _stock_merge_module.call_with_fallback = _call_with_configured_llm
-    return _stock_process_stock_raw_group(
-        raw_paths,
-        config,
-        source_root,
-        target_root,
-        category,
-        compile_state,
-        state_lock,
-        dry_run,
-        inter_file_delay,
-        system_context,
-        content_hash=_content_hash,
-        record_compiled_state=_record_compiled_state,
-        process_raw_file=_process_raw_file,
-        wait_inter_file=_wait_inter_file,
-    )
-
-
 def compile_domain(
     config: DomainConfig,
     *,
@@ -1804,37 +1720,46 @@ def compile_domain(
     with concurrent.futures.ThreadPoolExecutor(max_workers=_concurrent_workers) as executor:
         futures = []
         stock_proc = partial(
-            _process_stock_raw_group,
+            _stock_process_stock_raw_group,
             config=config, source_root=source_root,
             target_root=target_root, category=category,
             compile_state=compile_state, state_lock=state_lock,
             dry_run=dry_run,
             inter_file_delay=delay,
             system_context=system_context,
+            content_hash=_content_hash,
+            record_compiled_state=_record_compiled_state,
+            process_raw_file=_batch_process_raw_file,
+            wait_inter_file=_wait_inter_file,
         )
         futures.extend(executor.submit(stock_proc, group) for group in stock_groups)
 
         if batch_size_value > 1:
             proc = partial(
-                _process_raw_batch,
+                _batch_process_raw_batch,
                 config=config, source_root=source_root,
                 target_root=target_root, category=category,
                 compile_state=compile_state, state_lock=state_lock,
                 dry_run=dry_run,
                 inter_file_delay=delay,
                 system_context=system_context,
+                record_compiled_state=_record_compiled_state,
+                wait_inter_file=_wait_inter_file,
+                process_raw_file=_batch_process_raw_file,
             )
             futures.extend(executor.submit(proc, batch) for batch in raw_batches)
         else:
             # Single-file mode for very small batches
             proc = partial(
-                _process_raw_file,
+                _batch_process_raw_file,
                 config=config, source_root=source_root,
                 target_root=target_root, category=category,
                 compile_state=compile_state, state_lock=state_lock,
                 dry_run=dry_run,
                 inter_file_delay=delay,
                 system_context=system_context,
+                record_compiled_state=_record_compiled_state,
+                wait_inter_file=_wait_inter_file,
             )
             futures.extend(executor.submit(proc, batch[0]) for batch in raw_batches)
 

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from ._shared import DomainConfig, dump_markdown, ensure_dir, get_quality_gate_mode, get_llm_route_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
+from ._shared import DomainConfig, _make_compile_marker, dump_markdown, ensure_dir, get_quality_gate_mode, get_llm_route_enabled, load_markdown, markdown_title, normalize_frontmatter, now_iso, today_str, write_quality_gate_failure, write_pending_route
 from .llm_adapter import FallbackRecord, call_with_fallback, fallback_stats
 from .normalizers import (
     _apply_subcategory,
@@ -182,7 +182,7 @@ def _append_finance_daily_compile_record(
 
     target_rel = _wiki_relative(target_path)
     raw_rel = _wiki_relative(raw_path)
-    marker = f"<!-- finance-compiled-daily: {target_rel} <- {raw_rel} -->"
+    marker = _make_compile_marker(target_rel, [raw_rel])
     if daily_path.exists():
         text = daily_path.read_text(encoding="utf-8")
     else:

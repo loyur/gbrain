@@ -1275,9 +1275,6 @@ def _finance_frontmatter_hint(fm: dict[str, Any] | None) -> str:
 
 
 def _finance_raw_parent_category(raw_path: Path, raw_root: Path, title: str, body: str, config: DomainConfig) -> str:
-    path_text = raw_path.as_posix()
-    if "新能源" in path_text or "光伏" in path_text:
-        return "新能源"
     """Return a standard Finance category inferred from the raw path only.
 
     This preserves the compile priority chain (CLI > frontmatter > raw parent >
