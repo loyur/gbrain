@@ -750,6 +750,7 @@ fi
 # ── 核心爬虫已完成，立即输出完成标记 ──
 # heal-watcher 和 launcher 依赖此标记判断爬虫是否成功完成。
 # 必须在 Feishu 推送等后续投递操作之前打印，投递失败不应影响已完成标记。
+# 注意：3B content cleanup 排在完成标记之后（见下方），避免延迟 watcher 判断。
 echo ""
 if ((FAILURES > 0)); then
     echo "❌ 统一爬虫完成但有 ${FAILURES} 个子任务失败 @ $(date)"
@@ -757,6 +758,26 @@ else
     echo "✅ 统一爬虫完成 @ $(date)"
 fi
 printf "HERMES_CRAWLER_EXIT crawler rc=%s at=%s\n" "$((FAILURES > 0 ? 1 : 0))" "$(date '+%Y-%m-%dT%H:%M:%S%z')"
+
+# ── Post-crawl: 3B content cleanup（爬虫完成标记输出后，立刻清洗本轮新增 content）──
+# 用 ollama qwen2.5-3b-clean 清洗本轮入库的 content（去模板套话/去重/格式化Markdown），
+# 结果写回 extended_fields.llm_cleanup_3b（不动 content 列，非破坏可回滚）。
+# 排在 HERMES_CRAWLER_EXIT 之后：不阻塞 watcher 判断；爬虫有子任务失败时仍跑（数据已入库）。
+# 设 SF_SKIP_CLEANUP_3B=1 可跳过。
+if [[ "${SF_SKIP_CLEANUP_3B:-0}" != "1" ]]; then
+    cleanup_logfile="$LOG_DIR/content_cleanup_3b_${TS}.log"
+    echo ""
+    echo "🧹 content_cleanup_3b $(date)" | tee "$cleanup_logfile"
+    set +e
+    run_with_timeout 1800 "$VENV_PYTHON" "$SUPREME_DIR/scripts/crawling/content_cleanup_3b.py" \
+        --lookback-hours 3 --max-items 500 \
+        2>&1 | tee -a "$cleanup_logfile"
+    cleanup_rc=${PIPESTATUS[0]}
+    set -e
+    if ((cleanup_rc != 0)); then
+        echo "⚠️ content_cleanup_3b exit=$cleanup_rc (non-blocking)" | tee -a "$cleanup_logfile"
+    fi
+fi
 
 
 if ((FAILURES > 0)); then
