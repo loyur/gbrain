@@ -173,11 +173,17 @@ rc=$?
 
 ### Existing cron pipelines for reference
 
+> 以 `cron/jobs.json`（engine 运行时）为准；`cron/jobs.config.json` 是废弃的老 config，已 stale。
+
 | Job ID | Schedule | Script | Purpose |
 |--------|----------|--------|---------|
 | `session-archive-weekly-wed-sat-0630` | `30 6 * * 3,6` | session_archive_v2.py | Raw session metadata archival |
-| `wiki-health-patrol` | `30 6 * * *` | wiki_health_patrol.py | macraw/macwiki rule compliance |
-| `wiki-compile-all-tiers` | `20 1,5,9,13,17,21,22 * * *` | wiki_compile_router.py | Incremental compile |
+| `wiki-self-heal-morning` (`b401d9e448e6`) | `0 9 * * *` | no_agent/wiki-self-heal-morning.sh → wiki_self_heal.py | macwiki 自愈 full（目录/分类/文件名/daily_info 污染） |
+| `wiki-self-heal-evening` (`c1d21faa467a`) | `0 21 * * *` | no_agent/wiki-self-heal-evening.sh → wiki_self_heal.py | macwiki 自愈 incremental（当前等同 full） |
+
+**已停止/废弃**（v3 自愈取代）：
+- ~~`wiki-health-patrol`（06:30, `wiki_health_patrol.py`）~~ — 脚本已删，由 `wiki-self-heal-{morning,evening}` 取代（v3 极简 4 步）。
+- ~~`wiki-compile-all-tiers`（`wiki_compile_router.py`）~~ — 不在 engine 注册表内。
 
 ## Rainevo CLI Subcommand Registration
 
