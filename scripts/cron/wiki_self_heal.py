@@ -36,7 +36,7 @@ REPORT_DIR = HERMES_HOME / "logs" / "wiki_health"
 DOMAINS = ["finance", "ai", "reading"]
 
 # 已知历史遗留目录（不告警、不删除）
-KNOWN_LEGACY_DIRS: set[str] = {"ai-computing", "DRG"}
+KNOWN_LEGACY_DIRS: set[str] = {"DRG"}
 
 # ── 增量模式时间戳 ─────────────────────────────────────────────────────────────────
 def _mode_file_filter(mode: str):
@@ -225,7 +225,7 @@ def step_classification_heal(domain: str, report: HealReport, mode: str, file_fi
         if parent_dir in ("个股分析", "AI算力", "新能源", "宏观研究", "政策",
                           "散户情绪", "方法论", "每日信息汇总", "每日简报",
                           "消费医药", "金融地产", "高端制造", "周期行业",
-                          "交易规则", "ai-computing"):
+                          "交易规则"):
             # 只检查这些分类目录下的文件
             fm = parse_frontmatter(md_file)
             actual = fm.get("category", "")
