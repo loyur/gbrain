@@ -59,23 +59,55 @@ logger = logging.getLogger("postcrawl_refine")
 
 ROUTING_MATRIX: list[tuple[set[str], set[str], str]] = [
     # (source_set, category_set, subdir)
-    # 2026-06-29: subdir 改为合法 compiled category (对齐 wiki_classification.yaml
-    # domain_categories)。此前用野目录名(宏观分析/知识星球/雪球), 导致 macraw 野目录
-    # 污染。历史文件靠 source_category_map 映射编译, 新文件直接写合法目录。
-    ({"zsxq"}, {"宏观经济", "市场热点", "行业资讯", "政策宏观", "金融"}, "宏观研究"),
-    ({"zsxq"}, {"个股分析"}, "个股分析"),
-    ({"zsxq"}, set(), "每日信息汇总"),          # 其他/空 fallback for zsxq
-    ({"eastmoney_news"}, set(), "宏观研究"),
-    ({"xueqiu"}, set(), "个股分析"),
-    ({"发现报告"}, set(), "宏观研究"),
+    # subdir 必须指向 macraw/finance/ 下已存在的子目录。
+    #
+    # ── zsxq/知识星球 ──
+    # 精确匹配：category 决定路由
+    ({"zsxq", "知识星球"}, {"AI算力", "AI板块", "算力", "芯片", "半导体", "GPU", "光模块", "光通信", "CPO", "HBM", "AI服务器"}, "ai-computing"),
+    ({"zsxq", "知识星球"}, {"宏观研究", "宏观经济", "市场热点", "行业资讯", "政策宏观", "金融", "政策", "经济", "市场"}, "宏观研究"),
+    ({"zsxq", "知识星球"}, {"个股分析", "股票分析", "个股", "股票"}, "个股分析"),
+    ({"zsxq", "知识星球"}, {"散户情绪", "情绪", "散户"}, "retail-sentiment"),
+    ({"zsxq", "知识星球"}, {"新能源", "光伏", "锂电", "储能", "风电", "电动车", "电池"}, "new-energy"),
+    ({"zsxq", "知识星球"}, {"消费医药", "消费", "医药", "白酒", "食品", "CRO", "创新药"}, "consumer-healthcare"),
+    ({"zsxq", "知识星球"}, {"高端制造", "机器人", "军工", "航天", "低空经济", "自动化"}, "market-hotspots"),  # 无高端制造 dir
+    ({"zsxq", "知识星球"}, {"周期行业", "化工", "有色", "钢铁", "煤炭", "石油", "材料", "期货"}, "cyclical-industries"),
+    ({"zsxq", "知识星球"}, {"金融地产", "银行", "券商", "保险", "地产"}, "market-hotspots"),  # 无金融地产 dir
+    ({"zsxq", "知识星球"}, {"方法论", "投资体系", "框架", "策略"}, "methodology"),
+    ({"zsxq", "知识星球"}, {"交易规则", "交易制度", "QMT", "实盘"}, "trading-rules"),
+    ({"zsxq", "知识星球"}, set(), "每日信息汇总"),  # zsxq 兜底 → 每日信息汇总
+    #
+    # ── 雪球 ──
+    ({"xueqiu", "雪球"}, {"宏观研究", "宏观经济", "市场热点", "行业资讯", "政策宏观", "金融", "市场"}, "宏观研究"),
+    ({"xueqiu", "雪球"}, {"散户情绪", "情绪", "散户", "股民"}, "retail-sentiment"),
+    ({"xueqiu", "雪球"}, set(), "个股分析"),  # 雪球默认 → 个股分析
+    #
+    # ── 财联社/东方财富 ──
+    ({"eastmoney_news", "东方财富"}, {"AI算力", "AI板块", "算力", "芯片", "半导体"}, "ai-computing"),
+    ({"eastmoney_news", "东方财富"}, {"个股分析", "个股", "股票"}, "个股分析"),
+    ({"eastmoney_news", "东方财富"}, {"新能源", "光伏", "锂电", "储能", "风电", "电动车"}, "new-energy"),
+    ({"eastmoney_news", "东方财富"}, {"消费医药", "消费", "医药"}, "consumer-healthcare"),
+    ({"eastmoney_news", "东方财富"}, {"高端制造", "机器人", "军工"}, "market-hotspots"),
+    ({"eastmoney_news", "东方财富"}, {"周期行业", "化工", "有色", "钢铁"}, "cyclical-industries"),
+    ({"eastmoney_news", "东方财富"}, {"散户情绪", "情绪", "散户"}, "retail-sentiment"),
+    ({"eastmoney_news", "东方财富"}, set(), "宏观研究"),  # 财联社默认 → 宏观研究
+    #
+    # ── 发现报告 ──
+    ({"发现报告", "fxbaogao"}, set(), "宏观研究"),
+    #
+    # ── 韭研公社 ──
+    ({"jiuyan", "韭研", "韭研公社"}, set(), "个股分析"),
 ]
 
+
+# 通过 source 关键词的 fallback 路由（低优先级语义匹配）
 FALLBACK_SUBDIRS: dict[str, str] = {
-    "retail": "散户情绪",
-    "emotion": "散户情绪",
+    "retail": "retail-sentiment",
+    "emotion": "retail-sentiment",
 }
 
-DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"
+# 无法匹配任何规则时的默认目录
+DEFAULT_FALLBACK_SUBDIR = "其他新闻"
+
 
 # ── Marker Helpers ─────────────────────────────────────────────────────────────
 
@@ -356,56 +388,45 @@ def max_id(db_url: str) -> int:
 # ── Routing ────────────────────────────────────────────────────────────────────
 
 def route_category(source: str | None, category: str | None) -> str:
-    """Return macraw subdirectory name based on source + category."""
+    """Return macraw subdirectory name based on source + category.
+
+    Priority:
+    1. FALLBACK_SUBDIRS — low-priority source keyword match (retail/emotion)
+    2. ROUTING_MATRIX — precise (source, category) → subdir mapping
+       - Exact category match takes priority within same source
+       - Empty category_set matches any category (source-level default)
+    3. Source-level hardcoded rules for legacy sources not in ROUTING_MATRIX
+    4. DEFAULT_FALLBACK_SUBDIR = "其他新闻"
+    """
     source = (source or "").strip().lower()
     category = (category or "").strip()
 
-    # Check retail/emotion source routing
+    # Step 1: Check retail/emotion source routing (low-pri keyword match)
     for key, subdir in FALLBACK_SUBDIRS.items():
         if key in source:
             return subdir
 
-    # Check routing matrix
+    # Step 2: Check routing matrix (source + category precision)
     for src_set, cat_set, subdir in ROUTING_MATRIX:
         if any(s in source for s in src_set):
-            if not cat_set:  # set() = match any category
+            if not cat_set:  # empty set = match any category (fallback for this source)
                 return subdir
             if category in cat_set:
                 return subdir
-            # For zsxq with specific categories: if category doesn't match,
-            # continue to next entry (which should be the fallback)
+            # Category didn't match this entry; continue to next for same source
+            # (which should be a broader match or the source-level fallback)
             continue
 
-    # If source has "zsxq" but category fell through all zsxq entries
-    if "zsxq" in source or "知识星球" in source:
-        return "每日信息汇总"
-    if "eastmoney" in source or "东方财富" in source:
-        return "宏观研究"
-    if "xueqiu" in source or "雪球" in source:
-        return "个股分析"
-
-    # jiuyan/韭研公社: 根据 llm_preprocess category 路由到已有合法目录
-    if "jiuyan" in source or "韭研" in source or "韭研公社" in source:
-        if category:
-            # 尝试精确匹配合法 compiled category (allow-list)
-            existing_dirs = {
-                "AI算力", "个股分析", "交易规则", "周期行业", "宏观研究", "政策",
-                "散户情绪", "新能源", "方法论", "每日信息汇总", "每日简报",
-                "消费医药", "金融地产", "高端制造",
-            }
-            if category in existing_dirs:
-                return category
-        return "每日信息汇总"
-
-    # jinfutou/金斧头: fallback 到每日信息汇总
+    # Step 3: Source-level hardcoded fallbacks for sources not in ROUTING_MATRIX
+    # 金斧头: 统一路由到"其他新闻"
     if "jinfutou" in source or "金斧头" in source:
-        return "每日信息汇总"
+        return "其他新闻"
 
-    # 发现报告(fxbaogao): 统一路由到宏观研究，避免误入每日信息汇总
-    # 覆盖 source 形如 "发现报告(X)" 的各种机构变体
+    # 发现报告变体: 路由到宏观研究
     if "发现报告" in source:
         return "宏观研究"
 
+    # Step 4: Ultimate fallback — "其他新闻" (not "每日信息汇总")
     return DEFAULT_FALLBACK_SUBDIR
 
 
