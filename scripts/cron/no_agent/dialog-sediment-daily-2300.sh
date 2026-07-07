@@ -40,7 +40,7 @@ source "${HERMES_HOME}/.env" 2>/dev/null || true
 export PYTHONPATH="${HERMES_HOME}:${PYTHONPATH:-}"
 
 # dialog_sediment: 从 state.db 读取今日 session，LLM 提取有沉淀价值的结论
-# 写入 macraw/经验沉淀/对话沉淀/YYYY-MM-DD.md
+# 写入 macraw/ai/经验沉淀/对话沉淀/YYYY-MM-DD.md
 # 成功静默（无输出），失败输出报错到 stdout（cron 推送到飞书）
 /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python \
   /Users/loyuruan/.hermes/scripts/cron/dialog_sediment.py \

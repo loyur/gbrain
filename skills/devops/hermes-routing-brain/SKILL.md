@@ -260,6 +260,13 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
       - Pitfall 56 = "派工前必校验 profile config"（**派工前** profile 校验）
       - **本 Pitfall 13 = "派工前查收：3 件套确认 X 是否已落地"**（**派工前** 任务状态校验）—— 三个 Pitfall 覆盖派工前/后的不同切面（任务状态 / profile config / 派工后验证）
     - **大象 pitfall 编号修正说明**：原 SKILL.md pitfall 编号 1-66 已用；本 Pitfall 13 复用编号（与原 §13 memory drift 合并到 12，本编号 13 顺序追加到末尾）。如未来有冲突重排，统一挪到末尾追加。
+14. **派工前是否核实了任务的"前提诊断"？**（2026-07-07 实战新增）——收到上轮/历史会话的**诊断结论**（"X 停更了""Y 缺口是 Z""A 已坏"）时，**不假定诊断准确**，先跑 1-2 条验证命令核实再据此设计方案。
+    - **触发信号**：复述/引用上轮诊断、引用 memory 中状态描述、引用历史会话结论、brief 基于某"缺口/故障/停更"判断
+    - **验证手段（≤30 秒）**：`cronjob list` 看 `last_status/last_run_at`、`ls -lt <path>` 看实际文件时间戳、`git log` 看 commit 时间、`cat <config>` 看实际配置——用**事实**对冲**诊断**
+    - **实战（2026-07-07 对话沉淀）**：上轮诊断称 `hermes-session` cron"停更 13 天 ✗"，派工前核实发现 `last_status=ok / last_run_at=2026-07-04` 实际在跑；真正缺口是"无 LLM 提取层"而非"已停更"。若据错误诊断"恢复 cron"会南辕北辙。同期 macraw 路径也被记错（实际在 `~/.hermes/skills/rainevo/memory/macraw/` 而非 `~/macraw/`）。
+    - **macraw 路径双重陷阱（2026-07-07 主公纠正）**：brief 引用 macraw 路径时需验证两层：(1) **基础路径** = `~/.hermes/skills/rainevo/memory/macraw/`（不是 `~/macraw/`，不是 `~/Documents/macraw/`）；(2) **禁止 `raw/` 子目录前缀**——macraw 本身就是 raw 层，写入路径形如 `macraw/ai/经验沉淀/对话沉淀/` 而非 `macraw/ai/raw/经验沉淀/对话沉淀/`。主公纠正原话："这目录也不对，已经没有raw这一个前缀了。macraw本身就属于raw。" 完整 macraw 路径规则详见 `content-to-wiki` skill Pitfall #9 + Step 2.5（Active 目录白名单校验）。**派工前若 brief 含 macraw 路径，必读 content-to-wiki 验证**，不要凭对话上下文/历史诊断中的路径直接写 brief。
+    - **与 Pitfall 13 的区别**：Pitfall 13 = 核实"X 是否已落地"（事实层）；本条 = 核实"X 的诊断/前提是否准确"（判断层）。两者覆盖派工前不同切面。
+    - **反例信号**：复述上轮诊断后立即派工（不验证）；据 memory 中过期状态描述设计方案；brief 基于"X 坏了"但没查 X 是否真坏。
 
 ## Session restart recovery（主公"刚才重启打断的任务重新派"实战流程，2026-06-18）
 

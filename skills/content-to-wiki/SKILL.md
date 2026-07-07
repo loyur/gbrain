@@ -1,7 +1,7 @@
 ---
 name: content-to-wiki
 version: 1.12.0
-description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层，2目录）→ macwiki（compiled层，2方向）通用入库流程。v1.12.0 新增 P0 规则：禁止 put_page 到每日信息汇总 compiled 页面（cron 独占）。
+description: 外部内容（微信文章、网页文章、市场日报等）→ macraw（raw层，2目录）→ macwiki（compiled层，2方向）通用入库流程。v1.12.0 新增 P0 规则：禁止 put_page 到每日信息汇总 compiled 页面（cron 独占）。三条铁律详见 wiki-conventions-index.md §1：macraw=源文档 / 先读再编译 / 不覆盖必须编译融合。
 triggers:
   - 微信文章
   - 公众号文章
@@ -162,6 +162,8 @@ Step 3 判定 macraw 目录（daily-info vs concept-stock）
 | C | 不含 i 或含 ii/iii/iv | ❌ **不走散户情绪**，走对应专业分类 |
 
 **核心原则**：来源优先级 > 关键词匹配。群聊内容即使分析深入也走散户情绪；券商内容即使含情绪表达也走专业分类。
+
+> 三条铁律（macraw=源文档 / 先读再编译 / 不覆盖必须编译融合）详见 `rainevo/wiki-content-management/references/wiki-conventions-index.md §1`。
 
 ## 工作流
 
@@ -353,24 +355,24 @@ tags: [标签1, 标签2]
 - `domain` 可选值：`finance` / `ai` / `reading`
 - `category` **必须使用中文 canonical 名称，禁止使用英文别名或自造值**。当 macraw 文件来自英文别名目录（如 `ai-computing`）时，必须映射到中文 canonical 名（如 `AI算力`）。
   - domain=finance 时，category 必须是以下白名单之一（禁止自造新值）：
-    `AI算力`, `新能源`, `消费医药`, `高端制造`, `金融地产`, `周期行业`, `宏观研究`, `政策`, `市场热点`, `方法论`, `交易规则`, `每日简报`, `每日信息汇总`, `个股分析`, `散户情绪`, `概念题材`, `港股`, `美股和其他`, `北交所`
+>    ⭐ category 白名单以 wiki-conventions-index.md §4.2-4.4 为准
   - domain=ai 时，category 必须是：`AI技术与模型`, `AI工程与工具链`, `AI基础设施`, `AI产品与应用`, `Agent与自动化系统`, `Agent运行经验`, `AI热点与信息`, `记忆系统`, `自动进化`, `工作流程`, `治理安全与评测`
   - domain=reading 时无 category 约束
 - **macraw 子目录 → compiled category 映射表（domain=finance 时）：**
+   ⭐ 需与 wiki-conventions-index.md §4.5 保持一致
   ```
   macraw/finance/ai-computing/    →  category: AI算力
-  macraw/finance/daily-digest/    →  category: 每日信息汇总（或对应行业板块）
+  macraw/finance/daily-digest/    →  category: 每日信息汇总
   macraw/finance/stock/           →  category: 个股分析
   macraw/finance/stock-analysis/  →  category: 个股分析
   macraw/finance/macro-analysis/  →  category: 宏观研究
   macraw/finance/policy/          →  category: 政策
-  macraw/finance/market-hotspots/ →  category: 市场热点
+  macraw/finance/market-hotspots/ →  category: 方法论（或对应行业板块）
   macraw/finance/methodology/     →  category: 方法论
   macraw/finance/new-energy/      →  category: 新能源
   macraw/finance/retail-sentiment/→  category: 散户情绪
-  macraw/finance/zsxq/            →  category: 每日信息汇总（或根据内容分类）
-  macraw/finance/xueqiu/          →  category: 个股分析（或对应行业板块）
-  macraw/finance/research-notes/  →  category: 宏观研究
+  macraw/finance/zsxq/            →  category: 每日信息汇总
+  macraw/finance/xueqiu/          →  category: 个股分析
   ```
   **写入前必须验证**：当 domain=finance 时，检查 category 值是否在 finance 白名单中。不在白名单则拒绝写入，重新评估 category 映射。
 - `status` 枚举：`draft` | `published` | `archived`（compiled 页面固定为 `published`）
@@ -778,6 +780,8 @@ Raw 文件天然按目录分类：
 2026-07-05 实测：`mcp_rainevo_search("2026-07-05")` 仅返回 1 条 compiled 命中 + 若干不相关结果，但 `find` 文件系统找到 45+ 个 raw 文件。不要因 brain search 空结果就报告"当天无 raw 入库"——直接走 `find` 文件系统。详见 Pitfall #6。
 
 ## 参考
+
+> 🔗 **wiki 约定中心**：目录结构、命名规则、frontmatter 模板、分类映射的统一权威源见 `rainevo/wiki-content-management/references/wiki-conventions-index.md`。具体规则以约定中心为准。
 
 - **目录结构速查**：详见 `references/macraw-macwiki-directories.md`
 - **已有 compiled 示例**：`finance/每日信息汇总/2026-06-29` 展示每日信息汇总的完整格式
