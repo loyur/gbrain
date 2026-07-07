@@ -59,6 +59,104 @@ from .size_gate import enforce_compiled_size
 
 logger = logging.getLogger(__name__)
 
+# ── Quality gate: tracked entities and keywords ──────────────────────────────
+
+# Tracked individual stock entities (names/keywords that indicate direct company relevance)
+_TRACKED_ENTITIES: set[str] = {
+    # 持仓 / 重点跟踪个股
+    "高测", "高测股份",
+    "九丰", "九丰能源",
+    "酷特", "酷特智能",
+    "佳创", "佳创视讯",
+    "华邦健康",
+    "上海银行",
+    "柳工",
+    "中科曙光",
+    "澜起科技",
+    "立讯精密",
+    "蓝思科技",
+    "工业富联",
+    "中际旭创",
+    "新易盛",
+    "天孚通信",
+    "沪电股份",
+    "胜宏科技",
+    "东山精密",
+    "鹏鼎控股",
+    "深南电路",
+    "景旺电子",
+    "兴森科技",
+}
+
+# Concept / sector / policy keywords for coverage scoring
+_QUALITY_CONCEPT_KEYWORDS: set[str] = {
+    "碳化硅", "SiC",
+    "CPO", "共封装光学",
+    "商业航天",
+    "低空经济",
+    "eVTOL",
+    "人形机器人",
+    "量子计算",
+    "固态电池",
+    "钠离子电池",
+    "钙钛矿",
+    "HBM", "高带宽内存",
+    "先进封装",
+    "CoWoS",
+    "AI算力", "算力",
+    "数据中心",
+    "光模块",
+    "液冷",
+    "信创",
+    "国产替代",
+    "半导体",
+    "芯片",
+    "光刻机",
+    "华为产业链",
+    "苹果产业链",
+    "特斯拉产业链",
+    "新能源",
+    "光伏",
+    "风电",
+    "储能",
+    "电网",
+    "特高压",
+    "新能源汽车",
+    "智能驾驶",
+    "自动驾驶",
+    "机器人",
+    "工业母机",
+    "军工",
+    "大飞机",
+    "国产大飞机",
+    "C919",
+    "卫星互联网",
+    "星链",
+    "6G",
+    "AI应用",
+    "大模型",
+    "多模态",
+    "Sora",
+    "GPT",
+    "鸿蒙",
+    "欧拉",
+    "昇腾",
+    "鲲鹏",
+    "创新药",
+    "中药",
+    "医疗器械",
+    "CXO",
+    "房地产",
+    "城中村改造",
+    "化债",
+    "特别国债",
+    "专项债",
+    "消费品以旧换新",
+    "设备更新",
+    "出海",
+    "一带一路",
+}
+
 # ── Idempotency file paths ──────────────────────────────────────────────────
 
 # The idempotency file sits in WORKSPACE_ROOT / ".state" / "multi_target_idempotency.json"
@@ -647,6 +745,139 @@ def _compile_to_target(
     }
 
 
+# ── Quality Gate Scoring ─────────────────────────────────────────────────────
+
+
+def _quality_score(body: str, fm: dict) -> tuple[str, float]:
+    """Score content quality to determine multi-target compilation routing.
+
+    Returns (grade, confidence_threshold):
+    - "high"   → threshold=0.5 (proceed with LLM entity recognition → multi-target)
+    - "medium" → threshold=0.7 (fallback to single-target compile, route to 青龙)
+    - "low"    → threshold=1.0 (flash news / generic noise → return [], fallback to mechanical append)
+
+    Scoring dimensions:
+    1. Information density: numeric data (≥4 digits), stock codes, institution names
+    2. Stock association: mentions tracked/portfolio entities
+    3. Concept coverage: sector/concept/policy keywords
+    4. Timeliness value: short (<200 chars) fragment → low
+    """
+    if not body:
+        return "low", 1.0
+
+    score = 0.0
+    max_score = 10.0
+
+    title = str(fm.get("title") or "").strip()
+    combined = title + " " + body
+
+    # ── Dimension 1: Information density (max 4.0) ──────────────────────
+    info_score = 0.0
+
+    # Stock code pattern: 6 digits + .SH/.SZ/.BJ
+    stock_code_matches = re.findall(r"\d{6}\.(SH|SZ|BJ)", body, re.IGNORECASE)
+    if stock_code_matches:
+        info_score += min(len(stock_code_matches) * 1.5, 3.0)
+
+    # Numeric data ≥ 4 digits (prices, percentages, amounts)
+    big_numbers = re.findall(r"\d{4,}", body)
+    if big_numbers:
+        info_score += min(len(big_numbers) * 0.3, 1.5)
+
+    # Institution / analyst references
+    institution_patterns = [
+        r"证券研报", r"研报", r"券商", r"研究所",
+        r"分析师", r"评级", r"目标价",
+        r"同比增长", r"环比增长", r"营业收入", r"净利润",
+        r"亿", r"亿元", r"万", r"万元",
+        r"市盈率", r"市净率", r"PE", r"PB",
+        r"涨停", r"跌停", r"涨幅", r"跌幅",
+    ]
+    for pat in institution_patterns:
+        if re.search(pat, body):
+            info_score += 0.3
+    info_score = min(info_score, 4.0)
+
+    # ── Dimension 2: Stock association (max 3.0) ────────────────────────
+    stock_score = 0.0
+
+    # Check title first (higher weight — title carries strong signal)
+    for entity in _TRACKED_ENTITIES:
+        if entity in title:
+            stock_score += 2.5
+            break
+    else:
+        # Check body
+        for entity in _TRACKED_ENTITIES:
+            if entity in body:
+                stock_score += 1.5
+                break
+
+    # General stock code present (even if not tracked)
+    if not stock_score and stock_code_matches:
+        stock_score += 0.5
+
+    stock_score = min(stock_score, 3.0)
+
+    # ── Dimension 3: Concept coverage (max 2.0) ─────────────────────────
+    concept_score = 0.0
+    seen_concepts: set[str] = set()
+    for keyword in _QUALITY_CONCEPT_KEYWORDS:
+        if keyword in combined and keyword not in seen_concepts:
+            concept_score += 0.4
+            seen_concepts.add(keyword)
+    concept_score = min(concept_score, 2.0)
+
+    # ── Dimension 4: Timeliness / density penalty (max 1.0) ──────────────
+    # Penalty applies only when body is extremely short and title has no signal.
+    # Short bodies with strong title signal should NOT be penalized.
+    time_score = 1.0
+    body_len = len(body)
+
+    # Check if title carries signal (entity/concept mention in title)
+    title_has_signal = any(e in title for e in _TRACKED_ENTITIES) or \
+        any(kw in title for kw in _QUALITY_CONCEPT_KEYWORDS)
+
+    if body_len < 50:
+        # Extremely short body → penalty unless title carries signal
+        time_score = 0.5 if title_has_signal else 0.0
+    elif body_len < 200:
+        # Short body → mild penalty
+        time_score = 0.7
+    elif body_len < 500:
+        # Medium → minor penalty
+        time_score = 0.9
+
+    # ── Final score ──────────────────────────────────────────────────────
+    score = info_score + stock_score + concept_score + time_score
+
+    # Normalize to 0..1
+    normalized = score / max_score
+
+    # Classify
+    # High: ≥0.30 (tracked entity in title, stock code with financial terms)
+    # Medium: ≥0.12 (thematic content with concept keywords)
+    # Low: <0.12 (fragments, pure noise)
+    if normalized >= 0.30:
+        grade = "high"
+        threshold = 0.5
+    elif normalized >= 0.12:
+        grade = "medium"
+        threshold = 0.7
+    else:
+        grade = "low"
+        threshold = 1.0
+
+    logger.debug(
+        "Quality score for '%s': %.2f/%.0f (normalized=%.3f, grade=%s, threshold=%.1f) "
+        "info=%.1f stock=%.1f concept=%.1f time=%.1f body_len=%d",
+        title or "(untitled)", score, max_score, normalized, grade, threshold,
+        info_score, stock_score, concept_score, time_score, body_len,
+    )
+
+    return grade, threshold
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 
@@ -659,11 +890,25 @@ def resolve_multi_targets(
 ) -> list[CompileTarget]:
     """Public entry: resolve all compile targets for a raw file.
 
+    Includes a quality gate at the entry: low/medium grade content returns
+    an empty list immediately, letting the caller fall through to the
+    single-target (or mechanical append) path.
+
     Returns a list of CompileTarget objects. Returns empty list when:
+    - Quality gate rejects (low or medium grade)
     - multi_target is not enabled (caller should check config first)
     - LLM call fails
     - No qualifying targets found
     """
+    # ── Quality gate: score content before proceeding ────────────────────
+    grade, _threshold = _quality_score(body, fm)
+    if grade in ("low", "medium"):
+        logger.debug(
+            "Quality gate rejected '%s': grade=%s → returning []",
+            fm.get("title", raw_path.name), grade,
+        )
+        return []
+
     return _resolve_multi_targets(raw_path, body, fm, config, compiled_root)
 
 
