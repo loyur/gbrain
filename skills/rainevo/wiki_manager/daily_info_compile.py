@@ -151,14 +151,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-page-bytes", type=int, default=_MAX_PAGE_BYTES,
                    help="Hard cap on total page bytes after preserve_append_sections; "
                         "oldest preserved sections are dropped until under cap (default: 60KB)")
-    p.add_argument("--max-page-bytes-only", action="store_true",
-                   help="Only check page volume without splitting; emit warning if over limit")
-    p.add_argument("--forbidden-filter", action=argparse.BooleanOptionalAction,
-                   default=True,
-                   help="Enable forbidden-section filter (default: True); "
-                        "use --no-forbidden-filter to bypass")
-    p.add_argument("--forbidden-filter-dry-run", action="store_true",
-                   help="Print forbidden-section filter diff without writing")
     p.add_argument("--output-state-root", default=None,
                    help="Override state root for compiled_batches output")
     return p.parse_args(argv)
@@ -496,405 +488,6 @@ def preserve_append_sections(
     if not preserved:
         return final_page
     return final_page.rstrip() + "\n\n" + "\n\n".join(preserved) + "\n"
-
-
-# ── forbidden-section filter ──────────────────────────────────────────────
-#
-# 体现铁律 2（先读再编译）+ 铁律 3（不覆盖，编译融合）。
-# 不是 regex 暴力删除，而是读全文识别模板污染 vs 数据内容，融合保留。
-
-
-def _clean_forbidden_sections(
-    content: str,
-    dry_run: bool = False,
-) -> str:
-    """Clean forbidden template sections from compiled page content.
-
-    扫描全文，识别并清理以下模板污染模式（体现铁律 2+3）：
-    - ``### N.4 板块归类``（任何编号 N）— 有数据时保留数据合并到相邻章节；纯模板则整节删除
-    - ``## 免责声明`` 整个章节 — 无数据价值，整节删除
-    - 重复的 ``AUTO-GENERATED:WIKI-MANAGER END`` — 保留最后一个
-    - 重复的 ``Manual Notes`` — 内容完全相同的去重，保留最多 3 个
-
-    Args:
-        content: 待写入的完整 markdown 内容（含 frontmatter + body）
-        dry_run: 如果 True，打印 diff 信息但不修改内容
-
-    Returns:
-        清理后的内容（dry_run 时也返回清理后的内容以保持调用一致性；
-        调用方需自行判断 dry_run 时不实际写入）
-    """
-    import re
-
-    lines = content.splitlines(keepends=True)
-    # Work on list of (line_number, line_text) for diff reporting
-    changed: list[str] = []
-
-    # ── Phase 1: Remove entire ``## 免责声明`` sections ──────────────────
-    disclaimer_line_discard: set[int] = set()
-    auto_end_marker = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
-    i = 0
-    while i < len(lines):
-        stripped = lines[i].strip()
-        if stripped.startswith("## ") and "免责声明" in stripped:
-            start = i
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith("## "):
-                i += 1
-            for j in range(start, i):
-                # Do not discard AUTO-END markers — they are structural
-                if auto_end_marker in lines[j]:
-                    continue
-                disclaimer_line_discard.add(j)
-            if dry_run:
-                changed.append(
-                    f"  [DRY-RUN] remove 免责声明 section (L{start + 1}-L{i})"
-                )
-            continue
-        i += 1
-
-    # ── Phase 3: Handle ``### N.4 板块归类`` sections ─────────────────────
-    # Pattern: ### <number>.<number> 板块归类
-    guilei_pattern = re.compile(r"^###\s+(\d+)\.(\d+)\s+板块归类")
-    guilei_line_discard: set[int] = set()
-
-    i = 0
-    while i < len(lines):
-        m = guilei_pattern.match(lines[i].strip())
-        if m:
-            heading_line = i
-            data_line_indices: list[int] = []
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith("## ") and not guilei_pattern.match(lines[i].strip()):
-                stripped = lines[i].strip()
-                # Check if this line has actual data content
-                if stripped and not stripped.startswith("#") and not stripped.startswith(">") and stripped != "---":
-                    data_line_indices.append(i)
-                i += 1
-
-            # Determine if this section has real data (stock codes, sector data, etc.)
-            has_data = bool(data_line_indices)
-
-            if not has_data:
-                # Pure template framework — remove entire section
-                for j in range(heading_line, i):
-                    guilei_line_discard.add(j)
-                if dry_run:
-                    changed.append(
-                        f"  [DRY-RUN] remove pure-template 板块归类 section (L{heading_line + 1}-L{i})"
-                    )
-            else:
-                # Has real data — remove the heading "### N.4 板块归类" only, keep the data
-                guilei_line_discard.add(heading_line)
-                # Rewrite the heading line to merge into the previous H3
-                # Try to re-parent: if the previous H3 exists, merge the data under it
-                # Scan backward to find the last non-empty H3 heading
-                prev_h3: str | None = None
-                for j in range(heading_line - 1, -1, -1):
-                    prev_stripped = lines[j].strip()
-                    if prev_stripped.startswith("### ") and not guilei_pattern.match(prev_stripped):
-                        prev_h3 = prev_stripped
-                        break
-                if prev_h3:
-                    if dry_run:
-                        changed.append(
-                            f"  [DRY-RUN] strip 板块归类 heading at L{heading_line + 1}, "
-                            f"merge data under '{prev_h3}'"
-                        )
-                    # Insert a brief context line so merged data isn't orphaned
-                    # e.g. "**板块相关数据：**"
-                    context_line = "**板块相关数据：**\n"
-                    if dry_run:
-                        changed.append(f"  [DRY-RUN] insert context marker at L{heading_line + 1}")
-                    lines[heading_line] = context_line
-                else:
-                    # No previous H3 to merge into — just strip the heading
-                    if dry_run:
-                        changed.append(
-                            f"  [DRY-RUN] strip 板块归类 heading at L{heading_line + 1}, "
-                            f"keep data inline"
-                        )
-                    context_line = "**板块相关数据：**\n"
-                    lines[heading_line] = context_line
-            continue
-        i += 1
-
-    # ── Phase 4: Deduplicate Manual Notes sections ───────────────────────
-    # Collect all Manual Notes headings and their content
-    manual_notes_sections: list[dict] = []  # [{start, end, content_hash, text}]
-    i = 0
-    while i < len(lines):
-        stripped = lines[i].strip()
-        if stripped.startswith("## Manual Notes") or stripped == "## Manual Notes":
-            start = i
-            i += 1
-            mn_content_lines: list[str] = []
-            while i < len(lines) and not lines[i].strip().startswith("## "):
-                mn_content_lines.append(lines[i])
-                i += 1
-            text = "".join(mn_content_lines).strip()
-            manual_notes_sections.append({
-                "start": start,
-                "end": i,
-                "hash": hash(text),
-                "text": text,
-            })
-            continue
-        i += 1
-
-    # Determine which Manual Notes to keep (dedup by hash, max 3)
-    manual_notes_keep: set[int] = set()
-    if len(manual_notes_sections) > 1:
-        # Keep up to 3 most diverse Manual Notes (by hash)
-        seen_hashes: set[int] = set()
-        keep_list: list[int] = []
-        for idx, mn in enumerate(manual_notes_sections):
-            if mn["hash"] not in seen_hashes:
-                seen_hashes.add(mn["hash"])
-                keep_list.append(idx)
-                if len(keep_list) >= 3:
-                    break
-        manual_notes_keep = set(keep_list)
-        if dry_run and len(manual_notes_sections) > len(keep_list):
-            changed.append(
-                f"  [DRY-RUN] deduplicate Manual Notes: {len(manual_notes_sections)} → {len(keep_list)} "
-                f"(keeping indices {keep_list})"
-            )
-
-    # ── Phase 5: Deduplicate AUTO-END markers (last, so it runs on cleaned content) ──
-    # Need to check the final cleaned text (before whitespace normalization)
-    # We'll do this after building the result string.
-
-    # ── Apply all discards ──────────────────────────────────────────
-    all_discard = disclaimer_line_discard | guilei_line_discard
-    for idx, mn in enumerate(manual_notes_sections):
-        if idx not in manual_notes_keep:
-            for j in range(mn["start"], mn["end"]):
-                all_discard.add(j)
-
-    # Build result
-    cleaned_lines: list[str] = []
-    for idx, line in enumerate(lines):
-        if idx in all_discard:
-            continue
-        cleaned_lines.append(line)
-
-    result = "".join(cleaned_lines).strip()
-
-    # Phase 5: Deduplicate AUTO-END markers on the cleaned text
-    auto_end_count = result.count(auto_end_marker)
-    if auto_end_count > 1:
-        # Keep only the last occurrence
-        parts = result.rsplit(auto_end_marker, 1)
-        # Remove all earlier occurrences
-        text_before_last = parts[0].replace(auto_end_marker, "")
-        result = text_before_last + auto_end_marker + parts[1]
-        if dry_run:
-            changed.append(
-                f"  [DRY-RUN] deduplicate AUTO-END: {auto_end_count} → 1 (kept last)"
-            )
-
-    # Also strip any blank lines at boundaries
-    # Re-normalize: collapse 3+ consecutive blank lines to at most 2
-    result = re.sub(r"\n{4,}", "\n\n\n", result)
-
-    if dry_run and changed:
-        print("[daily_info_compile] forbidden-section filter DRY-RUN changes:", file=sys.stderr)
-        for c in changed:
-            print(c, file=sys.stderr)
-        before_bytes = len(content.encode("utf-8"))
-        after_bytes = len(result.encode("utf-8"))
-        print(
-            f"[daily_info_compile] forbidden-section filter: "
-            f"{before_bytes} bytes → {after_bytes} bytes "
-            f"({before_bytes - after_bytes} bytes removed)",
-            file=sys.stderr,
-        )
-
-    return result + "\n"
-
-
-# ── volume gate ───────────────────────────────────────────────────────────
-#
-# 体现铁律 2（先读再编译）+ 铁律 3（不覆盖，编译融合）。
-# 在输出写入前检查 byte 大小，超限时按一级章节 ## 边界自动拆分。
-
-
-def _check_page_volume(
-    content: str,
-    target_date: str,
-    page_root: Path,
-    max_page_bytes: int = 60 * 1024,
-    dry_run: bool = False,
-    check_only: bool = False,
-) -> list[Path] | None:
-    """Check page volume and split if necessary (体现铁律 2+3).
-
-    逻辑：
-    1. 获取待写入内容的 byte 大小
-    2. 如果 > max_page_bytes（默认 60KB）：
-       - 按一级章节 ``## X`` 边界自动拆分为多份
-       - 每份保持独立完整的数据链路
-       - 最后一篇保留完整的 AUTO-GENERATED 标记
-    3. 分片后的命名规则：
-       - ``{date}.md`` → ``{date}_A.md``、``{date}_B.md`` 等
-    4. **不是"从中间咔嚓一刀"**（铁律 2+3）：
-       - 读全文后理解章节结构，在章节边界处分割
-       - 两片各自 frontmatter 完整
-       - 两片各自数据链路完整
-
-    Args:
-        content: 待写入的完整 markdown 内容（含 frontmatter）
-        target_date: YYYY-MM-DD 格式日期
-        page_root: 输出根目录
-        max_page_bytes: 体积阈值（默认 60KB）
-        dry_run: 如果 True，只打印不会拆分的计划，不写文件
-        check_only: 如果 True，只检查体积并告警，不拆分
-
-    Returns:
-        如果体积未超限：None（不拆分）
-        如果体积超限且 check_only=False：写入后的路径列表
-    """
-    import re
-
-    byte_size = len(content.encode("utf-8"))
-
-    if byte_size <= max_page_bytes:
-        return None
-
-    print(
-        f"[daily_info_compile] WARNING: page volume {byte_size} bytes "
-        f"exceeds limit {max_page_bytes} bytes",
-        file=sys.stderr,
-    )
-
-    if check_only:
-        print(
-            f"[daily_info_compile] Volume check only — not splitting. "
-            f"Page would be {byte_size} bytes (limit: {max_page_bytes})",
-            file=sys.stderr,
-        )
-        return None
-
-    # ── Split by ``## `` H2 chapter boundaries ──────────────────────
-    # Parse frontmatter
-    fm_match = re.match(r"^---\s*\n.*?\n---\s*\n", content, re.DOTALL)
-    frontmatter = fm_match.group(0) if fm_match else ""
-    body = content[len(frontmatter):] if fm_match else content
-
-    # Find all ## H2 sections with their content
-    h2_pattern = re.compile(r"^(## [^\n]+)(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL)
-    sections: list[dict[str, str | int]] = []
-
-    pos = 0
-    for m in h2_pattern.finditer(body):
-        heading: str = m.group(1).strip()
-        sec_body_text: str = m.group(2).strip()
-        sec_text: str = heading + "\n" + sec_body_text if sec_body_text else heading
-        sec_bytes: int = len(sec_text.encode("utf-8"))
-        sections.append({
-            "heading": heading,
-            "text": sec_text,
-            "bytes": sec_bytes,
-        })
-
-    if not sections:
-        # No H2 sections found — cannot split semantically; warn and don't split
-        print(
-            f"[daily_info_compile] WARNING: no H2 sections found in body — "
-            f"cannot semantic-split. Page at {byte_size} bytes exceeds limit.",
-            file=sys.stderr,
-        )
-        return None
-
-    # ── Distribute sections into shards ─────────────────────────────
-    # 铁律 2+3: 在章节边界处分割，每片保持完整数据链路
-    auto_end_marker = "<!-- AUTO-GENERATED:WIKI-MANAGER END -->"
-    start_marker = "<!-- AUTO-GENERATED:WIKI-MANAGER START -->"
-
-    shards: list[list[dict]] = []
-    current_shard: list[dict] = []
-    current_bytes = len(frontmatter.encode("utf-8")) if frontmatter else 0
-
-    for sec in sections:
-        sec_b = sec["bytes"]
-        # If this single section is already over limit (edge case), still put it in
-        if current_bytes + sec_b > max_page_bytes and current_shard:
-            shards.append(current_shard)
-            current_shard = []
-            current_bytes = len(frontmatter.encode("utf-8")) if frontmatter else 0
-        current_shard.append(sec)
-        current_bytes += sec_b
-
-    if current_shard:
-        shards.append(current_shard)
-
-    if not shards:
-        shards = [sections] if sections else []
-
-    # ── Write shards ────────────────────────────────────────────────
-    stem = page_root / f"{target_date}"
-    suffix = ".md"
-    written: list[Path] = []
-    part_labels = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-
-    # Determine which shard gets the AUTO-GENERATED markers (last one)
-    for idx, shard_sections in enumerate(shards):
-        part_label = f"_{part_labels[idx]}" if len(shards) > 1 else ""
-        shard_path = page_root / f"{target_date}{part_label}{suffix}"
-
-        # Build shard body
-        shard_body_parts: list[str] = []
-        for sec in shard_sections:
-            shard_body_parts.append(str(sec["text"]))
-
-        shard_body = "\n\n".join(shard_body_parts)
-
-        # Every shard gets its own frontmatter
-        this_fm = frontmatter
-
-        # Per-shard AUTO-GENERATED markers
-        is_last = (idx == len(shards) - 1)
-        if not is_last:
-            # Non-last shards: add start marker, no end marker (or a mini-end)
-            if start_marker not in shard_body:
-                shard_body = start_marker + "\n" + shard_body
-        else:
-            # Last shard: ensure both markers present
-            if start_marker not in shard_body:
-                shard_body = start_marker + "\n" + shard_body
-            if auto_end_marker not in shard_body:
-                shard_body = shard_body.rstrip() + "\n" + auto_end_marker
-
-        full_shard = this_fm + shard_body + "\n"
-
-        if dry_run:
-            print(
-                f"[daily_info_compile] VOLUME DRY-RUN: would write "
-                f"{shard_path.name} ({len(full_shard.encode('utf-8'))} bytes, "
-                f"{len(shard_sections)} sections)",
-                file=sys.stderr,
-            )
-        else:
-            atomic_write_text(shard_path, full_shard)
-            written.append(shard_path)
-
-    if dry_run:
-        print(
-            f"[daily_info_compile] Volume gate: {target_date}.md "
-            f"({byte_size} bytes > {max_page_bytes} limit) → "
-            f"{[f'{target_date}_{part_labels[i]}.md' if len(shards) > 1 else f'{target_date}.md' for i in range(len(shards))]}",
-            file=sys.stderr,
-        )
-        return None  # dry_run: don't return paths (nothing was actually written)
-
-    print(
-        f"[daily_info_compile] Volume gate: split {target_date}.md "
-        f"({byte_size} bytes > {max_page_bytes} limit) → "
-        f"{[p.name for p in written]}",
-        file=sys.stderr,
-    )
-    return written
 
 
 def write_dry_run_page(state_root: Path, target_date: str, content: str) -> Path:
@@ -1644,30 +1237,6 @@ def main_batched(args: argparse.Namespace) -> int:
         final_page = preserve_append_sections(
             page_path, final_page, max_page_bytes=args.max_page_bytes)
 
-        # ── Forbidden-section filter (体现铁律 2+3) ──────────────────────────
-        if args.forbidden_filter:
-            filter_dry_run_batched = args.dry_run or args.forbidden_filter_dry_run
-            cleaned_batched = _clean_forbidden_sections(
-                final_page, dry_run=filter_dry_run_batched)
-            if cleaned_batched != final_page:
-                final_page = cleaned_batched
-                print(
-                    f"[daily_info_compile] forbidden-section filter applied "
-                    f"({len(final_page)} chars)",
-                    file=sys.stderr,
-                )
-
-        # ── Volume gate (体现铁律 2+3) ─────────────────────────────────────
-        volume_dry_run_batched = args.dry_run
-        volume_result_batched = _check_page_volume(
-            final_page,
-            target_date,
-            page_root=page_root,
-            max_page_bytes=args.max_page_bytes,
-            dry_run=volume_dry_run_batched,
-            check_only=args.max_page_bytes_only,
-        )
-
         # ── Structure audit is handled by the cron wrapper ──────────────
         # The cron wrapper (daily_info_daily_cron.py L396) independently calls
         # _run_structure_audit AFTER this compile subprocess exits.  Running
@@ -1696,10 +1265,6 @@ def main_batched(args: argparse.Namespace) -> int:
                 out_path = write_dry_run_page(output_state_root, target_date, final_page)
                 print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)",
                       file=sys.stderr)
-            elif volume_result_batched is not None:
-                written_paths = volume_result_batched
-                print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
-                      f"({len(final_page)} chars)", file=sys.stderr)
             else:
                 written_paths = split_large_page(page_path, final_page, max_size=args.max_page_size)
                 print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
@@ -1725,7 +1290,7 @@ def main_batched(args: argparse.Namespace) -> int:
     if final_body is not None and not args.dry_run:
         _refresh_finance_index_after_compile(
             target_date,
-            compiled_items=[{"compiled": str(p)} for p in (volume_result_batched or [page_path])],
+            compiled_items=[{"compiled": str(page_path)}],
         )
 
     return 0 if final_body is not None else 1
@@ -2183,38 +1748,9 @@ def main(argv: list[str] | None = None) -> int:
     final_page = preserve_append_sections(
         page_path, final_page, max_page_bytes=args.max_page_bytes)
 
-    # ── Forbidden-section filter (体现铁律 2+3) ──────────────────────────
-    if args.forbidden_filter:
-        filter_dry_run = args.dry_run or args.forbidden_filter_dry_run
-        cleaned = _clean_forbidden_sections(
-            final_page, dry_run=filter_dry_run)
-        if cleaned != final_page:
-            final_page = cleaned
-            print(
-                f"[daily_info_compile] forbidden-section filter applied "
-                f"({len(final_page)} chars)",
-                file=sys.stderr,
-            )
-
-    # ── Volume gate (体现铁律 2+3) ─────────────────────────────────────
-    volume_dry_run = args.dry_run
-    volume_result = _check_page_volume(
-        final_page,
-        target_date,
-        page_root=page_root,
-        max_page_bytes=args.max_page_bytes,
-        dry_run=volume_dry_run,
-        check_only=args.max_page_bytes_only,
-    )
-
     if args.dry_run:
         out_path = write_dry_run_page(state_root, target_date, final_page)
         print(f"[daily_info_compile] DRY-RUN: wrote to {out_path} ({len(final_page)} chars)", file=sys.stderr)
-    elif volume_result is not None:
-        # Volume gate did the writing (split into shards)
-        written_paths = volume_result
-        print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
-              f"({len(final_page)} chars)", file=sys.stderr)
     else:
         written_paths = split_large_page(page_path, final_page, max_size=args.max_page_size)
         print(f"[daily_info_compile] Wrote compiled page(s): {[str(p) for p in written_paths]} "
@@ -2238,7 +1774,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run:
         _refresh_finance_index_after_compile(
             target_date,
-            compiled_items=[{"compiled": str(p)} for p in (volume_result or [page_path])],
+            compiled_items=[{"compiled": str(page_path)}],
         )
 
     return 0

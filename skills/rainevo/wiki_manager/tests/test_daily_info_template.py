@@ -219,8 +219,9 @@ def test_daily_info_system_prompt_matches_0607_template() -> None:
 # ── Test 2: preserve_append_sections does not append legacy sections ──────────
 
 def test_preserve_append_sections_does_not_append_legacy_sections(tmp_path: Path) -> None:
-    """小作文/段子群总结 is never preserved. 当日编译记录 is a PRESERVED heading, so its
-    title is kept but pytest/tmp pollution is scrubbed from its body."""
+    """小作文/段子群总结 and 当日编译记录 are both forbidden template-residue
+    sections: neither heading nor body is preserved, so they can't accumulate
+    across recompiles or carry pytest/tmp pollution forward."""
     page = tmp_path / "2026-06-15.md"
     page.write_text(
         "---\n"
@@ -247,9 +248,11 @@ def test_preserve_append_sections_does_not_append_legacy_sections(tmp_path: Path
     out = preserve_append_sections(page, final)
 
     assert "小作文/段子群总结" not in out
-    # pytest paths in AUTO-END content are preserved as-is (they'll be removed
-    # in the next compile cycle when the END marker resets)
-    assert "当日编译记录" in out  # preserved by PRESERVED_APPEND_HEADINGS
+    # 当日编译记录 is now forbidden residue — dropped entirely (heading + body)
+    assert "当日编译记录" not in out
+    # pytest/tmp pollution under forbidden sections is gone with the section
+    assert "pytest-of-x" not in out
+    assert "/tmp/pytest-x" not in out
 
 
 # ── Test 3: frontmatter matches 06-07 style ──────────────────────────────────
@@ -568,12 +571,12 @@ def test_non_batch_main_does_not_crash_on_preserve_append(tmp_path, monkeypatch)
     assert "AUTO-GENERATED:WIKI-MANAGER END" in compiled
 
 
-# ── Test 9: _filter_forbidden_lines filters forbidden section prefixes ─────────
+# ── Test 9: _filter_forbidden_sections drops whole H2 sections (heading + body) ──
 
-def test_filter_forbidden_lines_removes_forbidden_sections() -> None:
-    """_filter_forbidden_lines removes lines starting with forbidden section
-    prefixes, keeps structural lines and non-forbidden content."""
-    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_lines
+def test_filter_forbidden_sections_drops_heading_and_body() -> None:
+    """_filter_forbidden_sections removes the forbidden heading AND its body
+    (everything up to the next ``## ``), keeping only allowed sections."""
+    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_sections
 
     text = (
         "## 板块归类\n"
@@ -589,54 +592,89 @@ def test_filter_forbidden_lines_removes_forbidden_sections() -> None:
         "投资有风险。\n"
     )
 
-    result = _filter_forbidden_lines(text)
+    result = _filter_forbidden_sections(text)
     assert result is not None
+    # Forbidden headings gone
     assert "## 板块归类" not in result
-    assert "风险提示" not in result
+    assert "## 风险提示" not in result
+    # Bodies under forbidden headings gone too (regression: old filter left orphans)
+    assert "当前板块" not in result
+    assert "投资有风险" not in result
+    # Allowed section kept intact
     assert "## 一、宏观与流动性" in result
     assert "内容。" in result
 
 
-def test_filter_forbidden_lines_returns_none_when_all_filtered() -> None:
-    """_filter_forbidden_lines returns None only when every line is filtered.
-    Content lines under forbidden headings are preserved but simplified."""
-    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_lines
+def test_filter_forbidden_sections_returns_none_when_all_filtered() -> None:
+    """All sections forbidden → returns None (nothing preserved)."""
+    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_sections
 
-    # All headings are forbidden → headings removed, body content preserved
     text = "## 免责声明\n\n免责内容。\n## 法律声明\n\n法律内容。\n"
-    result = _filter_forbidden_lines(text)
-    # Heading lines filtered, but content lines remain
+    result = _filter_forbidden_sections(text)
+    # Whole sections dropped, body included
+    assert result is None
+
+
+def test_filter_forbidden_sections_drops_manual_notes_and_compile_record() -> None:
+    """Template residue ## Manual Notes / ## 当日编译记录 must be dropped entirely
+    with their bodies — these accumulate on every recompile if preserved."""
+    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_sections
+
+    text = (
+        "## Manual Notes\n"
+        "\n"
+        "stale note\n"
+        "\n"
+        "## 当日编译记录\n"
+        "\n"
+        "- record line 1\n"
+        "- record line 2\n"
+        "\n"
+        "## 一、宏观\n"
+        "\n"
+        "kept\n"
+    )
+    result = _filter_forbidden_sections(text)
     assert result is not None
-    assert "免责声明" not in result
-    assert "免责内容" in result
+    assert "## Manual Notes" not in result
+    assert "stale note" not in result
+    assert "## 当日编译记录" not in result
+    assert "record line" not in result
+    assert "## 一、宏观" in result
+    assert "kept" in result
 
 
-def test_filter_forbidden_lines_preserves_headers_and_empty() -> None:
-    """_filter_forbidden_lines removes lines starting with forbidden prefixes.
-    Content lines that don't match forbidden prefixes are preserved."""
-    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_lines
+def test_filter_forbidden_sections_preserves_allowed_sections() -> None:
+    """Allowed sections keep heading + body; only forbidden ones vanish."""
+    from skills.rainevo.wiki_manager.daily_info_compile import _filter_forbidden_sections
 
     text = (
         "## 一、合法章节\n"
         "\n"
-        "内容。\n"
+        "合法内容。\n"
         "\n"
         "## 板块归类\n"
         "\n"
         "板块内容。\n"
     )
-    result = _filter_forbidden_lines(text)
+    result = _filter_forbidden_sections(text)
     assert result is not None
     assert "## 一、合法章节" in result
-    assert "## 板块归类" not in result  # heading is filtered
-    # Content under forbidden heading is preserved (function only filters headings, not section bodies)
+    assert "合法内容。" in result
+    assert "## 板块归类" not in result
+    # Body under forbidden heading also dropped (regression vs old per-line filter)
+    assert "板块内容。" not in result
 
 
 # ── Test 10: preserve_append_sections filters forbidden sections from preserved content ──
 
 def test_preserve_append_sections_filters_forbidden_sections(tmp_path: Path) -> None:
-    """preserve_append_sections must filter out forbidden sections from
-    both PRESERVED_APPEND_HEADINGS content and AUTO-END preserved content."""
+    """preserve_append_sections must drop forbidden sections from both
+    PRESERVED_APPEND_HEADINGS content and AUTO-END preserved content.
+
+    当日编译记录 is now a forbidden template-residue section: it is dropped
+    wholesale (heading + body) so it can't accumulate across recompiles.
+    """
     from skills.rainevo.wiki_manager.daily_info_compile import preserve_append_sections
 
     page = tmp_path / "2026-06-15.md"
@@ -673,12 +711,73 @@ def test_preserve_append_sections_filters_forbidden_sections(tmp_path: Path) -> 
 
     out = preserve_append_sections(page, final)
 
-    # 当日编译记录 should be preserved
-    assert "当日编译记录" in out
-    assert "正常记录" in out
-    # Forbidden sections must NOT be in output
+    # 当日编译记录 is forbidden residue now → dropped entirely
+    assert "当日编译记录" not in out
+    assert "正常记录" not in out
+    # Other forbidden sections also absent
     assert "板块归类" not in out
     assert "风险提示" not in out
+
+
+def test_preserve_append_sections_drops_manual_notes_compile_record(tmp_path: Path) -> None:
+    """Regression for 07-03 junk accumulation: ## Manual Notes + ## 当日编译记录
+    repeated blocks must be dropped, not re-appended on every recompile."""
+    from skills.rainevo.wiki_manager.daily_info_compile import preserve_append_sections
+
+    page = tmp_path / "2026-07-03.md"
+    # Mimic the real pollution: AUTO-END then repeated Manual Notes / 当日编译记录
+    page.write_text(
+        "---\n---\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+        "# 每日信息汇总 2026-07-03\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER END -->\n"
+        "\n## Manual Notes\n\n## 当日编译记录\n\n- record 1\n"
+        "\n## Manual Notes\n\n## 当日编译记录\n\n- record 2\n",
+        encoding="utf-8",
+    )
+    final = (
+        "---\n---\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+        "# 每日信息汇总 2026-07-03\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER END -->\n"
+    )
+    out = preserve_append_sections(page, final)
+    assert "Manual Notes" not in out
+    assert "当日编译记录" not in out
+    assert "record 1" not in out
+    assert "record 2" not in out
+
+
+def test_preserve_append_sections_respects_max_page_bytes(tmp_path: Path) -> None:
+    """When preserve content pushes the page over max_page_bytes, oldest
+    preserved sections are dropped until under cap; clean body is always kept."""
+    from skills.rainevo.wiki_manager.daily_info_compile import preserve_append_sections
+
+    page = tmp_path / "2026-07-04.md"
+    # Build an existing page with two non-forbidden H2 sections after AUTO-END
+    # that will be preserved. Use a heading outside the forbidden list.
+    big1 = "keptA " * 400  # ~2KB
+    big2 = "keptB " * 400  # ~2KB
+    page.write_text(
+        "---\n---\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+        "# old\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER END -->\n"
+        f"\n## 附录A\n\n{big1}\n"
+        f"\n## 附录B\n\n{big2}\n",
+        encoding="utf-8",
+    )
+    final = (
+        "---\n---\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER START -->\n"
+        "# 每日信息汇总 2026-07-04\n"
+        "<!-- AUTO-GENERATED:WIKI-MANAGER END -->\n"
+    )
+    # Set a tiny cap so preserved content must be dropped
+    out = preserve_append_sections(page, final, max_page_bytes=500)
+    assert len(out.encode("utf-8")) <= 500
+    # Clean body always survives
+    assert "每日信息汇总 2026-07-04" in out
 
 
 def test_preserve_append_sections_filters_forbidden_from_auto_end(tmp_path: Path) -> None:
@@ -708,10 +807,10 @@ def test_preserve_append_sections_filters_forbidden_from_auto_end(tmp_path: Path
     )
 
     out = preserve_append_sections(page, final)
-    # The AUTO-END content has forbidden heading which gets filtered,
-    # but the content line survives if not starting with forbidden prefix
+    # AUTO-END content whose only H2 is forbidden is dropped wholesale
+    # (heading + body) — nothing from the forbidden section survives.
     assert "## 板块归类" not in out
-    # Content lines not matching forbidden prefix survive
+    assert "当前板块" not in out
 
 
 # ── Test 11: main_batched audit blocking ────────────────────────────────────
