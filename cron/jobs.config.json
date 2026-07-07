@@ -469,7 +469,7 @@
       "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
-        "expr": "0 22 * * 0",
+        "expr": "15 22 * * 0",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -856,72 +856,6 @@
       "fire_claim": null
     },
     {
-      "id": "0417dad0-ca9b-4153-b3b4-e5fef5df015a",
-      "name": "understand-anything-update-weekly",
-      "description": "每周日更新 Understand-Anything 候选 checkout；不自动切换运行时 symlink，审核后再激活。[已禁用: Understand-Anything 已被 codebase-memory-mcp 替代]",
-      "enabled": false,
-      "createdAtMs": 1780305432694,
-      "agentId": "baihu",
-      "schedule": {
-        "kind": "cron",
-        "expr": "20 1 * * 0",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh without LLM.",
-        "command_sha256": "1ca2b3723bfdada9abf84d97cc47d420f5eb71dba89e6ad2a05c20dd5e2be48a",
-        "timeoutSeconds": 1200
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/0417dad0-ca9b-4153-b3b4-e5fef5df015a.sh",
-      "fire_claim": null
-    },
-    {
-      "id": "understand-anything-suggestions-weekly",
-      "name": "understand-anything-suggestions-weekly",
-      "description": "每周日扫描待建图或图过期仓库，只输出 Understand-Anything 候选清单，不自动建图。[已禁用: Understand-Anything 已被 codebase-memory-mcp 替代]",
-      "enabled": false,
-      "createdAtMs": 1780319400000,
-      "agentId": "baihu",
-      "schedule": {
-        "kind": "cron",
-        "expr": "30 3 * * 0",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/understand-anything-suggestions-weekly.sh without LLM.",
-        "command_sha256": "4329c692d560f4b4290925aed071dbab919372f2028e9055ccb7c08e0a10a9f6",
-        "timeoutSeconds": 600
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/understand-anything-suggestions-weekly.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/understand-anything-suggestions-weekly.sh",
-      "fire_claim": null
-    },
-    {
       "id": "zsxq-jych-attachment-ingest-1630",
       "name": "知识星球附件本地提取+LLM摘要",
       "description": "每天19:30统一处理知识星球附件（从16:30移至19:30避开午高峰）",
@@ -1050,71 +984,6 @@
       "fire_claim": null
     },
     {
-      "id": "dd274ee2-dd2d-4655-880b-b329544c301f",
-      "name": "爬虫-雪球独立窗口",
-      "description": "爬虫-雪球独立窗口：只跑雪球 CDP/browser 阶段；CRAWLER_SOURCES=none，避免晚间常规爬虫重复跑雪球。",
-      "enabled": true,
-      "createdAtMs": 1780966151868,
-      "agentId": "qinglong",
-      "schedule": {
-        "kind": "cron",
-        "expr": "0 20 * * 1-5",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/dd274ee2-dd2d-4655-880b-b329544c301f.sh without LLM.",
-        "command_sha256": "1d980b2b9aec1f3d900a1f1d251cab41ea4b3a218b34d1dc3c1f3e01eec41bde",
-        "timeoutSeconds": 1200
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/dd274ee2-dd2d-4655-880b-b329544c301f.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/dd274ee2-dd2d-4655-880b-b329544c301f.sh"
-    },
-    {
-      "id": "aa0a51e3-39e9-4772-9cdc-a6d77441a163",
-      "name": "爬虫-金斧头离峰补预处理",
-      "description": "爬虫-金斧头离峰补预处理：只补未预处理记录，不触发常规全源爬取。【已停用 2026-06-25：取消入库前 LLM 预处理，改由 Wiki 编译直接处理。恢复用 hermes cron resume】",
-      "enabled": false,
-      "createdAtMs": 1780966152721,
-      "agentId": "qinglong",
-      "schedule": {
-        "kind": "cron",
-        "expr": "30 3 * * *",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh without LLM.",
-        "command_sha256": "8f7402640f753e7f9f6eda8dcb71e00e144b6d0ab73285f058aeae1a10fbcd16",
-        "timeoutSeconds": 1800
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/aa0a51e3-39e9-4772-9cdc-a6d77441a163.sh",
-      "fire_claim": null
-    },
-    {
       "id": "4f870ad3-cf6e-427f-b49b-37b17f24196a",
       "name": "Wiki 增量路由编译窗口 01:20",
       "enabled": true,
@@ -1211,38 +1080,6 @@
       "fire_claim": null
     },
     {
-      "id": "f0533c96-c285-4a78-a46f-5e5700b93e64",
-      "name": "Wiki 增量路由编译窗口 17:20→22:20 →22:20",
-      "enabled": true,
-      "createdAtMs": 1780967614309,
-      "agentId": "xuanwu",
-      "schedule": {
-        "kind": "cron",
-        "expr": "20 22 * * *",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh without LLM.",
-        "command_sha256": "fe6fad33e4ed6a133bcd53057f025c2a285eb885706a424b4afe7cf9acb10424",
-        "timeoutSeconds": 7200
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/f0533c96-c285-4a78-a46f-5e5700b93e64.sh",
-      "fire_claim": null
-    },
-    {
       "id": "9a016110-cf1b-43c9-acd4-00afaff68588",
       "name": "Wiki 增量路由编译窗口 21:20",
       "enabled": true,
@@ -1276,14 +1113,14 @@
     },
     {
       "id": "68f17d30-5b09-471a-94bd-9087b67428e8",
-      "name": "每日信息汇总-07:45（玄武增量-早间）",
+      "name": "每日信息汇总-09:10（玄武增量-早间）",
       "description": "每日信息汇总增量编译（从08:45前移至07:45避开早高峰）",
       "enabled": true,
       "createdAtMs": 1781007187188,
       "agentId": "xuanwu",
       "schedule": {
         "kind": "cron",
-        "expr": "45 7 * * *",
+        "expr": "10 9 * * *",
         "tz": "Asia/Shanghai"
       },
       "sessionTarget": "isolated",
@@ -1529,42 +1366,8 @@
       "fire_claim": null
     },
     {
-      "id": "zsxq-notebooklm-md-ingest-2200",
-      "name": "知识星球附件本地提取入库（已禁用，16:30已全流程完成）",
-      "description": "已禁用。原为NotebookLM异步结果回读，本地化后16:30已一次性完成提取+摘要+入库，无需二次回读。",
-      "enabled": false,
-      "createdAtMs": 1780323374418,
-      "agentId": "qinglong",
-      "schedule": {
-        "kind": "cron",
-        "expr": "0 22 * * *",
-        "tz": "Asia/Shanghai",
-        "staggerMs": 60000
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh without LLM.",
-        "command_sha256": "dbd02eb4e826230fb1d075b8094b4a8d6f0ab598d1d4b4207511177a1944e649",
-        "timeoutSeconds": 7200
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/zsxq-notebooklm-md-ingest-2200.sh",
-      "fire_claim": null
-    },
-    {
       "id": "github-ai-hotspots-1520",
-      "name": "GitHub AI热点爬虫",
+      "name": "GitHub AI热点爬虫-2015",
       "description": "每日15:20抓取GitHub AI/LLM/Agent/MCP热点与最新进展，写入 ai/compiled/09-AI热点与信息/YYYY-MM-DD.md。",
       "enabled": true,
       "createdAtMs": 1781412505007,
@@ -1728,7 +1531,7 @@
       "context_from": null,
       "schedule": {
         "kind": "cron",
-        "expr": "0 8 * * 1-5",
+        "expr": "15 8 * * 1-5",
         "display": "0 8 * * 1-5"
       },
       "schedule_display": "0 8 * * 1-5",
@@ -2209,7 +2012,433 @@
       "script": "cron/no_agent/wiki-health-patrol.sh",
       "prompt": "no-agent script: scripts/cron/no_agent/wiki-health-patrol.sh",
       "fire_claim": null
+    },
+    {
+      "id": "refine-crawl-01-midnight",
+      "name": "提炼-午夜-03:50",
+      "enabled": true,
+      "createdAtMs": 1781357262000,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "50 3 * * *",
+        "display": "50 3 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/postcrawl-refine-crawl-01.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "local",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/postcrawl-refine-crawl-01.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/postcrawl-refine-crawl-01.sh"
+    },
+    {
+      "id": "refine-crawl-02-morning",
+      "name": "提炼-早晨-08:30",
+      "enabled": true,
+      "createdAtMs": 1781357262001,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 8 * * *",
+        "display": "30 8 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/postcrawl-refine-crawl-02.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "local",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/postcrawl-refine-crawl-02.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/postcrawl-refine-crawl-02.sh",
+      "description": " 【调整 2026-07-07：从 35 7 * * * 改到 30 8 * * *（08:30），确保 crawl 爬虫+清洗完成后再精炼】"
+    },
+    {
+      "id": "refine-crawl-03-noon",
+      "name": "提炼-中午-13:30",
+      "enabled": true,
+      "createdAtMs": 1781357262002,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 13 * * *",
+        "display": "30 13 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/postcrawl-refine-crawl-03.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "local",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/postcrawl-refine-crawl-03.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/postcrawl-refine-crawl-03.sh"
+    },
+    {
+      "id": "refine-crawl-04-post-market",
+      "name": "提炼-收盘-18:25",
+      "enabled": true,
+      "createdAtMs": 1781357262003,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "25 18 * * *",
+        "display": "25 18 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/postcrawl-refine-crawl-04.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "local",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/postcrawl-refine-crawl-04.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/postcrawl-refine-crawl-04.sh"
+    },
+    {
+      "id": "refine-crawl-05-evening",
+      "name": "提炼-晚间-20:45",
+      "enabled": true,
+      "createdAtMs": 1781357262004,
+      "agentId": "xuanwu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "45 20 * * *",
+        "display": "45 20 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/postcrawl-refine-crawl-05.sh without LLM.",
+        "command_sha256": "",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "local",
+      "skills": [],
+      "skill": null,
+      "no_agent": true,
+      "script": "cron/no_agent/postcrawl-refine-crawl-05.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/postcrawl-refine-crawl-05.sh",
+      "description": " 【调整 2026-07-07：从 22 20 * * * 改到 45 20 * * *（20:45），确保 crawl 爬虫+清洗完成后再精炼】"
+    },
+    {
+      "id": "rainevo-gbrain-dream-fallback",
+      "name": "Rainevo gbrain dream fallback (二级兜底)",
+      "description": "【中文注释】rainevo-gbrain-dream-fallback：launchd autopilot 失效时的二级兜底 — 每 4 小时调度 cron `5 */4 * * *`，执行 `~/.hermes/skills/rainevo/scripts/gbrain_exec.sh dream --source default`，绕过 gbrain autopilot 直接跑 dream 循环；时区 Asia/Shanghai；入口为 exec shell 命令。",
+      "enabled": true,
+      "createdAtMs": 1782177577995,
+      "agentId": "baihu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "15 */4 * * *",
+        "display": "15 */4 * * *"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/68938899-964a-4275-83df-4c60337ad090.sh without LLM.",
+        "command_sha256": "d224abb9c4f151ac08bd70c8aef3855963fc78db0c77554bdfc02eeb55cbb689",
+        "timeoutSeconds": 1800
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "skills": [],
+      "skill": null,
+      "paused_at": null,
+      "paused_reason": null,
+      "no_agent": true,
+      "script": "cron/no_agent/68938899-964a-4275-83df-4c60337ad090.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/68938899-964a-4275-83df-4c60337ad090.sh"
+    },
+    {
+      "id": "3af2012c1e87",
+      "name": "rainevo-sync-stock-themes",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "cron/rainevo_sync_stock_themes.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "45 2 * * 1",
+        "display": "45 2 * * 1"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-25T16:16:56.760803+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": "/Users/loyuruan/.hermes",
+      "payload": {
+        "timeoutSeconds": 1200
+      }
+    },
+    {
+      "id": "13f83019574a",
+      "name": "rainevo-refresh-stock-themes-cache",
+      "prompt": "Refresh stock themes cache from tushare (no wiki apply). Runs as no_agent wrapper script.",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "cron/rainevo_refresh_stock_themes_cache.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 1 * * 1",
+        "display": "30 1 * * 1"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-25T17:21:36.861044+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": "/Users/loyuruan/.hermes"
+    },
+    {
+      "id": "06297f258733",
+      "name": "pg-db-backup-weekly",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "cron/no_agent/pg-db-backup-weekly-sat-0117.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 1 * * 6",
+        "display": "30 1 * * 6"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-27T13:12:47.250609+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "0ceaade7f79c",
+      "name": "news-data-retention-weekly",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "cron/no_agent/news-data-retention-cleanup-sat-0130.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "50 1 * * 6",
+        "display": "50 1 * * 6"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-27T13:13:48.979648+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "14431a9b076d",
+      "name": "每日随机读书笔记（静默）",
+      "prompt": "执行每日读书笔记工作流。\n\n【通知规则】\n- 成功：静默，不输出任何内容\n- 失败：输出错误摘要\n\n工作流：\n1. 用 web_search (mcp_glm_web_search_prime_web_search_prime) 搜索豆瓣高分图书列表，随机选 1 本好书\n2. 检查 macraw/reading/ 目录今日是否已执行过（文件日期含今天日期），已执行则静默退出\n3. 用 perplexity_search.py 搜索该书的读书笔记和思维导图（pro 模式）\n4. 将原始搜索结果保存到 macraw/reading/（type=raw）\n5. 编译精华到 macwiki/reading/ 对应分类目录（type=compiled）\n6. 成功→不输出。失败→仅输出错误信息\n\n具体步骤按 daily-reading-note skill 执行。",
+      "skills": [
+        "daily-reading-note",
+        "perplexity-search"
+      ],
+      "skill": "daily-reading-note",
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "schedule": {
+        "kind": "cron",
+        "expr": "30 7 * * *",
+        "display": "30 7 * * *"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-30T21:51:56.806325+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "e49fe349f703",
+      "name": "crawl-fxbaogao-evening",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": null,
+      "model_snapshot": null,
+      "base_url": null,
+      "script": "cron/no_agent/crawl-fxbaogao-evening.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 21 * * *",
+        "display": "0 21 * * *"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-05T18:06:42.361764+08:00",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": null,
+      "description": " 【调整 2026-07-07：从 20:45 改到 21:00，给 crawl-05 爬虫+3B清洗留足 54min，消除锁重叠】"
+    },
+    {
+      "id": "dialog-sediment-daily-2300",
+      "name": "对话沉淀-日度",
+      "description": "日度对话沉淀：从 state.db 扫描今日 session，LLM 提取决策/纠正/偏好变更/经验教训/风险预警，写入 macraw 经验沉淀目录",
+      "enabled": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 23 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs cron/no_agent/dialog-sediment-daily-2300.sh without LLM.",
+        "command_sha256": "3ae4f8a9ac6732598dd90546b09048334f379f9b49529206f282e1de5ffc3f66",
+        "timeoutSeconds": 300
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "no_agent": true,
+      "script": "cron/no_agent/dialog-sediment-daily-2300.sh",
+      "prompt": "no-agent script: scripts/cron/no_agent/dialog-sediment-daily-2300.sh",
+      "deliver": "feishu",
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "b401d9e448e6",
+      "name": "macwiki 自愈-早间 (09:00 full)",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": null,
+      "model_snapshot": null,
+      "base_url": null,
+      "script": "cron/no_agent/wiki-self-heal-morning.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 * * *",
+        "display": "0 9 * * *"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-07T14:11:46.904605+08:00",
+      "deliver": "origin",
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "c1d21faa467a",
+      "name": "macwiki 自愈-晚间 (21:05 incremental)",
+      "prompt": "",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "provider_snapshot": null,
+      "model_snapshot": null,
+      "base_url": null,
+      "script": "cron/no_agent/wiki-self-heal-evening.sh",
+      "no_agent": true,
+      "schedule": {
+        "kind": "cron",
+        "expr": "5 21 * * *",
+        "display": "0 21 * * *"
+      },
+      "enabled": true,
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-07-07T14:11:48.054826+08:00",
+      "deliver": "origin",
+      "enabled_toolsets": null,
+      "workdir": null
     }
   ],
-  "updated_at": "2026-06-26T22:00:00+08:00"
+  "updated_at": "2026-07-07T21:30:00+08:00"
 }
