@@ -11,8 +11,18 @@ LOG_FILE="$LOG_DIR/post-crawl-cleanup-3b-02_${stamp}.log"
 
 cd "$HERMES_HOME"
 
+# ── PATH 补全：cron 环境默认不含 homebrew，ollama 命令会找不到 ──
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+OLLAMA_BIN="$(command -v ollama || true)"
+
 # ── guard 1: 3B 模型必须在 ollama（不在则跳过，不阻塞）──
-if ! ollama list 2>/dev/null | grep -q "qwen2.5-3b-clean"; then
+if [ -z "$OLLAMA_BIN" ]; then
+  echo "[post-crawl-cleanup-3b-02] ollama command not found in PATH, skip" >> "$LOG_FILE"
+  exit 0
+fi
+# 用变量中转再判断，避免管道在 pipefail 下的竞态
+OLLAMA_LIST_OUT="$("$OLLAMA_BIN" list 2>/dev/null || true)"
+if ! echo "$OLLAMA_LIST_OUT" | grep -q "qwen2.5-3b-clean"; then
   echo "[post-crawl-cleanup-3b-02] model qwen2.5-3b-clean not in ollama, skip" >> "$LOG_FILE"
   exit 0
 fi
