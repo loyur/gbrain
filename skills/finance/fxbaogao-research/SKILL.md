@@ -238,6 +238,8 @@ fxbaogao paragraph <reportId> --keyword "<股票全名>" --json 2>/dev/null
 
 gbrain 的 `put_page` 工作目录根是 `macwiki/`，slug 以 `macraw/` 开头会让文件错误落到 `macwiki/macraw/` 而不是真正的 `macraw/`。
 
+> 🔴 **跨 skill 共享陷阱**：完整根因、历史复发记录、所有受影响 skill 清单见 `content-to-wiki` skill 的 `references/put-page-nesting-trap-shared.md`。所有写 macraw 的 skill 必须遵守：**raw 用 `write_file`，不用 `put_page`**。
+
 **物理路径**：`~/.hermes/skills/rainevo/memory/macraw/finance/macro-research/report-{stock_short}-{date}.md`
 
 **frontmatter 模板**：

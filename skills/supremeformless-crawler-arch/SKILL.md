@@ -79,6 +79,10 @@ grep -rn "SF_CRAWLER_PREPROCESS_ENABLED" ~/.hermes/skills/SupremeFormless/data/c
 
 **详细证据与 fix brief**：`references/preprocess-lock-deadlock-2026-06-22.md`
 
+### Huben Forward 日期窗口：created_at vs pub_date 陷阱（2026-07-07）
+
+虎贲发帖 cron 设计"只发当天入库"，但用户看到帖子内容日期是前一天。根因：过滤用 `created_at`（入库时间），展示用 `pub_date`（发布时间），跨天边界不同步。修复用复合窗口 SQL（两个条件都要满足）。通用教训：**任何按"当天"过滤的爬虫/转发管道，必须区分入库时间 vs 发布时间**。详见 `references/huben-forward-date-window-2026-07-07.md`。
+
 ### 2026-06-25 新发现：backfill 与 batch 两条预处理管线的 env var 不统一
 
 **预处理器 (llm_preprocess.py) 有两个调用入口，环境变量名不同，是常见陷阱：**

@@ -385,8 +385,17 @@ git diff --cached -- '*.obsidian*' 'macwiki/**'  # 确认无 binary cache / 编�
 - `hermes-review-gate` — review_gate.sh 的 tier/env-var 机制
 - `hermes-routing-brain` — 是否需要派工的判断入口（本 skill 是 L1 直派白虎，不需要走 routing-brain 的全部分析）
 
+## Autonomous Cron-Triggered Review（变体）
+
+当 review 本身由 cron job 触发（如 `白虎日常代码审查` 18:30 daily），执行角色即审查者、无派工无 dispatch。此时不走 6 步主流程的 Step 2（派白虎），而是 cron payload 内嵌完整 review 工作流。
+
+核心差异：无 FAIL→朱雀 升级路径（cron 无主公交互），FAIL 项只能标记 BLOCKED 并投递告警。验证用轻量技术：AST parse（Python 语法门禁）、cross-file import 校验、SQL 逻辑分析、全状态 secret 扫描。
+
+详见 `references/autonomous-cron-review-pattern.md`（含验证工具箱 5 项 + 通知规则 + 2026-07-07 实战案例）。
+
 ## 关联 References
 
 - `references/whites-tiger-brief-template.md` — Step 2 Brief 模板（可直接复用）
 - `references/case-study-skill-index-collector-apply-fix-2026-06-23.md` — 单任务 L1 收口变体实战案例（白虎 600s 任务 + 主公严格红线）
 - `references/hermes-env-debug-trap.md` — terminal 中测试 Hermes 内部 API 凭据的 `.env` 加载陷坑（2026-07-03 实战：误判 opencode-go API key 过期）
+- `references/autonomous-cron-review-pattern.md` — cron 触发的自主审查变体（无需派工 + 验证工具箱）

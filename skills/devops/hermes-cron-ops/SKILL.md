@@ -164,6 +164,71 @@ cd ~/.hermes && bash scripts/review_gate.sh
 | 涉及角色 | 大象预分析→朱雀审查→大象实施 | 大象诊断→青龙修复 |
 | 修改对象 | cron schedule 字段 | cron wrapper 脚本 / .py 代码 |
 
+## Wiki 编译 Route Cron 分片审查：检测冗余 job + 用 `--since` 真正分片
+
+当主公提到"wiki 没编到""cron 为什么都不触发""分批编译不起作用"等信号时，加载本节。排查目标不是补跑，而是**判断 cron 分片设计是否有效**。
+
+### 信号识别
+
+| 主公信号 | 动作 |
+|----------|------|
+| "cron 不触发"、"lastRunAt=null"、"调度器跳过" | 第1步：检查调度器是否真跳过 |
+| "这么多 wiki 编译窗口"、"分批不合理" | 第2步：判断分片是否真实有效 |
+| "晚上 22:20 有两个一样的" | 第2步：去重 |
+
+### 第 1 步：判断调度器是否真的跳过了
+
+在 jobs.json 中缺失 `lastRunAt` 或 `state` 不一定是调度跳过。**必须核查两层日志**：
+
+```bash
+# 层 1 — 检查 wrapper 执行日志
+ls -lt ~/.hermes/logs/cron/no_agent/<job_id>_*.log | head -5
+
+# 层 2 — 读取最后一条日志，确认 HERMES_CRON_OK
+cat ~/.hermes/logs/cron/no_agent/<job_id>_<latest>.log
+```
+
+- 日志存在且含 `HERMES_CRON_OK` → ✅ **脚本实际成功执行了，调度器未跳过**
+- 日志不存在 → 确实未调度（走 cron 引擎常规诊断）
+- 日志 0 字节 → 可能 cron_guard 静默跳过
+
+**关键认知**：调度器 `get_due_jobs()` 只检查 `enabled`（默认 true）和 `next_run_at` 两个字段。缺失 `state: "scheduled"` **不会**阻止调度。`state` 由 `mark_job_run` 在首次成功运行后自动写入。
+
+### 第 2 步：检测冗余 job（相同命令，无分片）
+
+提取所有可疑 wrapper 脚本的核心命令，对比参数：
+
+```bash
+for f in ~/.hermes/scripts/cron/no_agent/<pattern>*.sh; do
+    echo "=== $(basename $f) ==="
+    grep -o 'python scripts/rainevo.py compile route.*' "$f" | head -1
+done
+```
+
+**判断标准**：
+- 全部相同 `--domains all --tiers all` → ❌ **无真正分片**，6 个窗口其实跑同一件事
+- 同一 schedule 时间有 ≥2 个 job → ❌ 重复，直接去重
+- 使用了 `--since` 或 `--domains` 不同的值 → ✅ 有真正分片，保持
+
+### 第 3 步：设计真正分片
+
+`scripts/rainevo.py compile route` 支持 `--since ISO8601` 参数（按 source mtime 的时间下限筛选）：
+
+| 窗口 | 命令 | 说明 |
+|------|------|------|
+| 09:20 | `--since $(date -I)T00:00:00 --domains finance --tiers parallel,high` | 编译 00:00-09:00 增量 |
+| 21:20 | `--since $(date -I)T09:00:00 --domains finance --tiers parallel,high` | 编译 09:00-21:00 增量 |
+| 22:20 | `--since $(date -I)T06:00:00 --domains all --tiers all` （唯一保留的 22:20） | 全量兜底 + 去重 |
+
+**设计原则**：
+1. 用 `--since` 真正分片，不要靠同一命令多跑几次来"分批次"
+2. 去重：同一时间不能有两个 job 跑同一命令
+3. 编译器本身已有增量幂等（manifest + llm_incremental_merge），多次相同命令无副作用但有冗余开销
+
+完整排查案例（2026-07-07 实战）见 `references/wiki-compile-route-batch-redesign.md`。
+
+---
+
 ## 全局政策：成功静默，失败推送（2026-06-30 主公确立）
 
 **所有 cron 任务必须遵循：成功时不产生任何 stdout 输出（静默），失败时才输出错误摘要到飞书。**
@@ -858,6 +923,7 @@ Script exited with code N
 | `exit_code=78` + `rate_state` / `zsxq-cli 不在 PATH` / 其他 health check 失败 | huben_health_check 基础设施/配置问题 | 需青龙/朱雀修，不适合直接补跑 |
 | **虎贲发帖 rate_state 假阳性（last_success > 24h）** | `huben_health_check.sh` 检查 `rate_state.last_success`，超过 24h 无记录时报错拒发。当爬虫连续跳过（如指纹Bug→无新数据→无转发记录→rate_state过期）级联触发 | 78 | 临时绕过：`HUBEN_SKIP_RATE_CHECK=1` 环境变量；根治：补爬虫让数据流动即可自愈。**注意**：绕过后常规轮会发帖但也会撞 3000s 超时兜底（挂后台跑完即可） |
 | **虎贲发帖当日内容耗尽后静默停发（非故障）** | huben-forward-regular 持续运行（status=ok），但 `forwarded: 0`、`api_posted: 0`、`queued: 0`；`total_posts_today` 不再增长（如 30）；日志 754 字节（正常大小），无错误。用户感知：\"今天 10 点后没新帖子了\" | 0（错绿） | **不是平台限额**——是 DB 中当日可转发的知识星球内容已全部发完。`total_posts_today: 30` 表示当天只有 30 条匹配 `WHERE source='知识星球' AND group_name IN ('基业长青','金斧头','短评&信息')` 的未转发记录。**诊断**：①查 DB `COUNT(*)` 确认当日实际可转发量（见「Cron 调度周期调优」节 DB 查询）；②查 crawl 日志确认当日爬虫产出（周六无 crawl-04 盘后轮，内容会更少）；③如 forwarder 查询条件 `created_at >= CURRENT_DATE` 合理则非故障。**处理**：不补跑、不重启。调整 cron 调度周期匹配内容产出节奏（见「Cron 调度周期调优」节）。已提炼内容在队列中，次日 00:00 窗口刷新后自动继续转发
+| **虎贲发帖跨天越界（created_at vs pub_date 字段语义）** | 用户反馈\"怎么有昨天日期的信息\"。cron 本身 status=ok exit=0，但转发出去的帖子 pub_date 是昨日。根因：`forward_zsjx_to_huben.py` SQL 按 `created_at >= 今天` 过滤，凌晨 00:01 爬取的昨日晚间帖子 created_at 落在今天 → 通过过滤 → 用户看到昨日 pub_date 的内容。**修复（2026-07-07 方案 C 落地）**：SQL 改为复合窗口 `created_at >= 今天 AND (pub_date >= 今天 OR pub_date IS NULL)`。`fetch_new_jiuyan_forwards` 和 `fetch_new_zsxq_forwards` 同步改。params 从 4 个（含 use_pub_date_window × 2）简化为 3 个。函数签名保留 use_pub_date_window 但 SQL 不再用。**诊断 SQL**：`SELECT id, created_at, pub_date FROM news_data WHERE created_at::date = TODAY AND pub_date::date < TODAY LIMIT 5` 有结果说明越界内容存在。**代价**：午夜跨天内容推迟到下一日转发。详见 `supremeformless-data` skill 虎贲转发日期窗口陷阱节 | 0（错绿—转发本身成功） | 改 SQL 双条件，不补跑 |
 
 **重要诊断前置**：先确认上游爬虫(crawl-XX)的调度是否包含周末。如 `crawl-04-post-market` 原设 `0 16 * * 1-5`(仅工作日)，周六日无新内容入库→forwarder 自然空跑。检查方式：
 ```bash
@@ -1259,6 +1325,7 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}
 - **no_agent 静默退出=成功**：`silent (empty output)` 不是失败，成功不推送、失败才报。
 - **cronjob(action='run') 立即返回**：不等任务跑完，用 log 大小轮询 + output 目录变化判断，不盲 sleep。
 - **补跑不要同时起多个同类型长任务**：会冲突。
+- **`cronjob list` 的 `lastRunAt=null` ≠ 从未运行**：调度器状态字段（`last_run_at`/`state`）与实际执行可能脱钩——cron 注册同步/重置（批量 sync jobs.config.json→jobs.json）会清空这些字段，但调度器照常触发。**判定是否跑过必须查物理日志**：`ls -lt ~/.hermes/logs/cron/no_agent/<job_id>*.log | head`——有 log = 跑过。不要凭 `lastRunAt=null` 就结论「从未运行」去重建 job，先查日志。详见「Wiki 编译 Route Cron 分片审查」节第 1 步。（2026-07-07 实战：6 个 wiki 编译路由窗口 `lastRunAt=null`，但日志显示 7/5、7/7 都成功执行过）
 - **SIGKILL 三件套（A1+A2+A3）**：launchd/运行期 OOM/commit 末端三类，通用修法模式可复用，详见 reference 陷阱 14/18/19/24。
 - **新建 no_agent cron 后验证 `no_agent` flag**：`cronjob action=create` 传 `script` 参数不会自动设 `no_agent=true`，默认为 LLM-driven 模式。创建/更新后必须通过 `cronjob action=list` 在 job 字段确认 `\"no_agent\": true`。错误模式表现为 job 用 LLM agent 跑 wrapper 脚本而非直接 no_agent 执行，浪费 token 且行为不同。**配置修改必须通过 `cronjob action=update` API**——直接编辑 `jobs.config.json` 文件不会被调度器读取（2026-06-30 实战：青龙直接 patch JSON 未生效，需通过 cronjob API 才真正更新）。如果走直接 JSON 编辑路径，必须同时更新 `jobs.json`（runtime 生效源）和 `jobs.config.json`（git 跟踪配置源）；只改其一调度器或 git 会丢失改动。
 
