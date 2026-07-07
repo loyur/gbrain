@@ -207,7 +207,7 @@ cd ~/.hermes && bash scripts/review_gate.sh
 
 ## Profile-Specific Cron Dispatch（no_agent wrapper → 特定 profile）
 
-当 cron 需要调度任务到**特定 profile**（非 default，如玄武/青龙/朱雀）时，标准模式：
+当 cron 需要调度任务到**特定 profile**（非 default，如玄武/青龙/朱雀）时，有两种模式：
 
 ### 架构
 
@@ -263,7 +263,8 @@ exec hermes --profile <target> chat -q "$(cat "$BRIEF_FILE")" --yolo
 
 | 场景 | 目标 profile | 示例 |
 |------|-------------|------|
-| Wiki 定时巡检 | xuanwu | macwiki-patrol-morning/evening |
+| Wiki 自愈（确定性批处理） | xuanwu | ✅ no_agent（`wiki_self_heal.py`，<60s，无 LLM） |
+| Wiki 巡检（需 LLM 判断） | xuanwu | agent dispatch（历史模式，逐步迁移到 no_agent） |
 | Finance 定时编译 | xuanwu | 每日信息汇总编译 |
 | 定时研究分析 | zhuque | 周级系统健康排查 |
 | Gbrain 定时维护 | xuanwu | Rainevo provider check（有 LLM 推理需求时） |
@@ -302,7 +303,7 @@ cronjob(action='create', name='macwiki-patrol-evening', schedule='0 21 * * *',
 - `trading-day-summary` — 交易日日报
 - `skill-index-weekly` — 技能索引周报
 
-### 新建 cron 铁律
+### 新建 cron 铁律（2026-07-07 更新：三文件模式）
 
 ```
 成功 → 静默（空 stdout）
@@ -310,6 +311,329 @@ cronjob(action='create', name='macwiki-patrol-evening', schedule='0 21 * * *',
 ```
 
 这条在创建所有新 cron 时默认应用。
+
+## Cron 注册同步诊断：jobs.config.json vs jobs.json 双源校验
+
+当主公提出"我明明注册了 X job 但没跑"或你发现某个 cron 在 `cronjob list` 中不存在但脚本和配置都完整时，**不要直接接受"未注册"结论**——检查 jobs.config.json（V2 配置源，git 跟踪）和 jobs.json（引擎运行时调度源）的一致性。
+
+### 典型场景
+
+- **wiki-health-patrol**：`jobs.config.json` 中定义 enabled=true（06:30，玄武），但 `jobs.json` 中没有 → **7 月停跑一周**
+- **macwiki_patrol_dispatch.sh**：wrapper 脚本和 brief 模板都存在、历史产出过 xuanwu_patrol 报告，但从未注册到任何 cron job → 7/5 后停跑
+- **5 个 wiki 编译窗口（01/05/13/21/22:20）+ wiki-route-22-20-final**：config 有，engine 无
+
+### 全量对比命令
+
+```bash
+python3 -c "
+import json
+with open('/Users/loyuruan/.hermes/cron/jobs.config.json') as f:
+    data = json.load(f)
+config_jobs = data if isinstance(data, list) else data.get('jobs', [])
+config_ids = {j.get('id') for j in config_jobs}
+
+with open('/Users/loyuruan/.hermes/cron/jobs.json') as f:
+    data = json.load(f)
+engine_jobs = data if isinstance(data, list) else data.get('jobs', [])
+engine_ids = {j.get('id') for j in engine_jobs}
+
+in_config_not_engine = config_ids - engine_ids
+in_engine_not_config = engine_ids - config_ids
+print(f'config {len(config_ids)} jobs, engine {len(engine_ids)} jobs')
+print(f'config→engine 缺失 {len(in_config_not_engine)} 个')
+for j in config_jobs:
+    if j.get('id') in in_config_not_engine:
+        print(f'  {j.get(\"id\"):45s} | {j.get(\"name\",\"?\"):30s} | agent={j.get(\"agentId\",\"?\")} | enabled={j.get(\"enabled\",\"?\")}')
+"
+```
+
+### 分诊表
+
+| config 有？ | engine 有？ | output/日志有？ | 诊断 | 处理 |
+|---|---|---|---|---|
+| ✅ | ❌ | ❌ | **引擎从未调度** — 注册断裂 | 同步到 jobs.json |
+| ✅ | ❌ | ✅ | 之前同步过，后来断裂但运行记录在 | 确认当前是否在跑，再同步 |
+| ❌ | ✅ | ✅ | runtime 残留，config 丢失 | 可不动，或同步回 config |
+
+### 注意点
+
+- `cronjob list` 输出不完整时，检查 `jobs.json` 和 `jobs.config.json` **两个源**——不要单信一个
+- 用户记忆常对应 `jobs.config.json`（他们配置过），而非 `jobs.json`（引擎实际调度）
+- 如果用户说"早晚各一次巡查"——可能有**两套独立系统**（如 wiki-health-patrol + macwiki_patrol_dispatch.sh），都要分别检查
+
+### 同步缺失 job 到 jobs.json — 实操清单
+
+当从 `jobs.config.json` 向 `jobs.json` 追加缺失 job 时：
+
+**1. 脚本路径去重（2026-07-07 实战发现）**
+
+一个 job 可能在 engine 中**以不同 ID 存在但脚本路径相同**。仅做 ID 差分会误报"缺失"。必须同时做脚本路径去重：
+
+```python
+# 先 ID 差分找出候选缺失
+config_ids = {j['id'] for j in config['jobs'] if j.get('enabled')}
+engine_ids = {j['id'] for j in engine['jobs']}
+candidates = config_ids - engine_ids
+
+# 再按 script 路径去重
+for cid in candidates:
+    cj = config_jobs_by_id[cid]
+    script = cj.get('script', '')
+    for ej in engine_jobs:
+        if ej.get('script') == script and ej['id'] != cid:
+            # 脚本已由不同 ID 覆盖 → 不需要同步
+            truly_missing = False
+```
+
+实战案例：`wiki-backup-weekly-sat-0100` 不存在于 engine，但其 script 已被 `d66c21fbe448` 使用（同 schedule、同脚本），无需重复同步。
+
+**2. 结构验证（每新增 job 必检）**
+
+| 字段 | 必须 | 说明 |
+|------|------|------|
+| `id` | ✅ | 唯一标识 |
+| `schedule.expr` | ✅ | Cron 表达式 |
+| `payload.kind` | ✅ | `noAgentScript` 或 `agentTurn` |
+| `enabled` | ✅ | `true` |
+| `deliver` | ✅ | 通知通道 |
+
+**禁止同步** runtime 字段：`next_run_at`、`last_run_at`、`last_status`、`last_error`、`state`、`repeat`、`origin`。这些由 scheduler 自动写入。
+
+**3. 批量同步验证（三步检查）**
+
+```bash
+# Job 计数
+python3 -c "import json; d=json.load(open('cron/jobs.json')); print(len(d['jobs']))"
+
+# 逐 job 结构
+for j in d['jobs'][-N:]:
+    print(f"{j['id']:45s} | enabled={j.get('enabled')} | schedule={j['schedule'].get('expr','?')} | payload_kind={j['payload'].get('kind','?')} | OK")
+
+# JSON 合法性
+python3 -c "import json; json.load(open('cron/jobs.json')); print('JSON valid')"
+```
+
+**4. 巡查 cron 验证模式**
+
+手跑巡检器 + 检查产出 + 检查引用文件：
+
+```bash
+# exit code: 0=全合规, 1=有 warning/high（历史存量可接受）
+cd ~/.hermes && python3 -m skills.rainevo.wiki_manager.wiki_health_patrol \
+  --json --report-dir ~/.hermes/logs/wiki_health; echo "EXIT=$?"
+
+# 检查报告产出
+ls -lt ~/.hermes/logs/wiki_health/wiki_health_YYYY-MM-DD.*
+
+# 检查 dispatch wrapper brief 模板
+cat ~/.hermes/skills/devops/hermes-cron-ops/references/macwiki-patrol-brief-template.md | head -5
+```
+
+完整诊断流程、分拆案例和修复命令见 `references/cron-config-engine-desync-diagnosis.md`。
+
+## 新建 cron job 从系统派工 Brief（三文件模式）
+
+当收到类似「创建 cron job」的系统派工 Brief 时，核心流程是「提取脚本 + wrapper + jobs.json 注册」三文件模式。以下是 2026-07-07 dialog-sediment 实战验证的完整工作流。
+
+### 第 1 步：阅读 Brief 与参考文件（三读原则）
+
+在写任何代码前，先读三个方向的参考文件：
+
+| 参考方向 | 命令 | 目的 |
+|----------|------|------|
+| 同类 wrapper 模板 | `cat ~/.hermes/scripts/cron/no_agent/<existing>.sh` | 理解 cron_guard 加固模式、venv 路径、HERMES_CRON_OK 标记 |
+| state.db 读取参考 | `cat ~/.hermes/scripts/session_archive_v2.py` | session_archive 已有完整的 SQLite 读取逻辑可复用 |
+| jobs.json 格式 | `tail -30 ~/.hermes/cron/jobs.json` | 掌握最后一条 job 的闭合结构，用于文本级追加 |
+
+### 第 2 步：创建提取脚本（Python）
+
+路径：`~/.hermes/scripts/cron/<name>.py`
+
+**架构层次（自上而下，2026-07-07 dialog_sediment 实战验证）：**
+
+```
+scripts/cron/<name>.py
+├── dataclass SessionInfo              # state.db session 行映射
+├── query_today_sessions(db)           # SQL 筛选当日已完成的 session
+├── get_session_messages(db, sid)      # 读 messages 表，截断 tool 输出
+├── _call_llm(prompt, system...)       # rainevo core llm_config.call_llm_str
+├── analyze_session(session, tx)       # LLM 逐 session 提取结构化 JSON
+├── render_daily_file(analyses)        # 合并 → frontmatter + markdown body
+└── main()                             # --dry-run/Normal 模式分发
+```
+
+**关键设计决策：**
+
+| 决策 | 选择 | 理由 |
+|------|------|------|
+| venv | `no-agent-runtime`（非 `hermes-runtime`） | cron 通过 no_agent 包装执行 |
+| LLM 调用 | `from skills.rainevo.core.llm_config import call_llm_str` | 统一使用 rainevo 的 fallback 链（glm-5-turbo → deepseek） |
+| sys.path 注入 | `sys.path.insert(0, str(WORKSPACE))` | no-agent-runtime 不自动添加 Hermes home 到 Python path |
+| LLM 温度 | `temperature=0.2` | 提取任务需要结构化一致输出，低温 |
+| 输出格式 | JSON（LLM 输出）→ markdown（落盘） | JSON 易解析验证，markdown 可读性高 |
+| 当日无结论 | 不创建文件（静默 exit 0） | 遵循 cron 成功静默政策 |
+| 详细日志 | stderr 写详细过程 | stdout 只由 scheduler 消费；stderr 保留给日志排查 |
+| 类型提示 | `Optional[float]` 而非 `float\|None` | no-agent-runtime 可能 Python 3.10（无 `\|` 联合类型语法） |
+
+**state.db 关键 SQL 模式（session_archive_v2.py 已验证）：**
+
+```sql
+-- 查询今日完成的 session（非归档 + 非活跃 handoff）
+SELECT id, source, title, started_at, ended_at, message_count,
+       input_tokens, output_tokens, end_reason
+FROM sessions
+WHERE ended_at IS NOT NULL AND archived = 0
+  AND ended_at >= ?  -- today_start_ts
+  AND ended_at <= ?  -- now_ts
+  AND (handoff_state IS NULL OR handoff_state NOT IN ('pending', 'active'))
+ORDER BY ended_at ASC
+
+-- 读取消息（按时间序，删减 tool 输出）
+SELECT role, content, timestamp
+FROM messages
+WHERE session_id = ? AND active = 1
+ORDER BY timestamp ASC
+```
+
+**LLM Prompt 设计要点（dialog_sediment 实战）：**
+
+- 用 `system_prompt` 定义输出 JSON schema（五维度：决策/纠正/偏好变更/经验教训/风险预警）
+- 每条包含 `conclusion` + `quote`（保留用户原话关键句）
+- 标明 `session_id` 和 `session_title` 来源
+- `has_conclusions: true/false` 开关，false 时跳过后不生成文件
+- 对无价值 session 期望输出 `{"has_conclusions": false}`
+- 清理 LLM 输出中的 markdown 代码栅栏（`` ```json `` 等）后再 JSON 解析
+
+### 第 3 步：创建 cron wrapper
+
+路径：`~/.hermes/scripts/cron/no_agent/<job-id>.sh`
+
+模板（继承 session-archive 已验证的 cron_guard 模式，2026-07-07 验证）：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+JOB_ID='<job-id>'
+JOB_NAME='<中文名>'
+COMMAND_SHA256='<shasum -a 256 填入>'
+HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+export HOME="${HOME:-/Users/loyuruan}"
+export HERMES_HOME
+export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
+mkdir -p "$LOG_DIR"
+stamp="$(date +%Y%m%d_%H%M%S)"
+run_log="$LOG_DIR/${JOB_ID}_${stamp}.log"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-${JOB_ID}.XXXXXX")"
+cleanup() { rm -f "$cmd_file"; }
+trap cleanup EXIT
+
+source "${HERMES_HOME}/scripts/cron/lib/cron_guard.sh"
+cron_guard::early_stamp "$run_log" "$JOB_ID"
+if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
+  exit 0
+fi
+
+cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
+#!/usr/bin/env bash
+set -euo pipefail
+export HOME="${HOME:-/Users/loyuruan}"
+export HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
+export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+cd "$HERMES_HOME"
+source "${HERMES_HOME}/.env" 2>/dev/null || true
+export PYTHONPATH="${HERMES_HOME}:${PYTHONPATH:-}"
+
+/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python \
+  /Users/loyuruan/.hermes/scripts/cron/<name>.py \
+  >> /dev/null 2>>"${HERMES_HOME}/logs/cron/<name>_stderr.log"
+
+echo HERMES_CRON_OK <short-name>
+HERMES_CRON_COMMAND
+chmod +x "$cmd_file"
+
+start=$SECONDS
+/bin/bash "$cmd_file" >>"$run_log" 2>&1
+rc=$?
+elapsed=$((SECONDS - start))
+
+if [ "$rc" -eq 0 ]; then
+  exit 0  # 成功静默
+fi
+echo "【ERROR】${JOB_ID} (${JOB_NAME}) failed, exit=$rc, log=$run_log"
+[ -s "$run_log" ] && tail -20 "$run_log"
+exit "$rc"
+```
+
+**⚠️ Pitfalls（2026-07-07 实战验证）：**
+
+- `source "${HERMES_HOME}/.env"` 必须加 `2>/dev/null || true`——.env 不在 cron 环境变量自动加载范围
+- `export PYTHONPATH` 不可跳——no-agent-runtime venv 的 Python 不自动添加 `~/.hermes/` 到 sys.path
+- `COMMAND_SHA256` 创建后手动 `shasum -a 256 <wrapper.sh>` 填入
+- venv 路径用 `no-agent-runtime` — 不要错用 `hermes-runtime`（那是主会话用的）
+
+### 第 4 步：注册 jobs.json
+
+**⚠️ 关键纪律：文本级追加，不用 json.dumps 重写整文件，不引入 runtime 字段。**
+
+使用 patch 工具做文本替换：在最后一条 job 的 `fire_claim: null` 后追加逗号，插入新 job 条目，然后更新 `updated_at` 时间戳。
+
+**Job 配置字段（no_agent 模式，2026-07-07 实战验证）：**
+
+| 字段 | 必填 | 值示例 | 说明 |
+|------|------|--------|------|
+| `id` | ✅ | `dialog-sediment-daily-2300` | 唯一标识 |
+| `name` | ✅ | `对话沉淀-日度` | 中文可读名 |
+| `description` | ✅ | 一句话职责 | 飞书通知和排查用 |
+| `enabled` | ✅ | `true` | |
+| `schedule.kind` | ✅ | `"cron"` | |
+| `schedule.expr` | ✅ | `"0 23 * * *"` | Cron 表达式 |
+| `schedule.tz` | ✅ | `"Asia/Shanghai"` | |
+| `sessionTarget` | ✅ | `"isolated"` | 隔离会话 |
+| `wakeMode` | ✅ | `"now"` | 立即唤醒 |
+| `no_agent` | ✅ | `true` | 关键！不是 `"no_agent": true` |
+| `script` | ✅ | `"cron/no_agent/<wrapper>.sh"` | 相对 `scripts/` |
+| `payload.kind` | ✅ | `"noAgentScript"` | |
+| `payload.message` | ✅ | 一句话描述 | |
+| `payload.command_sha256` | ✅ | wrapper SHA256 | |
+| `payload.timeoutSeconds` | ✅ | `300` | 超时秒数 |
+| `deliver` | ✅ | `"feishu"` | 通知通道 |
+| `delivery.mode` | ✅ | `"errors"` | 仅错误推送 |
+| `delivery.channel` | ✅ | `"feishu"` | |
+| `delivery.bestEffort` | ✅ | `true` | |
+| `fire_claim` | ✅ | `null` | 新建时必须 null |
+
+**禁止包含**：`next_run_at`、`last_run_at`、`last_status`、`last_error`、`last_delivery_error`、`state`（非 `"scheduled"` 时）、`repeat`、`origin`、`context_from`、`schedule_display` 等 runtime/兼容性字段。
+
+### 第 5 步：验证（三步检查）
+
+```bash
+# 1. 脚本 dry-run（模拟运行，不写文件）
+cd ~/.hermes && python3 scripts/cron/<name>.py --dry-run
+
+# 2. 包装器运行（exit 0 + stdout 空 = 静默成功）
+bash scripts/cron/no_agent/<wrapper>.sh; echo "EXIT=$?"
+# 期望：EXIT=0，stdout 无输出
+
+# 3. jobs.json 校验
+python3 -c "import json; d=json.load(open('cron/jobs.json')); print(f'Jobs: {len(d[\"jobs\"])}')"
+# 期望 job 数 +1（从 62 → 63）
+
+# 4. wrapper 日志检查
+ls -lt ~/.hermes/logs/cron/no_agent/<job-id>*.log | head -1
+cat ~/.hermes/logs/cron/no_agent/<job-id>_<stamp>.log
+# 期望：early_stamp + mem_pressure_level=1 + HERMES_CRON_OK
+```
+
+### 第 6 步：review gate + commit
+
+```bash
+CODEX_REVIEW_PATHS="scripts/cron/<name>.py,scripts/cron/no_agent/<wrapper>.sh,cron/jobs.json" \
+  REVIEW_TIER=medium \
+  bash scripts/review_gate.sh
+```
+
+Commit message 格式：`feat(cron): add <job-id> — <一句话功能描述>`
 
 ## 新建 cron 高级特性指南（v0.18.0+）
 
