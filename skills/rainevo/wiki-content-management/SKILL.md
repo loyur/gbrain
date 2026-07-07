@@ -1,6 +1,6 @@
 ---
 name: wiki-content-management
-description: Rainevo Wiki content lifecycle — compile pipeline architecture, prompt template management, category reclassification, cross-domain moves, and template audit.
+description: Rainevo Wiki content lifecycle — compile pipeline architecture, prompt template management, category reclassification, cross-domain moves, template audit, and macwiki filename conventions (3-tier validation).
 domain: rainevo
 triggers:
   - wiki reclassify
@@ -9,10 +9,22 @@ triggers:
   - compile prompt
   - V3 template
   - wiki audit
+  - wiki self heal
+  - wiki auto repair
+  - patrol auto fix
+  - wiki self-heal architecture
+  - wiki patrol fix
   - system运维 WI
+  - filename convention
+  - step_filename_heal
+  - wiki filename rule
+  - FILENAME_RULES
+  - wiki naming rule
 ---
 
 # Wiki Content Management
+
+> 🔗 **wiki 约定中心**：目录结构、命名规则、frontmatter 模板、分类映射的统一权威源见 `references/wiki-conventions-index.md`。修改规则时先更新约定中心，再同步到本 SKILL。
 
 Rainevo's Wiki compilation uses a **two-layer prompt system** — not the `templates/` directory. Understanding this architecture is critical before modifying any wiki component.
 
@@ -79,10 +91,10 @@ _load_prompt(domain, category)
 
 **2026-06-24 实战教训**：白虎审查因 yaml 与 index 分类不一致（finance 缺 2 类、ai 缺 1 类）导致 7 个 wiki_manager 文件被回滚。详见 `references/classification-alignment-gate.md`。
 
-| 域 | compiled 板块（与 yaml `domain_categories` 一致） |
+| 域 | compiled 板块（详见 wiki-conventions-index.md §2） |
 |----|---------------------------------------------------|
 | `ai` | AI技术与模型、Agent与自动化系统、AI工程与工具链、记忆系统、AI产品与应用、AI基础设施、治理安全与评测、Agent运行经验、AI热点与信息、自动进化、工作流程（11） |
-| `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、每日简报、消费医药、行业基本面研究、金融地产、高端制造（15） |
+| `finance` | AI算力、个股分析、交易规则、周期行业、宏观研究、政策、散户情绪、新能源、方法论、每日信息汇总、每日简报、消费医药、金融地产、高端制造（14） |
 | `reading` | 个人成长、人文历史、商业管理、投资理财、科技前沿、跨分类随机、archive（7） |
 
 ### 板块内容边界（各目录应只包含什么）
@@ -176,6 +188,45 @@ done
 **`.gitignore` 排除了所有 wiki 生成物目录**（`ai/`、`finance/`、`reading/`）。这些目录由坚果云同步，**不入 git**。git 只跟踪 `.obsidian/`（部分）和根目录 meta 文件。
 
 对 compiled 页面的删除/修改/归档操作，不要执行 `git add + commit`——坚果云会自动同步。
+
+### 文件名命名规则（2026-07-07 确立）
+
+macwiki 文件名采用 **三层次检验架构**，覆盖 finance/ai/reading 三个域共 35 个目录。全表见 `~/.hermes/skills/rainevo/wiki-content-management/references/wiki-filename-conventions-v3.md`。
+
+#### 设计原则
+
+1. **以中文为准** — canonical 名用中文（概念题材、板块目录），AI 域和 reading 域部分接受英文混合
+2. **只告警不改名** — 除「每日信息汇总」外所有目录仅告警不自动 rename。改名风险高（断裂 wikilink、Obsidian 引用、gbrain 索引）。建议先在告警模式运行一段时间确认规则合理
+3. **严格/宽松/跳过 三档** — 已知规范目录严格正则检查；概念卡片目录只查非法字符；个股分析父目录跳过
+4. **FILENAME_RULES 表式配置** — 新增目录或改格式时只更新 dict，不改代码逻辑
+
+#### 三个层次（详见 wiki-conventions-index.md §3）
+
+| 层次 | 检查内容 | 适用目录 |
+|------|---------|---------|
+| **严格** | 正则匹配预期格式 | 每日信息汇总、每日简报、散户情绪、自动进化、reading 各目录、个股子目录 |
+| **宽松** | 仅检查非法字符、隐藏文件、首尾空格 | AI算力、交易规则、周期行业、宏观研究、政策、新能源、方法论、消费医药、金融地产、高端制造、AI 域全部 11 个目录、reading/archive |
+| **跳过** | 不检查 | 个股分析（父目录，子目录单独检查）、ai-computing（KNOWN_LEGACY_DIRS）、index.md/log.md/hot.md/README.md |
+
+#### 全局禁止规则（详见 wiki-conventions-index.md §3.2 — 通用禁令）
+
+所有目录强制：非法字符 `<>:"/\|?*`、隐藏文件（`.` 开头）、首尾空格、扩展名必须 `.md`、保留文件名 `index.md`/`log.md`/`hot.md`/`README.md` 不检查、已知遗留目录 `ai-computing/` 不告警。
+
+#### 严格格式目录一览（详见 wiki-conventions-index.md §3.1）
+
+包括：每日信息汇总、每日简报、散户情绪、自动进化、reading 各目录、个股子目录（港股/北交所/美股和其他）。具体正则和示例见约定中心。
+
+#### 宽松目录（只查非法字符）的设计理由
+
+**finance 概念卡片目录**（AI算力、新能源、消费医药、高端制造、金融地产、周期行业、政策、交易规则）：131/142（92%）文件已是短中文概念名，其余为爬虫导入的长文件名（含日期戳和来源 ID），改名会丢失溯源信息。
+
+**宏观研究/方法论**：文件量小（11/7 个），命名风格已合理，强行规整必要性低。
+
+**AI 域全部 11 个目录**：内容来源多样（手写文档、cron 产物、session 存档、知识卡片），风格差异大（`2026-04-18.md`、`knowledge-ai总览.md`、`conclusion-2026-07-01-auto*.md`、`session-archive-*.md`、`20260612_cron_*.md`），统一格式会破坏大量已有内部引用。
+
+#### 参考
+
+完整命名规则表（含每个目录的命名规则/示例/正则/修正建议）：`~/.hermes/skills/rainevo/wiki-content-management/references/wiki-filename-conventions-v3.md`
 
 ### 非法目录清理工作流
 
@@ -596,16 +647,52 @@ macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`�
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
 
-## Wiki 健康度巡检 Cron
+## Wiki 三条核心铁律
 
-macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模块（health_check / linter / consistency_check / compiled_quality_audit / prompt_template_audit），但**没有一个被 cron 调用**，全靠人工手跑或白虎事后 review，导致野目录/分类漂移等问题长期靠救火 commit 兜底。`wiki_health_patrol.py` 把这些检查统一成一条只读巡检流水线，并由 cron（`job_id=wiki-health-patrol`，每日 06:30，agent=xuanwu）自动执行。
+> 三条铁律详见 wiki-conventions-index.md §1。以下为在本 SKILL 中的具体体现位置：
+> - 铁律①（macraw=源文档，macwiki=人机共读）：自愈只扫描 macwiki；巡查发现 macraw 问题→仅告警不修复
+> - 铁律②（先读再编译，不机械添加）：任何写入前先 `read_text()`/`get_page()` 读原文
+> - 铁律③（不覆盖，必须编译融合）：每文件只写一次；多个修复合并为一次写入
 
-### 巡检脚本与触发
+---
 
-- **脚本**：`skills/rainevo/wiki_manager/wiki_health_patrol.py`
-- **cron wrapper**：`scripts/cron/no_agent/wiki-health-patrol.sh`
-- **cron job**：`wiki-health-patrol`（定义于 `cron/jobs.config.json`，`schedule="30 6 * * *"`，`agentId=xuanwu`，`no_agent=true`，`delivery=feishu/errors`）
-- **手跑**：`python -m skills.rainevo.wiki_manager.wiki_health_patrol --json [--domain ai|finance|reading|all] [--report-dir PATH] [--no-write]`
+## Wiki 自愈 Cron（v3 方案，取代旧巡检）
+
+**当前状态**（2026-07-07 落地）：
+
+| 时间 | cron id | 做什么 | 方式 |
+|------|---------|--------|------|
+| **09:00** | `macwiki-self-heal-morning` | 全量自愈（目录→分类→命名→信息汇总） | no_agent 直跑 |
+| **21:00** | `macwiki-self-heal-evening` | 当日增量自愈 | no_agent 直跑 |
+
+> ⏱ **时间线 + 各 step 详细说明见 wiki-conventions-index.md §7**。以下只记录本 SKILL 特有的架构信息。
+
+**核心脚本**：`~/.hermes/scripts/cron/wiki_self_heal.py`
+
+**4 步顺序执行**（非多组件流水线，具体见约定中心 §7.1-7.4）：
+1. **目录合规**
+2. **分类对齐**
+3. **文件名合规**（只告警不改名，规则见 `~/.hermes/skills/rainevo/wiki-content-management/references/wiki-filename-conventions-v3.md`）
+4. **每日信息汇总污染修复**
+
+**exit code 策略**：0=全合规静默，2=致命故障推飞书。
+
+**设计原则**：
+- 不用 agent dispatch（`hermes --profile xuanwu chat`），改为 no_agent Python 脚本 -> 确定性修复、<60 秒、免 token 开销
+- 不搞复杂 pipeline（弃用 v2 的 issue_grouper/file_reader/proposal_generator/file_merger/wiki_writer 六件套），改为 1 个脚本 4 步
+- 体现 3 条铁律：仅扫描 macwiki（铁律①）、每类修复前 `read_text()`（铁律②）、每文件只写一次（铁律③）
+
+**历史教训**（适用旧巡检，已停止）：
+- `wiki-health-patrol`（06:30 只读巡检）**已于 2026-07-07 移除**（主公要求每天只跑 09:00/21:00 两次自愈，不需要 3 次）
+- v1/v2 的只读巡检方案已被 v3 自愈方案完全取代。旧巡检器脚本保留但不再被 cron 调用。
+
+### 脚本与触发
+
+- **核心脚本**：`scripts/cron/wiki_self_heal.py`
+- **cron wrapper (morning)**：`scripts/cron/no_agent/wiki-self-heal-morning.sh`（`--mode=full`）
+- **cron wrapper (evening)**：`scripts/cron/no_agent/wiki-self-heal-evening.sh`（`--mode=incremental`）
+- **设计文档**：`~/.hermes/plans/wiki-cron-self-heal-v3.md`
+- **手跑**：`cd ~/.hermes && python3 scripts/cron/wiki_self_heal.py --mode=full`
 
 ### 7 条规则（+ 1 info）
 
@@ -651,6 +738,89 @@ macraw/macwiki 的规则合规检查能力此前散落在 `wiki_manager/` 各模
 5. 修复后手跑巡检验证：`python -m skills.rainevo.wiki_manager.wiki_health_patrol --json`，确认该规则 `passed=true`
 
 > **不阻塞编译**：巡检独立于 `wiki_compile_router`，只读不争资源，不阻塞任何编译 cron。
+
+## 检测→修复→验证闭环（自愈架构 v3）
+
+**当前自愈方案为 v3（极简版）**：1 脚本 4 步顺序执行（非 6 组件流水线），no_agent 直跑。详见 `~/.hermes/plans/wiki-cron-self-heal-v3.md`。
+
+| 对比 | v2（已弃用） | v3（当前运行） |
+|------|------------|--------------|
+| 架构 | 6 组件流水线（issue_grouper/file_reader/proposal_generator/file_merger/wiki_writer/repair_*） | **1 脚本 4 步顺序执行** |
+| 运行方式 | scheduler→agent dispatch | **no_agent Python 直跑** |
+| 修复粒度 | 按问题类型拆多个模块 | **按文件一次性融合** |
+| cron 数量 | 3 条（06:30/09:00/21:00） | **2 条（09:00/21:00）** |
+| 设计文档 | `references/wiki-patrol-self-heal-plan.md` | `~/.hermes/plans/wiki-cron-self-heal-v3.md` |
+
+### 完整方案
+
+- **v3 方案**（当前运行）：`~/.hermes/plans/wiki-cron-self-heal-v3.md`（极简版，1 脚本 4 步顺序执行，no_agent 直跑）
+- **v2 方案**（已弃用，6 组件流水线）：`~/.hermes/plans/wiki-patrol-self-heal-v2.md`
+- **v1 方案**（已弃用，原始流水线）：`~/.hermes/plans/wiki-patrol-self-heal-plan.md`
+
+2026-07-07 研究确定：现状"只告警不修复"策略导致问题积累超 4500 条（R4 raw 缺失 4537、R5 野目录 8 个、每日信息汇总体积超标 248KB/14 Manual Notes）。需要闭环自愈架构。
+
+### 架构图
+
+```
+                    巡检触发（06:30 / 09:00 / 21:00）
+                            │
+                            ▼
+               Phase 1: 检测（复用 wiki_health_patrol.py R1-R8）
+                            │
+                            ▼
+               Phase 2: 修复策略决策
+               ┌──────────┐ ┌──────────┐ ┌──────────┐
+               │ 自动修复  │ │ 半自动   │ │ 仅告警   │
+               │ (低风险)  │→│ (需确认)  │ │ (需人工)  │
+               └─────┬────┘ └────┬─────┘ └────┬─────┘
+                     │            │              │
+                     ▼            ▼              ▼
+               执行修复 / 生成patch / 推飞书
+                            │
+                            ▼
+               Phase 3: 验证（rerun 相关检测规则）
+                            │
+                            ▼
+               Phase 4: 报告与通知
+```
+
+### 修复规则分级
+
+| 级别 | 行为 | 适用场景 | 每日上限 |
+|------|------|---------|---------|
+| 🟢 自动修复 | 直接执行，写变更日志 | frontmatter 补全、category 修正（同目录内）、每日信息汇总 forbidden 过滤、macraw 野目录标记 | 无限制 |
+| 🟡 半自动 | 生成 patch 供确认 | yaml↔index 对齐、跨目录移动、目录创建/删除 | ≤30 文件/次 |
+| 🔴 仅告警 | 推飞书 + 写入日志 | 根目录野目录/文件、yaml↔index 结构性变化、category 自造值 | — |
+
+### 每日信息汇总专用修复
+
+最急迫的修复目标：`finance/每日信息汇总/` 目录下 compiled 页面。
+
+**问题**：`preserve_append_sections()` 保留旧内容中的 `板块归类`/`免责声明`/`Manual Notes` 等 forbidden sections，且无体积门禁 → 污染自我复制。2026-07-03.md = 248KB / 14 Manual Notes / 13 AUTO-END markers。
+
+**修复动作**：
+1. ✅ `daily_info_compile.py` 增加 forbidden-section filter（`preserve_append_sections()` 后、`atomic_write_text()` 前）
+2. ✅ `daily_info_compile.py` 增加 `--max-page-bytes 60KB` 参数，超限自动分片
+3. 一次性清理脚本扫描全部每日信息汇总，清理 forbidden sections + 分片
+
+### 整改项
+
+| # | 内容 | Phase | 状态 | 文件 |
+|---|------|-------|------|------|
+| 1 | forbidden-section filter | 本周 | ✅ `_filter_forbidden_sections()` 整段丢弃（heading+body）(commit 9e28f423) | `daily_info_compile.py` |
+| 2 | --max-page-bytes 体积门禁 | 本周 | ✅ `preserve_append_sections(max_page_bytes=)` 超阈值丢最旧 preserve 段 (commit 9e28f423) | `daily_info_compile.py` |
+| 3 | 一次性清理脚本 | 本周 | ✅ 由 `wiki_self_heal.py` step 4 覆盖（见 #4） | `scripts/cron/wiki_self_heal.py` |
+| 4 | 创建 `wiki_self_heal.py`（4 步顺序执行，非 6 组件流水线） | 下周 | ✅ 已落地 `scripts/cron/wiki_self_heal.py`，09:00/21:00 no_agent 直跑 | `scripts/cron/wiki_self_heal.py` |
+| 5 | 替换 2 条 cron（macwiki-patrol→macwiki-self-heal，no_agent 直跑） | 下周 | ✅ 已落地 `no_agent/wiki-self-heal-{morning,evening}.sh` | cron wrapper |
+
+> v2 规划的 repair_frontmatter/repair_classification/repair_directory（原 #5-#7）已被 v3 极简版替代——改为 1 个脚本 4 步顺序执行，不再拆 3 个独立修复模块。详见 `~/.hermes/plans/wiki-cron-self-heal-v3.md`。
+
+详见 `references/daily-info-forbidden-filter-volume-gate-impl.md`。
+
+### 完整方案
+
+- **v2 方案**（已弃用，6 组件流水线）：详见 `references/wiki-patrol-self-heal-plan.md`。
+- **v3 方案**（极简版，1 脚本 4 步顺序执行，no_agent 直跑）：详见 `~/.hermes/plans/wiki-cron-self-heal-v3.md`。
 
 ## Wiki Repair Tools (2026-07-02 第一批落地)
 
@@ -789,6 +959,10 @@ assert str(c) in VALID_CONFS, f"Bad confidence: {c}"
 ### 参考
 
 - `references/frontmatter-bulk-normalization.md` — 实战记录（映射表、脚本模板、边界案例、3758 文件扫描结果）
+
+## Rainevo Cron-Driven Pipeline Architecture
+
+When building new cron-driven ingestion pipelines (session data extraction, scheduled knowledge distillation, state.db-scheduled processing), see `references/rainevo-pipeline-architecture.md` — it documents the canonical `session_archive_v2.py` template, state.db schema, cron wrapper + jobs.config.json registration pattern, Rainevo CLI subcommand extension, and the task-vs-conversation knowledge capture gap taxonomy.
 
 ## Manual Compiled Page Write (when put_page isn't available)
 
@@ -935,7 +1109,7 @@ Even after the SYSTEM_PROMPT was fixed (rule 6: "不要输出板块归类"), act
 **Diagnosis**: `grep -c '板块归类' finance/每日信息汇总/*.md` to measure contamination. `grep 'Manual Notes'` to measure preserved-section duplication.
 
 **Fix paths**:
-- A) Add a forbidden-section filter to `preserve_append_sections()` — strip `## 板块归类` / `### N.4 板块归类` / `免责声明` before writing back
+- A) ✅ **Live (commit 9e28f423)** — `_filter_forbidden_sections()` 在 `preserve_append_sections()` 内部运行，整段丢弃 forbidden H2（板块归类/免责声明/Manual Notes/当日编译记录 等 heading + body 一起删）；另加 `--max-page-bytes`(默认 60KB) 整页硬上限，超阈值从最旧 preserve 段开始丢弃
 - B) Replace `preserve_append_sections()` with `_run_structure_audit()` → auto-clean approach: audit flags forbidden sections, a deterministic clean step removes them
 - C) Short-term: manually purge all `板块归类` and `Manual Notes` from existing daily info pages, then deploy fix A to prevent re-entry.
 
