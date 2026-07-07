@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,82 @@ from .renderer import _obsidian_link_target, _wiki_relative
 # ---------------------------------------------------------------------------
 _TUSHARE_SECTOR_MAP: dict[str, str] | None = None
 _TUSHARE_STOCK_CONCEPT_MAP: dict[str, list[str]] | None = None
+
+# tushare 板块 → wiki compiled category 映射缓存
+# 从 wiki_classification.yaml finance.concept_map.tushare 加载
+# 覆盖 _tushare_concept_route 和 _tushare_concept_text_match 的路由偏差:
+# tushare sector 名不一定等于 wiki domain_categories 分类名
+# (例如 tushare 的"数字经济"板块应路由到 wiki 的"AI算力"分类)。
+_TUSHARE_SECTOR_TO_WIKI_CATEGORY: dict[str, str] | None = None
+
+
+def _load_tushare_sector_to_wiki_category() -> dict[str, str]:
+    """加载 tushare 板块 → wiki compiled category 映射。
+
+    从 wiki_classification.yaml finance.concept_map.tushare 构建反向映射:
+      每个 concept_map 条目都是 {tushare概念名: {category: ..., concept: ...}},
+      取所有条目的 category 作为板块→分类映射依据。
+
+    对 concept_map.tushare 中没有明确映射的 tushare sector 兜底:
+      1. 若 sector 名本身就在 domain_categories allow-list 内, 直接通过
+      2. 否则映射到由 aggregation_rules / pending_concept_policy 指定的分类,
+         或使用 map 中该 sector 下第一个概念的 category 来推断
+    """
+    global _TUSHARE_SECTOR_TO_WIKI_CATEGORY
+    if _TUSHARE_SECTOR_TO_WIKI_CATEGORY is not None:
+        return _TUSHARE_SECTOR_TO_WIKI_CATEGORY
+    rules = get_classification_rules()
+    allowed = set(rules.domain_categories("finance"))
+    result: dict[str, str] = {}
+
+    # 从 concept_map.tushare 构建: {概念名: wiki_category}
+    tushare_map = rules.finance_concept_map().get("tushare", {})
+    for concept, mapping in tushare_map.items():
+        wiki_cat = mapping.get("category", "")
+        if wiki_cat:
+            result[concept] = wiki_cat
+
+    # 从 concept_wikis 构建: sector → category (如果一个 sector 下的所有概念
+    # 都属于同一 wiki category, 就用它; 否则取最频繁的)
+    sector_concept_cats: dict[str, dict[str, int]] = {}
+    sector_map = _load_tushare_sector_map()
+    for concept, sector in sector_map.items():
+        wiki_cat = result.get(concept)
+        if wiki_cat:
+            sector_concept_cats.setdefault(sector, {})
+            sector_concept_cats[sector][wiki_cat] = sector_concept_cats[sector].get(wiki_cat, 0) + 1
+    for sector, cat_counts in sector_concept_cats.items():
+        if sector in allowed:
+            continue
+        best_cat = max(cat_counts, key=lambda k: cat_counts[k])  # type: ignore[arg-type]
+        result[sector] = best_cat
+
+    # 硬编码补丁: tushare sector 名 ≠ wiki category 的例外
+    # (concept_map.tushare 中部分概念映射了, 但 sector 本身无明确映射)
+    _SECTOR_OVERRIDES: dict[str, str] = {
+        "数字经济": "AI算力",
+    }
+    for sector, wiki_cat in _SECTOR_OVERRIDES.items():
+        if sector not in allowed and wiki_cat in allowed:
+            result[sector] = wiki_cat
+
+    _TUSHARE_SECTOR_TO_WIKI_CATEGORY = result
+    return result
+
+
+def _tushare_sector_to_wiki_category(sector: str) -> str:
+    """Translate a tushare sector name to a wiki compiled category.
+
+    Fallthrough strategy (precedence order):
+      1. If sector is already a valid domain category, return as-is.
+      2. Look up from the tushare→wiki mapping built from concept_map.tushare.
+      3. Return original sector — the caller's allow-list gate handles rejection.
+    """
+    allowed = set(get_classification_rules().domain_categories("finance"))
+    if sector in allowed:
+        return sector
+    mapping = _load_tushare_sector_to_wiki_category()
+    return mapping.get(sector, sector)
 
 
 def _load_tushare_sector_map() -> dict[str, str]:
@@ -117,7 +194,9 @@ def _tushare_concept_text_match(title: str, body: str) -> tuple[str, str] | None
     for name in long_concepts:
         if name.lower() in haystack:
             sector = concept_to_sector[name]
-            return (str(sector), name)
+            # 板块→wiki category 翻译 (与 _tushare_concept_route 一致)
+            wiki_category = _tushare_sector_to_wiki_category(str(sector))
+            return (wiki_category, name)
     return None
 
 
@@ -167,7 +246,21 @@ def _tushare_concept_route(
             subcategory = cn
             break
 
-    return (best_sector, subcategory) if subcategory else None
+    if not subcategory:
+        return None
+
+    # 板块→wiki category 翻译 (2026-07-07): tushare sector 名不一定等于
+    # wiki domain_categories 分类名。例如 tushare 的"数字经济"应映射到
+    # wiki 的"AI算力"分类。不翻译的话 _assert_category_allowed 会拒掉
+    # 不在 allow-list 的 sector 名。
+    wiki_category = _tushare_sector_to_wiki_category(best_sector)
+    if wiki_category != best_sector:
+        print(
+            f"[_tushare_concept_route] sector={best_sector!r} → "
+            f"wiki_category={wiki_category!r}",
+            file=sys.stderr,
+        )
+    return (wiki_category, subcategory)
 
 
 FINANCE_SOURCE_CATEGORY_MAP_FALLBACK = get_classification_rules().finance_source_category_map()
