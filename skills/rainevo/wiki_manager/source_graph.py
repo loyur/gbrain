@@ -113,6 +113,7 @@ def _detect_target_kind(
     """Detect target kind and resolved category/subcategory.
 
     Returns (kind, resolved_category, subcategory, stock_code, stock_name).
+    See also _detect_all_targets() for multi-target support.
     """
     # Stock detection
     identity = _stock_identity_from_raw_path(raw_path)
@@ -150,6 +151,107 @@ def _detect_target_kind(
 
     # Fallback: use category
     return "other", category, "", "", ""
+
+
+def _detect_all_targets(
+    raw_path: Path,
+    title: str,
+    body: str,
+    fm: dict[str, Any],
+    category: str,
+    target_root: Path,
+    config: DomainConfig,
+) -> list[tuple[str, str, str, str, str]]:
+    """Detect ALL possible targets for a raw file.
+
+    Like _detect_target_kind() but returns multiple (kind, resolved_category,
+    subcategory, stock_code, stock_name) tuples for multi-target scenarios.
+
+    Detects:
+    - Stock targets from filename/MD frontmatter/body content
+    - Concept targets from body content
+    - Category-based targets (recap, policy, etc.)
+    - Fallback to the primary detected kind
+
+    Returns at least 1 tuple (the fallback).
+    """
+    targets: list[tuple[str, str, str, str, str]] = []
+
+    # ── 1. Stock targets from filename ──────────────────────────────────────
+    identity = _stock_identity_from_raw_path(raw_path)
+    if identity:
+        code, name = identity
+        targets.append(("stock", STOCK_MERGE_CATEGORY, "", code, name))
+
+    # ── 2. Stock targets from frontmatter ────────────────────────────────────
+    for key in ("stock_code", "security_code", "ticker", "code"):
+        stock_code = _normalize_stock_ref(fm.get(key))
+        if stock_code:
+            stock_name = str(fm.get("stock_name") or fm.get("security_name") or "").strip()
+            target = ("stock", STOCK_MERGE_CATEGORY, "", stock_code, stock_name or stock_code)
+            if target not in targets:
+                targets.append(target)
+            break  # only first matching key
+
+    # ── 3. Stock targets from body content ──────────────────────────────────
+    # Only when body has substantial content (>200 chars)
+    if len(body) > 200:
+        try:
+            body_identity = _stock_identity_from_raw_content(
+                raw_path, target_root=None,
+                frontmatter=fm, title=title, body=body,
+            )
+        except Exception:
+            body_identity = None
+        if body_identity:
+            sc, sn = body_identity
+            target = ("stock", STOCK_MERGE_CATEGORY, "", sc, sn or sc)
+            if target not in targets:
+                targets.append(target)
+
+    # ── 4. Concept/industry targets ─────────────────────────────────────────
+    try:
+        concept_candidate = _finance_concept_candidate(raw_path, title, body, config=config)
+    except Exception:
+        concept_candidate = None
+    if concept_candidate:
+        concept_category, concept_subcategory = concept_candidate
+        target = ("concept", concept_category, concept_subcategory, "", "")
+        if target not in targets:
+            targets.append(target)
+
+    # ── 5. Category-based targets ───────────────────────────────────────────
+    cat_lower = category.lower() if category else ""
+    if any(kw in cat_lower for kw in ("复盘", "recap")):
+        target = ("recap", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+    if any(kw in cat_lower for kw in ("政策", "policy")):
+        target = ("policy", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+    if any(kw in cat_lower for kw in ("事件", "event")):
+        target = ("event", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+    if any(kw in cat_lower for kw in ("规则", "rule")):
+        target = ("rule", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+    if any(kw in cat_lower for kw in ("方法", "method")):
+        target = ("method", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+    if any(kw in cat_lower for kw in ("宏观", "macro")):
+        target = ("macro", category, "", "", "")
+        if target not in targets:
+            targets.append(target)
+
+    # ── 6. Fallback: if nothing matched, use 'other' ─────────────────────────
+    if not targets:
+        targets.append(("other", category, "", "", ""))
+
+    return targets
 
 
 def _detect_target_path(

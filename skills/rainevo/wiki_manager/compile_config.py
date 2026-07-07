@@ -122,6 +122,10 @@ class CompileConfig:
     # Quality gate mode: shadow (log only), soft (warn but write), hard (block + repair)
     quality_gate_mode: str = "hard"
 
+    # Multi-target compile: 1 raw → N wiki targets (stock + concept + sector + policy)
+    # Default False (shadow). Enable via env WIKI_COMPILE_MULTI_TARGET=1 or config.
+    multi_target_enabled: bool = False
+
     def __post_init__(self) -> None:
         int_constraints = {
             "workers": self.workers,

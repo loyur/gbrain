@@ -695,6 +695,69 @@ def _process_raw_file(
         resolved_category = _resolve_category(config, raw_path, source_root, title, fm, body, category)
         subcategory = _infer_subcategory(raw_path, resolved_category, title, body) if config.domain == "finance" else None
 
+        # ── Multi-target detection (shadow mode: default off) ─────────────────
+        # When enabled, attempt to identify multiple compile targets for a single raw.
+        # If multi-target mode detects >1 targets, we bypass the single-target path.
+        # multi_target_enabled defaults to False — existing behavior unchanged.
+        multi_target_enabled = getattr(config, "multi_target_enabled", False) or os.environ.get("WIKI_COMPILE_MULTI_TARGET") == "1"
+        if multi_target_enabled and config and config.domain == "finance" and body and fm:
+            from .multi_target import (
+                resolve_multi_targets,
+                compile_to_target,
+                check_compile_idempotent,
+                record_compile_idempotent,
+                load_idempotency,
+                save_idempotency,
+            )
+            idempotency = load_idempotency()
+            targets = resolve_multi_targets(raw_path, body, fm, config, target_root)
+            if len(targets) > 1:
+                print(
+                    f"[compile] MULTI-TARGET: {_wiki_relative(raw_path)} "
+                    f"detected {len(targets)} targets: "
+                    f"{', '.join(f'{t.kind}:{t.target_path}' for t in targets)}",
+                    flush=True,
+                )
+                results = []
+                for target in targets:
+                    if check_compile_idempotent(raw_path, target, idempotency):
+                        print(
+                            f"[compile] MULTI-TARGET SKIP (idempotent): "
+                            f"{target.target_path}",
+                            flush=True,
+                        )
+                        results.append({
+                            "raw": _wiki_relative(raw_path),
+                            "target": target.target_path,
+                            "kind": target.kind,
+                            "skipped": True,
+                            "skip_reason": "idempotent",
+                        })
+                        continue
+                    result = compile_to_target(
+                        raw_path, body, target, config, target_root, dry_run=dry_run,
+                    )
+                    if not dry_run:
+                        record_compile_idempotent(raw_path, target, idempotency)
+                        # idempotency is auto-saved inside record_compile_idempotent
+                    results.append(result)
+                    print(
+                        f"[compile] MULTI-TARGET COMPILED: {result.get('target', target.target_path)} "
+                        f"kind={target.kind} "
+                        f"{'ok' if 'error' not in result else result.get('error', '')}",
+                        flush=True,
+                    )
+                return {"multi_target": True, "targets": results}
+            # Fall through to existing single-target logic if 0 or 1 target
+            if len(targets) == 1:
+                print(
+                    f"[compile] MULTI-TARGET: {_wiki_relative(raw_path)} "
+                    f"only 1 target ({targets[0].kind}:{targets[0].target_path}), "
+                    f"falling through to single-target path",
+                    flush=True,
+                )
+        # ── End Multi-target ───────────────────────────────────────────────────
+
         # ── LLM Route (shadow mode + enabled mode) ─────────────────────────
         llm_route_result: dict[str, Any] | None = None
         shadow_mismatch: dict[str, Any] | None = None

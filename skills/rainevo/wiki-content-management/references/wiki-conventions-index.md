@@ -220,20 +220,52 @@ xueqiu/            → 个股分析
 
 **核心原则：一条 raw 信息可能同时编译到多个 wiki 目标**，不是一对一映射。
 
-典型场景：
+典型场景（设计原则摘要，完整方案见下方链接）：
 | raw 内容类型 | 编译目标 1 | 编译目标 2 | 说明 |
 |---|---|---|---|
-| 券商看好高测股份的碳化硅业务 | `finance/个股分析/688556.SH-高测股份.md` | `finance/概念指数/AI算力/碳化硅.md` | 既进个股 wiki，也进概念指数 wiki |
-| 九丰能源商业航天特气新订单 | `finance/个股分析/605090.SH-九丰能源.md` | `finance/概念指数/高端制造/商业航天.md` | 个股+行业双线 |
+| 券商看好高测股份的碳化硅业务 | `finance/个股分析/688556.SH-高测股份.md` | `finance/AI算力/碳化硅.md` | 既进个股 wiki，也进概念 wiki |
+| 九丰能源商业航天特气新订单 | `finance/个股分析/605090.SH-九丰能源.md` | `finance/高端制造/商业航天.md` | 个股+行业双线 |
 | 某个消费医药板块政策利好 | `finance/消费医药/医药政策.md` | `finance/政策/产业政策.md` | 行业+政策双线 |
 
-当前编译管线（`daily_info_compile.py`）假设一对一映射，需要改造为：
-1. **解析 raw 内容**时识别出它关联的多个实体（个股代码、概念板块、行业分类）
-2. **逐目标编译融合**：对每个命中目标执行"读→融合→写回"
-3. **保证幂等**：同一 raw 多次编译不重复追加
-4. **铁律仍然适用**：每个目标的写回前都要经过 LLM 分析
+📐 **实施架构方案**（2026-07-07 朱雀产出）：`~/.hermes/plans/multi-target-compile-architecture.md`
 
-> ⚠️ 6.4 条是设计原则的存档，具体实现尚待派工朱雀研究方案。
+**方案概要**（路线 A — 三阶段 LLM 驱动）：
+1. **阶段1 — 实体识别**：1× LLM 调用分析 raw 全文，输出最多 5 个实体（stock/concept/sector/policy）
+2. **阶段2 — 派发去重**：查幂等表（`content_hash` + `target_path`），过滤已编译的目标
+3. **阶段3 — 逐目标编译**：对每个目标独立执行"读→融合→写回"（复用现有编译核心）
+
+**关键约束**（方案中确立）：
+- 新增 `multi_target.py` 模块 + `prompts/stages/multi_target_route.md` prompt
+- 修改 `batch.py`/`compiler.py` 的 `_process_raw_file()` 在现有路由前插入多目标分支
+- 默认 `multi_target_enabled=False`，先 shadow 模式收集 3-5 天数据验证准确率
+- 幂等跟踪使用独立 `state/compile_idempotency.json`（不侵入现有 compiled frontmatter）
+- max_targets=3，confidence gate，allow-list 验证
+- 增量成本约 +11 元/天（日均 ~100 条触发多目标）
+
+> 方案已完成架构设计，待主公决策后派青龙/白虎执行。
+
+### 6.5 质量门禁：评分前置（2026-07-07）
+
+**核心原则：不是所有 raw 信息都值得多目标编译。** 先评分再决策：
+
+| 质量等级 | 判断依据 | 编译方式 |
+|---|---|---|
+| **高价值** | 有明确个股代码+概念关联+机构背书/数据支撑 | LLM 实体识别→N 目标编译融合 |
+| **中等** | 主题明确但无直接个股关联 | 按原有单目标编译（不走多目标） |
+| **低质量/快讯** | 情绪/传闻/泛泛资讯/无具体信息量 | 直接机械追加或跳过 |
+
+**评分维度**（嵌入 `resolve_multi_targets()` 入口处）：
+1. **信息密度**：是否有具体数字、代码、时间、机构名称
+2. **个股关联度**：是否提及持仓/重点跟踪个股
+3. **概念覆盖度**：是否提供了概念板块的新知识
+4. **时效价值**：是否包含新信息而非过期重复
+
+评分结果影响实体识别的 `confidence` threshold：
+- 高价值 → threshold=0.5（宽松，更多目标）
+- 中等 → threshold=0.7（仅明显目标）
+- 低质量 → 不走多目标路径（直接 fallback 到单目标编译）
+
+> 评分是效率优化，不是安全门禁。单目标编译不受影响。
 
 ---
 
@@ -303,6 +335,7 @@ python3 -m skills.rainevo.wiki_manager.scripts compile daily --date $(date +%Y-%
 | 自愈脚本 | `scripts/cron/wiki_self_heal.py` |
 | 命名规则详情 | `references/wiki-filename-conventions-v3.md` |
 | 编译管线架构 | `wiki-content-management/SKILL.md` |
+| 多目标编译架构方案 | `~/.hermes/plans/multi-target-compile-architecture.md` |
 | 内容入库流程 | `content-to-wiki/SKILL.md` |
 | 分类映射配置 | `config/wiki_classification.yaml` |
 | 每日信息汇总编译 | `wiki_manager/daily_info_compile.py` |

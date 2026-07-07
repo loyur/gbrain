@@ -219,6 +219,8 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 - **2026-06-12 目录重组**：见 `references/wiki-directory-2026-06-12-reorg.md`。记录了系统运维转AI、QMT实盘与行业基本面研究删除重归类的明细分类映射。
 - **2026-06-12 提示词覆盖快照**：见 `references/prompt-coverage-audit.md`。全量审计 Finance 13/13、AI 36/36、Reading 6/6 已覆盖。含可复用审计命令。
 - **概念题材 Wiki 页**：见 `references/concept-page-workflow.md`。覆盖三层 YAML 概念配置架构（concept_wikis / concept_map / tushare）、三条概念路由路径（stock→tushare、正文匹配、关键词兜底）、自动建壳模式（batch.py `_ensure_concept_skeleton_page` + stock_merge.py `_append_stock_concept_targets` 写阶段创建 skeleton），以及 concept_wikis 批量迁移方法。
+- **多目标编译架构（1 raw → N wiki 目标）**：见 `references/multi-target-compile-architecture.md`。三阶段 LLM 驱动（实体识别 → 逐目标独立编译 → 幂等写入）。默认关闭（env `WIKI_COMPILE_MULTI_TARGET=1` 或 config 开启）。改 4 文件 + 新增 `multi_target.py` + 1 prompt。修改编译逻辑前必读。
+- **Tushare 概念路由 sector→wiki category 翻译层**：见 `references/tushare-concept-routing-debug.md`。当出现 `compiled 目录 [XXX] 不在 finance 域 allow-list` 错误时排查用。覆盖根因分析（tushare sector 名 ≠ wiki category）、修复方案（`_tushare_sector_to_wiki_category()` 翻译层）、排查命令和涉及代码点。
 - **2026-06-14 模板提取工作流**（新增）：见 `references/template-extraction-workflow.md`。以"事实标准" .md 文件为输入，提取 frontmatter/章节骨架/标注约定，写入 category overlay。含 finance 每日信息汇总实战案例 + 历史合规审计方法。
 
 ## Quick Status Check — 编译流水线健康速查
