@@ -100,6 +100,49 @@ Tested on M4 Max / 64GB / Metal 4, model freshly pulled (Q4_K_M, 18GB):
 3. Set `think:false` (`/api/chat`) or `reasoning_effort:"none"` (`/v1/chat/completions`) to disable thinking.
 4. Compare against the remote `glm-5-turbo→glm-5.2→deepseek` chain — remote is faster to first token and produces cleaner structured output for this task class.
 
+### Local model evaluation checklist (for Wiki/compile suitability)
+
+When pulling a new local model to evaluate for Wiki compilation or any structured-output task, run this diagnostic sequence:
+
+**Step 1 — Memory footprint check (before any inference):**
+```bash
+ollama ps   # check SIZE and PROCESSOR columns
+```
+- If SIZE >> model file size (e.g., 18GB model showing 70GB) → KV cache blowup from large `num_ctx`.
+- If PROCESSOR shows any CPU% (e.g., `23%/77% CPU/GPU`) → model is partially offloaded to CPU, throughput will collapse 20-50×.
+- Fix: set `options.num_ctx` to ≤32768 in the API call, or `PARAMETER num_ctx` in Modelfile.
+
+**Step 2 — Speed test with controlled context:**
+```python
+payload = {
+    "model": "qwen3:30b-a3b",
+    "messages": [{"role": "user", "content": "测试"}],
+    "stream": False,
+    "options": {"num_ctx": 4096, "num_predict": 100}
+}
+# Use /api/chat (not /v1/chat/completions) to get eval_count and eval_duration
+```
+- Target: ≥30 tok/s for MoE, ≥10 tok/s for dense on M4 Max.
+- `eval_duration` (ns) / `eval_count` = true generation speed excluding load time.
+
+**Step 3 — Content-vs-eval_count diagnostic (thinking model detection):**
+- If `eval_count` > 0 but `message.content` is empty or starts with "首先用户要求…" / self-talk → the model is a thinking model outputting reasoning into content, or thinking tokens are consumed but not returned.
+- Confirm: add `"think": false` to `/api/chat` payload or `"reasoning_effort": "none"` to `/v1`.
+- If content is STILL empty or self-talk after disabling thinking → it's a **base model** (not Instruct), which won't follow formatting instructions. No config fix; need Instruct weights.
+
+**Step 4 — Instruction-following quality check:**
+- Use a real compile prompt with explicit output format ("输出：## 主题 + 要点列表").
+- If the model produces 500+ tokens of deliberation ("主题可以是…我决定…") without reaching the formatted answer → instruction-following failure. This is a weight-level issue, not fixable via prompting.
+
+**Decision matrix:**
+
+| Speed OK? | Content OK? | Instruction-following OK? | Verdict |
+|---|---|---|---|
+| ✅ | ✅ | ✅ | Deploy as local compile tier |
+| ✅ | ✅ | ❌ | Base model — need Instruct variant |
+| ✅ | ❌ | — | Thinking model — disable thinking or use Instruct |
+| ❌ | — | — | Context/memory issue — reduce num_ctx or use smaller quant |
+
 ### Context-length trap — general rule
 
 **Any Qwen3 MoE model pulled from Ollama defaults to 256K context.** On 64GB unified memory this creates ~52GB of KV cache, forcing CPU offload and collapsing throughput by 20-50×. Always set `num_ctx` explicitly:
