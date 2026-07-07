@@ -234,7 +234,11 @@ fxbaogao paragraph <reportId> --keyword "<股票全名>" --json 2>/dev/null
 
 使用 `mcp_rainevo_put_page` 保存每篇研报的 raw 内容：
 
-**slug 格式**：`macraw/finance/report-{stock_short}-{date}`
+**保存方式**：用 `write_file` 直接写入物理路径，**不要用 `mcp_rainevo_put_page`**。
+
+gbrain 的 `put_page` 工作目录根是 `macwiki/`，slug 以 `macraw/` 开头会让文件错误落到 `macwiki/macraw/` 而不是真正的 `macraw/`。
+
+**物理路径**：`~/.hermes/skills/rainevo/memory/macraw/finance/macro-research/report-{stock_short}-{date}.md`
 
 **frontmatter 模板**：
 ```yaml
@@ -252,8 +256,6 @@ title: <标题>
 **内容要求**：
 - 写入标题 + summary 摘要内容（**不是全文**，paragraph summary 已足够）
 - 可附加关键数据点（财务数据、订单量、盈利预测等）
-
-> ⚠️ 注意 gbrain 路径嵌套：slug 以 `macraw/` 开头时，文件系统落在 `macwiki/macraw/...`。这是已知行为，不影响 DB 侧的可检索性。
 
 #### Step 4: 读取现有个股 wiki 页面
 
