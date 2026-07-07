@@ -66,14 +66,13 @@ def main():
         for n in [1, 2, 4]:
             if fwd_map[d][n]:
                 needed.add(fwd_map[d][n])
-    needed_str = "','".join(needed)
 
-    cur.execute(f"""
+    cur.execute("""
         SELECT ts_code, trade_date, close
         FROM stock_daily
-        WHERE trade_date IN ('{needed_str}')
+        WHERE trade_date = ANY(%s)
           AND close IS NOT NULL AND close > 0
-    """)
+    """, (sorted(needed),))
     close_lookup = {(r[0], r[1]): to_float(r[2]) for r in cur.fetchall()}
 
     # ---- Step 3: Get scores & pair with forward returns ----
@@ -81,15 +80,16 @@ def main():
     if not eval_dates:
         raise RuntimeError("No evaluation dates with forward horizon")
 
-    # ⚠️ PITFALL: stock_score uses date type, stock_daily uses string
-    eval_fmt = "','".join(d[:4] + '-' + d[4:6] + '-' + d[6:] for d in eval_dates)
-    cur.execute(f"""
+    # stock_score.trade_date 是 date 类型，stock_daily.trade_date 是 string 类型
+    # 这里直接传 date 对象，走原生类型比较（命中索引），无需 to_char 绕路
+    eval_date_objs = [date(int(d[:4]), int(d[4:6]), int(d[6:])) for d in eval_dates]
+    cur.execute("""
         SELECT ts_code, trade_date,
                total_score, tech_score, fund_score, data_score
         FROM stock_score
-        WHERE to_char(trade_date, 'YYYY-MM-DD') IN ('{eval_fmt}')
+        WHERE trade_date = ANY(%s)
           AND total_score IS NOT NULL
-    """)
+    """, (eval_date_objs,))
     score_rows = cur.fetchall()
 
     records = []
