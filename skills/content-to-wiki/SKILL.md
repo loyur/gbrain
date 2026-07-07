@@ -253,13 +253,25 @@ Step 3 判定 macraw 目录（daily-info vs concept-stock）
 - 示例：`macraw/danmu-tmt-daily-2026-06-30`
 - 用内容类型的英文/pinyin 缩写作为标识，保持可读性
 
-**优先方法 — MCP put_page：**
+**优先方法 — 直接文件系统写入（write_file）：**
+
+> 🔴 **不要用 `put_page(slug="macraw/...")`**。gbrain source 根是 `macwiki/`，slug 带 `macraw/` 前缀会让文件错误落到 `macwiki/macraw/...`（嵌套）。这是一个反复出现的系统性 bug（2026-07-03、2026-07-07 两次复发），完整记录见 `references/put-page-nesting-trap-shared.md`。
+
 ```
-mcp_rainevo_put_page(slug="macraw/{标识}-{date}", content="...")
+write_file(
+    path="~/.hermes/skills/rainevo/memory/macraw/finance/{子目录}/{标识}-{date}.md",
+    content="..."
+)
 ```
-> ⚠️ **gbrain 路径陷阱**：gbrain source 指向 `macwiki/`，slug `macraw/...` 会写入 `macwiki/macraw/...`（嵌套）。put_page 的 DB 记录正确但文件偏离。验证：`ls ~/.hermes/skills/rainevo/memory/macwiki/macraw/{标识}-{date}.md 2>/dev/null && echo '⚠️ 路径嵌套' || echo '✅ 不在 macwiki 内'`
->
-> 如需确保 raw 落在独立 `macraw/` 目录，改用文件系统直接写入（见注意事项 #9）。
+
+物理 macraw 根 = `~/.hermes/skills/rainevo/memory/macraw/`（与 macwiki 平级，不在 macwiki 内）。
+
+**fallback 方法 — gbrain capture CLI（当 write_file 不可用时）：**
+```bash
+# 注意：capture CLI 同样有路径陷阱，slug 不能带 macraw/ 前缀
+# 改为直接 cp 到物理路径
+cp /tmp/content_raw.md ~/.hermes/skills/rainevo/memory/macraw/finance/{子目录}/{标识}-{date}.md
+```
 
 frontmatter 格式：
 ```yaml
@@ -274,18 +286,9 @@ tags: [相关标签]
 
 **fallback 方法 — gbrain capture CLI（当 MCP 连续失败时）：**
 ```bash
-cd ~/.hermes/skills/rainevo/gbrain
-cat > /tmp/content_raw.md << 'EOF'
----
-type: raw
-date: YYYY-MM-DD
-source: 来源名称
-original_url: URL
----
-# 标题
-正文...
-EOF
-bun run src/cli.ts capture --file /tmp/content_raw.md --slug macraw/{标识}-{date}
+# 🔴 不要用 --slug macraw/...，gbrain source root 是 macwiki/，会嵌套。
+# 正确做法：cp 直接到物理路径
+cp /tmp/content_raw.md ~/.hermes/skills/rainevo/memory/macraw/{domain}/{子目录}/{标识}-{date}.md
 ```
 
 ### Step 3.5: 🔴 个股分析强制路由检测门（不可跳过）
@@ -879,6 +882,7 @@ Raw 文件天然按目录分类：
 - **Macraw 深度巡查（raw）**：详见 `references/macraw-audit-checklist.md` — raw 内容库的 7 维度审计流程，涵盖中文命名、数据污染、重复检测、frontmatter、空文件、孤立文件、session 堆积，产出 P0/P1/P2 结构化 plan
 - **Macraw 文件名约定速查**：详见 `references/macraw-filename-conventions.md` — 迁移前快照，记录 6 种文件名模式（含分布统计）、目录映射表、股票名称字母化规则、wikilink 影响评估，以及来源前缀缩写表。用于理解现有 37K 文件的数据架构和辅助迁移方案设计。**注意**：本 skill 的新入库 slug 规范一律使用英文，本文件只描述历史数据的已有状态。**手动迁移方案见 `devops/file-structure-migration` skill。**
 - **多段补丁策略**：详见 `references/patch-strategy-skill-editing.md` — 向 CJK 含中文的 SKILL.md 文件应用多个补丁时，推荐 `patch mode='replace'` 从底部向上逐段应用（V4A 多文件格式可能静默失效）。适用编辑任何 `~/.hermes/skills/*/SKILL.md`。2026-07-05 实测经验。
+- **🔴 put_page 路径嵌套陷阱（跨 skill 共享参考）**：`references/put-page-nesting-trap-shared.md` — `put_page(slug="macraw/...")` 会把文件错误写到 `macwiki/macraw/...`。反复复发的系统性 bug（2026-07-03、2026-07-07）。所有写 macraw 的 skill 必须遵守：**raw 内容用 `write_file` 直接写物理路径，不用 `put_page`**。
 
 ## 注意事项 / Pitfalls
 
