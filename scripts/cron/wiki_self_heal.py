@@ -200,6 +200,14 @@ def step_directory_heal(domain: str, report: HealReport, mode: str):
     extra = from_fs - from_index - KNOWN_LEGACY_DIRS
     missing = from_index - from_fs
 
+    # P0 非法嵌套检测：macwiki/macraw/ 或 macwiki/macwiki/（put_page slug 陷阱）
+    nesting_dir = MACWIKI / "macraw"
+    if nesting_dir.exists():
+        report.add("directory", f"[P0] 非法嵌套目录: {nesting_dir} — put_page(slug='macraw/...') 陷阱，请立即删除并迁移到 {MACWIKI.parent / 'macraw'}")
+    nesting_dir2 = MACWIKI / "macwiki"
+    if nesting_dir2.exists():
+        report.add("directory", f"[P0] 非法嵌套目录: {nesting_dir2} — slug 重复前缀，请立即删除")
+
     # 多余目录 → 仅告警不删除（安全）
     for d in sorted(extra):
         report.add("directory", f"[{domain}] 多余目录(仅告警): {d}")

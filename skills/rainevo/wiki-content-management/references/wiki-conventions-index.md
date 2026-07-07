@@ -18,6 +18,17 @@
 
 ## 二、目录结构
 
+### 2.0 物理路径常量（铁律 — 防嵌套）
+
+```
+MACWIKI_ROOT = ~/.hermes/skills/rainevo/memory/macwiki
+MACRAW_ROOT  = ~/.hermes/skills/rainevo/memory/macraw
+```
+
+两个目录**平级**，互不嵌套。所有 skill 文档写 macraw 时**必须用绝对路径** `$MACRAW_ROOT/...`，禁止用 `put_page(slug="macraw/...")`（会嵌套到 `macwiki/macraw/`）。
+
+自愈脚本 Step 1 检测 `macwiki/macraw/` 存在即告警（P0 非法嵌套）。
+
 ### 2.1 顶层 — 仅 3 个法定域
 
 ```
