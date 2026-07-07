@@ -231,6 +231,11 @@ export SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL=http://127.0.0.1:11434/v1
 export SF_CRAWLER_PREPROCESS_LLAMA_MODEL=qwen27b
 export SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX=0
 
+# Post-crawl content cleanup（3B 模型清洗，由 post-crawl-cleanup-3b-*.sh cron 触发）
+export SF_CLEANUP_3B_MODEL=qwen2.5-3b-clean
+export SF_CLEANUP_3B_BASE_URL=http://127.0.0.1:11434/v1
+export SF_CLEANUP_3B_TIMEOUT=60
+
 # 金斧头入库后自动补预处理开关（默认关闭）
 # JINFUTOU_AUTO_BACKFILL_PREPROCESS=1  入库成功后自动触发 backfill-preprocess
 # JINFUTOU_AUTO_BACKFILL_LIMIT=500      每次补跑最大条数
