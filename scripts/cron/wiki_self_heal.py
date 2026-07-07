@@ -5,18 +5,19 @@ wiki_self_heal.py — macwiki 自愈脚本（极简版 v3）
 
 09:00 / 21:00 由 cron 触发，no_agent 直跑，检查+就地修复 macwiki 问题。
 
-3 条铁律贯穿全程：
+4 条铁律贯穿全程：
   ① macraw=源文档，macwiki=人机共读  → 只修 macwiki，不动 macraw
   ② 先读再编译，不机械添加            → 每类修复前 read_text() 读原文
   ③ 不覆盖，必须编译融合              → 每文件一次读→改→写
+  ④ 最终编译必须经 LLM 分析           → 自愈脚本只做确定性修复合规检查，
+                                         内容级编译融合不在此做（由编译管线 LLM 负责）
 
-用法:
-  python3 wiki_self_heal.py --mode=full
-  python3 wiki_self_heal.py --mode=incremental
+使用:
+  python3 wiki_self_heal.py --mode=full          # 全量扫描所有文件
+  python3 wiki_self_heal.py --mode=incremental    # 仅检查当天有改动的文件
 
-注：`--mode` 当前为兼容参数（两个 wrapper 都传），full/incremental 行为一致
-（都是全量 rglob 扫描）。incremental 的"仅当日变动"语义未实现，保留参数
-只为不破坏 wrapper 调用。
+注：incremental 模式下，目录合规检查（step 1）总是全量（因为要确保目录结构正确），
+    文件级检查（step 2-4）只处理当天 mtime 变动的文件。
 """
 
 import argparse
@@ -35,7 +36,21 @@ REPORT_DIR = HERMES_HOME / "logs" / "wiki_health"
 DOMAINS = ["finance", "ai", "reading"]
 
 # 已知历史遗留目录（不告警、不删除）
-KNOWN_LEGACY_DIRS: set[str] = {"ai-computing"}
+KNOWN_LEGACY_DIRS: set[str] = {"ai-computing", "DRG"}
+
+# ── 增量模式时间戳 ─────────────────────────────────────────────────────────────────
+def _mode_file_filter(mode: str):
+    """Return filter function: full → accept all files; incremental → only today's."""
+    if mode == "full":
+        return lambda _: True
+    import datetime
+    today = datetime.date.today()
+    def _is_today(path: Path) -> bool:
+        if not path.exists():
+            return False
+        mtime = datetime.date.fromtimestamp(path.stat().st_mtime)
+        return mtime >= today
+    return _is_today
 
 # ── 文件名规则配置 ──────────────────────────────────────────────────────────────
 # 严格格式检查目录（正则匹配）
@@ -196,12 +211,14 @@ def step_directory_heal(domain: str, report: HealReport, mode: str):
         report.add("directory", f"[{domain}] 创建缺少目录: {d}")
 
 
-def step_classification_heal(domain: str, report: HealReport, mode: str):
+def step_classification_heal(domain: str, report: HealReport, mode: str, file_filter):
     """Step 2: 分类对齐（体现铁律 ②：先读再编译；③：不覆盖）"""
     root = MACWIKI / domain
     if not root.exists():
         return
     for md_file in root.rglob("*.md"):
+        if not file_filter(md_file):
+            continue
         if md_file.name in ("index.md", "log.md", "hot.md", "README.md"):
             continue
         parent_dir = md_file.parent.name
@@ -236,7 +253,7 @@ def step_classification_heal(domain: str, report: HealReport, mode: str):
                            f"category '{actual}' → '{parent_dir}'")
 
 
-def step_filename_heal(domain: str, report: HealReport, mode: str) -> None:
+def step_filename_heal(domain: str, report: HealReport, mode: str, file_filter) -> None:
     """Step 3: 文件名合规检查（只告警不改名，体现铁律②：先读再编译）
 
     三个维度：
@@ -249,6 +266,8 @@ def step_filename_heal(domain: str, report: HealReport, mode: str) -> None:
         return
 
     for md_file in root.rglob("*.md"):
+        if not file_filter(md_file):
+            continue
         stem = md_file.stem
         parent_dir = md_file.parent.name
 
@@ -308,7 +327,7 @@ def step_filename_heal(domain: str, report: HealReport, mode: str) -> None:
                    f"未知目录'{parent_dir}'，按宽松规则仅检查非法字符✅")
 
 
-def step_daily_info_heal(report: HealReport, mode: str):
+def step_daily_info_heal(report: HealReport, mode: str, file_filter):
     """Step 4: 每日信息汇总污染修复（体现铁律 ②+③）"""
     daily_dir = MACWIKI / "finance" / "每日信息汇总"
     if not daily_dir.exists():
@@ -327,6 +346,8 @@ def step_daily_info_heal(report: HealReport, mode: str):
         return
 
     for md_file in sorted(daily_dir.glob("*.md")):
+        if not file_filter(md_file):
+            continue
         if md_file.name in ("index.md", "log.md", "README.md"):
             continue
         try:
@@ -370,19 +391,19 @@ def step_daily_info_heal(report: HealReport, mode: str):
 def main():
     parser = argparse.ArgumentParser(description="macwiki 自愈脚本")
     parser.add_argument("--mode", choices=["full", "incremental"], default="full",
-                        help="full=全量扫描; incremental 当前等同 full（仅当日变动未实现），"
-                             "保留参数为兼容 wrapper 调用")
+                        help="full=全量扫描; incremental=仅检查当天有改动的文件")
     args = parser.parse_args()
 
     report = HealReport()
     mode = args.mode
+    file_filter = _mode_file_filter(mode)
 
     for domain in DOMAINS:
         step_directory_heal(domain, report, mode)
-        step_classification_heal(domain, report, mode)
-        step_filename_heal(domain, report, mode)
+        step_classification_heal(domain, report, mode, file_filter)
+        step_filename_heal(domain, report, mode, file_filter)
 
-    step_daily_info_heal(report, mode)
+    step_daily_info_heal(report, mode, file_filter)
 
     # ── 输出报告 ──────────────────────────────────────────────────────────
     summary = report.summary()

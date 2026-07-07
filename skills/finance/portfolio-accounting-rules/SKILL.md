@@ -133,9 +133,59 @@ else:
 - 操作日志必须写
 - **已知模式**（2026-07-03 高测）：今日 T+0 公式可能正确，但继承的起点成本已偏差。需回溯到第一次偏差的交易日，而不是修正今日就完事。
 
+## 修复已清仓记录的数据遗留（`status='closed'` 但 `shares>0` 的记录清零）
+
+当 `portfolio_holding` 表中存在 `status='closed'` 但 `shares` 字段仍为正值的记录时，这些记录会干扰持仓查询（通过 `shares>0` 筛选时误判为当前持仓）。
+
+### 允许直接 SQL UPDATE 的例外
+
+与「交易录入禁止手工改库」不同，**修复已清仓记录的数据残留**不属于交易操作——不修改 active 持仓、不修改现金、不影响 T+0 逻辑。因此：
+
+- ✅ **允许直接 SQL UPDATE** `SET shares=0`（不影响 `cost_price`、`status` 等其他字段）
+- ✅ 无需经过 `record_trade.py`
+- ⚠️ **必须写 `stock_operation_log` 留审计记录**（`operation_type='data_repair'`，备注描述修复内容）
+
+### 执行流程
+
+1. **先查**要修复的记录：
+   ```sql
+   SELECT id, ts_code, name, shares, cost_price, status
+   FROM public.portfolio_holding
+   WHERE ts_code = '<TS_CODE>' AND status = 'closed' AND COALESCE(shares, 0) > 0;
+   ```
+
+2. **确认**这些记录的 `status='closed'` 是预期的（已清仓），shares 为正数是历史遗留问题。
+
+3. **执行修复**（shares 清零，保留其他字段不变）：
+   ```sql
+   UPDATE public.portfolio_holding
+   SET shares = 0, update_time = NOW()
+   WHERE ts_code = '<TS_CODE>' AND id IN (<id_list>) AND status = 'closed';
+   ```
+
+4. **写操作日志留审计**：
+   ```sql
+   INSERT INTO public.stock_operation_log
+   (ts_code, operation_type, price, shares, trade_fee, trade_time, notes)
+   VALUES ('<TS_CODE>', 'data_repair', 0, 0, 0, NOW(),
+           '数据遗留修复: closed 记录 shares 清零 (ids: <id_list>)');
+   ```
+
+5. **核验无残留**：
+   ```sql
+   SELECT count(*) FROM public.portfolio_holding
+   WHERE ts_code = '<TS_CODE>' AND status = 'closed' AND COALESCE(shares, 0) > 0;
+   -- 期望: 0
+   ```
+
+### 与「禁止手工改库」Red Line 的关系
+
+详见 `supremeformless-portfolio-pool` skill 的「边界：与 Pitfall 2（禁止手工改库）的关系」表。本修复场景在此表中列为允许直接 SQL UPDATE 的特例。
+
 ## 相关参考
 
 - `supremeformless-modules-pnl` skill 的 T+0 成本公式章节（代码级实现位置与公式选择）
 - `supremeformless-portfolio-pool` skill 的 Pitfall 7（原 6-23 bug 记录）
 - `references/t0_cost_inheritance_analysis_20260703.md`（完整 7-03 追踪报告）
 - `references/t0-correction-case-2026-06-25.md`（6-25 手工修正案例）
+- `references/data-repair-closed-shares-2026-07-07.md`（7-07 已清仓记录 shares 清零实战案例）

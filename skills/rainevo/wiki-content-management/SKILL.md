@@ -463,6 +463,31 @@ Each router run creates **parallel + high tier** child processes:
 
 Plan files accumulate in `state/compile_plans/` (hundreds of KB each, 4-hour intervals). These are normal — the router uses `--resume <run-id>` to pick up where it left off.
 
+### Multi-Target Compile (2026-07-07+)
+
+**Problem**: Current pipeline is 1:1 (one raw → one compiled target). But a raw may contain info relevant to a stock wiki AND a concept wiki simultaneously.
+
+**Architecture design**: `~/.hermes/plans/multi-target-compile-architecture.md`
+
+**Approach (Route A — 3-stage LLM-driven with quality gate)**:
+0. **Quality gate**: `_quality_score(body, fm)` scores content on 4 dimensions before any LLM call.
+   - low / medium → returns empty list, caller falls through to single-target path
+   - high → proceeds to LLM entity recognition
+1. **Entity extraction**: 1× LLM call per raw, outputs up to 5 entity targets (stock/concept/sector/policy)
+2. **Dispatch + dedup**: Check idempotency table (`content_hash` + `target_path`), filter compiled targets
+3. **Per-target compile**: For each target, run independent read→analyze→merge→write (reuse existing compile core)
+
+**Quality gate scoring** (implemented in `multi_target.py:_quality_score()`):
+- **4 dimensions**: info density (max 4.0), stock association (max 3.0), concept coverage (max 2.0), timeliness/density (max 1.0)
+- **Grading**: normalized ≥0.30 → **high** (proceed to LLM entity recognition → multi-target compile), ≥0.12 → **medium** (return [], caller falls back to single-target compile via 青龙), <0.12 → **low** (return [], caller falls back to mechanical append via 白虎)
+- **路由原则**：quality gate 的 low/medium 不是"降级"而是"重新路由"。入口判出 medium 后退出多目标路径，回到原单目标编译（青龙）。不继续在 multi_target.py 内兜着。详见 `hermes-routing-brain` SKILL.md §按路由分类，中等让青龙执行。
+- **Tracked entities**: 22 portfolio/priority stocks in `_TRACKED_ENTITIES` set
+- **Concept keywords**: ~70 sector/concept/policy keywords in `_QUALITY_CONCEPT_KEYWORDS` set
+- **Threshold calibration**: tuned against real content from daily compile pipeline — flash news→low, thematic-only→medium, stock code+financial terms+tracked entity→high
+- Full scoring details in `references/multi-target-quality-gate.md`
+
+**Status**: Multi-target compile implemented (default `multi_target_enabled=False`, shadow mode). Quality gate integrated at `resolve_multi_targets()` public entry. Pending user activation.
+
 ### ⚡ Manual Compile Throughput Tuning
 
 When running a manual batch compile (not via cron router), the default `--max-jobs 6 --workers 1` processes only ~6 pages per run. For bulk operations (e.g., recompiling 400+ AI pages), increase parallelism:
@@ -647,12 +672,13 @@ macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`�
 
 仅 `.obsidian/` 配置、`note/` 和根目录 `meta` 文件入 git。
 
-## Wiki 三条核心铁律
+## Wiki 四条核心铁律
 
-> 三条铁律详见 wiki-conventions-index.md §1。以下为在本 SKILL 中的具体体现位置：
+> 四条铁律详见 wiki-conventions-index.md §1。以下为在本 SKILL 中的具体体现位置：
 > - 铁律①（macraw=源文档，macwiki=人机共读）：自愈只扫描 macwiki；巡查发现 macraw 问题→仅告警不修复
 > - 铁律②（先读再编译，不机械添加）：任何写入前先 `read_text()`/`get_page()` 读原文
 > - 铁律③（不覆盖，必须编译融合）：每文件只写一次；多个修复合并为一次写入
+> - 铁律④（最后编译必须经过 LLM 分析）：自愈脚本只做确定性修复（目录合规/分类对齐/命名检查/污染过滤），内容级修正交给 LLM 编译管线；任何 compiled 产物的写回前不做机械拼凑
 
 ---
 
@@ -680,7 +706,7 @@ macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`�
 **设计原则**：
 - 不用 agent dispatch（`hermes --profile xuanwu chat`），改为 no_agent Python 脚本 -> 确定性修复、<60 秒、免 token 开销
 - 不搞复杂 pipeline（弃用 v2 的 issue_grouper/file_reader/proposal_generator/file_merger/wiki_writer 六件套），改为 1 个脚本 4 步
-- 体现 3 条铁律：仅扫描 macwiki（铁律①）、每类修复前 `read_text()`（铁律②）、每文件只写一次（铁律③）
+- 体现 4 条铁律：仅扫描 macwiki（铁律①）、每类修复前 `read_text()`（铁律②）、每文件只写一次（铁律③）、自愈不做内容级修正交给 LLM 管线（铁律④）
 
 **历史教训**（适用旧巡检，已停止）：
 - `wiki-health-patrol`（06:30 只读巡检）**已于 2026-07-07 移除**（主公要求每天只跑 09:00/21:00 两次自愈，不需要 3 次）

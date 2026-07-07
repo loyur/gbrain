@@ -503,6 +503,20 @@ def write_quality_gate_failure(
     return path
 
 
+def _make_compile_marker(target_rel: str, raw_sources: list[str]) -> str:
+    """Build a unified compile-record marker for daily info dedup.
+
+    Normalizes raw sources into a sorted, semicolon-joined string so that
+    the same set of raw files always produces the same marker regardless of
+    order. Used by both batch.py and stock_merge.py to ensure cross-function
+    dedup works: when a raw file is first compiled individually by batch.py
+    and later merged into a stock_group by stock_merge.py, the marker format
+    is identical for the overlapping component.
+    """
+    raw_part = ";".join(sorted(raw_sources))
+    return f"<!-- finance-compiled-daily: {target_rel} <- {raw_part} -->"
+
+
 def generate_shadow_report(
     *,
     run_id: str,

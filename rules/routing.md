@@ -66,6 +66,24 @@ Red 项：SQL/迁移/回填、权限/密钥/provider、删除/清理/重启、�
 
 难度分三级（口径以 `AGENTS.md` 为准，2026-07-05 主公简化）：L1 简单 → 白虎直派；L2 中等 → 青龙直派；L3 困难 → 朱雀方案+执行。分流细则见 `skills/devops/hermes-routing-brain/SKILL.md`。白虎不是默认二次门禁。
 
+## 代码理解工具选择
+
+派工前/执行前/审查前/研究前，按以下规则选择代码理解工具，详细决策矩阵见 `skills/software-development/code-intelligence/SKILL.md`。
+
+| 场景 | 工具 | 角色 |
+|------|------|------|
+| 探索陌生代码库架构 | **codebase-memory-mcp** `get_architecture` | 大象（派工前）、朱雀（研究前） |
+| 追踪函数调用链/数据流 | **codebase-memory-mcp** `trace_path`（已索引）或 **Rainevo** `code_callers`（无索引时） | 朱雀、青龙 |
+| 快速影响预览/变化检测 | **codebase-memory-mcp** `detect_changes` | 大象（派工前）、青龙（执行前）、白虎（审查前） |
+| 审查门禁结构化审查 | **CRG**（review_gate.sh） | 白虎/青龙（commit 前） |
+| 精确符号定义读取 | **codebase-memory-mcp** `get_code_snippet` 或 **Rainevo** `code_def` | 所有角色 |
+| 图增强代码搜索 | **codebase-memory-mcp** `search_code` / `search_graph` | 所有角色 |
+| 死代码检测 | **codebase-memory-mcp** `query_graph`（Cypher） | 朱雀 |
+| 架构决策记录(ADR) | **codebase-memory-mcp** `manage_adr` | 朱雀 |
+| 跨服务 HTTP 路由分析 | **codebase-memory-mcp** `search_graph` | 朱雀 |
+
+**核心纪律**：review_gate.sh 的 CRG 审查链路不动。codebase-memory-mcp 用于审查前/后辅助，不替代 CRG 的审查结论。
+
 ## 并行派工
 
 朱雀方案中明确独立的子任务，可以用 `delegate_task` batch、Kanban 多任务或多个独立 profile 进程并行。

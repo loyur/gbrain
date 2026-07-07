@@ -219,9 +219,10 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 - **2026-06-12 目录重组**：见 `references/wiki-directory-2026-06-12-reorg.md`。记录了系统运维转AI、QMT实盘与行业基本面研究删除重归类的明细分类映射。
 - **2026-06-12 提示词覆盖快照**：见 `references/prompt-coverage-audit.md`。全量审计 Finance 13/13、AI 36/36、Reading 6/6 已覆盖。含可复用审计命令。
 - **概念题材 Wiki 页**：见 `references/concept-page-workflow.md`。覆盖三层 YAML 概念配置架构（concept_wikis / concept_map / tushare）、三条概念路由路径（stock→tushare、正文匹配、关键词兜底）、自动建壳模式（batch.py `_ensure_concept_skeleton_page` + stock_merge.py `_append_stock_concept_targets` 写阶段创建 skeleton），以及 concept_wikis 批量迁移方法。
-- **多目标编译架构（1 raw → N wiki 目标）**：见 `references/multi-target-compile-architecture.md`。三阶段 LLM 驱动（实体识别 → 逐目标独立编译 → 幂等写入）。默认关闭（env `WIKI_COMPILE_MULTI_TARGET=1` 或 config 开启）。改 4 文件 + 新增 `multi_target.py` + 1 prompt。修改编译逻辑前必读。
+- **多目标编译架构（1 raw → N wiki 目标）**：见 `references/multi-target-compile-architecture.md`。三阶段 LLM 驱动（实体识别 → 逐目标独立编译 → 幂等写入）。默认关闭（env `WIKI_COMPILE_MULTI_TARGET=1` 或 config 开启）。改 4 文件 + 新增 `multi_target.py` + 1 prompt。修改编译逻辑前必读。**质量门禁**（`multi_target.py:_quality_score()`，2026-07-07 主公要求）：`resolve_multi_targets()` 入口处评分，`high`→正常 LLM 实体识别→多目标编译；`medium`/`low`→直接 `return []` fallback 到单目标编译或机械追加。评分维度：信息密度（数字/代码/机构名）、个股关联度（持仓跟踪）、概念覆盖度、时效价值。设计原则：不是所有 raw 都值得多目标 LLM 调用——低质量信息直接编译，高质量才走 LLM。
 - **Tushare 概念路由 sector→wiki category 翻译层**：见 `references/tushare-concept-routing-debug.md`。当出现 `compiled 目录 [XXX] 不在 finance 域 allow-list` 错误时排查用。覆盖根因分析（tushare sector 名 ≠ wiki category）、修复方案（`_tushare_sector_to_wiki_category()` 翻译层）、排查命令和涉及代码点。
 - **2026-06-14 模板提取工作流**（新增）：见 `references/template-extraction-workflow.md`。以"事实标准" .md 文件为输入，提取 frontmatter/章节骨架/标注约定，写入 category overlay。含 finance 每日信息汇总实战案例 + 历史合规审计方法。
+- **跨文件实体列表架构**：见 `references/entity-list-architecture.md`。记录 `_TRACKED_ENTITIES`/`_QUALITY_CONCEPT_KEYWORDS`/`_AMBIGUOUS_STOCK_NAMES`/`_GENERIC_WORDS` 及 YAML 概念映射的用途边界和重叠分析。结论：各列表用途独立、无实质重叠、不应合并。附通用合并评估 5 问 8 项检查清单。
 
 ## Quick Status Check — 编译流水线健康速查
 
@@ -1144,6 +1145,18 @@ grep -h "target_path" <散目录>/.*.manifest.json
 
 详见 `references/pipeline-architecture.md`（含完整流水线示意和各组件定位）。
 
+### ⚠️ Pitfall — Stale prefix strip in `source_graph.py` produces false orphan positives
+
+**Phenomenon**: `source_graph.py`'s orphan-compiled detection reports many false positives — paths like `finance/compiled/daily/2026-01-15.md` are flagged as orphans even though they exist in the compile target map.
+
+**Root cause** (fixed 2026-07-07): `source_graph.py:430-432` had an obsolete `normalized.startswith("finance/compiled/")` prefix strip. When the compile pipeline changed its directory structure so that `target_paths` no longer carried the `finance/compiled/` prefix, stripping it from `normalized` made every path fail the `normalized not in target_paths` check.
+
+**Prevention**: When restructuring compiled directories or the compilation dependency graph, check `source_graph.py` for any hardcoded path-prefix strip logic:
+```bash
+grep -n 'normalized\|startswith.*compiled' source_graph.py
+```
+The normalization in the orphan-detection loop should be a simple alias (`normalized = rel`) unless there's an explicit, documented reason for prefix manipulation. If the `target_map` keys have changed format (e.g. dropped a prefix), the strip must be deleted, not updated to a new prefix.
+
 ## Compilation Crash Troubleshooting
 
 ### Symptom: "索引更新崩溃" / hot.md 写入失败
@@ -1553,3 +1566,34 @@ For the full schema, edge-case handling, robust consumer template, and 2026-06-1
 5. **If changing the producer**, grep all consumers first: `grep -rl 'item.get\|json.load\|json.loads' ~/.hermes/scripts/ ~/.hermes/skills/*/scripts/ | xargs grep -l 'wiki_manager'` to find every script reading this contract — update them in the same commit
 
 **Cross-reference**: The reference copy at `skills/software-development/hermes-config-mgmt/scripts/wiki_review_notify.sh` (3-line raw-JSON echo) is **not** the cron entry — the cron entry is the formatted 49-line version at `scripts/wiki_review_notify.sh`. If you change the contract, update the reference copy too (or remove it to prevent confusion).
+
+## Compile Marker Dedup — 跨文件统一去重模式
+
+**`batch.py`** 和 **`stock_merge.py`** 的 `_append_finance_daily_compile_record` 过去各自生成不同格式的 HTML comment marker，导致 `每日信息汇总/{day}.md` 中同 raw 源的记录重复追加。
+
+**修复**：抽取 `_make_compile_marker(target_rel, raw_sources)` 到 `_shared.py`，用 `sorted()` 归一化 raw 源列表，保证同一 raw 集合始终产生相同 marker。
+
+详见 `references/compile-marker-dedup.md`（含问题描述、修复方案、验证代码、适用场景）。
+
+### ⚠️ Pitfall — Wrapper 函数的 monkey-patch 是死代码（2026-07-07 审查修复）
+
+**现象**：`compiler.py` 有 3 个包装器函数（`_process_raw_file`、`_process_raw_batch`、`_process_stock_raw_group`），每个函数体只有 1 行 monkey-patch + 1 行委托调用。看似无害，实际上 monkey-patch 完全不生效。
+
+**根因**：
+```python
+def _process_raw_file(...):
+    _batch_module.call_with_fallback = _call_with_configured_llm  # ← 死代码！
+    return _batch_process_raw_file(...)
+```
+`batch` 模块内部用的是 `from .llm_adapter import call_with_fallback`（直接 import 绑定）。`_batch_module.call_with_fallback = X` 赋值的是 `batch` 模块的属性，但 `_batch_process_raw_file` 引用的是 `llm_adapter` 模块的原始绑定，两者是不同的命名空间。所以这行赋值**静默不生效**。
+
+**修复（2026-07-07）**：删除 3 个包装器（-87 行），调用点直接调 `_batch_process_raw_file` / `_batch_process_raw_batch` / `_stock_process_stock_raw_group`，补上原本由包装器提供的 keyword-only 参数。
+
+**教训**：Python 模块属性赋值（`module.attr = value`）不会影响该模块内部已经 `from x import attr` 绑定的本地名。如果代码看似在 monkey-patch 模块属性但不生效，检查目标函数是否用了 `from import` 形式。
+
+**排查命令**：
+```bash
+# 查找模块属性赋值 + 同模块内 from import 的冲突
+grep -n '_batch_module\.\|_stock_merge_module\.' compiler.py
+grep -n 'from \.batch import\|from \.stock_merge import' compiler.py batch.py
+```

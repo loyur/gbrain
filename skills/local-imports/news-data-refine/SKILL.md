@@ -44,42 +44,120 @@ triggers:
 
 ## 路由规则 (`route_category()`)
 
-路由决策基于 source + llm_preprocess.category，顺序:
-1. **ROUTING_MATRIX** — 精确匹配 (source_set, category_set, subdir)
-2. **source 关键词 fallback** — zsxq/eastmoney/xueqiu → 固定目录
-3. **jiuyan/韭研公社** — 根据 llm_preprocess.category 精确匹配已有目录，否则→其他新闻
-4. **jinfutou/金斧头** — 全部→其他新闻
-5. **默认** → 其他新闻
+路由决策基于 source + llm_preprocess.category，4 步优先级链:
 
-### ⚠️ CRITICAL PITFALL: 路由到不存在的目录
+```
+Step 1: FALLBACK_SUBDIRS          — source 关键词匹配 (retail/emotion → retail-sentiment)
+Step 2: ROUTING_MATRIX            — 精确 (source_set, category_set) → subdir 映射
+Step 3: 遗留来源硬编码            — jinfutou→其他新闻, 发现报告变体→宏观研究
+Step 4: DEFAULT_FALLBACK_SUBDIR   — "其他新闻"（非 "每日信息汇总"）
+```
 
-`write_macraw_file()` 有 `subdir_path.mkdir(parents=True, exist_ok=True)`，会**自动创建不存在的目录**。添加新路由规则前必须验证目标目录已存在于 `macraw/finance/daily-info/` 下。
+ROUTING_MATRIX 匹配逻辑（2026-07-07 v2 扩展）:
+- `cat_set = set()` 表示「匹配任何 category」，作为该 source 的兜底
+- `cat_set != set()` 时只匹配**精确** category 值（不是前缀/包含）
+- 同一 source 的精确匹配行排前，兜底行（`set()`）排后
 
-## ⚠️ CRITICAL PITFALL: 默认 fallback 污染每日信息汇总（2026-07-02 事故）
+### ROUTING_MATRIX（25 条规则，2026-07-07 扩展）
 
-`DEFAULT_FALLBACK_SUBDIR = "每日信息汇总"`，任何不匹配 ROUTING_MATRIX 的 source 都会 fallthrough 到 `每日信息汇总` 子目录。后果：
+| Source | Category 匹配 | 路由到 daily-info/ |
+|---|---|---|
+| zsxq/知识星球 | AI算力/AI板块/算力/芯片/半导体/GPU/光模块/光通信/CPO/HBM/AI服务器 | ai-computing/ |
+| zsxq/知识星球 | 宏观研究/宏观经济/市场热点/行业资讯/政策宏观/金融/政策/经济/市场 | 宏观研究/ |
+| zsxq/知识星球 | 个股分析/股票分析/个股/股票 | 个股分析/ |
+| zsxq/知识星球 | 散户情绪/情绪/散户 | retail-sentiment/ |
+| zsxq/知识星球 | 新能源/光伏/锂电/储能/风电/电动车/电池 | new-energy/ |
+| zsxq/知识星球 | 消费医药/消费/医药/白酒/食品/CRO/创新药 | consumer-healthcare/ |
+| zsxq/知识星球 | 高端制造/机器人/军工/航天/低空经济/自动化 | market-hotspots/ |
+| zsxq/知识星球 | 周期行业/化工/有色/钢铁/煤炭/石油/材料/期货 | cyclical-industries/ |
+| zsxq/知识星球 | 金融地产/银行/券商/保险/地产 | market-hotspots/ |
+| zsxq/知识星球 | 方法论/投资体系/框架/策略 | methodology/ |
+| zsxq/知识星球 | 交易规则/交易制度/QMT/实盘 | trading-rules/ |
+| zsxq/知识星球 | **（任意空/其他）** | 每日信息汇总/ |
+| xueqiu/雪球 | 宏观研究/宏观经济/市场热点/行业资讯/政策宏观/金融/市场 | 宏观研究/ |
+| xueqiu/雪球 | 散户情绪/情绪/散户/股民 | retail-sentiment/ |
+| xueqiu/雪球 | **（默认）** | 个股分析/ |
+| eastmoney_news/东方财富 | AI算力/AI板块/算力/芯片/半导体 | ai-computing/ |
+| eastmoney_news/东方财富 | 个股分析/个股/股票 | 个股分析/ |
+| eastmoney_news/东方财富 | 新能源/光伏/锂电/储能/风电/电动车 | new-energy/ |
+| eastmoney_news/东方财富 | 消费医药/消费/医药 | consumer-healthcare/ |
+| eastmoney_news/东方财富 | 高端制造/机器人/军工 | market-hotspots/ |
+| eastmoney_news/东方财富 | 周期行业/化工/有色/钢铁 | cyclical-industries/ |
+| eastmoney_news/东方财富 | 散户情绪/情绪/散户 | retail-sentiment/ |
+| eastmoney_news/东方财富 | **（默认）** | 宏观研究/ |
+| 发现报告/fxbaogao | **（全部）** | 宏观研究/ |
+| 韭研公社/jiuyan | **（全部）** | 个股分析/ |
 
-1. 单篇研报/非汇总内容被写入 `macraw/finance/daily-info/每日信息汇总/`
-2. wiki_manager 编译时将其当作每日信息汇总的一部分，**覆盖当日编译位**
-3. 每日信息汇总 cron 的 finality_scan + deepseek_audit 全部失败（格式不合规）
+**macraw/finance/ 目录 vs daily-info/ 子目录的区别**:
+- macraw/finance/ 顶层是历史遗留（en/cn 混用）：ai-computing/ consumer-healthcare/ cyclical-industries/ macro-analysis/ market-hotspots/ methodology/ new-energy/ policy/ retail-sentiment/ stock/ stock-analysis/ trading-rules/ xueqiu/ zsxq/
+- Phase 2 (2026-07-06) 后所有新写入走 **macraw/finance/daily-info/{subdir}/**
+- subdir 使用原本的**英文目录名**以保持目录名一致性（ai-computing/ consumer-healthcare/ 等）
+- 注意：目录 `market-hotspots/` 并非 `高端制造` 或 `金融地产`，而是作为无对应纯净目录时的**聚合兜底**
 
-**教训**：
-- 每新增一个爬虫 source，必须同步在 `route_category()` 或 `ROUTING_MATRIX` 中添加路由规则
-- `DEFAULT_FALLBACK_SUBDIR` 不应直接指向 `每日信息汇总`（风险面太大），理想目标是 `其他新闻` 或 `宏观研究`
-- 验证方式：`grep -c "每日信息汇总" skills/rainevo/scripts/postcrawl_refine.py` 检查 fallback 指向
+### ⚠️ 路径陷阱：runtime 自动创建不存在的目录
 
-### 已修复的路由条目（2026-07-02 commit 92d64265）
+`write_macraw_file()` 有 `subdir_path.mkdir(parents=True, exist_ok=True)`，会**自动创建不存在的目录**。添加新路由规则前必须验证目标目录已存在于 `macraw/finance/daily-info/` 下，否则可能产生野目录。
 
-- `ROUTING_MATRIX` 新增 `({"发现报告"}, set(), "宏观研究")` — fxbaogao 研报精确路由
-- `route_category()` 末尾新增 guard clause：`"发现报告" in source → "宏观研究"`（双保险）
-- 验证：`dry-run` 确认所有 `发现报告(X)` 变体路由到 `宏观研究`
+验证当前 daily-info 子目录：
+```bash
+ls -d ~/.hermes/skills/rainevo/memory/macraw/finance/daily-info/*/
+```
 
-**已有目录列表**（2026-06-26 验证）:
-AI板块, AI算力, QMT实盘, archive, auto_investing_learning, finance, learnings, procedures, stock, 个股分析, 交易规则, 其他新闻, 半导体板块, 参考杂项, 宏观分析, 宏观研究, 市场热点, 投资复盘, 散户情绪, 新能源, 新能源板块, 方法论, 材料, 消费医药, 知识星球, 研报政策, 系统运维, 群围观记录, 行业研究, 雪球
+### ✅ 已修复：默认 fallback 不再污染每日信息汇总（2026-07-07）
 
-**已删除的硬编码路由**（历史原因不应重复添加）:
-- `({"jiuyan"}, set(), "韭研公社")` — 改为 category 匹配路由
-- `({"jinfutou_zsxq"}, set(), "金斧头")` — 改为→其他新闻
+`DEFAULT_FALLBACK_SUBDIR` 已从 `"每日信息汇总"` **改为 `"其他新闻"`**，避免未知来源内容误入每日信息汇总的编译位置。
+
+**修复内容**：
+- `DEFAULT_FALLBACK_SUBDIR = "其他新闻"` — 兜底不再指向每日信息汇总
+- jinfutou/金斧头 → 其他新闻（原→每日信息汇总）
+- jiuyan/韭研公社 → 个股分析（原→category 匹配或每日信息汇总）
+
+**验证方式**（2026-07-07 实测 500 条）：
+```bash
+cd ~/.hermes && python3 -c "
+from skills.rainevo.scripts.postcrawl_refine import route_category, ROUTING_MATRIX, DEFAULT_FALLBACK_SUBDIR
+# 检查默认值
+print('DEFAULT:', DEFAULT_FALLBACK_SUBDIR)
+# 测试路由
+for src, cat, exp in [('zsxq', '宏观研究', '宏观研究'), ('zsxq','AI算力','ai-computing'),
+                       ('zsxq','','每日信息汇总'), ('jinfutou','','其他新闻'),
+                       ('unknown','','其他新闻')]:
+    r = route_category(src, cat)
+    ok = '✅' if r == exp else '❌'
+    print(f'{ok} src={src} cat={cat} → {r} (exp {exp})')
+"
+```
+
+### 已修复的路由条目历史
+
+| 日期 | 修复 | commit |
+|---|---|---|
+| 2026-07-02 | 发现报告精确路由 | 92d64265 |
+| 2026-07-07 | ROUTING_MATRIX 扩展 6→25, DEFAULT_FALLBACK→其他新闻 | 本次 |
+
+## ROUTING_MATRIX 扩展规程
+
+当新增爬虫 source 或需要调整路由时：
+
+1. **确认目标目录存在**：`ls -d ~/.hermes/skills/rainevo/memory/macraw/finance/daily-info/*/`
+2. **确定 category_set**：检查 news_data 中该 source 的 llm_preprocess.category 值分布
+   ```sql
+   SELECT llm_preprocess->>'category', COUNT(*)
+   FROM news_data WHERE source = '你的source' AND extended_fields::jsonb ? 'llm_preprocess'
+   GROUP BY 1 ORDER BY 2 DESC;
+   ```
+3. **添加条目**：精确匹配行在前，兜底行（`set()`）在后，插入到对应 source 分组区
+4. **验证**：运行单元测试模式检查路由结果
+   ```bash
+   cd ~/.hermes && python3 -c "
+   from skills.rainevo.scripts.postcrawl_refine import route_category
+   tests = [('你的source', '你的category', '预期dir')]
+   for src, cat, exp in tests:
+       r = route_category(src, cat)
+       assert r == exp, f'{src}/{cat} → {r} != {exp}'
+   print('ALL OK')
+   "
+   ```
 
 ## 模型选型
 
@@ -451,6 +529,21 @@ find skills/rainevo/memory/macraw/finance/daily-info/ -type f -name "*.md" -newe
 - 启动后周期性 poll 检查进度：`process(action='log', session_id='<id>') | tail -10`
 - 如果被 kill, **不需要修正 marker**——已有文件被新 run 发现即为 duplicate_skipped，等价于已处理
 
+### 11. review_gate.sh 是 shell 脚本，不是 Python
+
+**错误操作**：
+```bash
+python3 scripts/review_gate.sh
+# 报 SyntaxError: invalid syntax
+```
+
+**正确操作**：
+```bash
+bash scripts/review_gate.sh --path skills/rainevo/scripts/postcrawl_refine.py
+```
+
+`review_gate.sh` 是 bash shell 脚本，不是 Python 脚本。Hermes 的 review_gate 文件是 `.sh` 后缀，必须用 bash 运行。
+
 ## 验证 SQL
 
 ```sql
@@ -479,5 +572,6 @@ SELECT source, COUNT(*) FROM news_data WHERE id > 某值 GROUP BY source ORDER B
 |---|---|
 | LLM provider 空 content 根因诊断（DeepSeek/讯飞/GLM thinking 问题） | `references/llm-provider-thinking-empty-content-2026-06-27.md` |
 | 2026-06-26 多模型无声失效 + 并发手动进程事故 | `references/multi-model-silent-failure-2026-06-26.md` |
+| 2026-07-07 ROUTING_MATRIX 扩展详情（25 条规则、目录映射 gotcha） | `references/routing-expansion-2026-07-07.md` |
 | 路由规则演化历史 | `references/routing-model-history.md` |
 | 编译管道写入模式审计（覆盖 vs 追加排查，2026-07-02） | `references/compile-pipeline-write-mode-2026-07-02.md` |

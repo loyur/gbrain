@@ -183,6 +183,189 @@ fxbaogao 爬虫写入 `news_data` 后，经 `postcrawl_refine.py` 的 `route_cat
 
 如需查询 fxbaogao 最近 N 天的入库量/日均，参见 `references/ingestion-stats-check.md`。
 
+## 个股研报手动入库 → wiki 编译工作流
+
+### 何时使用
+
+用户要求下载/获取特定持仓个股的研报，并编译到对应个股 wiki 页面。典型触发：「下载 XX 的研报」「获取持仓股票研报」「把研报合并到 wiki」。
+
+### 与爬虫管线的区别
+
+| 维度 | 爬虫管线 | 本工作流 |
+|------|---------|---------|
+| 触发方式 | cron 定时（crawl-02-morning 08:00） | 用户直接指令 |
+| 目标 | 全市场批量捕捞 → `news_data` 表 | 特定个股深度 → macraw raw + wiki compiled |
+| 报告选取 | 按时间/关键词全量召回 | 人工精选 2-3 篇最新深度研报 |
+| 输出 | `news_data` DB 表 + refine 到宏观研究 | macraw raw（type:raw, source:fxbaogao）+ 个股 wiki 追加 |
+| 适用场景 | 每日批量更新 | 持仓复盘、调仓前调研、周报手工补充 |
+
+### 工作流（8 步标准化）
+
+#### Step 1: 搜索研报
+
+对每只个股执行 fxbaogao search，使用 `--time last6mon` 覆盖足够时间范围：
+
+```bash
+source ~/.hermes/.env
+fxbaogao search "<股票全名>" --time last6mon --json 2>/dev/null
+```
+
+**解析返回 JSON**，筛选标准：
+- 去除财报类基础文件（年报/季报/ESG 报告/招股说明书）
+- 优先选券商深度研报（东吴、华泰、国金、长江等）而非发现报告自动摘要
+- topic 类研报（行业深度提及个股）也可选，但必须能提取与个股直接相关的信息
+- 每只股票选取 **2-3 篇最新**（按 pubTimeStr 降序）
+
+#### Step 2: 获取 paragraph summary
+
+对每篇选中的报告获取结构化摘要：
+
+```bash
+fxbaogao paragraph <reportId> --keyword "<股票全名>" --json 2>/dev/null
+```
+
+**解析与清理**：
+- 从返回 JSON 的 `data.summary` 字段提取摘要 markdown
+- 同步检查 `data.paragraphs` 获取关键段落
+- Strip `<em>` HTML 标签（summary 中可能包含）
+- 注意限速：批量调取时间隔 ≥ 1.5s（参见上文的限速说明）
+
+#### Step 3: 保存 raw 到 macraw
+
+使用 `mcp_rainevo_put_page` 保存每篇研报的 raw 内容：
+
+**slug 格式**：`macraw/finance/report-{stock_short}-{date}`
+
+**frontmatter 模板**：
+```yaml
+---
+type: raw
+source: fxbaogao
+stock: <股票全名>
+report_id: <reportId>
+date: YYYY-MM-DD
+org: <机构名称>
+title: <标题>
+---
+```
+
+**内容要求**：
+- 写入标题 + summary 摘要内容（**不是全文**，paragraph summary 已足够）
+- 可附加关键数据点（财务数据、订单量、盈利预测等）
+
+> ⚠️ 注意 gbrain 路径嵌套：slug 以 `macraw/` 开头时，文件系统落在 `macwiki/macraw/...`。这是已知行为，不影响 DB 侧的可检索性。
+
+#### Step 4: 读取现有个股 wiki 页面
+
+```python
+mcp_rainevo_get_page(slug="finance/个股分析/{code}.{EXCHANGE}-{name}")
+```
+
+**代码标准化**：统一为大写 `{6位数字}.{EXCHANGE}` 格式（`688556.SH`、`300840.SZ`、`605090.SH`）
+
+**处理逻辑**：
+- ✅ **页面存在** → 解析 frontmatter + 正文章节骨架 → 继续 Step 5
+- ❌ **页面不存在（page_not_found）** → 按 Step 5 的新建模板创建全量 wiki 页面
+- 用 fuzzy 匹配（`fuzzy: true`）兜底大小写/连字符差异
+
+#### Step 5: 编译融合（追加或新建）
+
+**场景 A — 页面已存在（追加）**：
+
+1. 解析现有 frontmatter，保留 `created`、`stock_code`、`stock_name`、`tags` 等字段
+2. 找到「最新研报动态」或「最新动态」章节末尾（如不存在则新建该章节）
+3. 追加新研报摘要片段：
+
+```markdown
+### {date} {机构}：{标题}
+
+{2-4 句精炼摘要}
+
+**关键数据点**：
+- ...
+- ...
+
+> 来源：[[macraw/finance/report-{...}|原始研报]]
+```
+
+4. 更新 frontmatter 的 `updated` 字段为当天日期 `YYYY-MM-DD`
+5. 整体写回（合并后的完整内容）
+
+**追加位置优先级**：
+- 如果 wiki 有「六、最新研报动态」或类似结构化章节 → 追加到该章节末尾
+- 如果没有 → 在「五、现在值得关注吗」（或最后一个正文章节）之后新建「最新研报动态」章节
+- 如果某篇研报的信息与现有某个「增长点」直接相关 → 可以考虑同时更新该增长点子节的内容（追加新数据点而非替换）
+
+**防止覆盖**：`put_page` 是覆盖操作，**必须先 get_page 读取，再追加到末尾合并写入**。直接 put 会导致旧内容全部丢失。
+
+**场景 B — 页面不存在（新建）**：
+
+参考 `content-to-wiki` skill 的「个股 wiki 新建模板」创建完整页面：
+- 至少包含：公司概况、财务数据、增长点、风险、附录
+- frontmatter 包含 `stock_code`、`stock_name`、`domain: finance`、`updated` + `created` 均为当天
+
+#### Step 6: 验证
+
+对每只个股确认：
+
+```python
+mcp_rainevo_get_page(slug="finance/个股分析/{code}.{EXCHANGE}-{name}")
+```
+
+**验证清单**：
+- ✅ 新追加片段在页面 compiled_truth 中可见
+- ✅ 原有内容未被覆盖
+- ✅ frontmatter `updated` 字段已更新
+- ✅ raw 页面可读（每个 report-{stock}-{date} slug）
+
+#### Step 7: 批量化建议
+
+当处理多只股票（≥3）时：
+- **Step 1-2 并行**：同时搜索所有个股的研报（每只股票一个 shell 调用，不互相依赖）
+- **Step 3 并行**：同时保存所有 raw 页面
+- **Step 4-6 可串行或限制并行**（每只个股独立，但注意 MCP 写入频率避免触发熔断）
+- 用 `todo` 管理进度（设置任务项 → 逐项标记完成）
+
+#### Step 8: 更新信息来源锚点
+
+在 wiki 的「信息来源」章节末尾追加新研报的引用，保持锚点编号递增：
+
+```markdown
+- [S{N}] 研报 — {机构}：{标题}（{date}）
+```
+
+如果 wiki 没有「信息来源」章节，在末尾新建。这确保后续编译时可追溯来源。
+
+### 报告选取建议
+
+| 报告类型 | 优先级 | 说明 |
+|---------|--------|------|
+| 券商深度点评（东吴/华泰/国金/长江） | ⭐⭐⭐ | 有盈利预测、目标价、核心逻辑，信噪比最高 |
+| 发现报告机构调研纪要 | ⭐⭐ | 含管理层沟通细节，但无买方观点和盈利预测 |
+| 行业深度提及个股 | ⭐ | 行业大报告里如果有该个股的独立分析段落也可选 |
+| 基础财报（年报/季报） | ❌ 跳过 | 不属研报，无分析观点 |
+| 招股说明书/ESG报告 | ❌ 跳过 | 非分析类文档 |
+
+### 与 content-to-wiki 的分工界限
+
+| 维度 | fxbaogao-research（本工作流） | content-to-wiki |
+|------|------------------------------|-----------------|
+| 内容源 | fxbaogao CLI 搜索的券商研报 | 外部网页/微信文章/公众号/市场日报 |
+| raw slug 前缀 | `macraw/finance/report-*` | `macraw/wx-*` / `macraw/web-*` / `macraw/danmu-*` |
+| 编译器 | 手动执行（当前会话） | cron + 按需派工 |
+| 编译粒度 | 2-3 篇精选研报 → 个股 wiki 追加 | 全量 raw → compiled 编译 |
+
+> 如果内容源是 fxbaogao，优先用本 skill。如果是从外部网页/微信获取的研报或调研纪要，走 `content-to-wiki` 的 Step 4-stock。
+
+### Pitfalls
+
+1. **跳过基础财报**：search 结果中夹杂大量季度/年度报告，这些不是研报，手动选取时必须过滤
+2. **获取 summary 后验证摘要质量**：部分 paragraph 返回的 summary 很短（仅 1-2 段），不如预期，此时可考虑再 search 同行其他报告替代
+3. **限速**：多只股票的多篇研报同时调 paragraph 时，间隔 ≥ 1500ms，否则触发 300013
+4. **防止 wiki 覆盖**：`put_page` 是覆盖操作，必须先 `get_page` 读取合并，不可直接 put 新内容
+5. **大小写一致性**：个股代码后缀必须大写（`.SH`/`.SZ`），slug 中的代码也一样，否则 fuzzy 匹配可能失败
+6. **新建页面深度**：首次创建的个股 wiki 不应只有研报摘要，至少需包含核心业务、财务、增长点、风险等基础章节。完整度参考已存在的个股 wiki（如高测股份）的结构
+
 ## 陷阱
 
 - **paragraph 的 keyword 不能传空字符串**——会触发 300011 auth 错误，与 key 无关
@@ -190,3 +373,4 @@ fxbaogao 爬虫写入 `news_data` 后，经 `postcrawl_refine.py` 的 `route_cat
 - **reportId 是浮点数**——JSON 输出中是科学计数法，做文件名时需格式化为整数（如 `int(float(id))`）
 - **不要用 sudo 安装到 /usr/local/bin**——macOS Hermesterminal 不支持 sudo，安装到 `~/.local/bin/`
 - **preprocess guard**：`_save_report()` 依赖 `SF_CRAWLER_PREPROCESS_ENABLED` 环境变量控制是否调 `preprocess_news_item`。cron 设 =0 时跳过。代码侧已加显式 `if _PREPROCESS_ENABLED:` guard（commit `57dd47a8`）。如果被调函数内部行为变了，代码侧 guard 兜底——**双重保险模式**值得其他爬虫参考。
+- **手动入库时跳过 news_data**：个股研报走 macraw+macwiki 路线，**不走** `news-data-ingest` 的 DB 入库。勿混淆两条路径。

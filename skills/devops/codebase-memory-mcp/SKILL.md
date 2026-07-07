@@ -34,10 +34,20 @@ tags:
 | 角色 | profile | codebase-memory MCP | 需配置 |
 |------|---------|-------------------|--------|
 | 大象 | default | ✅ 已配 | 无需 |
-| 青龙 | qinglong | ✅ 已配（2026-06-27） | ✅ 执行前代码理解 |
-| 朱雀 | zhuque | ✅ 已配（2026-06-27） | ✅ 研究前代码理解 |
-| 玄武 | xuanwu | ❌ 未配 | 暂不配（Phase 5 评估） |
+| 青龙 | qinglong | ❌ 未配（需 Step 2 配置） | ✅ 执行前代码理解 |
+| 朱雀 | zhuque | ❌ 未配（需 Step 2 配置） | ✅ 研究前代码理解 |
+| 玄武 | xuanwu | ❌ 未配 | 暂不配（按需） |
 | 白虎 | baihu | ✅ 已配 | ✅ 已固化（含交叉验证流程） |
+
+### 全链路接入方案
+
+完整方案见 `references/hermes-integration-deliverable-2026-07-07.md`（2026-07-07 大象研究产出），以及 `references/hermes-full-link-integration-plan.md`（2026-06-27 朱雀研究产出）。
+
+**2026-07-07 验证结论**：
+- ✅ `~/.hermes` 索引成功（73,567 节点 / 146,534 边，~2-5s 完成）
+- ✅ 所有 MCP 工具可用（search_graph, trace_path, get_architecture, query_graph, get_code_snippet, search_code...）
+- ✅ 查询亚毫秒级，0 token 消耗
+- ✅ 待 rule 层融入（3 文件 + 2 profile 配置）完成即可投入日常使用
 
 ### 配置命令（青龙/朱雀）
 

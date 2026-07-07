@@ -49,5 +49,7 @@
 | review/commit/结晶 | `rules/gates.md` |
 | 查询定时任务先用 `scripts/hermes_cron_lookup.py` | 查 cron 定义/状态/运行记录 |
 | 系统/模块鸟瞰、派工前模块入口 | `README.md`、`rules/hermes_layout_policy.md` |
+| 代码理解工具选择 | `skills/software-development/code-intelligence/SKILL.md` |
+| CodeBase Memory MCP 用法 | `skills/devops/codebase-memory-mcp/SKILL.md` |
 | 长期铁律 | `rules/memory.md` |
 | 目录布局 | `rules/hermes_layout_policy.md` |

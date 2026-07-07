@@ -27,6 +27,7 @@
 可做：
 
 - 直接处理中等执行任务。
+- **执行前可用 codebase-memory-mcp `trace_path`/`detect_changes` 精确查调用链和影响范围，减少 LLM 幻觉。**
 
 - SQL、迁移、权限/密钥/provider、删除/清理、重启、对外发送、实盘、高后果 cron 等动作，只在朱雀方案给出风险边界和回滚路径后执行。
 
@@ -43,7 +44,7 @@
 可做：
 
 - 对复杂/新类型/跨模块/高后果任务出方案。
-- **执行** L3 困难任务（包括研究、方案、技术取舍、代码修改、配置变更、数据操作等），不再需要经青龙中转。
+- **执行** L3 困难任务（包括研究、方案、技术取舍、代码修改、配置变更、数据操作等），不再需要经青龙中转。**执行前/研究前可用 codebase-memory-mcp `trace_path`/`get_architecture`/`search_code` 快速理解代码结构，替代手动读文件。**
 - 对同一执行角色同一任务连续失败 2 次的情况做复盘并重出方案。
 - 标注执行角色、改动范围、风险边界、回滚路径、验证设计和可并行子任务。
 - **审查**：对 review gate findings、bug、风险、脏改动做审查排查；输出 blocker、证据、影响范围和处置路径。
@@ -85,6 +86,7 @@
 可做：
 
 - **L1 执行**：明确的单文件/少量文件代码、脚本、文档或配置小修；使用 `scripts/smallcode_local_exec.py --tier simple|simple-code|medium` 生成受限 diff（`medium` 只是工具内部档位，不等于 Hermes "中等任务"）；输出 changed_files、diff 摘要、fresh verification、review gate 结果和 commit hash 或未提交原因。
+- **审查前可用 codebase-memory-mcp `detect_changes` 做快速影响预览，审查后可与 CRG 结果交叉验证。**
 
 禁止：
 

@@ -2019,7 +2019,7 @@ def fetch_new_jiuyan(
     limit_clause = "" if limit is None else "LIMIT %s"
     with psycopg.connect(get_db_url(), row_factory=dict_row) as conn:
         with conn.cursor() as cur:
-            params: list = ["韭研公社", use_pub_date_window, created_since_date, use_pub_date_window]
+            params: list = ["韭研公社", created_since_date, created_since_date]
             if limit is not None:
                 params.append(limit)
             cur.execute(
@@ -2028,18 +2028,9 @@ def fetch_new_jiuyan(
                  FROM news_data
                  WHERE source = %s
                    AND COALESCE(extended_fields->>'forwarded_to_huben', 'false') <> 'true'
-                   AND (
-                       CASE WHEN %s
-                            THEN COALESCE(pub_date, created_at)
-                            ELSE created_at
-                       END
-                   ) >= COALESCE(%s::date, CURRENT_DATE)
-                 ORDER BY (
-                       CASE WHEN %s
-                            THEN COALESCE(pub_date, created_at)
-                            ELSE created_at
-                       END
-                   ) DESC
+                   AND created_at >= COALESCE(%s::date, CURRENT_DATE)
+                   AND (pub_date >= COALESCE(%s::date, CURRENT_DATE) OR pub_date IS NULL)
+                 ORDER BY COALESCE(pub_date, created_at) DESC
                  {limit_clause}
                 """,
                 tuple(params),
@@ -2071,7 +2062,7 @@ def fetch_new_zsxq_forwards(
     limit_clause = "" if limit is None else "LIMIT %s"
     with psycopg.connect(get_db_url(), row_factory=dict_row) as conn:
         with conn.cursor() as cur:
-            params: list = [names, use_pub_date_window, created_since_date, use_pub_date_window]
+            params: list = [names, created_since_date, created_since_date]
             if limit is not None:
                 params.append(limit)
             cur.execute(
@@ -2087,18 +2078,9 @@ def fetch_new_zsxq_forwards(
                    AND group_name = ANY(%s)
                    AND COALESCE(extended_fields->>'forwarded_to_huben', 'false') <> 'true'
                    AND COALESCE(extended_fields->>'forward_skip_reason', '') = ''
-                   AND (
-                       CASE WHEN %s
-                            THEN COALESCE(pub_date, created_at)
-                            ELSE created_at
-                       END
-                   ) >= COALESCE(%s::date, CURRENT_DATE)
-                 ORDER BY (
-                       CASE WHEN %s
-                            THEN COALESCE(pub_date, created_at)
-                            ELSE created_at
-                       END
-                   ) ASC, id ASC
+                   AND created_at >= COALESCE(%s::date, CURRENT_DATE)
+                   AND (pub_date >= COALESCE(%s::date, CURRENT_DATE) OR pub_date IS NULL)
+                 ORDER BY COALESCE(pub_date, created_at) ASC, id ASC
                  {limit_clause}
                 """,
                 tuple(params),

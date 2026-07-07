@@ -231,6 +231,8 @@ codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","patter
 - 超时（复杂重构或跨文件联动时，默认 1200s 可能不够，需提前申请上浮）
 - **Import 路径陷阱**：`~/.hermes/skills/` 下的 Python 代码依赖 `skills` 包路径，详见 `references/hermes-skills-import-paths.md`
 
+- 安全移除遗留代码路径：见 `references/remove-legacy-code-path.md`（保持名称为薄包装器 + 测试更新 + 自引入陷阱）
+- 内联删除委托包装器（整块删除包装器、调用点直调底层函数）：见 `references/inline-delegation-wrapper.md`（与 remove-legacy-code-path.md 互补的策略）
 - Python：遵循 PEP 8，使用 f-string，类型注解推荐
 - 数据库：模块内部可用 SQL，但对外入口必须通过 record_trade.py 等封装
 - 配置文件：YAML/JSON 格式，不得硬编码环境相关值

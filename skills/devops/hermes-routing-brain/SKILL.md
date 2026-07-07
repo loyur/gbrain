@@ -25,16 +25,20 @@ metadata:
 - **研究 brief**（派 朱雀 做根因研究 / 跨模块方案设计 / 技术取舍）→ `templates/zhuque_research_brief.md`（**2026-06-20 新增**）
 - **9 字段结构化 brief**（执行类任务，scope 清晰、路径可枚举）→ `templates/brief.md` + `scripts/render_brief.py`（**2026-06-20 新增**）
 
-派工前推荐使用 CodeBase Memory MCP 快速了解目标模块结构，降低派工失误：
+派工前推荐使用 CodeBase Memory MCP 快速了解目标模块结构，降低派工失误。
+
+> **2026-07-07 验证**：`~/.hermes` 已完成索引（73,567 节点 / 146,534 边），所有 MCP 工具查询亚毫秒级。完整方案见 `skills/devops/codebase-memory-mcp/references/hermes-integration-deliverable-2026-07-07.md`。
 
 ```bash
-# 可选：派工前代码理解（1s 内完成，不阻塞）
+# 推荐：派工前代码理解（1s 内完成，不阻塞）
 codebase-memory-mcp cli get_architecture '{"project":"Users-loyuruan-.hermes"}'
 codebase-memory-mcp cli trace_path '{"project":"Users-loyuruan-.hermes","function_name":"target_fn","depth":3}'
 codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","pattern":"search_term"}'
 ```
 
-派工前非必选步骤。仅在 brief 边界不清 / 跨模块 / 目标模块大象不熟悉时使用。
+**推荐级别**：L3 困难任务（跨模块 / 目标模块不熟悉 / brief 边界不清）**推荐使用**，非可选。L1-L2 简单任务按需使用。0 token 消耗，不增加 LLM 成本。
+
+工具选择决策矩阵见 `skills/software-development/code-intelligence/SKILL.md`。
 
 派工命令固定模式（避免 auto-evolution skill Pitfall 6-19 反复踩）：
 
@@ -427,6 +431,22 @@ sweep 报告"最优点"是单点，但实战应区分：
 L1 简单：白虎直派；Wiki 类派玄武。
 L2 中等：青龙直派执行，**不派朱雀**（青龙默认模型即可）。
 L3 困难：先派朱雀方案+执行（朱雀按需改文件、跑脚本、提交），朱雀方案默认按 `rules/routing.md` 直接落地（主公 2026-06-15 选 A，例外：方案歧义 / 元规则变更 / 与已 commit 规则冲突）；按 `rules/gates.md` 收口。
+
+### ⚠️ 主公纠正：按路由分类，中等让青龙执行（2026-07-07）
+
+**现象**：在实现 quality gate 时，medium（主题明确但无个股关联）和 high（高价值多目标）被放进同一个 LLM 路径处理。主公纠正：**"你应该按路由分类，如果中等难度就让青龙执行就行"**。
+
+**规则**：
+
+- **入口决定执行角色**：quality gate 不是"降级"或"弱化"，而是**重新路由**——low→白虎机械追加，medium→青龙单目标编译，high→朱雀/青龙多目标 LLM 编译。三者是完全不同的执行路径，不是同一道流程的不同参数。
+- **不要因为"已经进了某个模块"就把多种分类用一个角色处理** — 入口判出 medium 后，应退出多目标路径，回到原单目标编译（青龙）。不继续在 multi_target.py 内兜着。
+- **路由分类决定执行角色，不是难度级别决定方案复杂度** — 判出"中等"意味着"青龙做这个就够了"，不需要朱雀出方案再给青龙执行。
+
+**反例信号**：
+
+- 一个功能的三种分类（high/medium/low）用了同一个 LLM 调用模式
+- medium 被当作"high 的弱版本"（应路由给青龙走单目标，不是放到多目标路径里降权重）
+- 只在"是否启动"上做二元分类，没有按执行角色分流
 
 ### 朱雀介入门槛（主公 2026-06-15 + 2026-06-16 四级路由）
 
