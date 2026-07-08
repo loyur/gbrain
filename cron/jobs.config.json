@@ -2438,7 +2438,37 @@
       "deliver": "origin",
       "enabled_toolsets": null,
       "workdir": null
+    },
+    {
+      "id": "concept-research-sweep-daily-0720",
+      "name": "概念研报日扫-随机3概念",
+      "description": "每日随机抽3个同花顺概念指数，fxbaogao搜研报入macraw/concept-stock并编译进macwiki",
+      "enabled": true,
+      "agentId": "baihu",
+      "schedule": {
+        "kind": "cron",
+        "expr": "20 7 * * *",
+        "tz": "Asia/Shanghai"
+      },
+      "sessionTarget": "isolated",
+      "wakeMode": "now",
+      "no_agent": true,
+      "script": "scripts/cron/no_agent/concept-research-sweep-daily-0720.sh",
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/concept-research-sweep-daily-0720.sh without LLM. 随机抽3个同花顺概念→fxbaogao搜研报→去重入macraw/concept-stock→编译进macwiki。",
+        "command_sha256": "46d6c954e6796a9c3722bcc1153c10c600984b3b77e8b3f683b7968000c2c2aa",
+        "timeoutSeconds": 600
+      },
+      "delivery": {
+        "mode": "errors",
+        "channel": "feishu",
+        "bestEffort": true
+      },
+      "deliver": "feishu",
+      "prompt": "no-agent script: scripts/cron/no_agent/concept-research-sweep-daily-0720.sh",
+      "fire_claim": null
     }
   ],
-  "updated_at": "2026-07-07T21:30:00+08:00"
+  "updated_at": "2026-07-08T22:03:20.366817+08:00"
 }
