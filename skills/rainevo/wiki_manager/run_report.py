@@ -30,6 +30,12 @@ class RunReport:
     compiled_files: list[str]
     failed_files: list[dict[str, Any]]
 
+    # Peak-hour behavior (e.g. "deferred" when compile was skipped during peak window).
+    # Empty string means normal (non-peak) run. Lets run reports self-explain why
+    # skipped_count == total_sources instead of looking like a stall.
+    # Placed last (has default) to satisfy dataclass field ordering.
+    peak: str = ""
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -60,6 +66,7 @@ class RunReport:
             compiled_count=int(payload.get("compiled_count") or 0),
             failed_count=int(payload.get("failed_count") or 0),
             skipped_count=int(payload.get("skipped_count") or 0),
+            peak=str(payload.get("peak") or ""),
             fallback_summary=_dict(payload.get("fallback_summary")),
             quality_summary=_dict(payload.get("quality_summary")),
             compiled_files=_str_list(payload.get("compiled_files")),

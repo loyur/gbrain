@@ -714,6 +714,7 @@ def _attach_run_report(
         compiled_count=int(result.get("compiled_count") or 0),
         failed_count=int(result.get("failed_count") or 0),
         skipped_count=max(0, skipped_count),
+        peak=str(result.get("peak") or ""),
         fallback_summary=fallback_summary,
         quality_summary=build_quality_summary(compiled_items),
         compiled_files=_compiled_files(compiled_items),
