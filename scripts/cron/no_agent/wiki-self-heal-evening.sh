@@ -34,7 +34,15 @@ elapsed=$((SECONDS - start))
 if [ "$rc" -eq 0 ]; then
   # success: stdout 留空, scheduler 按"无输出"规则静默; 本地日志 $run_log 完整保留
   :
+elif [ "$rc" -eq 1 ]; then
+  # #4: 轻度通知（有修复但无 error），输出修复简报
+  echo "job_id=$JOB_ID status=fixed exit_code=$rc elapsed=${elapsed}s log=$run_log"
+  tail -20 "$run_log"
 else
   echo "job_id=$JOB_ID status=failed exit_code=$rc elapsed=${elapsed}s log=$run_log"
 fi
+
+# #14: 日志轮转 — 删除超过 7 天的 wiki-self-heal 日志
+find "$LOG_DIR" -name "wiki-self-heal-*.log" -mtime +7 -delete 2>/dev/null || true
+
 exit "$rc"
