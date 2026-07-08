@@ -252,12 +252,16 @@ def build_raw_md(
     para_preview = "\n\n".join(p["content"] for p in para_list[:8])  # 最多预览 8 段
 
     # frontmatter（对齐 finance_industry_sweep 的字段集）
+    # category 留空：concept_name 是概念名（如"安防"）不是板块名（如"高端制造"），
+    # 填概念名会导致 _finance_normalize_category 返回空 → 落 __pending__。
+    # 留空让 _finance_concept_candidate 从正文自动识别概念+板块，路由到正确概念页。
+    # concept 字段保留概念名做溯源。
     fm = [
         "---",
         f'title: "概念研报 — {concept_name} — {org} {pub_date}"',
         'type: "concept_research"',
         'domain: "finance"',
-        f'category: "{yaml_escape(concept_name)}"',
+        'category: ""',
         f'concept: "{yaml_escape(concept_name)}"',
         f'keyword: "{yaml_escape(concept_name)}"',
         f'crawl_window: "concept-sweep-daily"',
