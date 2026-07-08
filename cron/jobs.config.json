@@ -2457,7 +2457,7 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/concept-research-sweep-daily-0720.sh without LLM. 随机抽3个同花顺概念→fxbaogao搜研报→去重入macraw/concept-stock→编译进macwiki。",
-        "command_sha256": "46d6c954e6796a9c3722bcc1153c10c600984b3b77e8b3f683b7968000c2c2aa",
+        "command_sha256": "6f6df65556ef62f9c76a1c55e5a537b8041e53b1f19bf969746b76a7640037fe",
         "timeoutSeconds": 600
       },
       "delivery": {

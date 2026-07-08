@@ -3,7 +3,7 @@ set -euo pipefail
 
 # concept-research-sweep-daily-0720 — 每日随机 3 概念研报扫描
 # 流程：concept_research_sweep.py（搜研报→去重→入 macraw/concept-stock）
-#       → wiki_pipeline.sh finance（编译进 macwiki）
+#       → 编译交由既有 Wiki 增量路由编译窗口 cron（13:20/21:20）自动收编
 # 成功静默（无 stdout），失败输出 【ERROR】到 stdout（cron 推飞书）
 
 JOB_ID='concept-research-sweep-daily-0720'
@@ -59,24 +59,15 @@ if [ "$sweep_rc" -ne 0 ]; then
   exit 0
 fi
 
-# ── Stage 2: 编译进 macwiki（wiki_pipeline.sh finance）──
-# 编译失败不阻断研报落盘（已落盘的下次编译会补上），仅记日志
-WIKI_PIPE="${HERMES_HOME}/skills/rainevo/cron/wiki_pipeline.sh"
-if [ -x "$WIKI_PIPE" ]; then
-  bash "$WIKI_PIPE" finance >>"${HERMES_HOME}/logs/cron/concept_research_sweep_wiki.log" 2>&1
-  wiki_rc=$?
-else
-  # 回退：直接调 wiki_manager compile
-  /Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python -m \
-    skills.rainevo.wiki_manager compile --domain finance \
-    >>"${HERMES_HOME}/logs/cron/concept_research_sweep_wiki.log" 2>&1
-  wiki_rc=$?
-fi
-
-if [ "$wiki_rc" -ne 0 ]; then
-  # 编译失败仅警告（研报已落盘），不作为任务失败
-  echo "[WARN] concept-research-sweep Stage2 (wiki compile) rc=$wiki_rc — 研报已落盘，编译下次补上" >&2
-fi
+# ── Stage 2: 编译交由既有 Wiki 增量路由编译窗口 cron 收编 ──
+# 不在本任务自己跑 compile：wiki_manager 全量编译会跑几千个 raw（600s timeout 跑不完），
+# 且与既有编译 cron（01:20/05:20/13:20/21:20/22:20 的 compile route --domains all）撞车抢锁。
+# concept-stock 在 wiki_classification.yaml 的 macraw_compile_route 里注册为 concept-or-stock，
+# 既有增量编译窗口会自动 rglob 扫到并编译进 macwiki/finance/{概念板块}/{概念名}.md。
+# 本任务只负责把 raw 落盘 + 记确认日志。
+WIKI_LOG="${HERMES_HOME}/logs/cron/concept_research_sweep_wiki.log"
+RAW_COUNT=$(ls "${HERMES_HOME}/skills/rainevo/memory/macraw/finance/concept-stock/"*.md 2>/dev/null | wc -l | tr -d ' ')
+echo "[$(date -Iseconds)] concept-sweep done, concept-stock raw count=${RAW_COUNT}, awaiting 13:20/21:20 compile window" >>"$WIKI_LOG" 2>&1
 
 echo HERMES_CRON_OK concept-research-sweep-daily
 HERMES_CRON_COMMAND

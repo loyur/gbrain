@@ -53,11 +53,51 @@ SEEN_RETENTION_DAYS = 90
 
 # ── 工具函数 ──────────────────────────────────────────────────────────────
 _EM_RE = re.compile(r"</?em>")
+# fxbaogao summary 常以 ```markdown ... ``` 围栏包裹，需剥离避免 Obsidian 渲染异常
+_FENCE_RE = re.compile(r"^\s*```[a-zA-Z]*\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL)
 
 
 def strip_em(text: str) -> str:
     """剥离 fxbaogao 返回里的 <em>高亮</em> 标签。"""
     return _EM_RE.sub("", text or "")
+
+
+def strip_fence(text: str) -> str:
+    """剥离 fxbaogao summary 自带的 ```markdown ... ``` 围栏。
+
+    summary 常以 ```markdown 开头、``` 结尾，直接嵌进 raw md 会导致
+    Obsidian 渲染异常、wiki_manager 编译层 LLM 被代码块干扰。
+    仅剥离最外层围栏，保留内部内容。
+    """
+    if not text:
+        return text
+    m = _FENCE_RE.match(text)
+    return m.group(1).strip() if m else text
+
+
+def clean_pubtime(raw: str) -> str:
+    """清洗 fxbaogao pubTimeStr 脏值（如 '2026/05/25/' → '2026-05-25'）。
+
+    fxbaogao 返回的日期常带尾斜杠或非标准格式，统一归一为 YYYY-MM-DD。
+    无法解析时原样返回（宁留脏值不留空）。
+    """
+    if not raw:
+        return ""
+    # 取前10字符尝试解析（YYYY/MM/DD 或 YYYY-MM-DD）
+    s = raw.strip().rstrip("/")
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(s[:10], fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return raw.strip().rstrip("/")
+
+
+def yaml_escape(value: str) -> str:
+    """yaml 双引号字符串转义：值里的 " 和 \\ 需转义，保证 frontmatter 可解析。"""
+    if value is None:
+        return ""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"')
 
 
 def normalize_report_id(raw) -> int | None:
@@ -71,12 +111,14 @@ def normalize_report_id(raw) -> int | None:
 def run_fxbaogao(args: list[str]) -> dict:
     """调用 fxbaogao CLI，返回解析后的 JSON dict。失败返回 {"code": -1, "msg": ...}。"""
     cmd = [FXBAOGAO_BIN] + args
+    # search 查全库较慢给 90s，paragraph 取单篇给 45s
+    timeout = 90 if args and args[0] == "search" else 45
     try:
         r = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=timeout,
             env=os.environ.copy(),
         )
     except subprocess.TimeoutExpired:
@@ -186,8 +228,8 @@ def build_raw_md(
 
     org = report.get("orgName", "")
     title = strip_em(report.get("title", ""))
-    pub_time = report.get("pubTimeStr", "")
-    pub_date = pub_time[:10] if pub_time else today
+    pub_time = clean_pubtime(report.get("pubTimeStr", ""))
+    pub_date = pub_time if pub_time else today
     industry = report.get("industryName", "")
     url = f"https://www.fxbaogao.com/detail?id={rid}"
 
@@ -215,17 +257,17 @@ def build_raw_md(
         f'title: "概念研报 — {concept_name} — {org} {pub_date}"',
         'type: "concept_research"',
         'domain: "finance"',
-        f'category: "{concept_name}"',
-        f'concept: "{concept_name}"',
-        f'keyword: "{concept_name}"',
+        f'category: "{yaml_escape(concept_name)}"',
+        f'concept: "{yaml_escape(concept_name)}"',
+        f'keyword: "{yaml_escape(concept_name)}"',
         f'crawl_window: "concept-sweep-daily"',
         f'crawled_at: "{now.strftime("%Y-%m-%d %H:%M:%S")}"',
         "sources:",
         f'  - reportId: "{rid}"',
-        f'    org: "{org}"',
-        f'    title: "{title}"',
-        f'    pubTime: "{pub_time}"',
-        f'    industryName: "{industry}"',
+        f'    org: "{yaml_escape(org)}"',
+        f'    title: "{yaml_escape(title)}"',
+        f'    pubTime: "{yaml_escape(pub_time)}"',
+        f'    industryName: "{yaml_escape(industry)}"',
         f'    url: "{url}"',
         f'confidence: "medium"',
         f'status: "seed"',
@@ -354,7 +396,7 @@ def process_concept(
         else:
             data = para_resp.get("data") or {}
 
-        summary = strip_em(data.get("summary") or "")
+        summary = strip_fence(strip_em(data.get("summary") or ""))
         paragraphs = data.get("paragraphs") or []
 
         # search 结果自带的 paragraphs 兜底（已含 <em>，会再 strip 一次）
