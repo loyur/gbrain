@@ -19,8 +19,7 @@ fix-provenance-paths.py — 批量修正 macwiki compiled 页面中的 provenanc
   finance/raw/市场热点/  → macraw/finance/market-hotspots/
   finance/raw/政策/      → macraw/finance/policy/
   finance/raw/行业研究/  → macraw/finance/research-notes/
-  finance/raw/AI算力/    → macraw/finance/ai-computing/
-  finance/raw/AI板块/    → macraw/finance/ai-computing/
+  (AI算力/AI板块 removed — ai-computing is historic, content now routes to 每日信息汇总)
   finance/raw/金融地产/  → macraw/finance/cyclical-industries/
   finance/raw/消费医药/  → macraw/finance/consumer-healthcare/
   finance/raw/新能源/    → macraw/finance/new-energy/
@@ -74,8 +73,6 @@ FINANCE_SUBDIR_MAP: dict[str, str] = {
     "市场热点": "market-hotspots",
     "政策": "policy",
     "行业研究": "research-notes",
-    "AI算力": "ai-computing",
-    "AI板块": "ai-computing",
     "金融地产": "cyclical-industries",
     "消费医药": "consumer-healthcare",
     "新能源": "new-energy",
@@ -93,7 +90,6 @@ AI_SUBDIR_MAP: dict[str, str] = {
     "AI技术与模型": "ai-tech-models",
     "AI架构研究": "ai-architecture-research",
     "AI板块": "ai-trends-info",
-    "AI算力": "ai-computing",
     "记忆系统": "memory-system",
     "系统架构": "system-architecture",
     "系统运维": "system-operations",

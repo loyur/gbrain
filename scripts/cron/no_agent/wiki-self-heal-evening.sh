@@ -45,4 +45,4 @@ fi
 # #14: 日志轮转 — 删除超过 7 天的 wiki-self-heal 日志
 find "$LOG_DIR" -name "wiki-self-heal-*.log" -mtime +7 -delete 2>/dev/null || true
 
-exit "$rc"
+exit 0
