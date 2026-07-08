@@ -1,9 +1,18 @@
 #!/bin/bash
-# rainevo_maintain.sh — merged rainevo maintenance: auto_confirm + retry_pending
-# Replaces two separate cron jobs (rainevo-auto-confirm every 2h + rainevo-retry-pending at 9,21)
-# with one job that does both in sequence.
+# rainevo_maintain.sh — lightweight maintenance: auto_confirm + retry_pending
+# Runs every 4h via cron.  Skips entirely on Sunday (rainevo-sunday handles weekly work).
+# Non-Sunday: only lightweight fusion-write ops (auto_confirm + retry_pending).
 #
-# Cron: 7 */2 * * * @ Asia/Shanghai  (every 2h, off-minute to avoid fleet spikes)
+# Light vs Heavy boundary:
+#   LIGHT (this script, every 4h, non-Sunday):
+#     - auto_confirm: validate pending fusion entries
+#     - retry_pending: retry failed fusion writes
+#   HEAVY (rainevo-sunday, Sun 22:15 + rainevo-forget-prune + dream-fallback):
+#     - cognitive profile + promote
+#     - harness evolution
+#     - forget/prune consolidation
+#     - dream cycle (sync + embed + extract + backlinks + orphans)
+#     - index rebuilds
 
 set -euo pipefail
 
@@ -21,6 +30,13 @@ mkdir -p "$LOCK_ROOT"
 # Log rotation: keep 7 days or 50MB
 find "$LOG_DIR" -name "$(basename "$LOG_FILE")" -type f -size +50M -delete 2>/dev/null || true
 find "$LOG_DIR" -name "$(basename "$LOG_FILE")" -type f -mtime +7 -delete 2>/dev/null || true
+
+# ── Sunday guard: let rainevo-sunday handle all maintenance ──
+day_of_week="$(date +%u)"  # 1=Mon .. 7=Sun
+if [ "$day_of_week" -eq 7 ]; then
+    echo "[$(date -Iseconds)] rainevo_maintain: skipping (Sunday — rainevo-sunday handles weekly maintenance)" | tee -a "$LOG_FILE"
+    exit 0
+fi
 
 if [ -e "$LOCK_PATH" ] && [ ! -d "$LOCK_PATH" ]; then
     rm -f "$LOCK_PATH"
@@ -41,8 +57,10 @@ if [ -f "$STAMP_FILE" ]; then
     fi
 fi
 
-echo "[$(date -Iseconds)] rainevo_maintain: starting" | tee -a "$LOG_FILE"
+echo "[$(date -Iseconds)] rainevo_maintain: starting (lightweight — non-Sunday)" | tee -a "$LOG_FILE"
 status=0
+
+# ── LIGHT maintenance only ──
 
 # Step 1: auto_confirm (validates pending fusion entries)
 echo "[$(date -Iseconds)] auto_confirm..." | tee -a "$LOG_FILE"

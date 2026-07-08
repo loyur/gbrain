@@ -14,7 +14,7 @@ description: 系统性审查所有 Hermes cron jobs，识别可精简任务（�
 | "检查 cron 是否有冗余/重复/废弃" | 加载本 skill |
 | 每季度/每半年主动做一次全量审查 | 按 schedule 触发 |
 
-## 方法论：五维审查框架
+## 方法论：七维审查框架
 
 ### 维度 1：已暂停/已废弃残留
 
@@ -148,6 +148,111 @@ grep 'python.*\.py' ~/.hermes/scripts/cron/no_agent/<job_script>.sh
 3. 脚本引用的路径是否失效？（`scripts/scripts/` 双重路径陷阱）
 4. 脚本是否有排他锁、PID 文件等资源冲突逻辑？
 
+### 维度 6：Token 浪费 / LLM 调用成本
+
+评估 cron 任务中不必要的 LLM 推理调用。这是 cron 审计中**最有经济价值的维度**——减少一次不必要的 LLM 调用比节省一次文件 I/O 节省数十到数百倍成本。
+
+**LLM 驱动的 cron 分类**：
+
+| 类型 | 特征 | 典型例子 |
+|------|------|----------|
+| **A-内容生成型** | 每次调用产出新内容 | 虎贲发帖每次生成新帖子内容 |
+| **B-健康检查型** | 用 LLM 判断状态是否正常 | cron-heal-watcher 每 6h 用白虎 27B 巡检 |
+| **C-提炼/分析型** | 逐条调用 LLM 做结构化提取 | 每日读书笔记、自动进化 trace |
+| **D-空跑型** | 被触发但无目标可处理 | 自动进化发现 NO_CHANGE |
+
+**诊断流程**：
+
+```bash
+# 1. 统计每个 LLM 驱动的 cron 在过去的 N 次运行的「有效产出比」
+# 虎贲示例：看各轮 forwarded 值，对比每轮是否都有 post
+ls -lt ~/.hermes/logs/cron/no_agent/huben-forward-regular_*.log | head -14 \
+  | awk '{print $NF}' | while read f; do
+    forwarded=$(grep -o '"forwarded": [0-9]*' "$f" 2>/dev/null | grep -oE '[0-9]+')
+    [ -z "$forwarded" ] && forwarded=0
+    echo "$(basename $f): forwarded=$forwarded"
+done
+
+# 2. 对 agent-driven cron（非 no_agent），检查每次运行的 token/API 开销
+grep 'total_tokens' ~/.hermes/logs/cron/<job_id>_*.log 2>/dev/null | tail -5
+
+# 3. 看是否有 cron 在做其他 cron 已覆盖的工作（双重 LLM 消耗）
+# 如 cron-heal-watcher（LLM 巡检） vs wiki_self_heal.py（确定性脚本）覆盖同一件事
+```
+
+**识别信号**：
+
+| 信号 | 含义 | 优化方向 |
+|------|------|----------|
+| 连续 ≥2 次 `forwarded=0` + `total_posts_today` 恒定 | 内容已耗尽，多发轮空 | 降低调度频率或提前退出 |
+| cron-heal-watcher 检查项与 wiki_self_heal.py 重叠 | LLM → 纯脚本可替代 | 降级为纯 Python/shell 脚本 |
+| 自动进化输出 `NO_CHANGE` 频率 >50% | 无合适目标但仍跑全流程 | 加前置检查脚本过滤 |
+| 每日读书笔记等无人消费的产出 | LLM 产出无读者 | 降频或取消 |
+| 同属评分流水线的多个 cron 独立触发 | 重复遍历同一数据集 | 合并为单一编排脚本 |
+
+**LLM 调用可降级为确定性脚本的场景**：
+
+| 当前 | 替代 | 典型 job | 节省 |
+|------|------|---------|------|
+| 白虎 27B 每 6h 做健康检查 | Python 脚本 + exit code 三级语义 | cron-heal-watcher | 4 次/天 ≈ 4000-8000 tokens |
+| 自动进化每轮全流程三段评测 | 前置 git diff/scan 脚本过滤 | 自动进化 dispatcher | 每次失败日 ≈ 5000 tokens |
+| 虎贲发帖每轮 LLM 生成内容（部分轮次） | 纯 SQL 查询+静态模板 | huben-forward-regular | 每少一轮 ≈ 2000 tokens |
+| 每日读书笔记每次 LLM 摘要 | 或改为每周 2-3 次 | 每日随机读书笔记 | 每周 ≈ 3000 tokens |
+
+**核心原则**：LLM 调用不是免费资源。每次 cron hook 时问自己：「这个任务真的需要 LLM 来理解/推理/生成吗？还是纯脚本能完成？」能脚本化的就脚本化，能降频的就降频。
+
+### 维度 7：跨 Cron 时序依赖 / 串行瓶颈
+
+cron 之间没有显式依赖链（Hermes 无 DAG 调度），但业务逻辑存在隐式时序约定。当这些约定被打破时，产生「运行成功但结果错误」或「依赖未就绪」的隐性故障。
+
+**诊断流程**：
+
+```bash
+# 1. 按时间排序所有 job 的 schedule，标注数据依赖关系
+# 用 python 解析所有 schedule，按小时分桶，标注每组的功能链
+cat ~/.hermes/cron/jobs.json | python3 -c "
+import json, sys
+from collections import defaultdict
+data = json.load(sys.stdin)
+jobs = data if isinstance(data, list) else data.get('jobs', data.get('cron', []))
+# 按 schedule expr 分组
+for j in sorted(jobs, key=lambda x: str(x.get('schedule', x.get('cron', '')))):
+    name = j.get('name', j.get('id', '?'))
+    sched = j.get('schedule', {})
+    if isinstance(sched, dict):
+        expr = sched.get('expr', j.get('schedule_display', '?'))
+    else:
+        expr = str(sched)
+    print(f'{expr:<28} {name}')
+"
+
+# 2. 检查已知的隐式依赖链：
+#    爬虫 → 提炼 → 编译 → 评分 → 回望
+#    每个阶段的产出是下个阶段的输入，但 cron 只按时间约排不强制校验
+
+# 3. 检查同时间段密集触发的多个 job 是否共享同一数据源
+#    (如评分反馈闭环 17:05 + PnL 评分 20:30 + 评分再平衡 20:35 + 验证闭环 21:25)
+```
+
+**常见时序反模式**：
+
+| 反模式 | 例子 | 风险 | 修复方向 |
+|--------|------|------|----------|
+| **依赖倒挂** | 回望 S7→S3 闭环(16:35) → verified_score(17:00) → 健康检查(18:00)，无协调 | verified_score 基于不完整状态计算 | 合并为顺序执行的单脚本 |
+| **同数据源竞态** | 评分再平衡(20:35) vs 评分验证-闭环(21:25)，间隔 5 分钟 | 再平衡未完成时验证读到了中间状态 | 时间错开 55 分钟 |
+| **爬虫→提炼窗口错位** | 知识星球附件(19:30) → 晚间爬虫(20:06) → 晚间提炼(20:45) | 附件内容错过当日爬虫窗口，延迟 12h | 附件提前到 18:00 |
+| **空转等待** | 每日信息汇总 morning window 早于爬虫 | 永远收不到当日数据 | 调窗口顺序 |
+| **高频无产出轮询** | 夜间 fusion-pending-drain 每 30min | pending=0 时仍全速轮询 | 夜间降频 |
+| **周期重叠导致瞬时并发** | maintain(每 4h) + dream-fallback(每 4h) + quick-check(每 6h) 在某个时段同时触发 | 瞬时资源争抢 | 错开 base 偏移分钟 |
+
+**修复优先级判断**：
+
+| 严重度 | 判断标准 | 应对 |
+|--------|----------|------|
+| 🔴 高 | 依赖倒挂导致计算结果错误 | 合并脚本，加数据就绪校验 |
+| 🟡 中 | 时序错位导致内容延迟（12-24h） | 调整 cron 时间，或改脚本使其幂等 |
+| 🟢 低 | 空转但无实质影响 | 降低空闲时段频率 |
+
 ## 报告结构
 
 审查完成后，按以下五类输出：
@@ -182,7 +287,7 @@ grep 'python.*\.py' ~/.hermes/scripts/cron/no_agent/<job_script>.sh
 | 每日触发次数 | ~N | ~N | ~% |
 ```
 
-## 实战案例：2026-07-06 全量审计
+## 实战案例：2026-07-06 全量审计 + 2026-07-08 深度分析
 
 ### 检查样本（68 个活跃 job）
 
@@ -193,9 +298,19 @@ grep 'python.*\.py' ~/.hermes/scripts/cron/no_agent/<job_script>.sh
 | 频率过高 | fusion 每30分钟、change-push 每2小时 | 建议降频 3 项 |
 | 产出未用 | 全体 deliver=local 任务输出为 silent，管道需确认 | 6 项待主公确认 |
 
+### 2026-07-08 扩展分析（新增维度 6+7）
+
+在 75 个 cron jobs 基础上用七维框架审查，新增发现：
+
+| 维度 | 发现 | 结果 |
+|---|---|---|
+| Token 浪费（维度 6） | cron-heal-watcher 白虎 27B 每天 4 次健康检查，可降级为 Python 脚本；虎贲发帖 9 次/天仅 5-6 次有实际内容；自动进化高频输出 NO_CHANGE | 每天可节省 30-50 次不必要 LLM 调用 |
+| 跨 Cron 时序依赖（维度 7） | 评分体系 4 个 cron 隐式依赖链无协调，间隔仅 5min 存在竞态；知识星球附件(19:30)→晚间爬虫(20:06)错位 | 消除 3 个时序隐患点 |
+
 ### 完整分析报告
 
-参考：`~/.hermes/cron/cron_cleanup_analysis_report.md`
+- 首次全量审计：`~/.hermes/cron/cron_cleanup_analysis_report.md`
+- 七维扩展分析：`references/cron-cleanup-audit-2026-07-08.md`
 
 ## 核心坑与规则
 

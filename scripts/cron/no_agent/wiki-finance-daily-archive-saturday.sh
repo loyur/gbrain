@@ -2,20 +2,19 @@
 set -uo pipefail
 
 JOB_ID='wiki-daily-info-essay-retention-cleanup-saturday'
-JOB_NAME='每日信息汇总 compiled 30天清理（周六）'
-COMMAND_SHA256='13ba45bc5e397ced79e815c78e71441b15715342b6fb73762fb2235c8892046d'
+JOB_NAME='每日信息汇总/散户情绪 compiled 15天归档（周六）'
+COMMAND_SHA256='placeholder'  # scheduler computes actual file SHA; L6 legacy metadata, not compared
 HERMES_HOME="${HERMES_HOME:-/Users/loyuruan/.hermes}"
 LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 mkdir -p "$LOG_DIR"
 
 stamp="$(date +%Y%m%d_%H%M%S)"
-run_log="$LOG_DIR/wiki-daily-info-essay-retention-cleanup-saturday_${stamp}.log"
-cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-wiki-daily-info-essay-retention-cleanup-saturday.XXXXXX")"
+run_log="$LOG_DIR/wiki-finance-daily-archive-saturday_${stamp}.log"
+cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-wiki-finance-daily-archive.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
 # cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
-# 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
 source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
 cron_guard::early_stamp "$run_log" "$JOB_ID"
 if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
@@ -24,7 +23,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'cd /Users/loyuruan/.hermes && skills/rainevo/cron/wiki_daily_info_essay_retention_cleanup_saturday.sh'
+/bin/zsh -lc 'cd /Users/loyuruan/.hermes && skills/rainevo/cron/wiki_finance_daily_archive_saturday.sh'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

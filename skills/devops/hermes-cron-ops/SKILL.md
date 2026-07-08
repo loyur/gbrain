@@ -763,6 +763,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **指纹跳过（静默致死）** |
 | **postcrawl-refine 超时（逐条 LLM 处理）** | postcrawl-refine 对每条新数据调用 deepseek 提炼个股分析，每条 ~2s，462 条 → ~15min。常因子代理 600s timeout 截断，但后台进程仍在跑。日志显示 `Written:` 不断追加即正常 | 124（前台超时） | 用 `process(action='poll')` 或直接 `tail -f` 日志确认仍在处理；不要重复派工 |
 | **Stale `__pycache__` 导致行为与源码不一致** | Python 脚本输出的日志消息/行为路径在源码中已不存在但仍在运行；`strings *.pyc | grep` 找到源码中已删除的字符串 | 0（错绿）或 1（视行为） | 对比 `.py` vs `.pyc` mtime；`find __pycache__ -name '*.pyc' -delete` 后重跑确认；详见 `references/stale-pycache-behavior-mismatch.md` |
+| **退出码语义冲突：脚本 exit_code=N（有修复）被 cron 判为 failure** | cron 报 "Script exited with code N" 或 ⚠️ failed，但 wrapper stdout 含 `status=fixed` 且脚本实际修复了 N 项。根因：Python 脚本用 exit_code=1 表示"已修复"、exit_code=2 表示"有 error"（三级语义），wrapper 最后 `exit "$rc"` 原样透传，cron 将任何非零退出码判为 failure。 | 1 或 2 | wrapper 中改 `exit "$rc"` → **无条件** `exit 0`（通知已通过 stdout 在前面的打印块送达，scheduler 检测 stdout 非空即投递，不看 exit code）。同步修改晚间/同模式脚本。诊断：读 wrapper 脚本看有无 `exit $rc` 最后一行；读 Python 脚本 docstring 确认退出码语义。详见 `references/cron-exit-code-semantic-mismatch.md` |
 
 完整诊断流程见各 reference 文件。
 

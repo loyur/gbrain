@@ -180,6 +180,7 @@ domain_categories:
   - 消费医药
   - 金融地产
   - 高端制造
+  - archive  # 归档区：每日信息汇总/散户情绪 15天归档目标，非内容板块
   reading:
   - 个人成长
   - 人文历史
@@ -365,6 +366,10 @@ ai:
     系统架构: AI技术与模型
     系统运维: Agent运行经验
     hermes-session: Agent运行经验
+    # macraw 野目录修复 (2026-07-08 wiki-health 玄武)
+    ai-tech-models: AI技术与模型
+    ai-trends-info: AI热点与信息
+    learnings: 自动进化
   category_aliases:
     工具链: AI工程与工具链
     技术: AI技术与模型
@@ -383,6 +388,12 @@ finance:
     concept-stock: ""
     # 旧目录兼容（保留行为，划断后不再新增文件）
     每日信息汇总: 每日信息汇总
+    # macraw 野目录修复 (2026-07-08 wiki-health 玄武)
+    ai-computing: AI算力
+    daily-digest: 每日简报
+    macro-research: 宏观研究
+    retail-sentiment: 散户情绪
+    stock-analysis: 个股分析
   category_aliases:
     AI板块: AI算力
     板块: 每日信息汇总

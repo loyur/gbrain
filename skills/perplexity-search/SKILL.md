@@ -22,9 +22,10 @@ triggers:
 |--------|------|------|
 | 🥇 首选 | `perplexity-search`（`scripts/perplexity_search.py`） | 正常可用，Cookie 有效 |
 | 🥈 备用 | `mcp_glm_web_search_prime_web_search_prime`（MCP） | Perplexity Cookie 过期或脚本异常时 fallback |
-| 🔗 辅助 | `zhipu-web-reader__webReader`（MCP） | 需要读取指定 URL 的完整网页内容 |
+| 🥉 末选 | `web_extract`（Hermes 内置 MCP） | Perplexity 和 MCP 搜索工具均不可用时；使用 Google 搜索 URL 手动采集 |
 
 - 当 Perplexity Cookie 过期（脚本提示后运行 `python3 scripts/perplexity_refresh_cookies.py` 刷新）或脚本异常时，自动 fallback 到 `mcp_glm_web_search_prime_web_search_prime` MCP 工具。
+- 若 MCP 搜索工具也不可用（如当前环境未配置该 MCP），使用 `web_extract` 作为最后手段：用 Google 搜索 URL 替代实时搜索，提取页面内容。
 - `zhipu-web-reader__webReader` 作为网页内容读取的辅助工具，在已有 URL 需解析内容时使用。
 
 ## CLI 用法
@@ -55,6 +56,8 @@ python3 scripts/perplexity_search.py "查询内容" --json
 | `auto` | 快速浅搜 | ~5s | 简单事实、轻量查询、低延迟场景 |
 | `pro` | 深度搜索推荐默认 | ~15-30s | 默认网络搜索、实时资料、需要更完整来源的任务 |
 | `reasoning` | 推理链搜索 | ~30-60s | 复杂问题、多步比较、需要综合推理的研究问题 |
+
+> ⚠️ **搜索结果质量**（2026-07-08 实测）：对中文财经人物/事件（如高善文）的搜索，Perplexity 返回结果质量偏低——无来源引用（`sources: []`），回答偏泛化而非具体事实。建议中文长尾信息优先走 `mcp_glm_web_search_prime_web_search_prime` 或 `web_extract` 配合 Google 搜索 URL 采集。
 
 ## Cookie 维护
 
@@ -115,6 +118,7 @@ python3 -m pip install curl_cffi
 | `ModuleNotFoundError: No module named 'curl_cffi'` | 未安装 curl_cffi | `pip install curl_cffi` |
 | `没有可用 Chrome 上下文` / `403 Forbidden` | Chrome 未运行或远程调试未开启 | 确认 Chrome 正在运行，且 DevToolsActivePort 存在 |
 | `缺少 __Secure-next-auth.session-token` | Chrome 中未登录 Perplexity Pro | 登录后重新运行 refresh 脚本 |
+| **`Connection timed out` / 请求悬空** | **GFW 墙导致 perplexity.ai 无法连接** | **脚本已内置 ClashX Meta 代理自动检测（`127.0.0.1:7890`），也支持 `https_proxy` 环境变量。确保 ClashX/SSR/V2Ray 等代理工具已在运行。** |
 
 ## 触发短语
 

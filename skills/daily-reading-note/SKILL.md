@@ -10,37 +10,72 @@ triggers:
 
 # Daily Reading Note — 每日随机读书笔记
 
+## 前置检查：避免重复
+
+运行前检查今天是否已产生读书笔记（macOS `grep` 不支持 `-P`，用 `-E` 替代）：
+
+```bash
+# 检查今日是否有文件
+ls -la ~/.hermes/skills/rainevo/memory/macraw/reading/*$(date +%F)*.md 2>/dev/null
+
+# 检查已有书籍，避免重复推荐（用 grep -E 而非 grep -P）
+grep -o '^title: .*' ~/.hermes/skills/rainevo/memory/macraw/reading/*.md 2>/dev/null | sort -u
+```
+
+如果今日已有文件，直接跳过不再创建。
+
 ## 工作流
 
-### Step 1: 获取随机书籍
+### Step 1: 获取随机书籍（首选 Perplexity，备选 web_extract）
 
-用 `mcp_glm_web_search_prime_web_search_prime` 搜索豆瓣高分好书列表，随机选 1 本：
-
+**首选：Perplexity CLI**
+```bash
+cd ~/.hermes && python3 scripts/perplexity_search.py \
+  "豆瓣评分9分以上 经典好书推荐 豆瓣top250" \
+  --model auto --json
 ```
-search_query: "豆瓣评分9分以上 好书推荐"
-search_domain_filter: "book.douban.com"
-```
 
-从搜索结果中**随机 pick 1 本**（书名 + 作者 + 评分），如果第一批搜索结果不够理想，换关键词再搜一次（如"2025年豆瓣高分图书"、"豆瓣top250书单"）。
+**备选：web_extract 搜索 Google → 提取豆瓣页面**
 
-确认信息：书名、作者、豆瓣评分、书籍分类（如投资理财/商业管理/科技前沿/人文历史/个人成长等）。
+当 Perplexity 不可用时，通过 `web_extract` 直接搜索 Google 并提取豆瓣书目信息：
 
-### Step 2: 用 Perplexity 搜索读书笔记和思维导图
+1. 搜索豆瓣高分书单：
+   ```
+   https://www.google.com/search?q=site:book.douban.com+豆瓣评分9分以上+经典好书推荐
+   ```
+2. 从搜索结果识别书名、作者、评分
+3. 提取目标书籍的豆瓣详情页获取完整信息
 
-运行 CLI 命令搜索：
+### Step 2: 用 Perplexity 搜索读书笔记（含 web_extract fallback）
 
+**首选 — Perplexity CLI 搜索：**
 ```bash
 cd ~/.hermes && python3 scripts/perplexity_search.py \
   "《书名》读书笔记 思维导图 核心观点" \
   --model pro --json
 ```
-
-先搜索。如果返回结果不够详细，再用类似 query 补搜一次：
+如果返回不够详细，补搜：
 ```bash
 python3 scripts/perplexity_search.py \
   "《书名》书评 读后感 精华总结" \
   --model pro --json
 ```
+
+**备选（Perplexity 不可用时）— web_extract 多源采集：**
+
+使用 `web_extract` 从以下来源采集读书笔记和核心观点：
+
+1. 搜索读书笔记文章：
+   ```
+   https://www.google.com/search?q=《书名》读书笔记 思维导图 核心观点 金句 毛姆
+   ```
+2. 提取知乎/简书等平台的详细笔记文章
+3. 提取豆瓣书籍详情页（获取内容简介、原文摘录、短评、书评）
+4. 采集 5-10 条原文金句和核心观点
+
+**注意**：Perplexity 不可用时的判断标准：
+- CLI 命令 exit_code=124（超时）或 exit_code=非零
+- 错误信息含 "Failed to connect" 或 "Could not connect to server"
 
 ### Step 3: 保存 raw 到 macraw/reading/
 
@@ -118,3 +153,12 @@ python3 scripts/perplexity_search.py \
 - 书籍分类选择最匹配的已有目录，不确定的放"跨分类随机"
 - 优先选值得读的经典或高分好书，不要选冷门或低分书
 - 整个流程尽量在 5 分钟内完成
+
+### Known Pitfalls
+
+| 陷阱 | 原因 | 解决方法 |
+|------|------|----------|
+| `grep -P` 报错 | macOS grep 不支持 PCRE（`-P` 选项） | 改用 `grep -E` + 转义，或 `grep -o '^title: .*'` |
+| Perplexity 连接超时 | Cookie 过期 / 网络问题 | 运行 `python3 scripts/perplexity_refresh_cookies.py`；若仍失败，切到 web_extract fallback |
+| web_extract 豆瓣页面返回"页面不存在" | 豆瓣有多个 edition，subject ID 不同 | 从 Google 搜索结果复制正确的豆瓣 subject URL（检查是否含数字 ID） |
+| 今日已产生笔记却重复运行 | 无重复检测 | 用前置检查的 `grep -E` 命令查今天已有文件 |

@@ -1,6 +1,6 @@
 model:
   provider: zai
-  default: glm-5.2
+  default: glm-5-turbo
   max_tokens: 131072
   fallback_model:
     provider: deepseek

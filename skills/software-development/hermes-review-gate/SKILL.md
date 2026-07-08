@@ -185,6 +185,40 @@ python3 skills/rainevo/scripts/memory_consolidation/fusion_write.py retry_pendin
 
 ## 不使用 auto-commit 的替代流程
 
+### 多文件逐个 review + 合并 commit（2026-07-08 实战）
+
+当用户要求 N 个文件各自独立 review 后合并为一个 commit（如补跑 review gate）：
+
+```bash
+cd ~/.hermes
+
+# 1. 先全部 git add
+git add <file1> <file2> <file3>
+
+# 2. 逐文件跑 review（禁用 auto-commit，逐文件设 CODEX_REVIEW_PATHS）
+CODEX_REVIEW_PATHS="scripts/cron/no_agent/wiki-compile-morning-0920.sh" \
+  CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
+  bash scripts/review_gate.sh
+
+CODEX_REVIEW_PATHS="scripts/cron/cron_heal_watcher.py" \
+  CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
+  bash scripts/review_gate.sh
+
+CODEX_REVIEW_PATHS="scripts/cron/no_agent/postcrawl-refine-crawl-01.sh" \
+  CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
+  bash scripts/review_gate.sh
+
+# 3. 全部 PASS 后一次性 commit
+git commit -m "feat(cron): 优化 cron 任务流 — H1/H4/M2/M5"
+```
+
+**注意事项**：
+- review_gate 会自动生成 crystallize 记录（即使 `AUTO_COMMIT=0`），所以逐文件跑不会丢结晶
+- CRG evidence 在所有运行中都相同（拉取完整 working tree diff），所以 review 结果可能重复相同的 PASS_WITH_NOTE reason——这是正常的
+- 如果某文件无未提交改动（`git diff --cached` 为空），review_gate 无实际内容可审，跳过即可
+
+### review_gate 环境问题 / 手动 commit 兜底
+
 如果 review_gate 环境有问题（如 PYTHONPATH 问题导致 crystallize 阻塞 auto-commit），或需要多文件分别 stage：
 
 ```bash

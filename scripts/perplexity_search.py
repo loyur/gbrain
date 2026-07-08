@@ -21,6 +21,26 @@ ENDPOINT = "https://www.perplexity.ai/rest/sse/perplexity_ask"
 COOKIE_PATH = Path("~/.hermes/perplexity_cookies.json").expanduser()
 MODEL_CHOICES = ("auto", "pro", "reasoning")
 
+# Proxy configuration — auto-detect from environment or ClashX default
+_PROXY_CANDIDATES = [
+    os.environ.get("https_proxy"),
+    os.environ.get("HTTPS_PROXY"),
+    os.environ.get("http_proxy"),
+    os.environ.get("HTTP_PROXY"),
+    "http://127.0.0.1:7890",  # ClashX Meta default
+]
+
+
+def detect_proxy() -> dict[str, str] | None:
+    """Detect a working proxy from environment or common local defaults."""
+    for candidate in _PROXY_CANDIDATES:
+        if not candidate:
+            continue
+        proxy = candidate.rstrip("/")
+        if proxy.startswith(("http://", "socks5://", "socks5h://", "https://")):
+            return {"http": proxy, "https": proxy}
+    return None
+
 
 class PerplexitySearchError(RuntimeError):
     """Raised when the Perplexity request or response cannot be used."""
@@ -241,6 +261,7 @@ def request_perplexity(query: str, model: str, timeout: int = 120) -> dict[str, 
     headers = {
         "Accept": "text/event-stream, */*",
         "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "Accept-Encoding": "gzip, deflate, br",
         "Content-Type": "application/json",
         "Cookie": cookie_header,
         "Origin": "https://www.perplexity.ai",
@@ -252,6 +273,7 @@ def request_perplexity(query: str, model: str, timeout: int = 120) -> dict[str, 
         ),
     }
 
+    proxy = detect_proxy()
     try:
         response = requests.post(
             ENDPOINT,
@@ -259,6 +281,7 @@ def request_perplexity(query: str, model: str, timeout: int = 120) -> dict[str, 
             json=build_payload(query, model),
             timeout=timeout,
             impersonate="chrome124",
+            proxies=proxy,
         )
     except Exception as exc:  # curl_cffi raises several transport exception types.
         raise PerplexitySearchError(f"请求 Perplexity 失败：{exc}") from exc
