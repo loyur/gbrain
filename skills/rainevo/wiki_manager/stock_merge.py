@@ -793,8 +793,8 @@ def _stock_identities_from_raw_content(
 
     # P1: filename / title / fm fields matching stock name
     fm_hint = _finance_frontmatter_hint(frontmatter) if frontmatter else ""
-    fm_title = (frontmatter or {}).get("title", "") or ""
-    fm_source_title = (frontmatter or {}).get("source_title", "") or ""
+    fm_title = str((frontmatter or {}).get("title", "") or "")
+    fm_source_title = str((frontmatter or {}).get("source_title", "") or "")
     name_text = raw_path.name + " " + (title or "") + " " + fm_title + " " + fm_source_title + " " + fm_hint
     # Normalize: remove common non-alpha chars for matching
     name_text_clean = re.sub(r'[^a-zA-Z\u4e00-\u9fff0-9]', ' ', name_text)
