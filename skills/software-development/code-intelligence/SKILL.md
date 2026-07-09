@@ -229,7 +229,7 @@ codebase-memory-mcp config set auto_index true
 - `generate_wiki` — 自动生成代码社区 Wiki
 - `get_suggested_questions` / `get_surprising_connections` — 审查辅助
 
-**使用方式**：通过 `scripts/review_gate.sh` 自动触发，或直接调 MCP 工具。
+**使用方式**：通过 `~/.hermes/scripts/review_gate.sh` 自动触发，或直接调 MCP 工具。
 
 **skill 参考**：`hermes-review-gate`。
 

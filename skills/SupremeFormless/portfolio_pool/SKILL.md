@@ -37,7 +37,7 @@ Database：`supremeformless`。不得再引用旧版技能名作为入口。
 新成本单价 = 新总成本 / 新股数
 ```
 
-核心原则：**日内买回继承卖出时的浮亏/浮盈**，新成本不是简单的买入均价，而是包含当天已锁定盈亏后的综合成本。`scripts/record_trade.py` 已内置此逻辑，无需手动计算。
+核心原则：**日内买回继承卖出时的浮亏/浮盈**，新成本不是简单的买入均价，而是包含当天已锁定盈亏后的综合成本。`skills/SupremeFormless/scripts/record_trade.py` 已内置此逻辑，无需手动计算。
 
 ### 边界场景：卖出大头 + 剩小零头（主公 2026-06-17 判定合理）
 
@@ -148,7 +148,7 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 
 ## 核心规则
 
-- 交易费率、印花税、carry 规则以 `references/accounting_rules.md` 为准。
+- 交易费率、印花税、carry 规则以 `references/accounting_rules.md` 为准。 <!-- verified: file exists at references/accounting_rules.md -->
 - 15:00 前卖出后买回同股，优先消耗 pending carry，不立即确认 realized pnl。
 - 15:00 后仍空仓，carry 才转为已了结盈亏事件。
 - `stock_trades` 只增不减；回填只能走明确允许的 backfill 脚本。
@@ -162,8 +162,8 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 - [ ] 已确认任务属于主公持仓账户，而非模拟盘。
 - [ ] 股票代码带 `.SH` / `.SZ` / `.BJ` 后缀。
 - [ ] 买卖方向、股数、价格、时间来自主公明确指令。
-- [ ] 账务写入走 `scripts/record_trade.py`，没有手写 raw SQL。
-- [ ] 涉及成本/carry/已了结盈亏时已读取 `references/accounting_rules.md`。
+- [ ] 账务写入走 `skills/SupremeFormless/scripts/record_trade.py`，没有手写 raw SQL。
+- [ ] 涉及成本/carry/已了结盈亏时已读取 `references/accounting_rules.md`。 <!-- verified: file exists -->
 
 ## 输入
 
@@ -186,7 +186,7 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless
 
 ## 核验清单（高优先）
 
-- [ ] 指令路径是 `scripts/record_trade.py`，且记录了 source trade id / 幂等信息。
+- [ ] 指令路径是 `skills/SupremeFormless/scripts/record_trade.py`，且记录了 source trade id / 幂等信息。
 - [ ] 成本、carry、买回规则有对应 accounting 规则来源。
 - [ ] 同一笔交易在重试情况下不会重复记账。
 
@@ -234,7 +234,7 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
 
 ### Pitfall 1 — record_trade.py 有 2 个版本，必须用 canonical（2026-06-16 实战）
 
-**坑**：`~/.hermes/scripts/record_trade.py`（旧版，约 Jun 11）和 `skills/SupremeFormless/scripts/record_trade.py`（canonical，参数化）**并存**。旧版用**位置参数 + 自动加 `.SZ`/`.SH`**（line 171：`ts_code = f"{code}.SZ" if code.startswith('00') or code.startswith('30') else f"{code}.SH"`）；canonical 用 `--ts-code` 完整传入。
+**坑**：`~/.hermes/scripts/record_trade.py`（旧版，约 Jun 11，已废弃）和 `skills/SupremeFormless/scripts/record_trade.py`（canonical，参数化）并存。旧版用**位置参数 + 自动加 `.SZ`/`.SH`**（line 171：`ts_code = f"{code}.SZ" if code.startswith('00') or code.startswith('30') else f"{code}.SH"`）；canonical 用 `--ts-code` 完整传入。
 
 **真实事故**（2026-06-16 大象违规）：
 - 大象调 `~/.hermes/scripts/record_trade.py sell 002600.SZ 领益智造 113600 15.271 "清仓"`
@@ -245,9 +245,9 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
 
 **修法**——大象/agent 录入交易时：
 1. **永远用 canonical**：`skills/SupremeFormless/scripts/record_trade.py --ts-code 002600.SZ --name 领益智造 --action sell --shares 113600 --price 15.271 --trade-time "2026-06-16"`
-2. **不要**用 `~/.hermes/scripts/record_trade.py`（旧脚本位置参数风格 + 自动加 .SZ bug）
+2. **不要**用旧脚本位置参数风格
 3. **如果错用了旧脚本**：立刻 `DELETE FROM public.stock_trades WHERE ts_code LIKE '%.SZ.SZ' OR ts_code LIKE '%.SH.SH'`（删除错条）+ 用 canonical 重跑
-4. **保留 `~/.hermes/scripts/record_trade.py` 的存在**（主公可能用它的旧风格触发），但**大象/agent 默认走 canonical**
+4. **旧版脚本仍保留**（主公可能用它的旧风格触发），但**大象/agent 默认走 canonical**
 
 ### Pitfall 2 — 大象/agent 禁止直接改账务表（`portfolio_holding` / `stock_trades` / `portfolio_cash_balance`）
 
@@ -262,7 +262,7 @@ cd /Users/loyuruan/.hermes/skills/SupremeFormless && \
 1. **永远通过 `record_trade.py` 写入**——脚本会自动维护 `stock_operation_log` + `portfolio_cash_balance` 一致性
 2. **如果脚本出 bug** → 派青龙/朱雀修脚本，**不**大象自己 workaround
 3. **如果必须手工改**（如紧急回填历史成交）→ 派独立 backfill 任务 + 显式 commit message + 触发主公确认
-4. **核验**：session 结束前 `git log --oneline -- 'scripts/record_trade.py'` 确认脚本未被 inline 修改
+4. **核验**：session 结束前 `git log --oneline -- skills/SupremeFormless/scripts/record_trade.py` 确认脚本未被 inline 修改
 
 ### Pitfall 3 — record_trade.py 删除/修复错条：用 canonical 重跑，不用 Python+psycopg 手动
 

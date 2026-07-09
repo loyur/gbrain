@@ -114,7 +114,7 @@ The compacted SKILL.md should contain only:
 6. **Path classification** — compact table
 7. **AI Wiki Record template** — required fields (not extractable — template embedded in skill)
 8. **Key protocol summaries** — one paragraph each for structured eval, execution trace, source gate scope (link to references for details)
-9. **Anti-patterns** — one-line summary list (link to full `references/anti-patterns.md`)
+9. **Anti-patterns** — one-line summary list (link to full `references/anti-patterns.md` in `auto-evolution` skill)
 10. **Output requirements**
 11. **Known system gaps**
 12. **References** — full list of all `references/*.md` files
@@ -187,7 +187,7 @@ git status --short   # confirm only this skill dir changed
 
 CODEX_REVIEW_PATHS="skills/<category>/<name>" \
 CODEX_REVIEW_AUTO_COMMIT_MESSAGE="refactor(<scope>): version X.Y.Z — pitfalls/外迁 + reference 精简 + SKILL.md 合约层重构" \
-bash scripts/review_gate.sh --tier low
+bash ~/.hermes/scripts/review_gate.sh --tier low
 
 # Verify commit scope
 git show --stat HEAD

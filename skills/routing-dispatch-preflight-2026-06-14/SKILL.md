@@ -356,7 +356,7 @@ grep -c '^## ' <wiki 目标文件>
 1. 派 wiki 任务**强制**用 §6.1 的 Brief 模板（"Wiki 边界红线"段必含）
 2. 收 wiki 任务**强制**跑 §9.1 三件套（不跑 §9 标准 2 件套，因为无 commit 通道）
 3. 回报主公时**强制**写"入库时间"代替"commit hash"——这是显式信号
-4. 后续 wiki 派工 Brief 模板可固化进 `templates/xuanwu_wiki_brief.md`（参见 references/wiki-no-git-pitfalls-2026-06-23.md）
+4. 后续 wiki 派工 Brief 模板可固化进 `templates/xuanwu_wiki_brief.md`（模板尚未创建，保留为未来计划）。
 
 **案例（2026-06-23 段子群 6 大方向 wiki 入库）**：
 

@@ -18,7 +18,7 @@ Migrated from `skills/localmodel/runtime/llama_task_helper.py` on 2026-06-14. 20
 - `runtime`: Ollama（Apple Silicon 走 MLX 后端，GGUF-on-MLX）
 - `ollama_model`: qwen27b（工作区统一的本地 27B 主模型名，白虎主模型候选 + 本 skill 通用 helper + SmallCode + crawler 预处理共用；32768 ctx / 32768 output，白虎角色 SYSTEM 作裸调用 fallback）
 - `model_path`: ~/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
-- `modelfile`: scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
+- `modelfile`: ~/.hermes/scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
 - `endpoint`: http://127.0.0.1:11434/v1（provider: ollama）
 - `context_tokens`: 32768（Modelfile num_ctx；2026-06-24 从 131072 降下来，见下方"性能调优"）
 - `max_output_tokens`: 8192（关思考后纯 content 预算，runtime 默认 reasoning_effort:none）
@@ -121,7 +121,7 @@ result = _call_chat(base_url, model, PROMPTS["log-summary"], user_input, max_tok
 
 裸 SmallCode 走 v1 接口但**不传** `reasoning_effort`，Qwen3.6 默认思考 → v1 不回传 thinking → **content 空 + 超时**。必须设 `SMALLCODE_THINKING_DISABLE=true`（smallcode 内部 applyThinkingBudget 会在 v1 请求里注入关思考逻辑）。
 
-另一条执行路径 `scripts/smallcode_local_exec.py` 不受此影响（它自己设环境变量 + worktree 隔离 + 关思考参数）。
+另一条执行路径 `~/.hermes/scripts/smallcode_local_exec.py` 不受此影响（它自己设环境变量 + worktree 隔离 + 关思考参数）。
 
 ### 代码分析工具
 

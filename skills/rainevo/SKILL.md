@@ -152,7 +152,7 @@ or compiled Wiki pages before crystallizing knowledge.
 ## Ops Hygiene
 
 - Treat browser profiles, runtime logs, generated reports, temporary workdirs, model artifacts, and agent forks as noisy runtime surfaces unless a task explicitly targets them.
-- `scripts/security_permission_audit.py` excludes `.chrome-profile-zsxq`, `.opencode`, `_forks`, `logs`, `models`, `reports`, and `tmp` by default; use `--include-noisy` only for a deliberate deep scan.
+- `~/.hermes/scripts/security_permission_audit.py` excludes `.chrome-profile-zsxq`, `.opencode`, `_forks`, `logs`, `models`, `reports`, and `tmp` by default; use `--include-noisy` only for a deliberate deep scan.
 - Cron definitions live in `~/.hermes/cron/jobs.json`; do not rely on a workspace `cron-jobs.json` symlink. Validate JSON after edits and note that historical cron-health failures remain visible until the next successful scheduled run.
 - Model routing is owned by `~/.hermes/config.yaml`; keep repo docs aligned, but do not create duplicate model truth inside this skill.
 

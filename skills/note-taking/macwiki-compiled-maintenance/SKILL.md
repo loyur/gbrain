@@ -50,7 +50,7 @@ triggers:
    ↓
 [验证] 抽样读取修改后文件 + 检查结构 + 检查 markdown 合法性
    ↓
-[门禁] scripts/review_gate.sh
+[门禁] ~/.hermes/scripts/review_gate.sh
 ```
 
 ## 操作 A：删除重复段落

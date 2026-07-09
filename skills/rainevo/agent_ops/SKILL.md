@@ -52,8 +52,8 @@ rainevo（领域入口层）
 └─ 进化审计：python3 -m skills.rainevo.cli evolve audit
 
 workspace scripts（通用运维实现）
-├─ Agent 一致性：scripts/agents_consistency_check.py
-├─ cron 健康：scripts/cron_health_report.py
+├─ Agent 一致性：~/.hermes/scripts/agents_consistency_check.py
+├─ cron 健康：~/.hermes/scripts/cron_health_report.py
 ├─ 收口结晶：skills/rainevo/scripts/memory_consolidation/auto_crystallize.py
 └─ Skill 追踪：skills/rainevo/scripts/memory_consolidation/skill_card_tracker.py
 ```
@@ -190,10 +190,10 @@ python3 -m skills.rainevo.cli index --domain ai --incremental
 python3 -m skills.rainevo.cli evolve audit --domain all --json
 
 # Agent 一致性
-python3 scripts/agents_consistency_check.py --json
+python3 ~/.hermes/scripts/agents_consistency_check.py --json
 
 # cron 健康
-python3 scripts/cron_health_report.py
+python3 ~/.hermes/scripts/cron_health_report.py
 ```
 
 ---

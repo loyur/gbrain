@@ -118,8 +118,8 @@ created: 2026-05-17
 
 - [voice-persona-mars](../voice-persona-mars/SKILL.md) — the persona that may invoke this
 - [voice-persona-venus](../voice-persona-venus/SKILL.md) — the other persona that may invoke this
-- [meeting-ingestion](../meeting-ingestion/SKILL.md) — analogous flow for multi-party meeting transcripts (different in that voice-call is typically 1:1)
-- [voice-note-ingest](../voice-note-ingest/SKILL.md) — for recorded one-way voice memos (different from live voice calls)
+- [meeting-ingestion](../meeting-ingestion/SKILL.md) — analogous flow for multi-party meeting transcripts
+- [voice-note-ingest](../voice-note-ingest/SKILL.md) — for recorded one-way voice memos
 
 ## Contract
 

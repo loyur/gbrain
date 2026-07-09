@@ -56,7 +56,7 @@ cd ~/.hermes && python3 scripts/perplexity_search.py \
 ```
 如果返回不够详细，补搜：
 ```bash
-python3 scripts/perplexity_search.py \
+python3 ~/.hermes/scripts/perplexity_search.py \
   "《书名》书评 读后感 精华总结" \
   --model pro --json
 ```
@@ -159,6 +159,6 @@ python3 scripts/perplexity_search.py \
 | 陷阱 | 原因 | 解决方法 |
 |------|------|----------|
 | `grep -P` 报错 | macOS grep 不支持 PCRE（`-P` 选项） | 改用 `grep -E` + 转义，或 `grep -o '^title: .*'` |
-| Perplexity 连接超时 | Cookie 过期 / 网络问题 | 运行 `python3 scripts/perplexity_refresh_cookies.py`；若仍失败，切到 web_extract fallback |
+| Perplexity 连接超时 | Cookie 过期 / 网络问题 | 运行 `python3 ~/.hermes/scripts/perplexity_refresh_cookies.py`；若仍失败，切到 web_extract fallback |
 | web_extract 豆瓣页面返回"页面不存在" | 豆瓣有多个 edition，subject ID 不同 | 从 Google 搜索结果复制正确的豆瓣 subject URL（检查是否含数字 ID） |
 | 今日已产生笔记却重复运行 | 无重复检测 | 用前置检查的 `grep -E` 命令查今天已有文件 |

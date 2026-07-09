@@ -6,7 +6,7 @@ author: 大象
 platforms: [linux, macos]
 requires:
   - "env:HERMES_HOME"
-  - "file:scripts/review_gate.sh"
+  - "file:~/.hermes/scripts/review_gate.sh"
   - "skill:requesting-code-review"
   - "tool:terminal"
 ensures:
@@ -22,7 +22,7 @@ metadata:
 
 # Hermes Review Gate 工作流
 
-> `scripts/review_gate.sh` 是 Hermes 统一审查门禁入口。本 skill 覆盖 tier 路由、env var 配置、auto-commit 启用和常见 pitfall。
+> `~/.hermes/scripts/review_gate.sh` 是 Hermes 统一审查门禁入口。本 skill 覆盖 tier 路由、env var 配置、auto-commit 启用和常见 pitfall。
 
 ## 何时使用
 
@@ -39,15 +39,15 @@ metadata:
 | **高风险** | **codex** | 命中 `.sql` / `migrations/` / `.env` / `secrets` / `credentials` / `provider` / `cron/jobs.json` / 交易/实盘/订单/持仓 / 删除清理 / 重启 / 破坏性SQL / 硬编码凭据 |
 | **其余一律** | **CRG + 本地 27B (qwen27b @ Ollama 11434)** | 不满足上述条件的全部走 `crg_27b_review.sh`；27B 不可用时直接 FAIL，不再回退 opencode |
 
-CRG+27B 通过 `scripts/crg_27b_review.sh` 调本地 Ollama 27B 模型做结构化审查（基于 code-review-graph 的 `detect-changes` 图谱证据）。`opencode_review_gate.sh` 已于 2026-06-25 彻底移除。
+CRG+27B 通过 `~/.hermes/scripts/crg_27b_review.sh` 调本地 Ollama 27B 模型做结构化审查（基于 code-review-graph 的 `detect-changes` 图谱证据）。`opencode_review_gate.sh` 已于 2026-06-25 彻底移除。
 
 > 自动放行：当 CRG+27B 唯一的 FAIL 原因是 diff truncated（截断）时，review_gate 自动降为 PASS_WITH_NOTE，不阻断门禁。
 
 显式指定：
 ```bash
-bash scripts/review_gate.sh --tier high    # 强制走 codex
-bash scripts/review_gate.sh --tier medium  # 不走 codex（CRG+27B）
-bash scripts/review_gate.sh --tier low     # 不走 codex（CRG+27B）
+bash ~/.hermes/scripts/review_gate.sh --tier high    # 强制走 codex
+bash ~/.hermes/scripts/review_gate.sh --tier medium  # 不走 codex（CRG+27B）
+bash ~/.hermes/scripts/review_gate.sh --tier low     # 不走 codex（CRG+27B）
 
 ### 截断自动放行（2026-06-25 新增）
 
@@ -55,7 +55,7 @@ CRG+27B 审查时，如果 27B 返回 FAIL 且所有 reasons/risks 都与 "diff 
 
 ```bash
 # 验证
-CRG_27B_ENDPOINT=http://127.0.0.1:11434/v1 bash scripts/review_gate.sh --tier low
+CRG_27B_ENDPOINT=http://127.0.0.1:11434/v1 bash ~/.hermes/scripts/review_gate.sh --tier low
 # 预期输出: "CRG+27B Review: PASSED (downgraded from FAIL — only diff truncation)"
 ```
 ```
@@ -100,7 +100,7 @@ CODEX_REVIEW_AUTO_COMMIT_PATHS="path/to/file1.py,path/to/file2.md"
 ```bash
 CODEX_REVIEW_PATHS="..." \
 CODEX_REVIEW_AUTO_COMMIT_MESSAGE="..." \
-bash scripts/review_gate.sh --tier <low|medium|high>
+bash ~/.hermes/scripts/review_gate.sh --tier <low|medium|high>
 ```
 
 输出关键行解读：
@@ -196,17 +196,17 @@ cd ~/.hermes
 git add <file1> <file2> <file3>
 
 # 2. 逐文件跑 review（禁用 auto-commit，逐文件设 CODEX_REVIEW_PATHS）
-CODEX_REVIEW_PATHS="scripts/cron/no_agent/wiki-compile-morning-0920.sh" \
+CODEX_REVIEW_PATHS="~/.hermes/scripts/cron/no_agent/wiki-compile-morning-0920.sh" \
   CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
-  bash scripts/review_gate.sh
+  bash ~/.hermes/scripts/review_gate.sh
 
-CODEX_REVIEW_PATHS="scripts/cron/cron_heal_watcher.py" \
+CODEX_REVIEW_PATHS="~/.hermes/scripts/cron/cron_heal_watcher.py" \
   CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
-  bash scripts/review_gate.sh
+  bash ~/.hermes/scripts/review_gate.sh
 
-CODEX_REVIEW_PATHS="scripts/cron/no_agent/postcrawl-refine-crawl-01.sh" \
+CODEX_REVIEW_PATHS="~/.hermes/scripts/cron/no_agent/postcrawl-refine-crawl-01.sh" \
   CODEX_REVIEW_AUTO_COMMIT=0 REVIEW_TIER=low \
-  bash scripts/review_gate.sh
+  bash ~/.hermes/scripts/review_gate.sh
 
 # 3. 全部 PASS 后一次性 commit
 git commit -m "feat(cron): 优化 cron 任务流 — H1/H4/M2/M5"
@@ -226,7 +226,7 @@ git commit -m "feat(cron): 优化 cron 任务流 — H1/H4/M2/M5"
 git add <file1> <file2>
 
 # 2. 只跑 review（不 commit）
-bash scripts/review_gate.sh --tier medium
+bash ~/.hermes/scripts/review_gate.sh --tier medium
 
 # 3. 确认 verdict=PASS 后手动 commit
 git commit -m "feat(xxx): xxx"
@@ -249,7 +249,7 @@ git commit -m "feat(xxx): xxx"
 ```bash
 CODEX_REVIEW_PATHS="<files>" \
 CODEX_REVIEW_AUTO_COMMIT_MESSAGE="<msg>" \
-bash scripts/review_gate.sh --tier low --single-review
+bash ~/.hermes/scripts/review_gate.sh --tier low --single-review
 ```
 
 **manual commit 兜底**（降级还 OOM 时）：
@@ -288,7 +288,7 @@ Auto commit: REFUSED — no review paths resolved
 
 `git status --porcelain` 明明有 10+ 个 M 文件，但 `--uncommitted` 模式解析不到路径。
 
-**根因**：`--uncommitted` 模式下，scripts/review_gate.sh 的内部路径解析依赖 `CODEX_REVIEW_PATHS` 环境变量或 `git diff --name-only`（对比 HEAD）。当 `CODEX_REVIEW_PATHS` 未设置时，脚本回退到 `git status --porcelain`，但在某些场景下（如所有 M 文件均在工作树、无 staged 文件），路径解析无法自动推断 review paths。
+**根因**：`--uncommitted` 模式下，~/.hermes/scripts/review_gate.sh 的内部路径解析依赖 `CODEX_REVIEW_PATHS` 环境变量或 `git diff --name-only`（对比 HEAD）。当 `CODEX_REVIEW_PATHS` 未设置时，脚本回退到 `git status --porcelain`，但在某些场景下（如所有 M 文件均在工作树、无 staged 文件），路径解析无法自动推断 review paths。
 
 **修法 / 兜底路径**（review_gate PASS 但 auto-commit 被拒时）：
 
@@ -296,7 +296,7 @@ Auto commit: REFUSED — no review paths resolved
 # 方案 A（推荐）：设置 CODEX_REVIEW_PATHS 重跑
 CODEX_REVIEW_PATHS="path/to/file1.md,path/to/file2.yaml" \
 CODEX_REVIEW_AUTO_COMMIT_MESSAGE="<message>" \
-bash scripts/review_gate.sh --tier low
+bash ~/.hermes/scripts/review_gate.sh --tier low
 
 # 方案 B（review_gate 已 PASS，仅需提交）：手动 stage + commit
 git add <target-files>
@@ -312,7 +312,7 @@ git log --oneline -3
 **预防**（下一次派工 brief 中写 review_gate 验收段时）：
 ```markdown
 ### 验收
-1. `CODEX_REVIEW_PATHS="<filespec>" bash scripts/review_gate.sh --tier <tier>`
+1. `CODEX_REVIEW_PATHS="<filespec>" bash ~/.hermes/scripts/review_gate.sh --tier <tier>`
 2. 确认 `Verdict: PASS` + `Review paths: <files>`
 3. `git log --oneline -3` 验证 commit
 ```
@@ -365,7 +365,7 @@ fi
 
 **验证 fix**：
 ```bash
-cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-review
+cd /Users/loyuran/.hermes && bash ~/.hermes/scripts/review_gate.sh --tier low --single-review
 # 应输出: Crystallize: done ✅
 ```
 
@@ -375,7 +375,7 @@ cd /Users/loyuran/.hermes && bash scripts/review_gate.sh --tier low --single-rev
 - `review_gate.sh` 输出 "Crystallize fallback failed" + "Blocker: commit blocked"
 - 跑 `python3 -m skills.rainevo.cli --help` 在 cwd 非 `.hermes` 时报 `ModuleNotFoundError`
 - `cd /Users/loyuran/.hermes` 后 `python3 -m skills.rainevo.cli --help` **能**跑 → 确认 cwd 是根因
-- `git log` 看 `scripts/review_gate.sh` 是否含 `cd "$WORKSPACE" && python3 -m skills.rainevo.cli` 模式 → 缺失 = 需要修
+- `git log` 看 `~/.hermes/scripts/review_gate.sh` 是否含 `cd "$WORKSPACE" && python3 -m skills.rainevo.cli` 模式 → 缺失 = 需要修
 
 **实战背景**（2026-06-17 technical_forecast v2 + stock_report fetcher 港美股升级 4 次派工 commit `f141034d` / `035cce5d` / `65cf9153` / `bf9f3f80` 全部 crystallize 失败 + manual commit 标注）：原 `review_gate.sh` 直接调 `python3 -m skills.rainevo.cli` 不 cd → ModuleNotFoundError → blocker。大象 patch 加 `cd "$WORKSPACE" &&` 前缀 → crystallize 跑通 → 后续 5 个 commit 都能正常 crystallize。
 
@@ -409,7 +409,7 @@ exec "$HERMES_HOME/venvs/no-agent-runtime/bin/python" ...
 ```bash
 # 1. 验证确实是假阳性（检查已有脚本的一致写法）
 cd ~/.hermes
-head -5 scripts/cron/no_agent/crawl-01-midnight.sh  # 确认同样有 HERMES_HOME fallback
+head -5 ~/.hermes/scripts/cron/no_agent/crawl-01-midnight.sh  # 确认同样有 HERMES_HOME fallback
 
 # 2. 手动 commit 并标注 review 原因
 git commit -m "feat(xxx): xxx
@@ -464,7 +464,7 @@ CRG+27B Review:
 ```
 {"verdict": "FAIL", "reasons": [
   "The change modifies cron/jobs.config.json ...",
-  "Missing script files: scripts/cron/no_agent/trading_day_summary.sh ...",
+  "Missing script files: ~/.hermes/scripts/cron/no_agent/trading_day_summary.sh ...",
   "Inconsistent keys in cron/jobs.config.json ..."
 ]}
 ```
@@ -541,7 +541,7 @@ cur.execute(query, params)
 **验证**：
 ```bash
 git add <files>
-bash scripts/review_gate.sh --tier low
+bash ~/.hermes/scripts/review_gate.sh --tier low
 # 应输出: "Verdict: PASS" — no more SQL injection flags
 ```
 
@@ -598,7 +598,7 @@ bash scripts/review_gate.sh --tier low
 #
 # 2. 确认全部可认定为误判后，手动 commit + 标注
 cd ~/.hermes
-head -5 scripts/cron/no_agent/crawl-01-midnight.sh  # 确认标准 exit 0 模式
+head -5 ~/.hermes/scripts/cron/no_agent/crawl-01-midnight.sh  # 确认标准 exit 0 模式
 git commit -m "feat(xxx): xxx
 
 [review: CRG+27B FAIL, false positive — all reasons are
@@ -709,7 +709,7 @@ all reasons are model output format errors not code defects]"
 
 **重跑 high tier 替代**（高风险路径时）：
 ```bash
-REVIEW_TIER=high bash scripts/review_gate.sh --tier high
+REVIEW_TIER=high bash ~/.hermes/scripts/review_gate.sh --tier high
 # 走 codex（Gpt-5.5），不依赖本地 27B JSON 格式
 ```
 

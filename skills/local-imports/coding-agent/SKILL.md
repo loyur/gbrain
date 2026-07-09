@@ -24,7 +24,7 @@ coding-agent 是青龙（`agentId="qinglong"`）的代码执行技能。
 - 朱雀只负责研究、根因分析和技术方案；代码执行不默认派朱雀
 - 所有源代码修改必须通过本 Skill 的规范执行
 - 编码前先用 **CodeBase Memory MCP** 查调用链/影响范围（`trace_path`、`detect_changes`），减少 LLM 幻觉
-- 完成后必须 fresh verification，再运行 `scripts/review_gate.sh`；无阻断 findings 时由青龙提交
+- 完成后必须 fresh verification，再运行 `~/.hermes/scripts/review_gate.sh`；无阻断 findings 时由青龙提交
 
 ## 何时激活
 
@@ -122,13 +122,13 @@ codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","patter
 | 集成验证 | 涉及数据流 / 接口 | `python3 scripts/xxx.py --dry-run` |
 | Import 检查 | 新增模块 / 重命名 | `python3 -c "import xxx"` |
 
-> 验证只覆盖与本次代码修改直接相关的行为，不替代 `scripts/codex_review_gate.sh`。
+> 验证只覆盖与本次代码修改直接相关的行为，不替代 `~/.hermes/scripts/codex_review_gate.sh`。
 
 ### 4. 禁止事项
 
 - ❌ 不越权修改与当前代码目标无关的系统配置
 - ❌ 不自行决定跳过验证步骤
-- ❌ 不跳过 fresh verification 和 `scripts/codex_review_gate.sh`
+- ❌ 不跳过 fresh verification 和 `~/.hermes/scripts/codex_review_gate.sh`
 - ❌ 不承接非代码任务
 
 ## 证据包（`execution_receipt/`）
@@ -167,7 +167,7 @@ codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","patter
 
 - 缺件或 `exit_code != 0` → 门禁失败，退回青龙补齐
 - 验证命令失败 → 不得提交
-- `scripts/review_gate.sh` 发现 bug、行为回归、风险、脏改动或测试缺口 → 不得提交，回传问题并由大象派白虎审查排查
+- `~/.hermes/scripts/review_gate.sh` 发现 bug、行为回归、风险、脏改动或测试缺口 → 不得提交，回传问题并由大象派白虎审查排查
 
 ## 任务输出模板
 
@@ -195,8 +195,8 @@ codebase-memory-mcp cli search_code '{"project":"Users-loyuruan-.hermes","patter
 
 | review/审查结果 | 青龙后续动作 |
 |-------------|------------|
-| `scripts/review_gate.sh` 无阻断 findings | 按任务范围提交并回传证据 |
-| `scripts/review_gate.sh` 有 bug/risk/回归/脏改动/测试缺口 | 不提交，回传问题，等待白虎（baihu）问题审查/风险排查 |
+| `~/.hermes/scripts/review_gate.sh` 无阻断 findings | 按任务范围提交并回传证据 |
+| `~/.hermes/scripts/review_gate.sh` 有 bug/risk/回归/脏改动/测试缺口 | 不提交，回传问题，等待白虎（baihu）问题审查/风险排查 |
 | 白虎 `note` | 说明取舍；必要时修正后重新 review |
 | 白虎 `risk` / `block` / `fail` | 按结论修正或等待朱雀方案 → fresh verification → 重新 review |
 

@@ -91,7 +91,7 @@ cd /Users/loyuruan/.hermes && \
   RAINEVO_DOMAIN="infra" \
   RAINEVO_VERDICT="pass" \
   RAINEVO_CONCLUSIONS="<关键结论 1-2 句>" \
-  bash scripts/review_gate.sh
+  bash ~/.hermes/scripts/review_gate.sh
 ```
 
 显式关 LLM review（`OPENCODE_REVIEW_ENABLED=0 CODEX_REVIEW_ENABLED=0`）——元规则改动小、已自审、跑 codex 没必要且会消耗 API。
@@ -146,7 +146,7 @@ Daily Skill Regression Gate 失败不是 exit != 0 故障，而是**内容漂移
 4. **批量 verify**（一次性 grep + layout gate + **重跑回归门禁本身**）
    ```bash
    # 跑回归门禁确认所有 pattern 已修复
-   python3 scripts/skill_regression_gate.py --json | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'PASS: {d[\"passed\"]}/{d[\"caseCount\"]}') if d['status']=='pass' else [print(f'FAIL: {r[\"id\"]} ({r[\"description\"][:40]})') for r in d['results'] if r['status']!='pass'] or sys.exit(1)"
+   python3 ~/.hermes/scripts/skill_regression_gate.py --json | python3 -c "import json,sys; d=json.load(sys.stdin); print(f'PASS: {d[\"passed\"]}/{d[\"caseCount\"]}') if d['status']=='pass' else [print(f'FAIL: {r[\"id\"]} ({r[\"description\"][:40]})') for r in d['results'] if r['status']!='pass'] or sys.exit(1)"
    ```
    **必须确认 `"status": "pass"`** 才算 verify 通过。grep 可能命中注释或无关行，重跑脚本是唯一权威验证。
 5. **走 review_gate**（同常规元规则变更，paths 限定到只改文件）
@@ -252,7 +252,7 @@ cd ~/.hermes && \
   CODEX_REVIEW_PATHS="AGENTS.md skills/devops/hermes-routing-brain/SKILL.md" \
   CODEX_REVIEW_AUTO_COMMIT_PATHS="$CODEX_REVIEW_PATHS" \
   CODEX_REVIEW_AUTO_COMMIT_MESSAGE="feat(routing): 任务难度三档改四级（L1-L4）" \
-  bash scripts/review_gate.sh --tier medium --uncommitted
+  bash ~/.hermes/scripts/review_gate.sh --tier medium --uncommitted
 ```
 
 **修法**：
@@ -468,7 +468,7 @@ This directly violates the system's hard boundary..."]
 - [ ] 列跨文件清单（5-6 个文件）
 - [ ] 列落地点清单（表格 + 待确认边界，默认假设写明）
 - [ ] **AGENTS.md 角色入口表 + 红线 + SKILL.md + memory 多点同步**（参 P11，rg 旧表述 0 匹配）
-- [ ] **重跑回归门禁** — `python3 scripts/skill_regression_gate.py --json` 返回 `"status": "pass"`（grep 可能命中注释行，重跑门禁是唯一权威验证）
+- [ ] **重跑回归门禁** — `python3 ~/.hermes/scripts/skill_regression_gate.py --json` 返回 `"status": "pass"`（grep 可能命中注释行，重跑门禁是唯一权威验证）
 - [ ] 改后 grep 旧版本关键短语 0 匹配
 - [ ] profiles/<x>/SOUL.md 改了但**不**入 commit（.gitignore）
 - [ ] **review_gate FAIL 判是否自引用**（旧规则审查新规则 → 人工 pass + commit message 注明）
@@ -483,4 +483,4 @@ This directly violates the system's hard boundary..."]
 ## 引用资料
 
 - `references/role-permission-mutation-pitfalls.md` — 朱雀权限 4 次演化的 commit 链 + 触发条件演化的教训
-- `hermes-routing-brain/references/zhuque-plan-direct-landing-2026-06-15.md` — **2026-06-15 主公选 A 完整实战**（白虎越界 + 朱雀方案直接落地 + provider 失败兜底 + 6 文件同步 + commit `b82e16e`）。**本 skill 必读**——主公选 A 后所有元规则变更都按"朱雀方案 = 唯一执行依据"模式落地
+- `skill://devops/hermes-routing-brain/references/zhuque-plan-direct-landing-2026-06-15.md` — **2026-06-15 主公选 A 完整实战**（白虎越界 + 朱雀方案直接落地 + provider 失败兜底 + 6 文件同步 + commit `b82e16e`）。**本 skill 必读**——主公选 A 后所有元规则变更都按"朱雀方案 = 唯一执行依据"模式落地

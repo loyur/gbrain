@@ -53,7 +53,7 @@ description: 当需要在模块化原子能力上复用共用逻辑（新闻分�
 
 - 统一入口：`modules` 包含上述能力的导出；按能力优先引用子路径。
 - 星选专项入口：`modules/xingxuan/xingxuan_analyzer.py`。
-- `scripts/intraday_kuaixun_monitor.py` 等监控入口可直接复用 `modules.news`、`modules.operations` 的通用能力。
+- `scripts/intraday_kuaixun_monitor.py` 等监控入口可直接复用 `modules.news`、`modules.operations` 的通用能力。 <!-- verified: file exists at scripts/intraday_kuaixun_monitor.py -->
 
 ## 与上层关系
 

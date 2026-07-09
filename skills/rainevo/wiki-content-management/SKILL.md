@@ -43,7 +43,7 @@ _load_prompt(domain, category)
 |------|---------|--------------|
 | `prompts/{domain}.md` | Domain-level base prompt | ✅ Yes — `_load_prompt()` |
 | `prompts/{domain}/{category}.md` | Category-level overlay | ✅ Yes — merged on top of domain |
-| `templates/stock_analysis.md` | Human-readable V3 reference | ❌ **Never** — zero Python references |
+| `skill://rainevo/wiki_manager/templates/stock_analysis.md` | Human-readable V3 reference | ❌ **Never** — zero Python references | 
 
 **⚠️ Critical: `templates/` is NOT wired into the compile pipeline.** Modifying it has zero effect on actual wiki output. To change output format, modify `prompts/finance/个股分析.md` directly.
 
@@ -70,7 +70,7 @@ _load_prompt(domain, category)
    - 3. **输出结构以类别覆盖层（下方）指定的格式为准**。如果覆盖层定义了完整章节结构，严格按照覆盖层输出；若无覆盖层或覆盖层未指定输出格式，使用通用结构：
    ```
 2. **Update `prompts/{domain}/{category}.md`** — Replace the output format section with the new template structure
-3. **Keep 个股分析 V3 template as `templates/stock_analysis.md`** — human reference only
+3. **Keep 个股分析 V3 template as `skill://rainevo/wiki_manager/templates/stock_analysis.md`** — human reference only 
 
 ## macwiki 知识库目录治理
 
@@ -317,7 +317,7 @@ macwiki 文件名采用 **三层次检验架构**，覆盖 finance/ai/reading �
 | 编译内容 | 追加到 `finance/每日信息汇总/YYYY-MM-DD.md` | ~~新 wiki 页、新行业页~~ |
 | 目录索引 | 参照 `finance/index` 已有板块划分 | ~~不新增目录~~ |
 
-**详细参考：** `wiki_manager` skill 的 `references/duanzi-group-compilation.md`（含 pitfall 和 CJK 路径兼容问题）。
+**详细参考：** `skill://rainevo/wiki_manager/references/duanzi-group-compilation.md`（含 pitfall 和 CJK 路径兼容问题）。 
 
 **落盘位置**：`ai/raw/hermes-session/<date>/<turn>.md`（slug 前缀由 `plugins/rainevo/__init__.py` 的 `_session_slug` 定义）。会话流水作为 ai 域的原始素材，会被 `wiki_compile` 扫描编译进 `ai/compiled/` 对应板块。
 
@@ -716,9 +716,9 @@ macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`�
 
 ### 脚本与触发
 
-- **核心脚本**：`scripts/cron/wiki_self_heal.py`
-- **cron wrapper (morning)**：`scripts/cron/no_agent/wiki-self-heal-morning.sh`（`--mode=full`）
-- **cron wrapper (evening)**：`scripts/cron/no_agent/wiki-self-heal-evening.sh`（`--mode=incremental`）
+- **核心脚本**：`~/.hermes/scripts/cron/wiki_self_heal.py`
+- **cron wrapper (morning)**：`~/.hermes/scripts/cron/no_agent/wiki-self-heal-morning.sh`（`--mode=full`）
+- **cron wrapper (evening)**：`~/.hermes/scripts/cron/no_agent/wiki-self-heal-evening.sh`（`--mode=incremental`）
 - **设计文档**：`~/.hermes/plans/wiki-cron-self-heal-v3.md`
 - **手跑**：`cd ~/.hermes && python3 scripts/cron/wiki_self_heal.py --mode=full`
 
@@ -837,8 +837,8 @@ macwiki 知识库 `.gitignore` 排除了 `finance/`（以及 `ai/`、`reading/`�
 |---|------|-------|------|------|
 | 1 | forbidden-section filter | 本周 | ✅ `_filter_forbidden_sections()` 整段丢弃（heading+body）(commit 9e28f423) | `daily_info_compile.py` |
 | 2 | --max-page-bytes 体积门禁 | 本周 | ✅ `preserve_append_sections(max_page_bytes=)` 超阈值丢最旧 preserve 段 (commit 9e28f423) | `daily_info_compile.py` |
-| 3 | 一次性清理脚本 | 本周 | ✅ 由 `wiki_self_heal.py` step 4 覆盖（见 #4） | `scripts/cron/wiki_self_heal.py` |
-| 4 | 创建 `wiki_self_heal.py`（4 步顺序执行，非 6 组件流水线） | 下周 | ✅ 已落地 `scripts/cron/wiki_self_heal.py`，09:00/21:00 no_agent 直跑 | `scripts/cron/wiki_self_heal.py` |
+| 3 | 一次性清理脚本 | 本周 | ✅ 由 `wiki_self_heal.py` step 4 覆盖（见 #4） | `~/.hermes/scripts/cron/wiki_self_heal.py` |
+| 4 | 创建 `wiki_self_heal.py`（4 步顺序执行，非 6 组件流水线） | 下周 | ✅ 已落地 `~/.hermes/scripts/cron/wiki_self_heal.py`，09:00/21:00 no_agent 直跑 | `~/.hermes/scripts/cron/wiki_self_heal.py` |
 | 5 | 替换 2 条 cron（macwiki-patrol→macwiki-self-heal，no_agent 直跑） | 下周 | ✅ 已落地 `no_agent/wiki-self-heal-{morning,evening}.sh` | cron wrapper |
 
 > v2 规划的 repair_frontmatter/repair_classification/repair_directory（原 #5-#7）已被 v3 极简版替代——改为 1 个脚本 4 步顺序执行，不再拆 3 个独立修复模块。详见 `~/.hermes/plans/wiki-cron-self-heal-v3.md`。
@@ -1014,7 +1014,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **Raw→Compiled mapping uses content parsing, not filename** — raw filenames (e.g. `sz000001-平安银行.md`) don't directly map to compiled filenames (e.g. `000001.SZ-平安银行.md`). The compiler extracts stock code from raw content, not filename. Stock-specific raws live under `raw/stock/<code>/` (numbered files like `112495_000001.md`).
 - **`loaded_files[0]` crashes when all raws filtered** — if `_process_stock_raw_group()` filters all raws via `raw_content_mismatch`, `loaded_files` is empty and `loaded_files[0]` raises IndexError. Must guard with `if loaded_files else None` and return skip status. (Fixed in commit `eb57f71`)
 - **⚠️ Phase 0 governance pre-flight protocol: must freeze → backup → baseline before any wiki compile pipeline change.** Before modifying compile logic, state files, routing tables, or batch-recompiling: (1) pause all wiki-compile crons (8 jobs, see `references/wiki-governance-preflight-protocol.md`), (2) backup compiled state files + StateIndex, (3) collect baseline metrics (compiled counts, raw counts, state coverage, wild dirs) into a timestamped JSON. Without a baseline you cannot measure the impact — and without backups you cannot roll back. Full protocol with cron IDs, exact backup commands, and baseline JSON template at `references/wiki-governance-preflight-protocol.md`.
-- **compiled state coverage < 10% (causes incremental compile stall)** — Active state at `skills/rainevo/memory/.state/compiled_state_finance.json` has only 183 sources (7.4%). StateIndex has 818 entries pointing to legacy `MacClaw/` paths. Diagnosis methodology: `wiki_manager` skill's `references/state-coverage-debug-methodology.md` (3-layer: content hash → mtime → StateIndex). Full governance plan with phased fix: `~/.hermes/plans/wiki-compile-governance-20260708.md`.
+- **compiled state coverage < 10% (causes incremental compile stall)** — Active state at `skills/rainevo/memory/.state/compiled_state_finance.json` has only 183 sources (7.4%). StateIndex has 818 entries pointing to legacy `MacClaw/` paths. Diagnosis methodology: `skill://rainevo/wiki_manager/references/state-coverage-debug-methodology.md` (3-layer: content hash → mtime → StateIndex). Full governance plan with phased fix: `~/.hermes/plans/wiki-compile-governance-20260708.md`. 
 - **🚨 `cross_references` YAML corruption — root cause is `_shared.py::_dump_yaml_item()`** — The bug is NOT in stock_merge.py per se. `_shared.py::_dump_yaml_item()` (line 200) uses `json.dumps(value, ensure_ascii=False, sort_keys=True)` for **all dict values** in frontmatter (both `cross_references` and `provenance`). This produces JSON-style inline strings like:
   ```
   provenance: {"compiled_at": "2026-06-23T21:21:27+00:00", "final_compile": "llm", ...
@@ -1068,7 +1068,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **自包含爬虫+编译脚本**（如散户情绪 `retail_sentiment_a_share.py`）不走中心管线，其 `RAW_ROOT` 和 `COMPILED_ROOT` 路径必须手动对齐 Dual Vault 布局（macraw/macwiki）。2026-06-30 已修复 frontmatter 合规问题：`FRONTMATTER_TEMPLATE` 现生成 `type: analysis` + `title`/`tags`/`category`/`domain`/`provenance` 完整前置元数据。详见 `references/self-contained-crawl-compile-pattern.md`。新建类似脚本时参考 `references/frontmatter-template-for-self-contained-scripts.md`。
 - **⚠️ Brain page cleanup 必须精确定位问题范围，禁止过度清理**（2026-06-30 实战教训：主公让清理违规页，我误删了同目录下合规的 06-28/06-29 页）。铁律：① 先确认哪些 page 有问题（查 type/frontmatter 判断合规性），只删有问题的；② 同目录下的合规脑页不动；③ 脑页 soft-delete（72h 可恢复）和文件系统 `.md` 删除是两回事——不确定时优先只删脑页，不动文件系统文件；④ 不要默认"同目录全删"。
 - **⚠️ KNOWN_LEGACY_DIRS 设计陷阱：不告警 ≠ 不新增**（2026-07-07 实战教训）— `wiki_self_heal.py` 的 `KNOWN_LEGACY_DIRS` 把 `ai-computing/` 标记为"不告警不删除"，本意是容忍历史遗留。但 legacy 标记只跳过了**告警**，没有阻止**新增文件**。结果 7 月 6 日新编译的 kyber 文件继续写入 `ai-computing/`，无人发现。**正确原则**：① legacy 目录一旦内容迁移完毕，立即从 `KNOWN_LEGACY_DIRS` 移除，让自愈脚本对任何残留/新增告警；② 如果需要保留 legacy 标记，必须同时加**新增文件阻断**（检查文件 mtime > legacy 标记日期则告警）；③ 迁移 legacy 目录后，同步清理约定中心 §2 的历史遗留条目和自愈脚本的跳过规则——三处必须同步。本次修复：`ai-computing/` 从 `KNOWN_LEGACY_DIRS` 和目录检查列表移除，约定中心 §2.2 标题从"15+1"改为"15"，§7.1 删除跳过规则行（commit `577c0dab`）。
-- **⚠️ macraw/macwiki 嵌套陷阱的代码层防护（2026-07-07 落地）**— `put_page(slug="macraw/...")` 导致文件嵌套到 `macwiki/macraw/` 是反复复发的系统性 bug（2026-07-03、2026-07-07 两次）。三重防护已落地：① **约定层** §2.0 定义 `$MACRAW_ROOT`/`$MACWIKI_ROOT` 绝对路径常量并标为铁律；② **文档层** 所有 skill 的 macraw 写入指引改为 `write_file` 绝对路径 + 🔴 警告，跨 skill 共享参考 `content-to-wiki/references/put-page-nesting-trap-shared.md`；③ **代码层** `wiki_self_heal.py` Step 1 检测 `macwiki/macraw/` 或 `macwiki/macwiki/` 存在即 P0 告警。**新建写 macraw 的 skill 必须三处同步**：skill 文档用 write_file 绝对路径 + 引用共享陷阱文档 + 自愈脚本已有 P0 告警兜底。验证：`python3 scripts/cron/wiki_self_heal.py --mode=incremental` 应输出"全合规 ✅"。
+- **⚠️ macraw/macwiki 嵌套陷阱的代码层防护（2026-07-07 落地）**— `put_page(slug="macraw/...")` 导致文件嵌套到 `macwiki/macraw/` 是反复复发的系统性 bug（2026-07-03、2026-07-07 两次）。三重防护已落地：① **约定层** §2.0 定义 `$MACRAW_ROOT`/`$MACWIKI_ROOT` 绝对路径常量并标为铁律；② **文档层** 所有 skill 的 macraw 写入指引改为 `write_file` 绝对路径 + 🔴 警告，跨 skill 共享参考 `skill://content-to-wiki/references/put-page-nesting-trap-shared.md`；③ **代码层** `wiki_self_heal.py` Step 1 检测 `macwiki/macraw/` 或 `macwiki/macwiki/` 存在即 P0 告警。**新建写 macraw 的 skill 必须三处同步**：skill 文档用 write_file 绝对路径 + 引用共享陷阱文档 + 自愈脚本已有 P0 告警兜底。验证：`python3 ~/.hermes/scripts/cron/wiki_self_heal.py --mode=incremental` 应输出"全合规 ✅"。
 - **compiled manifest 清理路径** — 批量删除 compiled 文件后，必须清理 `~/.hermes/state/rainevo_reading/finance_compiled_manifest.json` 中的对应 entries，否则管线可能跳过重新编译（state 中仍记录 mtime/content_hash 匹配）。清理方法：
   ```python
   import json
@@ -1096,7 +1096,7 @@ When an agent must write a compiled wiki page but lacks `put_page` MCP access (e
 - **⚠️ `_run_structure_audit` 跑在错误的时间点 — daily_info_compile 无写入前 LLM 审阅** — `_run_structure_audit()` 定义于 `daily_info_compile.py:1278`。⚠️ **2026-07-04 朱雀验证纠正**：它不是完全死代码——`daily_info_daily_cron.py` 实际存在于 `~/.hermes/skills/rainevo/scripts/daily_info_daily_cron.py`（原分析误称已不存在），`_run_structure_audit` 在 `daily_info_daily_cron.py:396-397` 被调用。但审计跑在 **post-write** 阶段（文件已通过 `atomic_write_text` 写入后才审计），且结果仅 informational-only（`daily_info_daily_cron.py:421-427` 明确 `not blocking — delivery continues`）。所以审计能发现问题但无法阻止污染落地。需要将审计调入 `atomic_write_text()` 之前才能发挥阻断作用。
 - **⚠️ 每日信息汇总体积超标** — `每日信息汇总/` 下 compiled 页面常远超过 50KB 上限。2026-07-04 审计实测：`2026-06-28.md` = 534KB，`2026-06-29.md` = 176KB，`2026-07-03.md` = 295KB。14 个文件中 5 个超过 100KB。单页太大导致 LLM 读取时 token 耗尽（AI 编译目的受损）。根本原因：每日累计追加（`preserve_append_sections`）未设体积门禁，交易日数据堆积不触发自动分片。需要`daily_info_compile` 加 `--max-page-bytes` 参数，超限时自动拆为早间/午间/晚间或按日分页。
 - **Wiki 编译不需要文件系统备份** — 主公 2026-07-01 明确偏好：wiki 文件修改前不需要备份。`daily_info_compile.py` 的 `atomic_write_text` 使用原子 tmpfile+rename（安全防部分写入）。手动备份（如 `/tmp/macwiki_fix_backup/`）不必要，应跳过。如担心恢复，依赖坚果云历史版本或 git 记录即可。
-- **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`scripts/generate_priority_list.py`。
+- **批量处理 [!gap] 方案 A+C** — 76% 的纯模板 gap 可批量替换为 `[!data_missing]`，24% 有具体提示的需人工补填。详见 `references/gap-placeholder-batch-strategy.md`。辅助脚本：`scripts/patch_macwiki_gaps.py`、`scripts/analyze_gaps.py`、`~/.hermes/scripts/generate_priority_list.py`。
 - **`fix_wikilinks.py` 需要 Python 3.10+** — 该脚本使用 `str | None` 语法（PEP 604，Python 3.10+），macOS 系统默认 Python 3.9 会报 `TypeError: unsupported operand type(s) for |: 'type' and 'NoneType'`。运行时必须用 `python3.11` 或更高版本。检查：`python3 --version` 确认 >= 3.10，否则用 `python3.11 fix_wikilinks.py`。
 - **手动健康巡查不依赖 `wiki_health_patrol.py`** — 当需要手动做 ad-hoc 健康度检查（如巡检 cron 异常前的快速排查），可使用 4 项手检流程：① 查 wiki 编译 cron job 最近状态（`hermes cron list`）；② dry-run 运行 `fix_wikilinks.py` 查断裂链接；③ 检查各域 `index.md` 是否存在且非空；④ 扫描 compiled 目录下 <100 字节的疑似空文件。详见 `references/manual-health-patrol-reference.md`。
 

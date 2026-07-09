@@ -24,8 +24,8 @@ Rainevo/Hermes 自愈模块负责发现 cron 和系统错误，并调用 Codex C
 - 不使用 `hermes cron runs`；当前 Hermes CLI 没有该子命令。
 - 运行证据优先来自 `~/.hermes/cron/output/<job-id>/*.md` 和 `~/.hermes/cron/jobs.json`。
 - 自愈模块自己不直接修改代码、配置、权限、密钥、provider、SQL、迁移、删除/清理、重启、实盘或对外发送。
-- 发现需修复问题时调用 Codex CLI；Codex Brief 必须要求最小修复、fresh verification、`scripts/review_gate.sh --uncommitted` 和 commit。
-- Codex 返回后，automation 层仍必须执行本地验收：watcher 至少跑 `verify_job_run(job_id)`，所有入口都要执行 `scripts/review_gate.sh --uncommitted`，失败即 fail closed。
+- 发现需修复问题时调用 Codex CLI；Codex Brief 必须要求最小修复、fresh verification、`~/.hermes/scripts/review_gate.sh --uncommitted` 和 commit。
+- Codex 返回后，automation 层仍必须执行本地验收：watcher 至少跑 `verify_job_run(job_id)`，所有入口都要执行 `~/.hermes/scripts/review_gate.sh --uncommitted`，失败即 fail closed。
 - 高后果项由 Codex 先 `BLOCKED` 并说明所需确认，不得直接执行。
 - `review_gate` 失败时必须修复后重跑，不允许跳过。
 
@@ -34,7 +34,7 @@ Rainevo/Hermes 自愈模块负责发现 cron 和系统错误，并调用 Codex C
 - 问题对象：job name、job id、最近 output 路径、错误摘要。
 - 任务边界：只修复该问题，保护无关未提交改动。
 - 验收方式：fresh verification 命令与期望结果。
-- 门禁：`scripts/review_gate.sh --uncommitted`；必要时设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定本次改动文件。
+- 门禁：`~/.hermes/scripts/review_gate.sh --uncommitted`；必要时设置 `CODEX_REVIEW_PATHS` / `CODEX_REVIEW_AUTO_COMMIT_PATHS` 限定本次改动文件。
 - 提交：gate 通过后 commit；回传 `DONE` / `DONE_WITH_CONCERNS` / `BLOCKED`，包含 diff 摘要、验证、review gate 结果、commit hash 或未提交原因。
 
 ## 验证
@@ -43,11 +43,11 @@ Rainevo/Hermes 自愈模块负责发现 cron 和系统错误，并调用 Codex C
 
 ```bash
 # 编译：canonical 实现 + scripts/ 薄 redirect shim
-python3 -m py_compile skills/rainevo/heal/cron_heal_watcher.py scripts/cron_heal_watcher.py
+python3 -m py_compile skills/rainevo/heal/cron_heal_watcher.py ~/.hermes/scripts/cron_heal_watcher.py
 # 语法检查：轻量/重度 shell 入口
 bash -n skills/rainevo/heal/cron_heal_light.sh skills/rainevo/heal/system_heal.sh
-# 空跑巡检（只读，不写 state）：scripts/cron_heal_watcher.py 是 redirect 到 canonical 实现
-python3 scripts/cron_heal_watcher.py --dry-run
+# 空跑巡检（只读，不写 state）：~/.hermes/scripts/cron_heal_watcher.py 是 redirect 到 canonical 实现
+python3 ~/.hermes/scripts/cron_heal_watcher.py --dry-run
 # 回归测试：分类/巡检/爬虫守卫逻辑
 python3 -m pytest tests/test_cron_failure_modes.py -q
 ```

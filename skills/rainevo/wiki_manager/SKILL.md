@@ -26,7 +26,7 @@ macraw 的文件名/目录名变更**不自动传播**到 macwiki。macwiki 是�
 2. 选择方案：(a) **重新编译** macwiki（从已迁移的 macraw 重新生成）或 (b) **手动迁移** macwiki 目录名+文件名+wikilink替换
 3. reading/ 模块不经过编译流水线，需单独处理
 
-**详见** `file-structure-migration` skill 的 `references/dual-vault-migration-sync-2026-07-05.md`。
+**详见** `skill://devops/file-structure-migration/references/dual-vault-migration-sync-2026-07-05.md`。 
 
 ### ⚠️ Pitfall — 编译/巡检前检查双 vault 目录结构是否一致
 
@@ -54,7 +54,7 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 3. 非法分类（如 `系统运维`）用 alias 映射到 index 内分类，不创建新目录
 4. 通过分类一致性验证后再走 review_gate
 
-详见 `wiki-content-management` skill 的 `references/classification-alignment-gate.md`。
+详见 `skill://rainevo/wiki-content-management/references/classification-alignment-gate.md`。 
 
 ## 双 Vault 定位（2026-06-23 主公明确）＋ 同步保护
 
@@ -182,10 +182,10 @@ find ~/.hermes/skills/rainevo/memory/macwiki/ai -type d -maxdepth 1 | sort
 
 | 脚本 | 功能 |
 |------|------|
-| `scripts/rainevo_reading/finance_manifest.py` | 扫描 macwiki finance/compiled/ 下所有 .md，输出 JSON manifest（含 path/category/title/domain/updated/stock_code/tags/confidence/size/mtime 等 15 字段） |
-| `scripts/rainevo_reading/finance_daily_brief.sh` | 读取昨日每日信息汇总 + hot.md + manifest，生成 readable 简报；无内容静默退出 |
-| `scripts/rainevo_reading/finance_change_push.py` | 增量检测新增/更新页面，按 watchlist 命中/风险词/category 阈值打分排序；支持 --dry-run |
-| `scripts/rainevo_reading/finance_topic_report.py` | 按 topic（AI算力/稀土/持仓/政策/QMT）过滤 manifest + 输出结构化 markdown 报告 |
+| `~/.hermes/scripts/rainevo_reading/finance_manifest.py` | 扫描 macwiki finance/compiled/ 下所有 .md，输出 JSON manifest（含 path/category/title/domain/updated/stock_code/tags/confidence/size/mtime 等 15 字段） |
+| `~/.hermes/scripts/rainevo_reading/finance_daily_brief.sh` | 读取昨日每日信息汇总 + hot.md + manifest，生成 readable 简报；无内容静默退出 |
+| `~/.hermes/scripts/rainevo_reading/finance_change_push.py` | 增量检测新增/更新页面，按 watchlist 命中/风险词/category 阈值打分排序；支持 --dry-run |
+| `~/.hermes/scripts/rainevo_reading/finance_topic_report.py` | 按 topic（AI算力/稀土/持仓/政策/QMT）过滤 manifest + 输出结构化 markdown 报告 |
 
 ### 状态文件
 
@@ -698,7 +698,7 @@ macwiki 巡检有两种执行模式：
 
 #### 调度
 - cron：`macwiki-patrol-morning` (09:00) + `macwiki-patrol-evening` (21:00)
-- wrapper：`scripts/cron/macwiki_patrol_dispatch.sh` → 派玄武
+- wrapper：`~/.hermes/scripts/cron/macwiki_patrol_dispatch.sh` → 派玄武
 - 成功静默：exit 0 + 无 stdout = 不推送；仅异常推送
 
 ### ⚠️ Pitfall — 个股分析统计含子目录
@@ -1227,7 +1227,7 @@ Wiki 编译产物的 git 归属容易混淆：
 **主公 2026-06-14 明确规则**：**"wiki 范畴全不走 git"**——macwiki 数据 + wiki_manager/prompts 都属 wiki 范畴，不进 commit。
 
 **派工 brief 收口区分**（主公硬约束）：
-- **(i) 源码/cron 脚本修复** → 必须 `scripts/review_gate.sh` + auto commit
+- **(i) 源码/cron 脚本修复** → 必须 `~/.hermes/scripts/review_gate.sh` + auto commit
 - **(ii) wiki 产物修复**（compiled/raw/prompts/compiled/manifest.json）→ 只跑编译/质量验证，**不**强求 commit，回报"未 commit，nothing to commit 为预期"是正常 DONE
 - 子 agent 报告"DONE 但 nothing to commit" → **不**算 BLOCKED，**不**自动重跑门禁
 
@@ -1407,7 +1407,7 @@ echo "顶部引用块: $(head -10 "$f" | grep -E '数据来源|生成时间')"  
 
 **改 SYSTEM_PROMPT 时必须做的同步**：
 1. 改 `daily_info_compile.py:989-1053` 的 `SYSTEM_PROMPT` 字符串
-2. 改完后跑一次小规模补跑验证：`/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python scripts/rainevo.py compile daily --window midday 2>&1 | head -50`（不动 cron；脚本位置在 `skills/rainevo/scripts/daily_info_daily_cron.py`，统一走 `rainevo compile` CLI 入口）
+2. 改完后跑一次小规模补跑验证：`/Users/loyuruan/.hermes/venvs/no-agent-runtime/bin/python ~/.hermes/scripts/rainevo.py compile daily --window midday 2>&1 | head -50`（不动 cron；脚本位置在 `skills/rainevo/scripts/daily_info_daily_cron.py`，统一走 `rainevo compile` CLI 入口）
 3. 检查输出 `.md` 文件（1）无 ``` code fence 包裹（2）无 板块归类/免责声明/摘要/关键信息/来源锚点 这五个 06-07 没有的章节
 4. **不**改 `prompts/finance/每日信息汇总.md`——SYSTEM_PROMPT 改这个 overlay 无效（**反之**亦然：改 overlay 不影响 SYSTEM_PROMPT 路径）
 
@@ -1505,7 +1505,7 @@ python3 -m skills.rainevo.cli wiki --help
 
 ## `notify-review` JSON contract
 
-`notify-review` is the only `wiki_manager` subcommand consumed by an external cron script (`scripts/wiki_review_notify.sh`). It emits a **stable JSON shape** — when writing or fixing any consumer, **read the actual JSON output first**, not the consumer's expectations.
+`notify-review` is the only `wiki_manager` subcommand consumed by an external cron script (`~/.hermes/scripts/wiki_review_notify.sh`). It emits a **stable JSON shape** — when writing or fixing any consumer, **read the actual JSON output first**, not the consumer's expectations.
 
 ### Canonical output (verified 2026-06-19)
 
@@ -1541,7 +1541,7 @@ For the full schema, edge-case handling, robust consumer template, and 2026-06-1
 
 ### ⚠️ Pitfall — Producer/consumer contract drift on `notify-review`
 
-**Symptom**: `scripts/wiki_review_notify.sh` cron output for 3 consecutive days (2026-06-16, 17, 18) was:
+**Symptom**: `~/.hermes/scripts/wiki_review_notify.sh` cron output for 3 consecutive days (2026-06-16, 17, 18) was:
 ```
 📋 Wiki 待审提醒（>14天未审）共 5 篇
 【finance】
@@ -1565,7 +1565,7 @@ For the full schema, edge-case handling, robust consumer template, and 2026-06-1
 4. **Add a fresh verification step** that checks output contains real values, not just `?` — `grep -E '\?（\? 天未审）' <output>` should return zero matches
 5. **If changing the producer**, grep all consumers first: `grep -rl 'item.get\|json.load\|json.loads' ~/.hermes/scripts/ ~/.hermes/skills/*/scripts/ | xargs grep -l 'wiki_manager'` to find every script reading this contract — update them in the same commit
 
-**Cross-reference**: The reference copy at `skills/software-development/hermes-config-mgmt/scripts/wiki_review_notify.sh` (3-line raw-JSON echo) is **not** the cron entry — the cron entry is the formatted 49-line version at `scripts/wiki_review_notify.sh`. If you change the contract, update the reference copy too (or remove it to prevent confusion).
+**Cross-reference**: The reference copy at `skills/software-development/hermes-config-mgmt/~/.hermes/scripts/wiki_review_notify.sh` (3-line raw-JSON echo) is **not** the cron entry — the cron entry is the formatted 49-line version at `~/.hermes/scripts/wiki_review_notify.sh`. If you change the contract, update the reference copy too (or remove it to prevent confusion).
 
 ## Compile Marker Dedup — 跨文件统一去重模式
 

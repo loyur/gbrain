@@ -462,7 +462,7 @@ jobs_file.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 **症状：** Wiki 增量路由编译窗口（bed995a5/f0533c96/821e3498 等 no_agent job）报 `exit_code=1`，但 per-job `.log` 文件**完全为空**（0 字节）。
 
-**根因：** no_agent wrapper 脚本（如 `scripts/cron/no_agent/bed995a5-*.sh`）内部用 `>> logs/wiki_compile_router_cron.log 2>&1` 将 `wiki_compile_router.py` 的实际输出重定向到**共享日志**。wrapper 自己的 stdout 仅输出 status 摘要（`job_id=`, `status=failed` 等），不含编译细节。per-job run_log 只捕获 wrapper 自身的 stdout/stderr，不含被重定向的编译器输出。
+**根因：** no_agent wrapper 脚本（如 `scripts/cron/no_agent/bed995a5-*.sh`）内部用 `>> logs/wiki_compile_router_cron.log 2>&1` 将 `wiki_compile_router.py` 的实际输出重定向到**共享日志**。wrapper 自己的 stdout 仅输出 status 摘要（`job_id=`, `status=failed` 等），不含编译细节。per-job run_log 只捕获 wrapper 自身的 stdout/stderr，不含被重定向的编译器输出。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 **诊断步骤：**
 1. 读 per-job output `.md` — 确认 `exit_code=1` 和 `output=(empty)`
@@ -1307,7 +1307,7 @@ xunfei:
 2. 用 `sed -i ''` 或 Python pathlib 移除明文字段（仅保留 `api_key_env`）
 3. `grep` 验证不再含明文
 4. 跑一次 API 调用验证 env 路径仍通
-5. `scripts/review_gate.sh` 提交（commit msg **不**含 key）
+5. `~/.hermes/scripts/review_gate.sh` 提交（commit msg **不**含 key）
 
 **相关：**
 - Provider 凭证轮换的 5 步红线详见 §1 "Provider 凭证轮换（.env / key_env）后是否需要重启"
@@ -1622,7 +1622,7 @@ mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
 
 ### 7.2 `review_gate.sh` 的 `CODEX_REVIEW_AUTO_COMMIT_MESSAGE` unbound variable（已修，commit `e9920f6`）
 
-**症状：** 跑 `scripts/review_gate.sh --uncommitted` 时 bash 报 `unbound variable`，**set -u 严格模式下整个脚本 abort**。
+**症状：** 跑 `~/.hermes/scripts/review_gate.sh --uncommitted` 时 bash 报 `unbound variable`，**set -u 严格模式下整个脚本 abort**。
 
 **根因：** `do_rainevo_crystallize_before_commit` 函数（Phase 2 新增）`auto_task="$CODEX_REVIEW_AUTO_COMMIT_MESSAGE"`，没加默认值 `${VAR:-}`。`review_gate.sh` 顶部有 `set -euo pipefail` → `set -u` 触发 unbound 错误。
 
@@ -1655,7 +1655,7 @@ mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
 - Phase 3 补录时**先验 bug 7.1（`=` boundary）**，否则补录全 fallback 仍显示 done，但 audit 召回不到
 - 主公 4 阶段决策点（"接受纯聊天豁免"等）一次性拍板，不分段问
 
-完整方案见 `references/crystallization-4-phase-rollout-2026-06-13.md`（待补）+ `~/.hermes/.planning/solutions/crystallization-rule-2026-06-13.md`（朱雀原始方案）。
+完整方案见 `references/crystallization-4-phase-rollout-2026-06-13.md` + `~/.hermes/.planning/solutions/crystallization-rule-2026-06-13.md`（朱雀原始方案）。
 
 ## 6. Hermes 布局规范（OpenClaw 迁移）
 
@@ -1689,5 +1689,5 @@ mv ~/.hermes/skills/.disabled/<skill-name> ~/.hermes/skills/<original-category>/
 结构变更后执行：
 
 ```bash
-python3 scripts/check_hermes_layout.py --strict
+python3 ~/.hermes/scripts/check_hermes_layout.py --strict
 ```

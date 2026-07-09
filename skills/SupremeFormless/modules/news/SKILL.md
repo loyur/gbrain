@@ -15,7 +15,7 @@ description: 当需要对新闻/资讯文本做结构化打分、特征提取和
 
 ## 入口
 
-- `news/news_ai_scorer.py`
+- `news/news_ai_scorer.py` <!-- verified: file exists at modules/news/news_ai_scorer.py -->
 - 导出对象（通过 `modules.news.NewsAIScorer` 访问）：`NewsAIScorer`
 
 ## 输入

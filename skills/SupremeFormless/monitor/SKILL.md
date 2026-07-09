@@ -21,11 +21,11 @@ description: 当需要处理盘中快讯抓取、持仓池命中识别、重大�
   - 类：`IntradayKuaixunMonitor`
   - 数据结构：`RunSummary`
   - 时间窗口入口：`is_trading_window`
-- 运行脚本：`scripts/intraday_kuaixun_monitor.py`
+- 运行脚本：`scripts/intraday_kuaixun_monitor.py` <!-- verified: file exists -->
 - 数据源客户端：`monitor/kuaixun_client.py`
 - 命中与判定：
-  - `monitor/news_matcher.py`
-  - `monitor/kuaixun_client.py`
+  - `monitor/news_matcher.py` <!-- verified: file exists -->
+  - `monitor/kuaixun_client.py` <!-- verified: file exists -->
 - 状态管理：`monitor/dedup_store.py`
 - 通知：`monitor/notifier.py`
 
@@ -60,7 +60,7 @@ description: 当需要处理盘中快讯抓取、持仓池命中识别、重大�
 - `monitor` 只消费持仓快照，不做仓位变更：
   - 输入层：`portfolio` / `portfolio_pool`（主公持仓）
   - 模拟层：`qmt`（`sf.live_trading_pool`，旧实盘/模拟池）
-  - 报警层：`modules`（用于可选新闻特征评分）和 `scripts/intraday_kuaixun_monitor.py`（调度）。
+  - 报警层：`modules`（用于可选新闻特征评分）和 `scripts/intraday_kuaixun_monitor.py`（调度）。 <!-- verified: file exists -->
 
 ## 监控树（最小化）
 

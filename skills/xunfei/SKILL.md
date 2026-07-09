@@ -46,7 +46,7 @@ curl https://open.bigmodel.cn/api/coding/paas/v4/chat/completions \
 - `config.yaml` — `providers.zai.api`
 - `skills/rainevo/scripts/postcrawl_refine.py` — healthcheck + easy/medium 摘要
 - `skills/xunfei/runtime.py` + `cli.py` — 历史调用入口
-- `scripts/zhipu_vl.py` — 视觉调用
+- `~/.hermes/scripts/zhipu_vl.py` — 视觉调用
 - `skills/SupremeFormless/data/crawlers/llm_preprocess.py` — remote backend
 - `skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh` — batch 预处理
 - 5 个 crawl cron 脚本 — crawl-01~05

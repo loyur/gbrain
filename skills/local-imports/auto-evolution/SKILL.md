@@ -38,7 +38,7 @@ path_classification:
 - **版本**：0.3.0（2026-07-04 Phase 3 自动闭环 — 候选池注册 + auto-crystallize + 每周审计 + 中文摘要汇总）
 - **触发**：每日 cron 任务 `自动进化任务`；或 manual_single/manual_multi_round 由大象触发
 - **Main session 职责**：只准备 Brief 和 summary；不修改业务文件。Zhuque 负责日常研究 brief。
-- **落地门禁**：`scripts/review_gate.sh --uncommitted`。medium-high risk 用 `REVIEW_TIER=high`。每 landing 需 fresh verification + review gate。
+- **落地门禁**：`~/.hermes/scripts/review_gate.sh --uncommitted`。medium-high risk 用 `REVIEW_TIER=high`。每 landing 需 fresh verification + review gate。
 - **排除集**：provider/keys/permissions、live trading、destructive cleanup、system crontab、restart、migration。
 - **Wiki record 规则**：每条 research/optimization run 必须写一条 AI wiki experience record（success/failure/blocked/no-change）。多轮 run 保留一个 run-level record 含 per-round 小结。所有 wiki/memory/runtime 文件是 no-git records — 无 wiki commit、rollback、或 gate 处理。
 - **Git 路径规则**：仅 code 变更和 core Markdown 变更进入 outer source git path。Core Markdown 包括：本 skill 文件、`rules/*.md`、`AGENTS.md`、`MEMORY.md` 及同类策略文件。
@@ -153,7 +153,7 @@ Outcome 取值：`success`（source landed, gate passed）、`failure`（attempt
 
 1. **选一个 target 只**：偶数日→优化（高频或高成本工作流）；奇数日→修错（failures/review findings/cron errors/recurring manual fixes）
    - **选前读近期 traces**：最近 3 天 `trace_*.json` 和 `raw_output_log`，看上次哪个 stage 失败。下一 target 应解决最近 unresolved failure mode
-   - **优先 heal-loop recurrences**：`python3 scripts/heal_pitfall_recurrence_scan.py --days 7 --min-hits 2 --format md`
+   - **优先 heal-loop recurrences**：`python3 ~/.hermes/scripts/heal_pitfall_recurrence_scan.py --days 7 --min-hits 2 --format md`
 2. **确认执行工具可用**（至少 delegate_task/terminal/cronjob/Kanban 之一）。无 → write-only 模式
 3. **建 measurable baseline 或 repro** 后再 patching
 4. **每轮一个 candidate loop**：snapshot → baseline → patch → bounded eval → keep only if metric improves or repro fixed
@@ -168,11 +168,11 @@ Outcome 取值：`success`（source landed, gate passed）、`failure`（attempt
 
 ## Review Gate Outage Handling（快速参考）
 
-当 `scripts/review_gate.sh --tier high --uncommitted` FAIL：
+当 `~/.hermes/scripts/review_gate.sh --tier high --uncommitted` FAIL：
 
 1. **不要 auto-commit 或 skip-and-continue**。暂停 run。
 2. **Escalate to Zhuque**（L4 governance）做根因分析。
-3. **Concurrent diagnostic**：`bash scripts/glm_review.sh --paths <harmless-file>` + `env -u CODEX_API_KEY codex doctor` + 捕获 provider error body。
+3. **Concurrent diagnostic**：`bash ~/.hermes/scripts/glm_review.sh --paths <harmless-file>` + `env -u CODEX_API_KEY codex doctor` + 捕获 provider error body。
 4. **GLM-5.2 HTTP 422**：heredoc `<<'PY')` 多余 `)` → 422。Variant A（有 `)`）→ 422；Variant B（无）→ 200。
 5. **Codex HTTP 401**：CODEX_API_KEY sentinel 让 Codex CLI 走 openai.com Responses API auth。Fix：`env -u CODEX_API_KEY` 隔离。
 6. **Accept Round 01 exception** 仅当：test-only/docs-only + post-hoc GLM 独立 review PASS + 全部 metadata 标记。
@@ -232,7 +232,7 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 
 - **Cron editing files without Zhuque planning**；treating model output as final review
 - **Optimizing multiple targets in one run**；landing speculative improvements without baseline
-- **Calling legacy review scripts**（`scripts/codex_review_gate.sh` / `scripts/opencode_review_gate.sh`）而非统一 `scripts/review_gate.sh`
+- **Calling legacy review scripts**（`scripts/codex_review_gate.sh` / `scripts/opencode_review_gate.sh`）而非统一 `~/.hermes/scripts/review_gate.sh` <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 - **Treating macwiki AI wiki as git evidence**；trying to commit/rollback wiki records
 - **Leaving stale script references** after refactor/rename
 - **Returning [SILENT] instead of wiki record** — outcome is `no_change` with explanation, never silent
@@ -250,13 +250,13 @@ Manual multi-round 优化请求中，每轮是独立 source landing checkpoint�
 
 **Execution summary**：baseline/repro, patch scope, before/after metrics or fix proof, verification commands, review/double-review result, source commit hash or explicit no-commit reason, AI wiki paths written, and AI wiki entry summary.
 
-**Gate evidence**：exact verification command output, `scripts/review_gate.sh --uncommitted` result, and any forced `REVIEW_TIER`.
+**Gate evidence**：exact verification command output, `~/.hermes/scripts/review_gate.sh --uncommitted` result, and any forced `REVIEW_TIER`.
 
 ## 已知系统 Gap
 
 详见朱雀研究报告（`/tmp/auto_evolution_optimization_report.md`）。核心 gap 与当前状态：
 
-- **Gap A**（候选池无自动 replenish 机制）→ **Phase 3 部分关闭**：`scripts/register_candidates.py` 已提供标准化注册接口 + 去重 + index.md 自动更新；但自动 replenish（朱雀研究产出→自动调用 register_candidates）尚未闭环。池空 >= 3 天→标记 `need_zhuque_replenish`
+- **Gap A**（候选池无自动 replenish 机制）→ **Phase 3 部分关闭**：`~/.hermes/scripts/register_candidates.py` 已提供标准化注册接口 + 去重 + index.md 自动更新；但自动 replenish（朱雀研究产出→自动调用 register_candidates）尚未闭环。池空 >= 3 天→标记 `need_zhuque_replenish`
 - **Gap B**（Dispatcher 实现与 skill 描述差距）→ **Phase 3 部分关闭**：dispatcher 收口时自动触发 crystallize（success/blocked/no_change）；但 dispatcher 仍不做三段评测/idempotency guard/Patch Loop preflight
 
 ## References

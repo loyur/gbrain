@@ -39,9 +39,9 @@ metadata:
 ### 核心原则
 
 1. **Profile 隔离** — 每个角色独立 profile，各有 config.yaml/SOUL.md/模型/provider
-2. **大象只路由** — 不执行业务、不审查；只负责问答、分类、派工、汇总、发起结晶。自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `scripts/review_gate.sh` 后自动 commit。
+2. **大象只路由** — 不执行业务、不审查；只负责问答、分类、派工、汇总、发起结晶。自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `~/.hermes/scripts/review_gate.sh` 后自动 commit。
 3. **三通道** — 低难度直派、高难度走方案、高后果走确认
-4. **门禁闭环** — `scripts/review_gate.sh` 统一审查 → 通过后自动 commit
+4. **门禁闭环** — `~/.hermes/scripts/review_gate.sh` 统一审查 → 通过后自动 commit
 5. **Hermes 原生载体** — 只用 `delegate_task` / Kanban / `hermes --profile` / `cronjob`
 
 ---
@@ -307,7 +307,7 @@ hermes profile create qingshe
 
 - 以 AGENTS.md 和 rules/*.md 为准；模型以 profile 的 config.yaml 为准。
 - 不写代码、不改配置、不跑业务脚本、不复核。
-- 自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `scripts/review_gate.sh`，通过后自动 commit。
+- 自己的变更（rules/AGENTS/SOUL/skills 等非业务文件）允许走 `~/.hermes/scripts/review_gate.sh`，通过后自动 commit。
 - 不得说"正在检查/重启/修复/执行/提交"（指业务任务）或暗示已开始；执行型任务只形成 Brief、选择 Hermes 派工载体、收证据、汇总。
 - 当前工具面没有 delegate_task/Kanban/hermes --profile/cronjob 能力时，只输出 Brief、目标 profile、边界和无法派工原因。
 ```
@@ -425,7 +425,7 @@ hermes profile create qingshe
    - (a) rules/routing.md 语义预检
    - (b) 低难度 → 白虎（L1 执行，`qingshe` profile）；Wiki → 玄武
    - (c) 高难度/复杂 → 朱雀方案 → 派青龙/白虎
-3. 完成后执行 fresh verification → `scripts/review_gate.sh` → 无阻断自动 commit
+3. 完成后执行 fresh verification → `~/.hermes/scripts/review_gate.sh` → 无阻断自动 commit
 4. 白虎非默认二次门禁；仅发现问题时才派
 5. 大象只调度不执行
 ```
@@ -478,7 +478,7 @@ Red 项：SQL/迁移、权限/密钥/provider、删除/清理、对外发送、�
 
 ## Review 门禁（三档自动审查 + 自动 commit）
 
-`scripts/review_gate.sh` 统一入口
+`~/.hermes/scripts/review_gate.sh` 统一入口
 
 | 风险等级 | 审查方式 | 覆盖 |
 |---|---|---|
@@ -676,7 +676,7 @@ hermes --profile qinglong chat -q "修复 db.py 的连接池泄漏问题，并�
 python3 -m py_compile app/modified_file.py
 
 # 统一审查门禁
-scripts/review_gate.sh
+~/.hermes/scripts/review_gate.sh
 
 # 通过后自动执行 git add + git commit
 ```
@@ -781,7 +781,7 @@ grep -n "config.yaml" ~/.hermes/hermes-agent/cron/scheduler.py | head -3
 - [ ] `~/.hermes/AGENTS.md` 索引存在
 - [ ] `~/.hermes/rules/` 包含 routing.md / gates.md / roles.md / memory.md
 - [ ] 各 profile config.yaml 模型/provider 已配置
-- [ ] `scripts/review_gate.sh` 可执行（有低/中/高三档）
+- [ ] `~/.hermes/scripts/review_gate.sh` 可执行（有低/中/高三档）
 - [ ] Kanban 已初始化（`hermes kanban init`）
 - [ ] 慢性规则已写入 memory：cron 投递渠道、大象派工行为、角色串位检测
 
@@ -828,7 +828,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
 
 ## 陷阱
 
-0. **Review gate auto-commit 在有 untracked 文件时拒绝**。`scripts/review_gate.sh` 的 auto-commit 在检测到 `??` 文件存在时会输出 `REFUSED — untracked files present`。这不是审查失败——verdict 仍然是 `PASS`——但需要手动 `git add && git commit`。可选的简化流程：
+0. **Review gate auto-commit 在有 untracked 文件时拒绝**。`~/.hermes/scripts/review_gate.sh` 的 auto-commit 在检测到 `??` 文件存在时会输出 `REFUSED — untracked files present`。这不是审查失败——verdict 仍然是 `PASS`——但需要手动 `git add && git commit`。可选的简化流程：
 
    ```bash
    # 确认 untracked 文件可以提交后
@@ -865,7 +865,7 @@ import os; [print(f"{k}={v}") for k, v in os.environ.items() if "CRON" in k.uppe
    - **白虎不可执行**：① 改源码（青龙/青蛇边界） ② amend 改前 commit message ③ 改 27B/SDK/launchd plist（高后果项）
    - **白虎优势**：用 deepseek-v4-pro/opencode-go 远程 API，**不依赖 27B**；当 27B 不可达导致青蛇/青龙 SIGKILL 时，白虎不受影响
    - **边界澄清**：白虎 SOUL "可自行修复"（find bug + fix it）仍是本职；"可做 commit 收口"（commit 已有 diff）是 SOUL 的**扩展边界**，由主公明确授权激活
-   - **实战案例**：`skills/devops/hermes-cron-ops/references/sigkill-blocked-commit-recovery-recipe-2026-06-18.md`（含 I-003 4 派工完整链路 + 7 步决策树）
+   - **实战案例**：`skill://devops/hermes-cron-ops/references/sigkill-blocked-commit-recovery-recipe-2026-06-18.md`（含 I-003 4 派工完整链路 + 7 步决策树）
 
 12. **`.gitignore` 目录不需要 review/commit（主公 2026-06-14 明确）。** 白虎/青龙 review brief 标准段：
     - `.hermes/` 仓库 = 主仓库，可 review + commit

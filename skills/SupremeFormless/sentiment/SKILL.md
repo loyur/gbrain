@@ -56,14 +56,14 @@ description: 当需要扫描 SupremeFormless 市场情绪、散户情绪、新�
 | sample_comments | 采样评论 |
 
 **定时任务**：
-- 已并入内容爬虫统一入口 `scripts/crawling/run_all.sh`
+- 已并入内容爬虫统一入口 `scripts/crawling/run_all.sh` <!-- verified: file exists -->
 - 11:40（工作日内容爬虫窗口）— 午盘前扫描
 - 20:00（工作日内容爬虫窗口）— 收盘后扫描
 
 **股票池来源**：`sentiment/portfolio_stocks.py` 默认从 `public.portfolio_holding`（主公持仓池）+ `sf.live_trading_pool`（旧实盘/模拟池）读取；DB 不可用或为空时回退到历史硬编码列表。推荐池只在调用方显式传入 `include_recommended=True` 时附加。
 
 **稳定性与诊断**：
-- 雪球 Chrome/CDP 不要求平时常驻；`scripts/crawling/run_all.sh` 在工作日午间/晚间窗口后置调用 `scripts/crawling/run_xueqiu.sh`，由后者通过 `xueqiu_cdp_start.sh` / `xueqiu_cdp_stop.sh` 在爬虫窗口按需启动并回收专用 Chrome profile 与 proxy。
+- 雪球 Chrome/CDP 不要求平时常驻；`scripts/crawling/run_all.sh` 在工作日午间/晚间窗口后置调用 `scripts/crawling/run_xueqiu.sh`，由后者通过 `xueqiu_cdp_start.sh` / `xueqiu_cdp_stop.sh` 在爬虫窗口按需启动并回收专用 Chrome profile 与 proxy。 <!-- verified: run_all.sh and run_xueqiu.sh both exist -->
 - CDP proxy 需支持 `/wait` 与 `/html`：抓取个股页后先等待 feed selector，避免 JS 尚未渲染时误判为空。
 - feed selector 全部失效时记录 `parse_error`，诊断信息包含页面 title、url、HTML hash、HTML 长度和正文样本；该错误会写入 `crawler-status.json`，不再伪装成成功的 0 条数据。
 - 情绪判断默认使用关键词规则；若环境安装 `vaderSentiment`，会叠加 VADER compound score，安装失败时自动回退关键词规则，不作为硬依赖。

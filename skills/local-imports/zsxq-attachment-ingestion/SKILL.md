@@ -37,7 +37,7 @@ tags:
 | 文件 | 用途 |
 |------|------|
 | `scripts/crawling/run_zsxq_notebooklm_ingest.py` | 主 pipeline 脚本 |
-| `scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh` | cron 定时任务（每日 16:30） |
+| `~/.hermes/scripts/cron/no_agent/zsxq-jych-attachment-ingest-1630.sh` | cron 定时任务（每日 16:30） |
 | `data/crawlers/run/zsxq_attachments/` | 已下载的附件缓存 |
 | `data/crawlers/run/zsxq_notebooklm_jobs/` | job 工作目录（manifest/sources/result） |
 | `../../rainevo/memory/macraw/finance/daily-info/` | 写入 macraw（按分类子目录） |

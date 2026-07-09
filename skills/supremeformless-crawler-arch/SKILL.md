@@ -53,7 +53,7 @@ description: SupremeFormless 爬虫架构速查——各数据源的爬取方式
 
 **根因（双层）**：
 1. **每条 topic 抢一次锁**：`_preprocess_lock()`（`data/crawlers/llm_preprocess.py:968`）调用点（L515、L682）在每条 topic 的 preprocess 循环里，**不是 per-batch 共享**。5 条 topic = 5 次串行等锁，单次 18-88s，加和 ~230s 远超单 page 60s timeout。
-2. **wrapper 升级不到位**：`scripts/cron/no_agent/crawl-XX.sh` 已设 `SF_CRAWLER_PREPROCESS_ENABLED=0`，但 `_preprocess_lock()` 内部**未读这个 env**（只读 `SF_CRAWLER_PREPROCESS_LOCK_PATH`），导致 env 配置与代码行为不一致——降级开关形同虚设。
+2. **wrapper 升级不到位**：`scripts/cron/no_agent/crawl-XX.sh` 已设 `SF_CRAWLER_PREPROCESS_ENABLED=0`，但 `_preprocess_lock()` 内部**未读这个 env**（只读 `SF_CRAWLER_PREPROCESS_LOCK_PATH`），导致 env 配置与代码行为不一致——降级开关形同虚设。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 **诊断模式（从 log 算总等待）**：
 ```bash
@@ -186,7 +186,7 @@ WHERE source='知识星球' AND group_name = '金斧头'
 
 ### 反模式：长连接 + 长循环 commit
 
-`forward_zsjx_to_huben.py`（huben-forward 类任务）历史上用一次性长连接跨整个 30+ 条 commit 循环，24+ 分钟跨度。Supabase / PgBouncer 端 idle timeout 断连后第 N 次 commit 抛 `psycopg.OperationalError`，整进程崩溃。教训见 2026-06-17 huben-forward-final 故障：`references/huben-disconnect-recovery-2026-06-17.md`（在 `hermes-cron-ops` skill 下）。
+`forward_zsjx_to_huben.py`（huben-forward 类任务）历史上用一次性长连接跨整个 30+ 条 commit 循环，24+ 分钟跨度。Supabase / PgBouncer 端 idle timeout 断连后第 N 次 commit 抛 `psycopg.OperationalError`，整进程崩溃。教训见 2026-06-17 huben-forward-final 故障：`hermes-cron-ops` skill 下的 `references/huben-disconnect-recovery-2026-06-17.md`。
 
 ### 硬要求（任何 SF 爬虫脚本只要用 DB 连接都要满足）
 
@@ -262,7 +262,7 @@ postcrawl_refine.py (独立 cron，每个 crawl 轮 +5~20m)
 | `refine-crawl-04-post-market` | 提炼-收盘-16:20 | `20 16 * * *` | crawl-04 (16:00) |
 | `refine-crawl-05-evening` | 提炼-晚间-20:25 | `25 20 * * *` | crawl-05 (20:04) |
 
-所有 refine job 均为 `no_agent=true`，脚本在 `scripts/cron/no_agent/postcrawl-refine-crawl-0X.sh`。
+所有 refine job 均为 `no_agent=true`，脚本在 `scripts/cron/no_agent/postcrawl-refine-crawl-0X.sh`。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 ### Wiki 编译窗口时间调整
 

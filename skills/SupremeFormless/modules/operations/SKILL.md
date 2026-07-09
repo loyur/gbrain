@@ -21,12 +21,12 @@ description: 当需要进行持仓生命周期、仓位查询、风控参数、�
 
 ## 入口
 
-- `modules/operations/db.py`
-- `modules/operations/position_manager.py`
-- `modules/operations/position_lifecycle.py`
-- `modules/operations/trading_rules.py`
-- `modules/operations/pre_trade_checks.py`
-- `modules/operations/stop_loss_config.py`
+- `modules/operations/db.py` <!-- verified: file still exists at modules/operations/db.py (also at mcp/db.py) -->
+- `modules/operations/position_manager.py` <!-- verified: file exists -->
+- `modules/operations/position_lifecycle.py` <!-- verified: file exists -->
+- `modules/operations/trading_rules.py` <!-- verified: file still exists at modules/operations/trading_rules.py (also at scripts/trading_rules.py) -->
+- `modules/operations/pre_trade_checks.py` <!-- verified: file exists -->
+- `modules/operations/stop_loss_config.py` <!-- verified: file exists -->
 - 包入口：`modules.operations`（`__init__.py`）
 
 ## 输入

@@ -47,7 +47,7 @@ clamp 到 [0, 100]
 - `TOO_MANY_LINES` — 大型核心 skill 行数高是正常的
 - `SENSITIVE_KEYWORD / SENSITIVE_KEYWORD_CN / SENSITIVE_NETWORK` — 常为反面教材示例，误报多
 
-**broken reference 检测**（skill_lint 没做的）：扫 SKILL.md 正文里 `references/*.md` / `modules/*.md` / `scripts/*.md` / `docs/*.md` 形态的相对路径引用，校验文件真实存在。
+- **broken reference 检测**（skill_lint 没做的）：扫 SKILL.md 正文里 `references/*.md` / `modules/*.md` / `scripts/*.md` / `docs/*.md` 形态的相对路径引用，校验文件真实存在。
 
 ### 3. 综合分（score）— 双维融合
 

@@ -627,4 +627,4 @@ strategy + BacktestDataFetcher
 - 新增模块必须从 workspace root 支持 `skills.SupremeFormless.*` 导入;不得只依赖进入 `skills/SupremeFormless` 后的 `analysis.*` 当前目录导入。
 - Alpha Zoo / scoring / backtest engine / stock_analysis 的 `analysis.*` 残留导入需要优先清理,详见 `/Users/loyuruan/.hermes/reports/diagnose/20260526_supreme_architecture_audit.md`。
 - 任何报告、评分、Shadow Signal 或回测验证输出仍是辅助决策草案,不得表述为确定性投资建议或自动交易指令。
-- **`analysis/stock_analysis/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（macwiki 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 作为历史模板保留在仓库中（同次 commit）。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_analysis/SKILL.md` §已知缺陷。
+- **`analysis/stock_analysis/wiki_context.py` 已落地**（commit `d61dca1c`，2026-06-17）：622 行完整实现（macwiki 集成、4 类市场路径、frontmatter 3-tier fallback），已入库并 tracked，`cli.py <CODE>` 可正常加载。`templates/wiki_context_stub.py` 曾作为历史模板保留，但已从仓库移除。该缺陷不再追踪，避免重复派工。详见 `analysis/stock_analysis/SKILL.md` §已知缺陷。 [TODO: templates/wiki_context_stub.py 已从仓库移除，确认是否需要从 git 历史恢复或彻底删除此引用]

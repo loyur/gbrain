@@ -24,7 +24,7 @@ description: 当需要查找 SupremeFormless 可执行脚本入口（cron 包装
   - 爬虫运行、浏览器代理、候选池同步；`run_all.sh` 为全量入口，`run_lightweight.sh` 为 14:00 轻量增量入口
 - `scripts/scoring/`
   - 评分批处理与参数化报告
-- `scripts/trading_rules.py`
+- `scripts/trading_rules.py`（已迁移至 `modules/operations/trading_rules.py`）
   - 模拟交易规则辅助脚本；旧实盘 trailing-stop / xtquant 监控入口已删除
 - `scripts/ops/`
   - 运维与爬虫状态可观测脚本

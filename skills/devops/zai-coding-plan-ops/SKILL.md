@@ -46,7 +46,7 @@ z.ai (智谱) Coding Plan 订阅下的 LLM provider **和 ZCode 桌面应用**�
 
 ### 3. 凭证修改的 git 限制
 - `auth.json` 和 `.env` 在 `.gitignore` 里,git 看不到改动
-- `scripts/review_gate.sh` 对这类修复显示 "No changes detected to review"(正常,不是失败)
+- `~/.hermes/scripts/review_gate.sh` 对这类修复显示 "No changes detected to review"(正常,不是失败)
 - 用 `git commit --allow-empty` 创建 metadata-only commit
 - 验收只能靠磁盘 grep + `python -m json.tool` 验证
 
@@ -120,11 +120,11 @@ ls -lt ~/.hermes/cron/output/983573625640/*.md 2>/dev/null | head -3
 
 改 config.yaml 的 ollama model `context_length` 后,**ollama 端 num_ctx 不会自动同步**(ollama 默认 num_ctx=2048)。改完 config 必须同步 ollama,否则实测还是旧窗口。
 
-**当前架构**(2026-06-24 起统一):本地 27B 统一用 `qwen27b` 单一 tag,Modelfile 进 repo(`scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`),不再派生 `:131k` 后缀 tag。
+**当前架构**(2026-06-24 起统一):本地 27B 统一用 `qwen27b` 单一 tag,Modelfile 进 repo(`~/.hermes/scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`),不再派生 `:131k` 后缀 tag。
 
 **流程**:
 
-1. **改 Modelfile**(`scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`,进 git):
+1. **改 Modelfile**(`~/.hermes/scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile`,进 git):
    ```
    FROM /Users/loyuruan/.hermes/models/gguf/qwen3.6-27b-mtp/Qwen3.6-27B-Q4_K_M.gguf
    PARAMETER num_ctx <新 context_length>
@@ -133,7 +133,7 @@ ls -lt ~/.hermes/cron/output/983573625640/*.md 2>/dev/null | head -3
 
 2. **重建 ollama model**(复用现有 blob 层,**无重下**):
    ```bash
-   ollama create qwen27b -f scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
+   ollama create qwen27b -f ~/.hermes/scripts/model_distillation/ollama_modelfiles/qwen27b.Modelfile
    ```
 
 3. **改 config.yaml + profiles/<role>/config.yaml**:把 ollama block 下 model 名(默认已是 `qwen27b`)的 `context_length` / `max_output_tokens` 对齐 Modelfile。

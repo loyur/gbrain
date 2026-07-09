@@ -20,11 +20,11 @@ triggers:
 
 | 优先级 | 工具 | 条件 |
 |--------|------|------|
-| 🥇 首选 | `perplexity-search`（`scripts/perplexity_search.py`） | 正常可用，Cookie 有效 |
+| 🥇 首选 | `perplexity-search`（`~/.hermes/scripts/perplexity_search.py`） | 正常可用，Cookie 有效 |
 | 🥈 备用 | `mcp_glm_web_search_prime_web_search_prime`（MCP） | Perplexity Cookie 过期或脚本异常时 fallback |
 | 🥉 末选 | `web_extract`（Hermes 内置 MCP） | Perplexity 和 MCP 搜索工具均不可用时；使用 Google 搜索 URL 手动采集 |
 
-- 当 Perplexity Cookie 过期（脚本提示后运行 `python3 scripts/perplexity_refresh_cookies.py` 刷新）或脚本异常时，自动 fallback 到 `mcp_glm_web_search_prime_web_search_prime` MCP 工具。
+- 当 Perplexity Cookie 过期（脚本提示后运行 `python3 ~/.hermes/scripts/perplexity_refresh_cookies.py` 刷新）或脚本异常时，自动 fallback 到 `mcp_glm_web_search_prime_web_search_prime` MCP 工具。
 - 若 MCP 搜索工具也不可用（如当前环境未配置该 MCP），使用 `web_extract` 作为最后手段：用 Google 搜索 URL 替代实时搜索，提取页面内容。
 - `zhipu-web-reader__webReader` 作为网页内容读取的辅助工具，在已有 URL 需解析内容时使用。
 
@@ -34,13 +34,13 @@ triggers:
 
 ```bash
 # 基本搜索（默认 pro 模式，输出 markdown）
-python3 scripts/perplexity_search.py "查询内容"
+python3 ~/.hermes/scripts/perplexity_search.py "查询内容"
 
 # 指定模型
-python3 scripts/perplexity_search.py "查询内容" --model auto|pro|reasoning
+python3 ~/.hermes/scripts/perplexity_search.py "查询内容" --model auto|pro|reasoning
 
 # JSON 输出
-python3 scripts/perplexity_search.py "查询内容" --json
+python3 ~/.hermes/scripts/perplexity_search.py "查询内容" --json
 ```
 
 参数说明：
@@ -70,15 +70,15 @@ Cookie 文件路径：
 刷新 Cookie：
 
 ```bash
-python3 scripts/perplexity_refresh_cookies.py
+python3 ~/.hermes/scripts/perplexity_refresh_cookies.py
 ```
 
 刷新脚本使用 Playwright CDP 直连已有 Chrome：读取 `~/Library/Application Support/Google/Chrome/DevToolsActivePort`，连接当前 Chrome，提取 `https://www.perplexity.ai` cookies，并保存为 cookie 对象数组。
 
-Cookie 失效时，`scripts/perplexity_search.py` 会自动提示。优先运行刷新命令；若仍失败，确认 Chrome 已运行、已启用远程调试，并且 Chrome 中已登录 Perplexity Pro。
+Cookie 失效时，`~/.hermes/scripts/perplexity_search.py` 会自动提示。优先运行刷新命令；若仍失败，确认 Chrome 已运行、已启用远程调试，并且 Chrome 中已登录 Perplexity Pro。
 
 **Cookie 过期后的 fallback 流程：**
-1. 尝试 `python3 scripts/perplexity_refresh_cookies.py` 刷新
+1. 尝试 `python3 ~/.hermes/scripts/perplexity_refresh_cookies.py` 刷新
 2. 刷新失败 → 使用 `mcp_glm_web_search_prime_web_search_prime` MCP 工具作为替代
 3. 刷新成功 → 继续使用 Perplexity
 
@@ -107,7 +107,7 @@ python3 -m pip install curl_cffi
    ```
 4. 验证搜索：
    ```bash
-   python3 scripts/perplexity_search.py "测试查询" --model auto
+   python3 ~/.hermes/scripts/perplexity_search.py "测试查询" --model auto
    ```
 
 ### 常见故障

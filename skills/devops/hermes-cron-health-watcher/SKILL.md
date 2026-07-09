@@ -28,7 +28,7 @@ no_agent cron runner 执行脚本时 **cwd = 脚本所在目录**（`~/.hermes/s
 
 ## cron job `script` 字段前导 `scripts/` 陷阱（与 cd 陷阱同症状、不同根因）
 
-cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo.sh`（带前导 `scripts/`），scheduler `_get_hermes_home() / "scripts" / script` 拼接后变 `HERMES_HOME/scripts/scripts/rainevo_reading/foo.sh`，报 `Script not found: .../scripts/scripts/...`。
+cron job 的 `script` 字段在 jobs.json 中存为 `scripts/rainevo_reading/foo.sh`（带前导 `scripts/`），scheduler `_get_hermes_home() / "scripts" / script` 拼接后变 `HERMES_HOME/scripts/scripts/rainevo_reading/foo.sh`，报 `Script not found: .../scripts/scripts/...`。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 **与 cd 陷阱的关键区别**：cd 陷阱是 wrapper 内 `python3` 相对路径错位（修 wrapper）；本陷阱是 job **配置层** `script` 字段本身错位（修 jobs.json 或修创建 cron job 的 plan 模板）。症状都是路径里多一层 `scripts/`，但前者用 `rg 'scripts/cron/no_agent/scripts'` 命中（cwd 在 wrapper 目录），后者用 `rg 'scripts/scripts/'` 命中（无 `cron/no_agent/`，单纯双 `scripts/`）。
 
@@ -86,10 +86,10 @@ for j in bk['jobs']:
     if j['id']=='0bea68e1a538': print('BACKUP script:', repr(j.get('script')))
 ```
   ```
-- **实战（2026-06-19 12:00 巡检）**：命中 `0bea68e1a538` rainevo-finance-daily-brief——jobs.json 当前 `script: raineescript`（无前导）已自愈；`profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板仍错写 `script: scripts/rainevo_reading/finance_daily_brief.sh`，下轮复发需升级青龙修创建链路。
+- **实战（2026-06-19 12:00 巡检）**：命中 `0bea68e1a538` rainevo-finance-daily-brief——jobs.json 当前 `script: raineescript`（无前导）已自愈；`profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板仍错写 `script: ~/.hermes/scripts/rainevo_reading/finance_daily_brief.sh`，下轮复发需升级青龙修创建链路。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 - **实战（2026-06-19 18:00 巡检）**：同一 fingerprint 第 2 次连续命中（12:00 → 18:00）。last_run_at=2026-06-19T08:00:56、last_error 与 12:00 一致（双 `scripts/` 路径错误），但当前 jobs.json `script` 字段已无前导 → 仍是经验性修正 dedup，不是「同 fingerprint 复发」。维持「等下次窗口验证」，未到 2026-06-22 08:00 周一 schedule 不重复派工。**判别要点**：跨 watcher 周期看到同一 last_error 时，先比对「last_error 时间戳 vs jobs.json `script` 字段当前值 vs 首次修正时间戳」再判 dedup；若 last_error pre-fix / jobs.json post-fix / 未到下次窗口 → 纯 dedup；只有 post-fix 仍 fail 才升级青龙。完整跨周期观察记录见 `references/cron-job-script-field-leading-prefix-pitfall.md` 「实战案例 18:00 巡检」一节。
 - **实战（2026-06-20 00:00 巡检）**：同 fingerprint 第 3 轮稳定命中 dedup（12:00 / 18:00 / 00:00 连续 3 个 6h 周期）。关键观察：jobs.json 整个 6/19 无新 run（schedule `0 8 * * 1-5` 下次 = 6/22 08:00），last_error 一直是 6/19 08:00 pre-fix 数据，last_status 字段未刷新。**旁证 `c6ae4bc14bc2` (rainevo-finance-change-push) 同结构 job 2 天内 16 次成功执行**，确认当前 jobs.json 路径解析机制无 bug，问题确实在已修正的 0bea68e1a538 个案。**本轮同时命中 3 型 dedup**（Type A 自愈 commit / Type B jobs.json 经验性修正 / Type C 首次调度未到点）—— 6h 巡检的"低噪声常态"。闭环触发条件：6/22 08:00 跑成功 → 主动派青龙修 `profiles/zhuque/reports/rainevo-reading-system-plan-2026-06-18.md` plan 模板（预防性不等复发）；若 6/22 仍 fail → 升级青龙同步修 script 字段 + plan 模板。
-- **实战（2026-06-20 06:00 巡检）**：同 fingerprint 第 4 轮稳定命中 dedup。**新增正向取证**：用 `skills/.curator_backups/2026-06-18T13-19-53Z/cron-jobs.json`（创建时刻）对比当前 jobs.json，确认备份里 `script: 'scripts/rainevo_reading/finance_daily_brief.sh'`（**带前导**）而当前 `script: 'rainevo_reading/finance_daily_brief.sh'`（**无前导**）——给「post-fix dedup」判别加上闭环证据，从经验推断升级为正向佐证。**3 个旁证叠加**：① curator 备份证明创建时字段错位 ② 同结构兄弟 job `c6ae4bc14bc2` 当日 06:00 已成功执行 ③ 脚本本身手动 `bash` 执行 exit 0 + 输出正常简报。`tushare-ths-member-weekly` 同步命中 Type A dedup（fix commit `210d0dec` gbk fallback，今日 14:00 ~8h 后验证），新增 `codex-health-check-daily` 命中 Type C dedup（`87a40002 (2026-06-19 F3)` 新建，next 2026-06-21 02:00 未到首调窗口）。
+- **实战（2026-06-20 06:00 巡检）**：同 fingerprint 第 4 轮稳定命中 dedup。**新增正向取证**：用 `skills/.curator_backups/2026-06-18T13-19-53Z/cron-jobs.json`（创建时刻）对比当前 jobs.json，确认备份里 `script: '~/.hermes/scripts/rainevo_reading/finance_daily_brief.sh'`（**带前导**）而当前 `script: 'rainevo_reading/finance_daily_brief.sh'`（**无前导**）——给「post-fix dedup」判别加上闭环证据，从经验推断升级为正向佐证。**3 个旁证叠加**：① curator 备份证明创建时字段错位 ② 同结构兄弟 job `c6ae4bc14bc2` 当日 06:00 已成功执行 ③ 脚本本身手动 `bash` 执行 exit 0 + 输出正常简报。`tushare-ths-member-weekly` 同步命中 Type A dedup（fix commit `210d0dec` gbk fallback，今日 14:00 ~8h 后验证），新增 `codex-health-check-daily` 命中 Type C dedup（`87a40002 (2026-06-19 F3)` 新建，next 2026-06-21 02:00 未到首调窗口）。
 
 ## no_agent wrapper 桥接：real script 在 skills/ 树外（scheduler 强制 `scripts/` 前缀的根因侧）
 
@@ -138,7 +138,7 @@ exec /Users/loyuruan/.hermes/skills/<skill-name>/scripts/<real-script>.sh "$@"
 
 满足以上 5 条 → dedup，等下次自然窗口验证。
 
-**实战（2026-06-24 00:04 巡检）**：命中 `983573625640` (爬虫-preprocess-batch-兜底)——`last_error: Script not found: /Users/loyuruan/.hermes/scripts/skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh`（注意是 `scripts/skills/` 不是 `scripts/scripts/`，与字段前导陷阱区分）。fix commit `3557ee67 fix(self-heal): 983573625640 preprocess-batch-兜底 script path wrapper` (2026-06-23 06:14) 在 `scripts/cron/no_agent/983573625640.sh` 落薄 wrapper + `exec` 真实脚本绝对路径；本轮手动 `bash wrapper --help` exit 0 → dedup 命中；next_run_at 2026-06-24 03:30（约 3h 后）。**升级朱雀触发条件**：若 06-24 03:30 仍报 `Script not found: .../scripts/skills/...`，升级朱雀排查 wrapper exec 链 / scheduler 路径解析逻辑。
+**实战（2026-06-24 00:04 巡检）**：命中 `983573625640` (爬虫-preprocess-batch-兜底)——`last_error: Script not found: /Users/loyuruan/.hermes/scripts/skills/SupremeFormless/scripts/crawling/run_preprocess_batch.sh`（注意是 `scripts/skills/` 不是 `scripts/scripts/`，与字段前导陷阱区分）。fix commit `3557ee67 fix(self-heal): 983573625640 preprocess-batch-兜底 script path wrapper` (2026-06-23 06:14) 在 `~/.hermes/scripts/cron/no_agent/983573625640.sh` 落薄 wrapper + `exec` 真实脚本绝对路径；本轮手动 `bash wrapper --help` exit 0 → dedup 命中；next_run_at 2026-06-24 03:30（约 3h 后）。**升级朱雀触发条件**：若 06-24 03:30 仍报 `Script not found: .../scripts/skills/...`，升级朱雀排查 wrapper exec 链 / scheduler 路径解析逻辑。
 
 ## cron-heal-watcher 自指失败：provider 余额类 402（非代码可修，必走 dedup）
 
@@ -198,7 +198,7 @@ cron 报 `last_error="Script exited with code 78"` (EX_CONFIG)，且 stderr 含 
 
 诊断两步：
 1. `last_error` 含 `rc=127` + 多个 `<word>: command not found` 模式 → 命中本陷阱
-2. 找 `scripts/cron/<job>.sh` 调用 `python3 skills/<x>/cli.py`，跳到 `cli.py:run_smoke()` 的 `run_cmd(smoke_cmd)`，对照 `skills/<x>/registry.yaml` 每个组件的 `smoke_cmd` 字段；必须是合法 shell 命令（如 `<tool> --version`、`test -d <path>`），不能是英文短语
+2. 找 `scripts/cron/<job>.sh` 调用 `python3 skills/<x>/cli.py`，跳到 `cli.py:run_smoke()` 的 `run_cmd(smoke_cmd)`，对照 `skills/<x>/registry.yaml` 每个组件的 `smoke_cmd` 字段；必须是合法 shell 命令（如 `<tool> --version`、`test -d <path>`），不能是英文短语 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 修复模式：
 - 把 `smoke_cmd` 改成等价的可执行命令，例如：
@@ -621,7 +621,7 @@ stat -f "%Sm %N" <path-to-fixed-file>
 hermes --profile qinglong --cli --yolo -z "<Brief>"
 ```
 
-Brief 必须包含问题对象、证据路径、错误摘要、任务边界、验收命令、review gate 要求和提交要求。要求青龙最小修复、fresh verification、执行 `scripts/review_gate.sh`，gate 通过后 commit，message 使用 `fix(self-heal): ...`。
+Brief 必须包含问题对象、证据路径、错误摘要、任务边界、验收命令、review gate 要求和提交要求。要求青龙最小修复、fresh verification、执行 `~/.hermes/scripts/review_gate.sh`，gate 通过后 commit，message 使用 `fix(self-heal): ...`。
 
 ## 青龙失败后的朱雀研究 Brief
 

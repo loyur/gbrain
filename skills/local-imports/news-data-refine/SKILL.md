@@ -40,7 +40,7 @@ triggers:
 | refine-crawl-04-post-market | 16:20 CST | 盘后提炼 |
 | refine-crawl-05-evening | 20:25 CST | 晚间提炼 |
 
-每个 cron 用 no_agent 模式执行 `scripts/cron/no_agent/postcrawl-refine-crawl-XX.sh`，默认 limit=500。
+每个 cron 用 no_agent 模式执行 `scripts/cron/no_agent/postcrawl-refine-crawl-XX.sh`，默认 limit=500。 <!-- REPLACED by ~/.hermes/scripts/review_gate.sh -->
 
 ## 路由规则 (`route_category()`)
 
@@ -533,13 +533,13 @@ find skills/rainevo/memory/macraw/finance/daily-info/ -type f -name "*.md" -newe
 
 **错误操作**：
 ```bash
-python3 scripts/review_gate.sh
+python3 ~/.hermes/scripts/review_gate.sh
 # 报 SyntaxError: invalid syntax
 ```
 
 **正确操作**：
 ```bash
-bash scripts/review_gate.sh --path skills/rainevo/scripts/postcrawl_refine.py
+bash ~/.hermes/scripts/review_gate.sh --path skills/rainevo/scripts/postcrawl_refine.py
 ```
 
 `review_gate.sh` 是 bash shell 脚本，不是 Python 脚本。Hermes 的 review_gate 文件是 `.sh` 后缀，必须用 bash 运行。

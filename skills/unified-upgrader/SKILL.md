@@ -125,7 +125,7 @@ unified-upgrader 在 `run --all` 时自动读取 `reports/skill-index/latest.jso
 
 ## 与旧脚本的关系
 
-- `scripts/cron/weekly_skill_upgrade_sunday.sh`：保留共存，不删。Phase 5 评估后决定是否 deprecate。
+- `~/.hermes/scripts/cron/weekly_skill_upgrade_sunday.sh`：保留共存，不删。Phase 5 评估后决定是否 deprecate。
 - 新 skill 复用旧脚本 7 块检测逻辑作为第一版 registry。
 
 ## 约束

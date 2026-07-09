@@ -23,11 +23,11 @@ metadata:
 
 - **修复 brief**（派 青蛇/青龙/玄武 做 bug 修复 / cron 错误修复）→ `templates/fix_brief.md`
 - **研究 brief**（派 朱雀 做根因研究 / 跨模块方案设计 / 技术取舍）→ `templates/zhuque_research_brief.md`（**2026-06-20 新增**）
-- **9 字段结构化 brief**（执行类任务，scope 清晰、路径可枚举）→ `templates/brief.md` + `scripts/render_brief.py`（**2026-06-20 新增**）
+- **9 字段结构化 brief**（执行类任务，scope 清晰、路径可枚举）→ `templates/brief.md` + `scripts/render_brief.py`（**2026-06-20 新增** [TODO: templates/brief.md not found]） [TODO: render_brief.py not found]
 
 派工前推荐使用 CodeBase Memory MCP 快速了解目标模块结构，降低派工失误。
 
-> **2026-07-07 验证**：`~/.hermes` 已完成索引（73,567 节点 / 146,534 边），所有 MCP 工具查询亚毫秒级。完整方案见 `skills/devops/codebase-memory-mcp/references/hermes-integration-deliverable-2026-07-07.md`。
+> **2026-07-07 验证**：`~/.hermes` 已完成索引（73,567 节点 / 146,534 边），所有 MCP 工具查询亚毫秒级。完整方案见 `skill://devops/codebase-memory-mcp/references/hermes-integration-deliverable-2026-07-07.md`。
 
 ```bash
 # 推荐：派工前代码理解（1s 内完成，不阻塞）
@@ -86,7 +86,7 @@ if [[ "$n_items" -ge 5 || "$n_kw" -ge 5 ]]; then echo "BLOCK: N>=5 → 拆成 N 
 - brief 明确写 "N≤3 rounds, each brief" → 正常 manual_multi_round 派工
 - brief 是单一任务 → 正常派工
 
-**Cross-ref**：auto-evolution SKILL.md §Run Modes → "Dispatch strategy" 有完整 N≥5 context compaction 实证 + dispatch hygiene 规则；`references/manual-single-preflight.md` + `references/dispatch-strategy.md` 含 brief guard + idempotency + 27B scope check 三件套。本段是大象侧的**前置 guard**（派工前主动 check），auto-evolution 段是执行侧的**经验规则**。
+**Cross-ref**：auto-evolution SKILL.md §Run Modes → "Dispatch strategy" 有完整 N≥5 context compaction 实证 + dispatch hygiene 规则；`skill://local-imports/auto-evolution/references/manual-single-preflight.md` + `skill://local-imports/auto-evolution/references/dispatch-strategy.md` 含 brief guard + idempotency + 27B scope check 三件套。本段是大象侧的**前置 guard**（派工前主动 check），auto-evolution 段是执行侧的**经验规则**。
 
 ---
 
@@ -110,8 +110,7 @@ if [[ "$n_items" -ge 5 || "$n_kw" -ge 5 ]]; then echo "BLOCK: N>=5 → 拆成 N 
 ```bash
 # 1. 大象填 9 字段 YAML
 # 2. 渲染
-python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/render_brief.py \
-    --yaml /tmp/brief_input.yaml --output /tmp/<profile>_<target>_brief.md
+python3 ~/.hermes/skills/devops/hermes-routing-brain/scripts/render_brief.py \\
 # 3. 派工
 hermes --profile <profile> chat -q "$(cat /tmp/<profile>_<target>_brief.md)" --yolo
 ```
@@ -214,7 +213,7 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
       - **主公指令**："按建议落地"（上轮建议 = 3 个具体加固点：①mem_pressure level≥4 skip ②SIGKILL 捕获 forward.log tail + mem_pressure ③line 19 `>` 改 `tee -a`）
       - **大象 3 件套执行**：
         1. `cronjob list` 查 `huben-forward-final` live state：last_status=error / last_run_at=2026-06-17T23:09:24 / next_run_at=2026-06-18T23:00
-        2. `git log --oneline -5 -- scripts/cron/no_agent/huben-forward-final.sh` → 最新 `79c7a78f` (00:20:47) fix(self-heal)
+        2. `git log --oneline -5 -- ~/.hermes/scripts/cron/no_agent/huben-forward-final.sh` → 最新 `79c7a78f` (00:20:47) fix(self-heal)
         3. `git show 79c7a78f` 看 diff = 51+ / 23- → 看具体段（mem_pressure level≥3 cap LIMIT=80 / A1 SIGKILL retry / gtimeout 124→0）
         4. **核对 3 个点 vs 79c7a78f**：
            - ① mem_pressure level≥4 skip → 79c7a78f 用 level≥3 + cap LIMIT=80（**阈值不对 + 不 skip**）→ **未覆盖**
@@ -225,7 +224,7 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
         ```markdown
         # Brief — huben-forward-final wrapper 3-point hardening (79c7a78f delta)
         ## 任务对象
-        - 文件：`/Users/loyuran/.hermes/scripts/cron/no_agent/huben-forward-final.sh`（仅此 1 个）
+        - 文件：`/Users/loyuran/.hermes/~/.hermes/scripts/cron/no_agent/huben-forward-final.sh`（仅此 1 个）
         - **基线**：commit `79c7a78f` (00:20:47 已落)
         ## 3 个 delta（按上轮 🅐 朱雀建议）
         ### ① mem_pressure level≥4 → 直接 skip + exit 0 静默
@@ -297,7 +296,7 @@ AGENTS.md 红线 7 允许大象对自己的 rules/AGENTS/SOUL/skills 元规则�
 - 朱雀建议"贴错角色"——大象本能用"朱雀建议"标签（主公 2026-06-17 两次纠正过），**必须贴执行角色**
 - 主公"重新派"指令 → 大象直接派，不先报告状态——失去"主公选项 + 推荐"的关键 gate
 
-**实战**（2026-06-18 本会话）：重启打断 I-002 22:20 wrapper 补修 + I-003 派青龙 dispatcher 改造 2 派工；session_search 找到 3 个相关 session（20260618_081632 / 20260618_080935 / 20260618_075522），识别 2 未决任务；主公"选 B"后写合并 brief 派青龙后台执行。完整重启后流程见 `references/session-restart-recovery-2026-06-18.md`（待沉淀）。
+**实战**（2026-06-18 本会话）：重启打断 I-002 22:20 wrapper 补修 + I-003 派青龙 dispatcher 改造 2 派工；session_search 找到 3 个相关 session（20260618_081632 / 20260618_080935 / 20260618_075522），识别 2 未决任务；主公"选 B"后写合并 brief 派青龙后台执行。完整重启后流程见 `references/session-restart-recovery-2026-06-18.md`。
 
 ## 角色速判
 
@@ -344,7 +343,7 @@ hermes --profile xuanwu chat -q "$(cat /tmp/macwiki_patrol_brief_for_xuanwu.md)"
 - **cron wrapper 脚本必须** `source ~/.hermes/.env` 确保 API key 可用
 
 **macwiki 巡检案例**（详见 `references/macwiki-patrol-pattern-2026-07-04.md`）：
-- 文件：`scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
+- 文件：`~/.hermes/scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
 
 白虎只接审查/排查/疑难验证与 L1 简单执行。审查中发现问题可以顺手修复并走 review gate；大象已知 bug、已知配置改、已知 patch 不派白虎审查，按难度派白虎（L1 执行）/青龙。
 
@@ -560,7 +559,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 **macwiki 巡检案例**（详见 `references/macwiki-patrol-pattern-2026-07-04.md`）：
 - 调度：每日 09:00 + 21:00
 - 巡查项：索引一致性、时间戳异常、raw 积压、log 异常、空板块
-- 文件：`scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
+- 文件：`~/.hermes/scripts/cron/macwiki_patrol_dispatch.sh` + `/tmp/macwiki_patrol_brief_for_xuanwu.md`
 
 ---
 
@@ -691,7 +690,7 @@ Q4: 主公明示"派朱雀研究 / 出方案 / 评估 A/B/C"？
 填写后由执行角色逐项对照回传，大象 path 抽查时也可用 stop_when 判定"是否已收口"。
 
 - Fresh verification：<命令或证据>
-- Review gate：执行角色按 `rules/gates.md` 跑 `scripts/review_gate.sh`
+- Review gate：执行角色按 `rules/gates.md` 跑 `~/.hermes/scripts/review_gate.sh`
 - **结晶（满足 gates.md 第 102 行任一条件即必跑，详见 Pitfall 53；本任务满足哪些条件须在 brief 显式列出）**：
   - 命令：`python3 -m skills.rainevo.cli crystallize --task "<task>" --verdict <pass|pass-with-note> --conclusions "<最多 5 条>" --domain <supremeformless|process|infra>`
   - domain：交易/选股/回测 → `supremeformless`；流程/pitfall/方案 → `process`；基础设施/路径/cron → `infra`

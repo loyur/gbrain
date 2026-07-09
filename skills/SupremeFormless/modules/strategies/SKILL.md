@@ -18,9 +18,9 @@ description: 当需要买入、仓位分配、止盈止损三类策略算子时�
 
 ## 入口
 
-- `modules/strategies/buy_strategy.py`
-- `modules/strategies/capital_management.py`
-- `modules/strategies/stop_loss_profit.py`
+- `modules/strategies/buy_strategy.py`（已迁移至 `backtest/strategies/buy_strategy.py`）
+- `modules/strategies/capital_management.py`（已迁移至 `backtest/strategies/capital_management.py`）
+- `modules/strategies/stop_loss_profit.py`（已迁移至 `backtest/strategies/stop_loss_profit.py`）
 - 包入口：`modules.strategies`（`__init__.py`）
 
 ## 输入

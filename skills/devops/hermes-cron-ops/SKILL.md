@@ -345,7 +345,7 @@ cronjob(action='update', job_id='<id>', schedule='<new_schedule>')
 所有修改落地后，跑 review gate 收口——**不要跳**，即使修改的是 cron 配置而非代码。
 
 ```bash
-cd ~/.hermes && bash scripts/review_gate.sh
+cd ~/.hermes && bash ~/.hermes/scripts/review_gate.sh
 ```
 
 ### 实施概况（2026-07-05 实战数据）
@@ -415,7 +415,7 @@ cat ~/.hermes/logs/cron/no_agent/<job_id>_<latest>.log
 ```bash
 for f in ~/.hermes/scripts/cron/no_agent/<pattern>*.sh; do
     echo "=== $(basename $f) ==="
-    grep -o 'python scripts/rainevo.py compile route.*' "$f" | head -1
+    grep -o 'python ~/.hermes/scripts/rainevo.py compile route.*' "$f" | head -1
 done
 ```
 
@@ -426,7 +426,7 @@ done
 
 ### 第 3 步：设计真正分片
 
-`scripts/rainevo.py compile route` 支持 `--since ISO8601` 参数（按 source mtime 的时间下限筛选）：
+`~/.hermes/scripts/rainevo.py compile route` 支持 `--since ISO8601` 参数（按 source mtime 的时间下限筛选）：
 
 | 窗口 | 命令 | 说明 |
 |------|------|------|
@@ -834,7 +834,7 @@ cmd_file="$(mktemp "${TMPDIR:-/tmp}/hermes-cron-${JOB_ID}.XXXXXX")"
 cleanup() { rm -f "$cmd_file"; }
 trap cleanup EXIT
 
-source "${HERMES_HOME}/scripts/cron/lib/cron_guard.sh"
+source "${HERMES_HOME}/~/.hermes/scripts/cron/lib/cron_guard.sh"
 cron_guard::early_stamp "$run_log" "$JOB_ID"
 if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
   exit 0
@@ -936,7 +936,7 @@ cat ~/.hermes/logs/cron/no_agent/<job-id>_<stamp>.log
 ```bash
 CODEX_REVIEW_PATHS="scripts/cron/<name>.py,scripts/cron/no_agent/<wrapper>.sh,cron/jobs.json" \
   REVIEW_TIER=medium \
-  bash scripts/review_gate.sh
+  bash ~/.hermes/scripts/review_gate.sh
 ```
 
 Commit message 格式：`feat(cron): add <job-id> — <一句话功能描述>`
@@ -1156,9 +1156,9 @@ Script exited with code N
 | `exit_code=-9` + **run_log 0 字节** + **wrapper 不用 mktemp**（用 `date +%Y%m%d_%H%M%S` 或类似） | **macOS launchd 偶发 SIGKILL**（非 OOM，memory_pressure 正常；Python 启动期被 launchd 杀） | 手动跑同命令确认脚本 OK → 直接补跑；详见 `references/launchd-sigkill-0byte-run-log-2026-06-17.md`；同 fingerprint 一周 ≥3 次再立项 |
 | `exit_code=-9` + **run_log 非零字节**（通常 200-500 字节，单行 bash 报 `<pid> Killed: 9`）+ **wrapper 用了 mktemp 且 X 未替换**（路径中字面出现 `XXXXXX`） | **wrapper mktemp 字面路径陷阱的第三种失败模式**（2026-06-17 形态选股 I001）：cmd_file 内容已成功 cat heredoc 写入并执行，但 Python 子进程在执行中被 SIGKILL；log 显示 bash 报告 `Killed: 9`（pid 来自 cmd_file 启动的 python） | **不是 mktemp File exists**（run_log 非空证明 cmd_file 写入成功）；先排除 OOM（`sysctl kern.memorystatus_vm_pressure_level=1` 即正常）；再判断是否 launchd 偶发 SIGKILL；同 fingerprint 立项阈值同上一行；**坑 8a 描述的"X 未替换 → File exists → cmd_file 空"只是该 fingerprint 的一种失败模式，不应作为唯一判定依据** |
 | `exit_code=1` + `compile (rc=1)` + 审计未通过 | LLM 流水线编译失败 | 补跑重试（provider 临时问题可能自愈） |
-| `exit_code=1` + **preprocess row_count=0** + compile **`No items to compile`** (rc=0) + finality_scan / deepseek_audit blocking | **每日信息汇总 morning 窗口数据源为空**：`daily_info_daily_cron.py --window morning` (07:45) 始终早于 `crawl-02-morning` (08:00) 和 `refine-crawl-02-morning` (07:35)，永远收不到当天早上的新数据。compile 空转（rc=0 但无写入），后续校验对**现有文件**（凌晨自动摄入的单篇研报）做 provenance/格式检查 → blocking 报错 | **结构性时间编排问题**，非瞬态故障：补跑无效（仍收不到数据）。参考 `references/daily-info-morning-window-timing.md` 的 Option A/B/C 修复方向 |
+| `exit_code=1` + **preprocess row_count=0** + compile **`No items to compile`** (rc=0) + finality_scan / deepseek_audit blocking | **每日信息汇总 morning 窗口数据源为空**：`daily_info_daily_cron.py (located at skill://rainevo/scripts/) --window morning` (07:45) 始终早于 `crawl-02-morning` (08:00) 和 `refine-crawl-02-morning` (07:35)，永远收不到当天早上的新数据。compile 空转（rc=0 但无写入），后续校验对**现有文件**（凌晨自动摄入的单篇研报）做 provenance/格式检查 → blocking 报错 | **结构性时间编排问题**，非瞬态故障：补跑无效（仍收不到数据）。参考 `references/daily-info-morning-window-timing.md` 的 Option A/B/C 修复方向 |
 | `exit_code=1` + **compile rc=0 "No items to compile"** + finality_scan/deepseek_audit blocking **但文件内容为单篇研报/单个内容** | **文件污染叠加时序盲区**：凌晨其他管道（wiki_manager auto-compile）将单篇内容（如发现报告研报）写入了每日信息汇总路径。morning 窗口本身空转，但校验步骤对**被污染的现有文件**做检查 → blocking | **先恢复后根治**：①备份被污染文件 ②写入干净模板占位 ③验证 midday/evening 窗口有数据（参考: references/daily-info-morning-window-timing.md §污染恢复） ④根治: 修 wiki_manager 路由规则，阻止单篇内容写入每日信息汇总目录 |
-| **compile (rc=124) timeout + preprocess row_count=0 + audit passed** | preprocess 返回 row_count=0（该窗口内无新数据），但 pipeline 未检查 row_count 仍执行 compile 步 → LLM 调用空转至 2400s 超时。deepseek_audit 审计的是 midday 已有的 compiled 页面，自然通过。 | **根治**: 在 daily_info_daily_cron.py main() 中，compile 前加 0-data 守卫：解析 preprocess 输出的 row_count，若为 0 则跳过 compile/audit/important_report，exit 0 静默退出。**2026-07-06 修复**：新增 `if row_count == 0: compile_skipped=True; ok=False; _zero_data_skip=True` → return 0。**诊断**：先看 evening.summary.json 的 row_count 字段；然后确认数据采集管道（crawl + refine）是否正常产出（检查 refine 日志的 fetched/written_files）。数据采集正常但 daily_info feed 为空说明两条线有 gap，需排查 daily_info_preprocess 的数据源路径。 |
+| **compile (rc=124) timeout + preprocess row_count=0 + audit passed** | preprocess 返回 row_count=0（该窗口内无新数据），但 pipeline 未检查 row_count 仍执行 compile 步 → LLM 调用空转至 2400s 超时。deepseek_audit 审计的是 midday 已有的 compiled 页面，自然通过。 | **根治**: 在 daily_info_daily_cron.py (skill://rainevo/scripts/) main() 中，compile 前加 0-data 守卫：解析 preprocess 输出的 row_count，若为 0 则跳过 compile/audit/important_report，exit 0 静默退出。**2026-07-06 修复**：新增 `if row_count == 0: compile_skipped=True; ok=False; _zero_data_skip=True` → return 0。**诊断**：先看 evening.summary.json 的 row_count 字段；然后确认数据采集管道（crawl + refine）是否正常产出（检查 refine 日志的 fetched/written_files）。数据采集正常但 daily_info feed 为空说明两条线有 gap，需排查 daily_info_preprocess 的数据源路径。 |
 | **compile (rc=124) timeout + preprocess row_count>0 + 日报产物完整 + audit passed** | **数据量大但 compile 超时**：evening 窗口 301 条/8 shard，shard **串行**编译（无并发），晚高峰 LLM 限流（glm-5-turbo→glm-5.2→deepseek 链路）导致每 shard 重试堆积 → 累积耗时超 2400s timeout 被杀。日报文件已落盘且审计通过（compile 完成了写盘，只是主进程未在 timeout 前退出）。 | **根因**: shard 串行执行 × 晚高峰 LLM 限流重试。**诊断**: 看 `state/daily_info/<date>/evening.daily_cron_summary.json` 的 row_count（>0 = 有数据但 compile 慢）；查 compile 子步骤耗时（单 shard >300s = LLM 重试堆积）；确认是否晚间 20:00-21:00 时段（LLM 高峰）。**修复方案**: P1 调 shard 数/timeout 缓解；P2 改 shard 并发编译（`ThreadPoolExecutor(max_workers=4)`）根治，预计 301条/8shard 从 ~40min 降至 ~10min。完整根因+方案见 `references/daily-info-compile-shard-serial-timeout.md`。 |
 | `Script timed out after Xs` | 超时 | 补跑试试（原耗时超限可能是偶发） |
 | `exit_code=78` + `cookies 已过期`（>432000s） | huben_health_check cookie 文件 mtime 超 5 天；**health check 已内置 auto-refresh**（commit 531098f1：cookies > 4 天时自动从 Chrome 刷新），此错误应极少触发。触发时说明 browser_cookie3 不可用且 cookies 真 >5 天 | 先确认 health check 版本（grep `auto_refresh_threshold`）：新版→browser_cookie3 可能异常；旧版→手动提取（见 `references/huben-cookie-expiry-false-positive-2026-06-18.md`） |
@@ -1206,7 +1206,7 @@ cronjob(action='run', job_id='<job-id>')
 - **补跑后主动核验+汇报（2026-07-05 实战教训）**：补跑受成功静默政策约束——成功后无任何推送。大象必须在补跑启动后主动检查结果（日志大小、exit code、产出文件），然后**直接向主公汇报补跑状态**。不要依赖 cron delivery 通知主公。
 - **任务耗时估算（决定等多久再核验）**：
   - 快速任务（爬虫、cron 状态写库、简单脚本）：**等 30-60s**
-  - 中等任务（每日信息汇总类，5min 量级，如 `daily_info_daily_cron.py`）：**等 3-5 min**——这步踩坑：30s+60s 看不到 output 容易误判
+  - 中等任务（每日信息汇总类，5min 量级，如 `daily_info_daily_cron.py (skill://rainevo/scripts/)`）：**等 3-5 min**——这步踩坑：30s+60s 看不到 output 容易误判
   - 长任务（虎贲转发 3000s/12600s）：派工后等飞书推送，不要等 output
 - **长任务补跑铁律**：派 1 次补跑后**至少等 10 min** 再考虑派第 2 次——家族 A SIGKILL 会在短窗口内连发，连派反而全失败（详见 pitfall 2a）
 - 详细 recipe：`references/task-state-polling-replay-2026-06-17.md`；补跑被 cron_guard 静默跳过的完整案底见 `references/catch-up-run-pitfalls.md` pitfall 6。
@@ -1507,7 +1507,7 @@ python3 -m skills.rainevo.cli crystallize \
   --conclusions "1.<关键认知 1>;2.<关键认知 2>;3.<关键认知 3>;4.<关键认知 4>;5.<关键认知 5>" \
   --domain infra
 
-# 步 2 + 3: auto_confirm + retry_pending（routing-brain Pitfall 54 三步管道，详见 hermes-routing-brain/references/dispatch-error-pitfalls-2026-06-25.md）
+# 步 2 + 3: auto_confirm + retry_pending（routing-brain Pitfall 54 三步管道，详见 skill://devops/hermes-routing-brain/references/dispatch-error-pitfalls-2026-06-25.md）
 python3 -m skills.rainevo.cli auto_confirm
 python3 -m skills.rainevo.cli retry_pending
 ```

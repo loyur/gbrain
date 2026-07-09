@@ -122,7 +122,7 @@ UNION ALL SELECT 'distinct_stocks', count(DISTINCT ts_code)::text FROM public.st
 1. **quick_validate**：patch 只改 allowed files + bash/python syntax OK
 2. **grader**：pytest tests/test_auto_evolution_contract.py -q -o 'addopts=' 全过
 3. **comparator**：baseline (2 failed) → candidate (0 failed)
-4. **review_gate high tier PASS**（scripts/review_gate.sh）
+4. **review_gate high tier PASS**（~/.hermes/scripts/review_gate.sh）
 5. **commit + 报告**（auto_commit 路径 + tier + verdict）
 
 **典型实现模式**：

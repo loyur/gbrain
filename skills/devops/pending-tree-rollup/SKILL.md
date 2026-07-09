@@ -64,7 +64,7 @@ PROMPT=$(cat /tmp/baihu_brief.md) && hermes --profile baihu chat -q "$PROMPT" -Q
    REVIEW_TIER=low|medium|high \
      CODEX_REVIEW_PATHS="$PATHS" \
      CODEX_REVIEW_AUTO_COMMIT_PATHS="$PATHS" \
-     bash scripts/review_gate.sh
+     bash ~/.hermes/scripts/review_gate.sh
    ```
 
 review_gate 完成后会**自动 crystallize Rainevo atoms + 自动 commit**。每批一个 commit，不要把不同 tier 混批。
@@ -205,7 +205,7 @@ echo "Unstaged M: $(git status --short | grep -c '^ M')"   # 期望 = brief 红�
 # 1. review_gate（限定 paths）
 CODEX_REVIEW_PATHS="skills/.disabled,reports/skill-index,skills/creative,skills/research,...,skills/local-imports" \
 REVIEW_TIER=low \
-bash scripts/review_gate.sh --tier low
+bash ~/.hermes/scripts/review_gate.sh --tier low
 # 期望：Verdict PASS；auto-commit REFUSED — untracked files present（**正常**）
 
 # 2. 手动 commit（按 brief 提供的 commit message 模板）
@@ -268,7 +268,7 @@ EOF
 **与 6 步主流程的差异**：
 - 不需要 Step 2 派白虎（大象自己审查）
 - 不需要 Step 5/6 派朱雀或问主公确认（Brief 已锁定边界）
-- **必须走 review_gate**（同主流程 Step 3）。每批用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` + `bash scripts/review_gate.sh`，走 auto-commit。**不要直接 `git commit` 绕过评审链**——Codex review gate 会标记 P1 "bypass review_gate"。
+- **必须走 review_gate**（同主流程 Step 3）。每批用 `CODEX_REVIEW_PATHS` + `CODEX_REVIEW_AUTO_COMMIT_PATHS` + `bash ~/.hermes/scripts/review_gate.sh`，走 auto-commit。**不要直接 `git commit` 绕过评审链**——Codex review gate 会标记 P1 "bypass review_gate"。
 - ⚠️ **high tier 超时处理**：codex 评测可能 >300s 导致 timeout（exit 124）。此时 verdict 未完成，不能 auto-commit。应对：
   1. 确认改动极小（如 model name 字符串替换，2 行 diff）
   2. 手动 `git commit -m "..."` 并标注 `review_gate: timeout (codex >300s), manually committed`
@@ -301,7 +301,7 @@ bash <error_script> --dry-run   # 确认 exit 0 + 逻辑正确
 按路径前缀分 3–4 类（典型：cron 脚本 / skill 文档 / 新增工具 / 运行态文件），每类抽查 2–3 个代表：
 
 ```bash
-git diff HEAD -- scripts/cron/no_agent/crawl-01-midnight.sh
+git diff HEAD -- ~/.hermes/scripts/cron/no_agent/crawl-01-midnight.sh
 git diff HEAD -- skills/rainevo/wiki-content-management/SKILL.md | head -80
 ```
 
@@ -329,7 +329,7 @@ git check-ignore -v cron/jobs.json.bak.20260702_121601 cron/ticker_heartbeat
 
 ```bash
 # 在 git add 之前，review_gate 全量未 staged 的 M 文件
-bash scripts/review_gate.sh --uncommitted --tier low
+bash ~/.hermes/scripts/review_gate.sh --uncommitted --tier low
 ```
 
 **行为解释**：
