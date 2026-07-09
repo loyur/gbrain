@@ -176,12 +176,15 @@ def parse_tiers(value: str) -> list[str]:
 
 def sources_for_domain(domain: str, include_note: bool) -> list[SourceConfig]:
     sources = [SourceConfig("raw")]
-    # concept-stock：wiki_classification.yaml v1.11.0 声明的 macraw 新两目录之一，
-    # 走 concept-or-stock 编译路由。daily-info 有独立的 wiki daily-info 子命令编译路径，不在此加。
+    # concept-stock：wiki_classification.yaml v1.11.0 声明的 macraw 目录，走 concept-or-stock 编译路由。
+    # daily-info：原注释说明有独立子命令编译路径，现已纳入 finance 域增量扫描（Phase 2a）。
     if domain == "finance":
         concept_stock_dir = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/concept-stock"
         if concept_stock_dir.exists():
             sources.append(SourceConfig("concept-stock", concept_stock_dir))
+        daily_info_dir = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/finance/daily-info"
+        if daily_info_dir.exists():
+            sources.append(SourceConfig("daily-info", daily_info_dir))
     if include_note:
         for source in NOTE_SOURCES_BY_DOMAIN.get(domain, ()):
             if source.raw_dir is not None and source.raw_dir.exists():

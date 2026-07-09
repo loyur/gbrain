@@ -53,11 +53,225 @@ with conn.cursor() as cur:
 
 ### 修改铁律
 
-- 使用 `cronjob(action='update', job_id='<id>', schedule='<cron>')` 修改，**不要**直接编辑 `jobs.json`
-- 修改后立即用 `cronjob(action='list')` 校验 `schedule` 和 `next_run_at` 字段
+- 使用 **CLI** `hermes cron edit <job_id> [OPTIONS]` 修改（推荐），或 `cronjob(action='update', ...)` MCP 形式——**不要**直接编辑 `jobs.json`
+- **⚠️ `cronjob` 不是一个 shell 命令**——`cronjob: command not found` 是常见误操作。正确 CLI 是 `hermes cron edit`；MCP 形式才用 `cronjob(action='update', ...)`
+- `hermes cron edit` 支持的选项（常用）：`--no-agent` / `--agent`、`--deliver <target>`、`--script <path>`、`--prompt "<text>"`、`--schedule "<cron>"`、`--name "<name>"`、`--clear-skills`、`--skill <name>` / `--add-skill` / `--remove-skill`
+- 修改后立即用 `hermes cron list` 校验 `schedule` 和 `next_run_at` 字段
 - 周末 vs 工作日的产出差异通过调度周期包容（如 2h 窗口足够消化任何工作日峰值）
 
-## Cron 调度冲突审查与错峰执行（2026-07-05 落地）
+### Job ID 格式注意
+
+Job ID 不统一——有的是完整 UUID（`4ea7577b-fdc6-4592-9a13-91c6a80fbdcc`），有的是短 ID（`a8fc70e87d0d`）。`hermes cron edit` 要求**完整匹配**（短 ID 会报 `Job not found`）。查询 jobs.json 获取完整 ID：
+
+```python
+python3 -c "
+import json
+with open('cron/jobs.json') as f:
+    data = json.load(f)
+jobs = data.get('jobs', data) if isinstance(data, dict) else data
+if isinstance(jobs, dict):
+    jobs = jobs.get('jobs', [])
+for j in jobs:
+    jid = j.get('id', '')
+    if jid.startswith('<short_id>'):
+        print(f'{j[\"id\"]} | {j.get(\"name\",\"?\")}')
+"
+```
+
+## Cron 前向产能审计 — forward 是否吃得下上游爬虫产出（2026-07-08 实战）
+
+Forward cron（如虎贲发帖）的产能必须与上游爬虫节奏匹配，否则即使 cron 全部成功运行（status=ok），也存在结构性积压和跨日数据丢失。
+
+### 信号识别
+
+| 信号 | 含义 |
+|------|------|
+| 主公问"能否把当天的信息发完"、"为啥今天还有这么多没发" | 用户明确触发 |
+| cron 全部 ok 但 `total_posts_today` 远低于当日知识星球入库量 | 产能不足 — 常规轮不够发完 |
+| 晚间 crawl/refine 窗口后无 forward 轮次（最后一轮与晚间窗口之间有空隙） | 时间编排缺口 |
+| `huben-forward-final` 被暂停且当日有晚间爬虫 | 安全网拆除 |
+| DB pending 分布中 20:00 后窗口有大量未转发数据 | 晚间窗口缺失 |
+
+### 诊断流程（6 步）
+
+#### 1. 建立完整时间线（crawl → refine → forward 匹配）
+
+```bash
+# 从 cron 列表提取所有爬虫/提炼/前向 job 的 schedule
+cronjob(action='list')
+```
+
+绘制映射表：
+
+| 时段 | crawl | refine | forward (regular) | 匹配？ |
+|------|-------|--------|-------------------|--------|
+| 午夜 00:00 | crawl-01 (00:00) | refine-01 (03:50) | 07:15 | ✅ |
+| 早间 08:00 | crawl-02 (08:00) | refine-02 (08:30) | 09:15 | ✅ |
+| 上午 10:00 | crawl-03 (10:00) | refine-03 (13:30) | 15:15 | ✅（跳过 13:15 因 refine 未就绪） |
+| 盘后 16:00 | crawl-04 (16:00) | refine-04 (18:25) | 19:15 | ⚠️ 单轮 40 条够不够？ |
+| 晚间 20:06 | crawl-05 (20:06) | refine-05 (20:45) | — | ❌ **无匹配轮次** |
+| 兜底 23:30 | — | — | final（可能暂停） | ⛔ **安全网状态待确认** |
+
+#### 2. 计算 forward 日理论吞吐量
+
+常规轮总容量 = N 轮 × 每轮上限
+
+如 `huben-forward-regular`：7 轮 × 40 条 = 280 条/天（含 final 轮则无上限，实为 drain all）
+
+#### 3. 查 DB 当日产出总量（以知识星球源为例）
+
+```python
+import sys; sys.path.insert(0, '/Users/loyuruan/.hermes')
+from skills.SupremeFormless.core.settings import get_db_url
+import psycopg
+with psycopg.connect(get_db_url()) as conn, conn.cursor() as cur:
+    cur.execute("""
+        SELECT created_at::date AS date, COUNT(*) AS total,
+            SUM(CASE WHEN COALESCE(extended_fields->>'forwarded_to_huben','false')='true' THEN 1 ELSE 0 END) AS forwarded,
+            SUM(CASE WHEN COALESCE(extended_fields->>'forwarded_to_huben','false')!='true' 
+                 AND COALESCE(extended_fields->>'forward_skip_reason','')='' THEN 1 ELSE 0 END) AS pending
+        FROM news_data 
+        WHERE source='知识星球' AND group_name IN ('基业长青','金斧头','短评&信息')
+            AND created_at >= CURRENT_DATE
+        GROUP BY created_at::date
+    """)
+```
+
+#### 4. 按 crawl 窗口细分（定位瓶颈时段）
+
+```python
+cur.execute("""
+    SELECT date_trunc('hour', created_at) AS hour, group_name, COUNT(*) as cnt,
+        SUM(CASE WHEN COALESCE(extended_fields->>'forwarded_to_huben','false')='true' THEN 1 ELSE 0 END) AS fwd
+    FROM news_data 
+    WHERE source='知识星球' AND group_name IN ('基业长青','金斧头','短评&信息')
+        AND created_at >= CURRENT_DATE AND created_at < CURRENT_DATE + 1
+    GROUP BY date_trunc('hour', created_at), group_name
+    ORDER BY hour
+""")
+```
+
+定位：
+- **16:00 盘后窗口**：产出远超单轮 40 条 → 容量不足 → 剩余积压
+- **20:00 后**：产出 44+ 条但无 forward 轮次 → 时间缺口
+
+#### 5. 判断跨日丢失风险
+
+forward 脚本用 `--created-since-date $(date +%Y-%m-%d)` 限定**仅发当天数据**（`WHERE created_at >= CURRENT_DATE`）。当日最后一轮前未转发的内容，次日 forward 轮次**不会自动捡起**——定时轮次查的是次日的 `created_at >= 次日`。
+
+诊断 SQL：
+```python
+cur.execute("""
+    SELECT created_at::date, group_name, COUNT(*) 
+    FROM news_data 
+    WHERE source='知识星球'
+        AND COALESCE(extended_fields->>'forwarded_to_huben','false')!='true'
+        AND COALESCE(extended_fields->>'forward_skip_reason','')=''
+        AND created_at >= CURRENT_DATE - 1 AND created_at < CURRENT_DATE
+    GROUP BY created_at::date, group_name
+""")
+# 有结果 = 被遗漏的前日数据
+```
+
+#### 6. 评估 final 轮作用与状态
+
+```bash
+# 查 final 轮是否在工作
+cronjob action=list | grep 'forward-final\|末轮\|兜底'
+# 关注：enabled 和 paused_at 字段
+```
+
+Final 轮是**无上限 drain-all** 模式，设计上就是兜住常规轮放不下的剩余数据。被暂停 = 安全网拆除。
+
+### 实战案例（2026-07-08：虎贲）
+
+| 指标 | 值 |
+|------|-----|
+| forward 常规轮容量 | 7 轮 × 40 条 = 280 条 |
+| 当日知识星球入库 | 433 条 |
+| 已转发 | 216 条（49.8%） |
+| **积压** | **217 条** |
+| final 轮 | 已暂停 — 无法兜底 |
+| 跨日丢失风险 | 151+ 条（盘后 16:00 溢出 107 + 晚间 20:06 产出 44 条）|
+
+### 修复方向
+
+| 问题 | 修复 | 复杂度 |
+|------|------|--------|
+| 常规轮上限不足 | 提高 `FORWARD_ZSXQ_LIMIT`（40→60 或更高）或增加轮次 | 低 |
+| 晚间无 forward 窗口 | 在 21:00-22:00 之间增加一轮常规轮 | 低 |
+| final 轮暂停 | 恢复 `huben-forward-final` 定时发帖末轮（23:30） | 低 |
+| cross-day 丢失 | 确认 forward SQL 使用双条件 `created_at >= 今天 AND (forwarded_to_huben IS NULL OR forwarded_to_huben=false)` 保证幂等；补发历史数据时临时改 `--created-since-date` 手动触发 | 低-中 |
+
+### 修复量化方案（2026-07-08 实战）
+
+修复方向明确后，需给出**具体数值**和**优先级**让执角色直接落地。以下基于 7/8 日志数据的精确方案：
+
+#### 优先级
+
+| 优先级 | 措施 | 当前值 | 目标值 | 效果 | 耗时估计 |
+|--------|------|--------|--------|------|---------|
+| **P0** | 常规轮 LIMIT | 40 | **60** | 单轮 60×13s≈13min，远低于 hard_timeout=3000s | 2min |
+| **P0** | 加第 8 轮 21:15 | 最后一轮 19:15 | **cron 追加 `21`** | 堵上晚间 44 条缺口，承接 20:00 refine 产出 | 2min |
+| **P0** | 恢复末轮 | paused | **unpaused** | 跨日安全阀恢复 | 1min |
+| **P1** | 末轮间隔优化 | 45s | **12s** | 末轮 170 条从 2.1h→34min，单 soft_timeout 窗口内消化整日积压 | 2min |
+
+#### 量化依据（来自 7/8 日志）
+
+| 轮次 | 条数 | 耗时 | 实际间隔 | 重试占比 |
+|------|------|------|---------|---------|
+| 11:15 | 40 | 536s | 12.8s | ~10% |
+| 13:15 | 40 | 551s | 13.1s | ~10% |
+| 17:15 | 40 | 545s | 13.6s | ~15% |
+| 19:15 | 40 | 512s | 12.8s | ~10% |
+
+**结论**：每条约 12-14s（含重试）。LIMIT=60 需 720-840s（12-14min），远低于 3000s 硬超时。**实际瓶颈不是超时，是 LIMIT 太低。**
+
+#### 预期效果
+
+```
+当前:  7轮 × 40 = 280 条/天  实际需求 433 → 缺口 153 条 (35%)
+优化:  8轮 × 60 = 480 条/天  > 433 → 余量 ~11%
+         + 末轮兜底 (无上限) → 无限容错
+```
+
+#### 改动文件
+
+```
+~/.hermes/scripts/cron/no_agent/huben-forward-regular.sh
+  第 45 行: FORWARD_ZSXQ_LIMIT=40 → 60
+  第 45 行: cron 表达式追加 21 → "15 7,9,11,13,15,17,19,21 * * *"
+
+~/.hermes/scripts/cron/no_agent/huben-forward-final.sh
+  (hermes cron unpause huben-forward-final)
+  末轮间隔: FORWARD_ZSXQ_DELAY_SECONDS=45 → 12（P1 可选）
+```
+
+#### 注意事项
+
+- 12s 间隔已稳定运行，60 条/轮不增加并发密度，无额外限流风险
+- 末轮恢复后建议同时改 45s→12s，否则 45s×200+=2.5h 容易触碰到 soft_timeout 被优雅截断
+- 此方案只改 shell wrapper 环境变量和 cron 表达式，不动 Python 代码也不改 DB 查询
+
+### 与原「周期调优」的互补关系
+
+| 维度 | 原「周期调优」节 | 本节「产能审计」 |
+|------|---------------|-----------------|
+| 核心问题 | 频率过高 → 空跑 | 容量不足 → 积压/丢失 |
+| 典型数据 | 内容仅 30 条/天，forward 跑 32 轮/天 | 内容 433 条/天，forward 容量仅 280 条/天 |
+| 修复方向 | 降频、减少轮次 | 增容、加轮次、恢复 final 兜底 |
+
+### 触发条件
+
+以下任何一类问题即加载本节：
+
+- "检查/看看每天 XX 发帖能不能发完"
+- "为什么今天还有 XX 条没发出去"
+- "forward cron 够不够用"
+- "XX 积压了 / 发不完"
+- 发现晚间 crawl 后无 forward 轮次
+
+### Cron 调度冲突审查与错峰执行（2026-07-05 落地）
 
 当主公要求审查 cron 调度时间表（"让朱雀看看cron有没有冲突"、"审查一下cron有没有竞争"、"错峰执行"）时，走以下四步流程。
 
@@ -269,6 +483,33 @@ done
 4. **核验**：
    - `grep -rn 'exit \\$rc' ~/.hermes/scripts/cron/no_agent/` → 应为空（所有 `exit $rc` 已改 `exit 0`）
    - `cronjob action=list` 检查各 job 的 `deliver` 字段（成功空 stdout 时保持 "feishu" 即可，不做额外改动）
+
+## Agent Cron 静默合规审核（2026-07-08 补充）
+
+### 问题
+
+一次性全量改写后，**新 cron 和新引入的 agent cron 可能漏设静默**。agent cron（无 no_agent 标志）即使 prompt 写了"成功静默"，LLM 也不保证零输出。
+
+### 审核流程
+
+1. `cronjob action=list` 拉全量
+2. 找无 `no_agent: true` 标志的 job（即 agent 驱动）
+3. 分诊修复：
+   - **B1（有 script 漏设 no_agent）** → 补 `no_agent=true`，删 `enabled_toolsets`
+   - **B2（纯 LLM 驱动）** → deliver="feishu" 改 deliver="local"（成功输出存本地）
+   - **B3（无静默 prompt）** → 改 deliver=local + prompt 头部加静默指令
+4. 验证：`cronjob action=list` 确认字段正确
+
+### 关键认知
+
+| 陷阱 | 正解 |
+|------|------|
+| prompt 静默指令足够 | 不够 — LLM 不保证零输出，须改 deliver=local |
+| 只在全量改写时做静默审核 | 新 cron 会持续引入，建议每 1-2 个月复扫 |
+| agent 不改 script | agent 的静默靠 deliver=local 实现，非脚本 |
+| cron 配置需 review gate | jobs.json 不在 git 管理，改完即生效 |
+
+完整流程与实战案例见 `references/cron-silence-audit-agent-pattern.md`。
 
 ## Profile-Specific Cron Dispatch（no_agent wrapper → 特定 profile）
 
@@ -990,16 +1231,17 @@ cat ~/.hermes/cron/output/<job_id>/<newest-file>.md
 
 ### 爬虫分类与数据源映射
 
+> **fxbaogao 双管道**：fxbaogao 有两条独立的采集路径——`crawl-02-morning` (08:00 通用爬虫含 fxbaogao) + `crawl-fxbaogao-evening` (21:00 专用爬虫)。晚间专用管道通过 postcrawl_refine 做 LLM 摘要提取，产出写到 macraw。检查 fxbaogao 入库量时**两个管道都要看**，但主要增量在晚间专用管道。
+
 | 脚本 | 时间 | 来源 | 备注 |
 |---|---|---|---|
 | `crawl-01-midnight` | 00:00 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
-| `crawl-02-morning` | 08:00 | zsxq, jiuyan, sina_finance, eastmoney_report, eastmoney_news, **fxbaogao**, jinfutou_zsxq | **唯一包含 fxbaogao 的爬虫** |
+| `crawl-02-morning` | 08:00 | zsxq, jiuyan, sina_finance, eastmoney_report, eastmoney_news, **fxbaogao**, jinfutou_zsxq | 通用爬虫，含 fxbaogao |
+| `crawl-fxbaogao-evening` | 21:00 | **fxbaogao** 专用 | **独立晚间爬虫**，通过 postcrawl_refine 提取 + 落盘 |
 | `crawl-03-noon` | 11:40 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
 | `crawl-04-post-market` | 16:00 | zsxq, jiuyan, eastmoney_report, eastmoney_news, jinfutou_zsxq | 含知识星球；原仅工作日→2026-07-04改每天 |
 | `crawl-05-evening` | 20:04 | zsxq, jiuyan, eastmoney_news, jinfutou_zsxq | |
 | `dd274ee2-...` (雪球独立) | 20:00 | xueqiu | 单独窗口，仅跑雪球 |
-
-> **注意**：`crawl-02-morning` 是 fxbaogao（发现报告）的唯一爬虫窗口。如果它被跳过，fxbaogao 当天数据全无。
 
 > ⚠️ **CRAWLER_SOURCES 验证铁律**：上表是爬虫 wrapper 的典型来源集，**每轮爬虫的 CRAWLER_SOURCES 在各自的 no_agent wrapper 脚本中独立定义**（如 `crawl-04-post-market.sh` 中 `CRAWLER_SOURCES='zsxq jiuyan eastmoney_news jinfutou_zsxq'`）。分析某轮爬虫某次运行的产出时，**必须读对应 wrapper 脚本的 CRAWLER_SOURCES 行确认**，不可凭编号或过往经验推断。同一 crawl-XX 编号的来源集可能随脚本更新变化。读取方式：
 >
@@ -1021,6 +1263,7 @@ cat ~/.hermes/cron/output/<job_id>/<newest-file>.md
 | 爬虫类型 | 数据源 | 查找方法 |
 |---|---|---|
 | 综合爬虫 | `~/.hermes/logs/system_crontab/crawl-XX-XXX.log` | `grep -oE '入库 [[:digit:]]+ 条'` 去重后求和 |
+| fxbaogao (专用晚间管道) | `~/.hermes/logs/cron/no_agent/crawl-fxbaogao-evening_*.log` | 读 postcrawl_refine JSON summary: `fetched`(抓取数)、`written_files`(写入数)、`llm_attempted`/`llm_success`(LLM提取率)、`marker_from`→`marker_to`(进度)、`compile_triggered`(wiki编译触发)
 | 散户情绪 | Wiki编译: `.../finance/compiled/散户情绪/YYYY-MM-DD.md` | 看 head 的"数据范围"行 |
 | 散户情绪原始数据 | `.../finance/raw/散户情绪/YYYY-MM-DD_<window>.json` | `python3 -c "import json; d=json.load(open(f)); ..."` 遍历 keys |
 | GitHub AI热点 | Wiki编译: `.../ai/compiled/09-AI热点与信息/YYYY-MM-DD.md` | 文件存在 = 有产出；0 行 = 可能今日无数据 |
@@ -1350,3 +1593,4 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}
 - 陷阱 32（DeepSeek 流式超时 Broken pipe，与 Pitfall 21 aiohttp 死连接分诊）+ 陷阱 33（cron tick 系统繁忙超时 → 用 `hermes chat -q`）→ `references/cron-deepseek-broken-pipe-2026-06-25.md`
 - Refine 管道积压诊断（marker 位置、DB 积压查询、cron `~scheduled` 故障修法、marker 无产出推进/written_files=0、lock 残留、调度未触发、模型路由结构）→ `references/refine-pipeline-backlog-diagnosis.md`
 - **Pitfall 34**: 创建 cron job 时缺少 `payload` 字段（V2 不完整）→ scheduler 按 legacy 路径解析，相对路径 `cron/no_agent/foo.sh` 被解析成 `scripts/scripts/...`（双重 `scripts/`）。**关键认知**：`cronjob(action='create', ...)` **不**自动生成 V2 字段，必须手动补全 `payload`/`delivery`/`sessionTarget`/`wakeMode`/`agentId` 到 `jobs.json`，并同步到 `jobs.config.json`（后者是 git tracked 的配置源文件）。详见 `references/pitfall34-missing-payload-no-agent-path-resolution.md`
+- **Terminal Background Venv Path**：使用 `terminal(background=true)` 运行 Python 脚本时，background shell 不加载当前 foreground 的 venv（`python3` 解析到不同的 Python），导致 `ModuleNotFoundError`。适用于 OCR 长任务、批量处理等场景。详见 `references/terminal-background-venv-path.md`

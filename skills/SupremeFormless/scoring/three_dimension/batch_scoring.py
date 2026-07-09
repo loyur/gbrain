@@ -306,6 +306,8 @@ class ScoreResult:
     raw_fund_score: Optional[float] = None
     raw_data_score: Optional[float] = None
     raw_total_score: Optional[float] = None
+    # total_score 是否经过合成后 z-score 拉伸（区分仅维度归一化的中间态）
+    total_score_stretched: bool = False
 
     def to_dict(self) -> Dict:
         d = asdict(self)

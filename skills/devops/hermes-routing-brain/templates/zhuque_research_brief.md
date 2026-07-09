@@ -4,6 +4,8 @@
 >
 > 本模板**强针对 SIGKILL 根因复盘**（证据 4-6、要求 5 段、SIGKILL 家族分类）。对于**宽泛的定期扫描复盘**（如"近一周可优化项"、"系统健康度大盘"）——见 `references/zhuque-weekly-scan-brief.md`，其证据结构更轻量、要求更多元。（2026-06-27 实战：朱雀研报近一周 8 项异常 + 7 项优化，产出 8 个子任务方案。）
 >
+> 对于**多个已知问题的系统性治理方案**（P0-P1-P2 分级 + 分 Phase 路线图）——见 `references/governance-plan-brief-pattern.md`，含断定表、Brief 骨架、2026-07-08 wiki 编译管线实战案例。（2026-07-08 实战：6 大问题 P0-P1-P2 分 Phase 治理方案派朱雀。）
+>
 > **派工方式（2026-06-28 验证）**：朱雀 profile 使用 OAuth 认证，`terminal(background=true)` 会静默失败（进程消失无输出），foreground 也因长任务 >10min 超时。**优先用 `delegate_task`** 派工——child agent 继承 parent OAuth 上下文，兼容认证。实测朱雀研究：terminal 失败 vs `delegate_task` 2.5min 完成。详见 skill §OAuth dispatch。
 >
 > ```bash

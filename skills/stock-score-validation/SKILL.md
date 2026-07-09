@@ -55,17 +55,44 @@ forward_return_n = (close[t+n] / close[t] - 1) * 100
 ### 2. stock_score vs stock_daily 日期格式不匹配
 - `stock_score.trade_date` 是 `date` 类型（SQL 内部格式 `YYYY-MM-DD`）
 - `stock_daily.trade_date` 是 `string` 类型（格式 `YYYYMMDD`）
+- **注意：stock_daily 中还有少量 `date` 类型行（同一天混合存在 text 和 date 格式的 trade_date）**
 - 联表时必须做格式转换：
   ```sql
-  -- stock_score → stock_daily
+  -- 最安全写法：stock_daily.trade_date::date
+  SELECT * FROM stock_daily sd
+  JOIN stock_score ss ON sd.ts_code = ss.ts_code
+    AND sd.trade_date::date = ss.trade_date
+  
+  -- 或反向
   SELECT * FROM stock_score ss
   JOIN stock_daily sd ON sd.ts_code = ss.ts_code
     AND sd.trade_date = to_char(ss.trade_date, 'YYYYMMDD')
-  
-  -- stock_daily → stock_score  
-  SELECT * FROM stock_daily sd
-  JOIN stock_score ss ON ss.ts_code = sd.ts_code
-    AND to_char(ss.trade_date, 'YYYY-MM-DD') = ...  -- stock_daily->score
+  ```
+- **psycopg3 陷阱**：`WHERE trade_date::date > date_col` 会因 text vs date 不兼容报错 `operator does not exist: text > date`。必须显式 `trade_date::date`。
+
+### 2b. psycopg3 SQL 语法差异
+- **`IN %s` 不工作** → 必须用 `ANY(%s)` 传入数组参数
+- **`round(double precision, integer)` 不存在** → 该 PostgreSQL 实例无此函数签名，用 Python 端格式化替代
+- 示例：
+  ```python
+  # ❌ 错误
+  cur.execute("SELECT * FROM t WHERE id IN %s", ([1,2,3],))
+  # ✅ 正确
+  cur.execute("SELECT * FROM t WHERE id = ANY(%s)", ([1,2,3],))
+  ```
+
+### 2c. 当天评分无远期收益
+- 症状：取最新评分日（如 2026-07-08），但当天就是最新交易日，无 forward return
+- 所有 LATERAL JOIN 返回 NULL → 0 matched rows
+- **解决：回退到前一评分日**，最多尝试 20 个候选日，取第一个有 forward returns 的
+- 关键代码模式：
+  ```python
+  candidate_dates = [r[0] for r in cur.fetchall()]  # DESC 顺序
+  for candidate in candidate_dates:
+      rows = run_forward_query(candidate, trading_dates)
+      if len(rows) > 0:
+          score_date = candidate
+          break
   ```
 
 ### 3. 评分分布严重偏斜
