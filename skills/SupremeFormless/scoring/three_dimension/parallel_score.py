@@ -396,7 +396,7 @@ class ParallelStockScoring:
                         b.dv_ratio,
                         m.buy_sm_amount,
                         m.sell_sm_amount,
-                        m.net_amount_main,
+                        m.net_mf_amount AS net_amount_main,
                         m.buy_elg_amount,
                         m.sell_elg_amount,
                         ss.sentiment_score,
@@ -410,9 +410,9 @@ class ParallelStockScoring:
                     LEFT JOIN public.stock_daily_basic b
                       ON b.ts_code = d.ts_code
                      AND b.trade_date = d.trade_date
-                    LEFT JOIN public.stock_moneyflow m
+                    LEFT JOIN public.moneyflow m
                       ON m.ts_code = d.ts_code
-                     AND m.trade_date = d.trade_date
+                     AND to_char(m.trade_date, 'YYYYMMDD') = d.trade_date
                     LEFT JOIN LATERAL (
                         SELECT
                             AVG(sentiment_score) AS sentiment_score,
@@ -470,7 +470,7 @@ class ParallelStockScoring:
                             b.dv_ratio,
                             m.buy_sm_amount,
                             m.sell_sm_amount,
-                            m.net_amount_main,
+                            m.net_mf_amount AS net_amount_main,
                             m.buy_elg_amount,
                             m.sell_elg_amount,
                             ss.sentiment_score,
@@ -492,9 +492,9 @@ class ParallelStockScoring:
                         LEFT JOIN public.stock_daily_basic b
                           ON b.ts_code = d.ts_code
                          AND b.trade_date = d.trade_date
-                        LEFT JOIN public.stock_moneyflow m
+                        LEFT JOIN public.moneyflow m
                           ON m.ts_code = d.ts_code
-                         AND m.trade_date = d.trade_date
+                         AND to_char(m.trade_date, 'YYYYMMDD') = d.trade_date
                         LEFT JOIN LATERAL (
                             SELECT
                                 AVG(sentiment_score) AS sentiment_score,
