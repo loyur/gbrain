@@ -259,4 +259,4 @@ aborts with `d_sel_too_small` and no cost.
 
 - `skillify` — scaffolds a new skill (use BEFORE skillopt)
 - `skillpack-check` — audits skill conformance (item 13 surfaces skillopt status)
-- `conventions/quality.md` — output quality standards skillopt enforces via judges
+- `skills/conventions/quality.md` — output quality standards skillopt enforces via judges

@@ -161,7 +161,7 @@ about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> 
 - 打标签以便后续检索
 
 **Step 2 — 编译到 macwiki 对应目录**
-判断内容属性（domain），选择 brain 目录。**目标目录必须是该 domain 的合法分类**（见 `config/wiki_classification.yaml` 的 `domain_categories`），否则 compile 的 allow-list 会拒绝写入：
+判断内容属性（domain），选择 brain 目录。**目标目录必须是该 domain 的合法分类**（见 `~/.hermes/config/wiki_classification.yaml` 的 `domain_categories`），否则 compile 的 allow-list 会拒绝写入：
 | 内容类型 | domain | macwiki 目标目录 | 示例 slug |
 |---------|--------|-----------------|-----------|
 | AI 技术/工具/模型 | ai | `ai/AI技术与模型/` | `ai/AI技术与模型/browser-harness-浏览器自动化框架` |
@@ -199,7 +199,7 @@ about a company -> `companies/`, reusable framework -> `concepts/`, raw data -> 
 - frontmatter 含 `provenance.raw_file` 指向 macraw slug，`provenance.workflow: "大象-compile"`
 - tags 标注文章核心概念
 
-**Pitfall：** 不要默认走 `news_data` 入库（那是 A 股财经专线）。非财经技术文章走 macraw→macwiki。分类按内容主体用 LLM 判断（关键词仅兜底）；确实模糊（如既讲技术又讲个股估值、无法分主次）时问主公。参见 `news-data-ingest` skill 的 `references/stock-research-to-brain-wiki.md` 了解 stock research 类比路线。
+**Pitfall：** 不要默认走 `news_data` 入库（那是 A 股财经专线）。非财经技术文章走 macraw→macwiki。分类按内容主体用 LLM 判断（关键词仅兜底）；确实模糊（如既讲技术又讲个股估值、无法分主次）时问主公。参见 `local-imports/news-data-ingest` skill 的 `references/stock-research-to-brain-wiki.md` 了解 stock research 类比路线。
 
 ### Videos & Podcasts
 
