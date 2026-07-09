@@ -266,6 +266,53 @@ def cross_sectional_normalize(scores_dict: dict) -> dict:
     return dict(zip(scores_dict.keys(), normalized))
 
 
+def stretch_total_scores(
+    results: List['ScoreResult'],
+    mean: float | None = None,
+    std: float | None = None,
+) -> None:
+    """对合成后的 total_score 做横截面 z-score 拉伸（原地修改）。
+
+    维度层（tech/fund/data）各自归一化为 SD≈13.33，但加权平均合成 total 时
+    方差被压缩（实测 SD≈6.5）。此函数在合成后对 total 再做一次 z-score→[0,100]
+    拉伸，把 [45,60] 窄带展开为全分布，恢复区分度。变换单调、保均值，不改变排序。
+
+    拉伸输入取 pre_stretch_total_score（维度归一化后、未拉伸的合成分）。若该字段为
+    None（未经 _apply_cross_sectional_normalization 的批次，如纯 quick_score），则
+    退回用当前 total_score 并固化为 pre_stretch。这样无论被调用几次，都基于同一个
+    未拉伸输入做拉伸，避免叠加（double-stretch）。
+
+    Args:
+        results: ScoreResult 列表（仅对 error is None 的项拉伸）
+        mean: 外部基准均值（单股查询用历史基准）；None 时用当前批次均值
+        std: 外部基准标准差；None 时用当前批次标准差
+    """
+    valid = [r for r in results if r.error is None]
+    if len(valid) < 2:
+        return
+
+    # 固化 pre_stretch_total_score（首次拉伸时），后续一律从 pre_stretch 读，保证幂等
+    for r in valid:
+        if r.pre_stretch_total_score is None:
+            r.pre_stretch_total_score = r.total_score
+
+    values = np.array([float(r.pre_stretch_total_score) for r in valid], dtype=float)
+    if mean is None:
+        mean = float(np.nanmean(values))
+    if std is None:
+        std = float(np.nanstd(values))
+    if std < 1e-6:
+        return  # 常数列无需拉伸
+
+    z = (values - mean) / std
+    z_clipped = np.clip(z, -3.0, 3.0)
+    stretched = z_clipped / 3.0 * 40.0 + 50.0
+
+    for r, new_score in zip(valid, stretched):
+        r.total_score = round(float(new_score), 2)
+        r.total_score_stretched = True
+
+
 @dataclass
 class ScoreResult:
     """评分结果数据类"""
@@ -306,6 +353,8 @@ class ScoreResult:
     raw_fund_score: Optional[float] = None
     raw_data_score: Optional[float] = None
     raw_total_score: Optional[float] = None
+    # 维度归一化后、total 拉伸前的合成分；拉伸输入基准，保证多次拉伸幂等不叠加
+    pre_stretch_total_score: Optional[float] = None
     # total_score 是否经过合成后 z-score 拉伸（区分仅维度归一化的中间态）
     total_score_stretched: bool = False
 
@@ -765,7 +814,7 @@ class BatchStockScoring:
 
         # 写回并重算 total_score
         for r in valid:
-            # 保留原始分数
+            # 保留原始分数（维度归一化前，供回测对比）
             r.raw_tech_score = r.tech_score
             r.raw_fund_score = r.fund_score
             r.raw_data_score = r.data_score
@@ -793,7 +842,12 @@ class BatchStockScoring:
                         pass
             r.total_score = round(max(0.0, min(100.0, base_score + news_bonus_score)), 2)
 
-    def score_stocks(self, 
+        # 合成后对 total 再做一次 z-score 拉伸，恢复被加权平均压缩的区分度。
+        # 此处用当前批次基准；四池全量评分会在 _run_pool_scoring_sequence 末尾用全池
+        # 基准统一重拉一次（apply_total_score_stretch），覆盖各池子集基准。
+        stretch_total_scores(valid)
+
+    def score_stocks(self,
                      stocks: List[str],
                      progress_callback=None) -> List[ScoreResult]:
         """
@@ -1148,6 +1202,41 @@ class BatchStockScoring:
         finally:
             cur.close()
             self._put_connection(conn)
+
+    def refresh_total_scores_to_db(self, results: List['ScoreResult']) -> int:
+        """全池统一拉伸后，轻量 UPDATE stock_score.total_score。
+
+        四池逐池 save 时 total 是各池子集基准；本方法在四池评分全部完成后，
+        用全池统一基准重拉 total_score 再写回，保证入库基准一致。
+        """
+        valid = [r for r in results if r.error is None]
+        if not valid:
+            return 0
+
+        conn = self._get_connection()
+        cur = conn.cursor()
+        trade_date = self.effective_trade_date
+        updated = 0
+        try:
+            for r in valid:
+                cur.execute(
+                    """
+                    UPDATE stock_score
+                       SET total_score = %s
+                     WHERE ts_code = %s AND trade_date = %s
+                    """,
+                    (r.total_score, r.ts_code, trade_date),
+                )
+                updated += cur.rowcount
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            print(f"⚠️ refresh_total_scores_to_db 失败: {e}")
+            return 0
+        finally:
+            cur.close()
+            self._put_connection(conn)
+        return updated
 
     @staticmethod
     def _create_hindsight_claims(conn, results, threshold=80):
