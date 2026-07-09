@@ -611,6 +611,28 @@ run_xueqiu_stage() {
     record_summary "$label" "skipped" "$(( $(date +%s) - started_at ))" "$logfile"
 }
 
+run_weibo_stage() {
+    # 微博个股散户情绪扫描（opencli weibo search，依赖 browser bridge 登录态）
+    # 与雪球同步触发，opencli 串行调用避免浏览器会话冲突
+    local label="weibo_sentiment"
+    local logfile="$LOG_DIR/${label}_${TS}.log"
+    echo "=== [$label] $(date) ===" | tee "$logfile"
+
+    if ! command -v opencli &>/dev/null; then
+        echo "⏭️  opencli 未安装，跳过微博情绪扫描" | tee -a "$logfile"
+        record_summary "$label" "skipped" 0 "$logfile"
+        return
+    fi
+
+    run_with_timeout 300 "$VENV_PYTHON" -m sentiment.weibo_sentiment 2>&1 | tee -a "$logfile"
+    local rc=${PIPESTATUS[0]}
+    if (( rc == 0 )); then
+        record_summary "$label" "ok" 0 "$logfile"
+    else
+        record_summary "$label" "failed" 0 "$logfile"
+    fi
+}
+
 run_group_limited() {
     local max_jobs="$1"
     shift
@@ -704,6 +726,7 @@ fi
 # contend with the high-throughput content crawlers.
 if [[ "$RUN_XUEQIU_STAGE" == "1" ]]; then
     run_xueqiu_stage
+    run_weibo_stage
 else
     echo "⏭️  RUN_XUEQIU_STAGE=$RUN_XUEQIU_STAGE, skipping xueqiu stage"
 fi

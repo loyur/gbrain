@@ -23,8 +23,9 @@ from skills.SupremeFormless.core.settings import get_db_url
 from skills.SupremeFormless.sentiment.portfolio_stocks import load_portfolio_stocks
 
 SOURCE_WEIGHTS = {
-    "xueqiu": 0.6,   # 更实时、讨论频率高
-    "jiuyan": 0.4,   # 文章更深，但频率低
+    "xueqiu": 0.45,  # 更实时、讨论频率高
+    "jiuyan": 0.30,  # 文章更深，但频率低
+    "weibo": 0.25,   # 散户情绪风向标，覆盖面广
 }
 
 
@@ -68,7 +69,7 @@ def _read_rows(ts_codes: list[str]) -> dict[str, dict[str, dict[str, Any]]]:
                 FROM sf.stock_social_sentiment
                 WHERE ts_code = ANY(%s)
                   AND trade_date = CURRENT_DATE
-                  AND source IN ('xueqiu', 'jiuyan')
+                  AND source IN ('xueqiu', 'jiuyan', 'weibo')
                 ORDER BY ts_code, source, updated_at DESC
                 """,
                 (ts_codes,),
@@ -103,7 +104,7 @@ def fuse_stock_sentiment(ts_code: str, source_rows: dict[str, dict[str, Any]]) -
 
     topics: list[str] = []
     comments: list[str] = []
-    for source in ("xueqiu", "jiuyan"):
+    for source in ("xueqiu", "jiuyan", "weibo"):
         row = available.get(source)
         if not row:
             continue
