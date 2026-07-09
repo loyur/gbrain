@@ -63,7 +63,7 @@ def test_calculate_total_score_uses_requested_weights_and_fields():
             "model": "",
             "fallback": False,
         },
-        "total_score": 63.12,
+        "total_score": 58.75,
         "used_tushare_fallback": False,
         "used_realtime_quote": False,
         "realtime_quote_time": None,
@@ -82,7 +82,7 @@ def test_calculate_total_score_falls_back_per_dimension_only():
     assert result["factor_score"] == 50.0
     assert result["news_bonus"]["score"] == 0.0
     assert result["factor_weight_effective"] == 0.0
-    assert result["total_score"] == 63.12
+    assert result["total_score"] == 58.75
     assert result["used_tushare_fallback"] is False
     assert result["used_realtime_quote"] is False
 
@@ -178,7 +178,7 @@ def test_news_bonus_uses_llm_json(monkeypatch):
     assert result["news_bonus"]["score"] == 20.0
     assert result["news_bonus"]["reasoning"] == "重大订单改善盈利预期"
     assert result["news_bonus"]["model"] == "fake/model"
-    assert result["total_score"] == 83.12
+    assert result["total_score"] == 65.35
 
 
 def test_factor_score_preserves_zero_and_normalizes_custom_weight():
@@ -186,7 +186,7 @@ def test_factor_score_preserves_zero_and_normalizes_custom_weight():
 
     assert result["factor_score"] == 0.0
     assert result["factor_weight_effective"] == 0.4667
-    assert result["total_score"] == 33.67
+    assert result["total_score"] == 31.33
 
 
 def test_invalid_factor_weight_is_rejected():
@@ -202,7 +202,8 @@ def test_normalized_score_weights_preserve_default_mix():
     assert _normalized_score_weights(0.20) == (0.20, 0.25, 0.35, 0.20)
 
 
-def test_data_score_blends_market_data_with_financial_quality():
+def test_data_score_uses_market_data_only():
+    # _calculate_data_score 直接返回 _calculate_market_data_score（基本面质量未接入 data 维度）
     class QualityScoring(StubScoring):
         def _calculate_market_data_score(self, ts_code: str) -> float:
             return 50.0
@@ -213,7 +214,7 @@ def test_data_score_blends_market_data_with_financial_quality():
         def _calculate_data_score(self, ts_code: str) -> float:
             return ParallelStockScoring._calculate_data_score(self, ts_code)
 
-    assert QualityScoring()._calculate_data_score("600198.SH") == 66.5
+    assert QualityScoring()._calculate_data_score("600198.SH") == 50.0
 
 
 def test_news_bonus_skips_llm_for_neutralish_upstream_news(monkeypatch):

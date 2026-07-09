@@ -2,10 +2,20 @@ from datetime import date
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 from skills.SupremeFormless.scripts.scoring import query_single_stock as qss
 
-for module_name in [name for name in sys.modules if name == "scoring" or name.startswith("scoring.")]:
-    sys.modules.pop(module_name, None)
+
+@pytest.fixture(autouse=True)
+def _isolate_scoring_module():
+    """每个测试后清理 scoring.* 模块缓存，避免污染其他测试文件的 monkeypatch 目标解析。
+
+    原先在模块顶层 sys.modules.pop 会在 collect 阶段执行，破坏跨文件测试隔离。
+    """
+    yield
+    for module_name in [name for name in sys.modules if name == "scoring" or name.startswith("scoring.")]:
+        sys.modules.pop(module_name, None)
 
 
 def test_single_stock_three_dimension_uses_batch_historical_mode(monkeypatch):

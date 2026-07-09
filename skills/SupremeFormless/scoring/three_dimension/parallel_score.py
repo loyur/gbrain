@@ -998,7 +998,11 @@ class ParallelStockScoring:
             bearish = max(bearish or 0.0, 0.0)
             directional_total = bullish + bearish
             if directional_total <= 0 and posts <= 0:
-                continue
+                # 爬虫抓到了这只股票（行存在），但无方向性数据：若 sentiment_score 有值，
+                # 视为有效信号；否则确认无数据，跳过。
+                if sentiment is None:
+                    continue
+                # sentiment_score 有值（含 0=中性）→ 视为有效数据点
             if directional_total > 0:
                 bb_score = bullish / directional_total * 100.0
                 if directional_total < 3.0 or bullish == 0.0 or bearish == 0.0:
@@ -1009,9 +1013,14 @@ class ParallelStockScoring:
                 else:
                     sentiment = bb_score
             elif sentiment is not None and sentiment < 0.0:
+                # 负分（看空情绪）映射到 50 以下
                 sentiment = (sentiment + 100.0) / 2.0
-            elif sentiment is None:
-                continue
+            elif sentiment is not None and sentiment > 0.0:
+                # 正分（看多情绪）映射到 50 以上；sentiment_score 范围约 [0,100]
+                sentiment = 50.0 + sentiment / 2.0
+            else:
+                # sentiment == 0.0：已确认有行（爬虫覆盖），视为中性有效数据
+                sentiment = 50.0
             sentiment_rows.append((index, _clamp(sentiment), max(posts, 0.0)))
 
         if not sentiment_rows:
