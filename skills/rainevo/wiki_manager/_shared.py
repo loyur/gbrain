@@ -187,7 +187,13 @@ def dump_markdown(frontmatter: dict[str, Any], body: str) -> str:
 
 
 def _yaml_dump_flow(value: Any) -> str:
-    """Serialize a value as YAML flow-style (for inline use)."""
+    """Serialize a value as YAML flow-style (for inline use).
+
+    NOTE: Only used for shallow/leaf values. Nested dicts are dumped as
+    block YAML via _yaml_dump_block to avoid the escape-explosion bug
+    (flow YAML of a nested dict containing quoted strings gains extra
+    backslash layers on every dump→load→dump round-trip).
+    """
     try:
         from ruamel.yaml import YAML
         yaml = YAML(typ="safe")
@@ -203,6 +209,33 @@ def _yaml_dump_flow(value: Any) -> str:
                            width=4096).strip()
 
 
+def _yaml_dump_block(value: dict[str, Any], indent: int = 2) -> str:
+    """Serialize a dict as YAML block-style, avoiding flow-escape explosion.
+
+    Each key-value pair is emitted on its own indented line. Nested dicts
+    recurse with increased indentation. Lists are always block-style.
+    """
+    pad = " " * indent
+    lines: list[str] = []
+    for k, v in value.items():
+        if isinstance(v, dict) and v:
+            lines.append(f"{pad}{k}:")
+            lines.append(_yaml_dump_block(v, indent + 2))
+        elif isinstance(v, list) and v:
+            lines.append(f"{pad}{k}:")
+            for item in v:
+                lines.append(f"{pad}  - {json.dumps(str(item), ensure_ascii=False)}")
+        elif isinstance(v, list):
+            lines.append(f"{pad}{k}: []")
+        elif isinstance(v, (int, float)):
+            lines.append(f"{pad}{k}: {v}")
+        elif v is None:
+            lines.append(f"{pad}{k}:")
+        else:
+            lines.append(f"{pad}{k}: {json.dumps(str(v), ensure_ascii=False)}")
+    return "\n".join(lines)
+
+
 def _dump_yaml_item(key: str, value: Any) -> list[str]:
     if isinstance(value, list):
         if not value:
@@ -214,8 +247,11 @@ def _dump_yaml_item(key: str, value: Any) -> list[str]:
     if isinstance(value, dict):
         if not value:
             return [f"{key}: {{}}"]
-        dumped = _yaml_dump_flow(value)
-        return [f"{key}: {dumped}"]
+        # Use block YAML to prevent escape-explosion on nested dicts/strings.
+        # Previously used _yaml_dump_flow which caused quoted strings inside
+        # nested dicts to gain extra backslash layers every dump→load→dump cycle.
+        block = _yaml_dump_block(value, indent=2)
+        return [f"{key}:", block]
     if isinstance(value, (int, float)):
         return [f"{key}: {value}"]
     if value is None:
@@ -271,6 +307,28 @@ def infer_category(domain: str, path: Path, title: str, body: str) -> str:
     return AI_CATEGORIES[0] if AI_CATEGORIES else "raw"
 
 
+# Fields maintained exclusively by crossrefs.py — must never enter the
+# compile pipeline (multi_target / batch / stock_merge / recompile), otherwise
+# the dump→load→dump round-trip causes backslash-escape explosion.
+CROSSREFS_EXCLUSIVE_KEYS = frozenset({
+    "cross_references",
+    "same_sector",
+    "same_theme",
+    "related_topics",
+})
+
+
+def _strip_crossrefs_fields(fm: dict[str, Any]) -> dict[str, Any]:
+    """Remove crossrefs-managed fields from a frontmatter dict.
+
+    These fields are written by crossrefs.py and should not flow through
+    the compile pipeline's normalize_frontmatter() path, as doing so would
+    pull them into every subsequent dump cycle and cause exponential
+    backslash growth (see _yaml_dump_block note in _dump_yaml_item).
+    """
+    return {k: v for k, v in fm.items() if k not in CROSSREFS_EXCLUSIVE_KEYS}
+
+
 def normalize_frontmatter(
     *,
     frontmatter: dict[str, Any],
@@ -281,7 +339,7 @@ def normalize_frontmatter(
     generated_by: str,
     status: str = "published",
 ) -> dict[str, Any]:
-    fm = dict(frontmatter or {})
+    fm = _strip_crossrefs_fields(dict(frontmatter or {}))
     created = str(fm.get("created") or today_str())
     updated = str(fm.get("updated") or today_str())
     confidence = fm.get("confidence")
