@@ -935,6 +935,49 @@ def render_risk_section(risks: list[str]) -> str:
 
 
 
+def _fetch_total_score_baseline() -> tuple[float | None, float | None]:
+    """读取最近一次批量评分（stock_score 最新交易日）的 total_score 均值/标准差。
+
+    单股查询只有 1 个样本，无法做横截面归一化；用最近批量入库的全市场基准做 z-score
+    拉伸，使单股 total 与批量入库的拉伸后 total 语义一致。返回 (mean, std)，
+    查不到（空表/无数据）则返回 (None, None)，调用方退回不拉伸。
+    """
+    try:
+        with get_db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    WITH latest AS (
+                        SELECT trade_date
+                        FROM stock_score
+                        WHERE trade_date IS NOT NULL
+                        ORDER BY trade_date DESC
+                        LIMIT 1
+                    )
+                    SELECT AVG(total_score)::float AS mean_score,
+                           STDDEV(total_score)::float AS std_score
+                    FROM stock_score
+                    WHERE trade_date = (SELECT trade_date FROM latest)
+                    """
+                )
+                row = cur.fetchone()
+    except Exception:
+        return None, None
+    if not row:
+        return None, None
+    mean = row.get("mean_score") if isinstance(row, dict) else None
+    std = row.get("std_score") if isinstance(row, dict) else None
+    if mean is None or std is None or std < 1e-6:
+        return None, None
+    return float(mean), float(std)
+
+
+def _stretch_single_total(raw_score: float, mean: float, std: float) -> float:
+    """单值 z-score 拉伸到 [0,100]，与 batch_scoring.stretch_total_scores 同公式。"""
+    z = max(-3.0, min(3.0, (raw_score - mean) / std))
+    return round(z / 3.0 * 40.0 + 50.0, 2)
+
+
 def _sf_three_dimension_score(ts_code: str, name: str, price_snapshot, fund_snapshot, news_rows) -> dict:
     """三维评分：单票查询与批量评分使用同一个历史库口径。"""
     results = sf_quick_score([ts_code], workers=1, save_db=False, use_realtime=False)
@@ -943,6 +986,13 @@ def _sf_three_dimension_score(ts_code: str, name: str, price_snapshot, fund_snap
     sr = results[0]
     if getattr(sr, 'error', None):
         raise RuntimeError(f"三维评分失败: {ts_code} {sr.error}")
+    # 单股无横截面样本，用最近批量入库基准拉伸 total，与批量语义对齐
+    total_score = sr.total_score
+    total_stretched = False
+    baseline_mean, baseline_std = _fetch_total_score_baseline()
+    if baseline_mean is not None and baseline_std is not None:
+        total_score = _stretch_single_total(sr.total_score, baseline_mean, baseline_std)
+        total_stretched = True
     return {
         "ts_code": ts_code,
         "name": name or getattr(sr, 'name', ts_code),
@@ -950,7 +1000,9 @@ def _sf_three_dimension_score(ts_code: str, name: str, price_snapshot, fund_snap
         "news_score": sr.news_score,
         "data_score": getattr(sr, 'data_score', 50.0),
         "fund_score": sr.fund_score,
-        "total_score": sr.total_score,
+        "total_score": total_score,
+        "raw_total_score": sr.total_score,
+        "total_score_stretched": total_stretched,
         "trade_date": getattr(sr, 'scored_at', None),
         "source": "sf.scoring.batch_scoring.quick_score",
         "used_realtime_quote": getattr(sr, 'used_realtime_quote', False),

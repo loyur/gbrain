@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import numpy as np
+
 from skills.SupremeFormless.analysis.scoring.integration import _normalized_score_weights
 from scoring.three_dimension.parallel_score import ParallelStockScoring
+from scoring.three_dimension.batch_scoring import (
+    BatchStockScoring,
+    ScoreResult,
+    stretch_total_scores,
+)
 
 
 class StubScoring(ParallelStockScoring):
@@ -269,3 +276,92 @@ def test_fetch_stock_rows_uses_prefetched_cache(monkeypatch):
     )
 
     assert scorer._fetch_stock_rows("600198.SH") == rows
+
+
+# ── total_score z-score 拉伸测试 ──────────────────────────────────
+
+
+def _make_results(totals: list[float]) -> list[ScoreResult]:
+    """构造 total_score 各异的 ScoreResult 列表（其余维度中性）。"""
+    return [
+        ScoreResult(
+            ts_code=f"00000{i}.SZ",
+            name=f"测试{i}",
+            total_score=total,
+        )
+        for i, total in enumerate(totals)
+    ]
+
+
+def test_stretch_total_scores_restores_dispersion():
+    """维度归一化后加权平均把 SD 压到 ~6.5，拉伸应恢复到 SD≈13.3（=40/3）。"""
+    rng = np.random.default_rng(42)
+    raw_totals = rng.normal(50.0, 6.5, 200)  # 模拟被压缩的 total
+    results = _make_results(raw_totals.tolist())
+
+    stretch_total_scores(results)
+
+    stretched = np.array([r.total_score for r in results], dtype=float)
+    assert all(r.total_score_stretched for r in results)
+    # z-score 拉伸后 SD 恒为 40/3 ≈ 13.33（clip 几乎不触及时）
+    assert abs(stretched.std() - 40.0 / 3.0) < 0.5
+
+
+def test_stretch_total_scores_preserves_ranking():
+    """拉伸是单调变换，排序必须不变。"""
+    raw_totals = [45.0, 52.0, 48.0, 61.0, 50.0, 38.0, 55.0]
+    results = _make_results(raw_totals)
+
+    before_order = np.argsort(raw_totals)
+    stretch_total_scores(results)
+    after_totals = [r.total_score for r in results]
+    after_order = np.argsort(after_totals)
+
+    assert list(before_order) == list(after_order)
+
+
+def test_stretch_total_scores_is_idempotent():
+    """多次拉伸不叠加：pre_stretch_total_score 固化后，重拉结果与首次一致。"""
+    raw_totals = [45.0, 52.0, 48.0, 61.0, 50.0, 38.0]
+    results = _make_results(raw_totals)
+
+    stretch_total_scores(results)
+    first = [r.total_score for r in results]
+    stretch_total_scores(results)  # 用外部基准重拉
+    second = [r.total_score for r in results]
+
+    assert first == second
+
+
+def test_stretch_total_scores_uses_external_baseline():
+    """外部 mean/std 时按给定基准拉伸（单股查询历史基准路径）。"""
+    results = _make_results([58.7, 45.0, 62.0])
+    # mean=55, std=8
+    stretch_total_scores(results, mean=55.0, std=8.0)
+    # 58.7: z=(58.7-55)/8=0.4625 → 0.4625/3*40+50
+    assert results[0].total_score == round(0.4625 / 3.0 * 40.0 + 50.0, 2)
+
+
+def test_stretch_total_scores_skips_constant_column():
+    """全相同分数（std<1e-6）时不拉伸，保持原值。"""
+    results = _make_results([50.0, 50.0, 50.0])
+    stretch_total_scores(results)
+    assert all(r.total_score == 50.0 for r in results)
+    assert all(not r.total_score_stretched for r in results)
+
+
+def test_cross_sectional_normalization_stretches_total():
+    """_apply_cross_sectional_normalization 末尾对 total 做了拉伸（集成验证）。"""
+    # 维度各异、total 会被加权平均压缩
+    results = [
+        ScoreResult(ts_code="A.SH", name="A", tech_score=70.0, fund_score=45.0, data_score=65.0, factor_score=50.0),
+        ScoreResult(ts_code="B.SH", name="B", tech_score=55.0, fund_score=50.0, data_score=55.0, factor_score=50.0),
+        ScoreResult(ts_code="C.SH", name="C", tech_score=40.0, fund_score=58.0, data_score=42.0, factor_score=50.0),
+    ]
+    BatchStockScoring._apply_cross_sectional_normalization(results)
+    assert all(r.total_score_stretched for r in results)
+    # 维度被 z-score 归一化（SD≈13.33）
+    techs = np.array([r.tech_score for r in results])
+    assert abs(techs.std() - 40.0 / 3.0) < 0.5
+    # raw_total_score 保留（维度归一化前的原始 calculate_total_score 值）
+    assert all(r.raw_total_score is not None for r in results)

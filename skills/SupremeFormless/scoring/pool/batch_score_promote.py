@@ -42,7 +42,11 @@ from skills.SupremeFormless.scoring.data_health import (
     check_key_index_health,
     format_data_health_warning,
 )
-from skills.SupremeFormless.scoring.three_dimension.batch_scoring import BatchStockScoring, ScoreResult
+from skills.SupremeFormless.scoring.three_dimension.batch_scoring import (
+    BatchStockScoring,
+    ScoreResult,
+    stretch_total_scores,
+)
 from scoring.pool_rules import (
     PROMOTE_TOTAL_THRESHOLD,
     PROMOTE_TREND_THRESHOLD,
@@ -1678,6 +1682,21 @@ def _run_pool_scoring_sequence(
         )
     if not dry_run:
         warn_missing_pnl_score_coverage(trade_date_str)
+
+    # ── 全池统一 total_score 拉伸 ─────────────────────────────────
+    # 四池逐池评分/入库时，total 用各池子集基准做了 z-score 拉伸；此处用全部已评分
+    # 股票的统一基准重拉一次 total_score，消除持仓(小池)/备选(大池)基准不一致，
+    # 并把被加权平均压缩的分布(SD≈6.5)展开为全分布(SD≈13.3)。变换单调不改变池内排序，
+    # 故此前各池已完成的调池判定仍然有效。拉伸后轻量 UPDATE stock_score.total_score。
+    all_cached = list(score_cache.values())
+    if len(all_cached) >= 2:
+        stretch_total_scores(all_cached)
+        if not dry_run:
+            refreshed = shared_scorer.refresh_total_scores_to_db(all_cached)
+            print(
+                f"📐 全池统一 total 拉伸: {len(all_cached)} 只, "
+                f"入库刷新 {refreshed} 条"
+            )
 
     # ── 大盘方向概率预计算 ────────────────────────────────────────
     if not dry_run:
