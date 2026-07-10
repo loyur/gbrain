@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI 每日内容爬虫 — 覆盖 8 个数据源，产出写入 macraw/ai/raw/ 对应子目录。
+"""AI 每日内容爬虫 — 覆盖 8 个数据源，产出写入 macraw/ai/ 对应子目录。
 
 数据源：
   1. arXiv AI/ML 每日论文 (cs.AI, cs.LG, cs.CL)
@@ -38,7 +38,7 @@ import requests
 
 # ── 路径常量 ────────────────────────────────────────────────────────────────────
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
-MACRAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/ai/raw"
+MACRAW_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macraw/ai"
 
 # 子目录映射：source_name -> 子目录名
 DIR_MAP: dict[str, str] = {
@@ -54,6 +54,20 @@ DIR_MAP: dict[str, str] = {
 
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 HTTP_TIMEOUT = 30  # 单次请求超时秒数
+OLLAMA_BASE = "http://localhost:11434"
+DENOISE_TIMEOUT = 30  # 3B 去噪单次调用超时秒数
+
+# 各源需要去噪的文本字段映射（source_name -> [field_name, ...]）
+# 不在列表中的源不做去噪（如 hf-models 纯结构化字段）
+DENOISE_FIELDS: dict[str, list[str]] = {
+    "arxiv": ["title", "abstract"],
+    "hf-papers": ["title"],
+    "hn": ["title"],
+    "jiqizhixin": ["title", "summary"],
+    "qbitai": ["title", "summary"],
+    "openai": ["title", "summary"],
+    "anthropic": ["title", "summary"],
+}
 
 
 # ── 工具函数 ────────────────────────────────────────────────────────────────────
@@ -62,6 +76,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AI 每日内容爬虫")
     parser.add_argument("--date", dest="target_date", help="YYYY-MM-DD，默认当天")
     parser.add_argument("--dry-run", action="store_true", help="dry-run 模式，不写文件")
+    parser.add_argument("--skip-denoise", action="store_true", help="跳过 3B 模型去噪，直接写原始数据")
+    parser.add_argument("--denoise-model", default="qwen2.5-3b-clean", help="ollama 去噪模型名（默认 qwen2.5-3b-clean）")
     return parser.parse_args()
 
 
@@ -106,6 +122,70 @@ def http_get(url: str, **kwargs: Any) -> requests.Response:
     if any(h in host for h in bypass_proxy_hosts):
         kwargs["proxies"] = {"http": None, "https": None}
     return requests.get(url, **kwargs)
+
+
+def denoise_text(text: str, model: str = "qwen2.5-3b-clean") -> str:
+    """调用本地 ollama 3B 模型对文本做去噪处理。
+
+    清理文本中的噪声（广告、水印、重复内容、无意义标签），保留核心信息。
+    调用失败时返回原文，不阻塞流程。
+    """
+    text = text.strip()
+    if not text or len(text) < 5:
+        return text
+    prompt = (
+        "请清理以下文本中的噪声（广告、水印、重复内容、无意义标签），"
+        "保留核心信息，直接输出清理后文本，不要解释：\n\n"
+        + text
+    )
+    try:
+        resp = requests.post(
+            f"{OLLAMA_BASE}/api/generate",
+            json={
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "options": {"temperature": 0.1},
+            },
+            timeout=DENOISE_TIMEOUT,
+        )
+        resp.raise_for_status()
+        result = resp.json()
+        cleaned = result.get("response", "").strip()
+        return cleaned if cleaned else text
+    except Exception as exc:
+        print(f"[warn] 3B 去噪失败: {exc}", file=sys.stderr)
+        return text
+
+
+def denoise_items(
+    items: list[dict[str, Any]],
+    source_name: str,
+    model: str = "qwen2.5-3b-clean",
+) -> list[dict[str, Any]]:
+    """对单个源的所有 items 执行 3B 去噪，逐条独立调用，失败不阻塞。
+
+    在每个 item 上标记 _denoised: true/false。
+    """
+    fields = DENOISE_FIELDS.get(source_name, [])
+    if not fields:
+        # 该源无需去噪
+        for item in items:
+            item["_denoised"] = False
+        return items
+
+    for item in items:
+        any_denoised = False
+        for field in fields:
+            val = item.get(field, "")
+            if isinstance(val, str) and len(val.strip()) >= 5:
+                cleaned = denoise_text(val, model)
+                if cleaned != val:
+                    item[field] = cleaned
+                    any_denoised = True
+        item["_denoised"] = any_denoised
+
+    return items
 
 
 # ── 数据源 1: arXiv AI/ML 每日论文 ─────────────────────────────────────────────
@@ -387,6 +467,14 @@ def main() -> int:
             if not isinstance(items, list):
                 items = []
                 errors.append(f"{source_label}: 返回值非列表")
+
+            # 3B 去噪预处理（在写盘前）
+            if not args.skip_denoise and items:
+                try:
+                    denoise_items(items, source_name, model=args.denoise_model)
+                    print(f"[denoise] {source_label}: {len(items)} 条已去噪")
+                except Exception as exc:
+                    print(f"[warn] {source_label} 去噪异常（继续写原始数据）: {exc}", file=sys.stderr)
 
             envelope = make_envelope(source_name, items)
             results[source_name] = {"ok": True, "item_count": len(items), "envelope": envelope}
