@@ -31,7 +31,7 @@ if [[ "${1:-}" == "--dry-run" ]]; then
     echo "[DRY RUN] No commands will be executed."
 fi
 
-HERMES_VENV="${HERMES_HOME}/venvs/hermes-runtime/bin/python"
+HERMES_VENV="/usr/bin/python3"
 COGNEE_VENV="${HERMES_HOME}/skills/SupremeFormless/venv/bin/python"
 SCRIPTS_DIR="${HERMES_HOME}/skills/rainevo/scripts/memory_consolidation"
 
