@@ -1044,7 +1044,21 @@ gbrain doctor --json | python3 -c "import json,sys;d=json.load(sys.stdin);print(
 
 ❌ **看到 zai/glm-4.7 反复 TimeoutError 立刻想到 LLM call footgun** → 但**不要直接归因 LLM quota**(2026-06-23 实战,主公纠正):真实根因常是 `profile auth.json` credential_pool 选了带 `api.z.ai/api/coding/paas/v4` 的 env:GLM_API_KEY 那条,而 coding plan token 在 z.ai 平台报 1113 "余额不足"(误导性错误)。完整诊断 + 修复清单见 `references/zai-glm-endpoint-trap.md`。（2026-06-23 实战）— `call_llm(model="X", route="Y")` 在 `skills/rainevo/core/llm_config.py:652` 是 `chain = [model] if model else get_llm_route_chain(route)`，**显式 `model=` 会让 route 派生 chain 失效**，collapse 到单模型。文档串写"primary + fallback"≠ 实现有 fallback。诊断：先 `grep -rn "call_llm.*model=" ~/.hermes/skills/` 看是否硬编码。完整 recipe + 修复模式 A/B/C 见 `references/llm-call-model-route-footgun-2026-06-23.md`。
 
-## 首要诊断步骤：两层日志读取
+## 首要诊断步骤：两层日志读取 + 产出调查
+
+### 主公问"X 任务真的跑了吗？" — 快速三步流
+
+当主公看到 cron 输出 `silent (empty output)` 后问"怎么没发帖/没干活"时：
+
+1. **cron 状态** → `cronjob list` 看 last_status/last_run_at
+2. **output 目录** → `ls -lt ~/.hermes/cron/output/<job_id>/` 看状态行
+3. **wrapper 日志** → `cat ~/.hermes/logs/cron/no_agent/<job_id>_<latest>.log`
+
+**核心规则**：`silent (empty output)` ≠ 失败 —— 它是成功静默政策的产物。脚本是否真正做了业务（发了帖、爬了数据），**必须查本地日志**判断，不能只看 cron output。
+
+完整食谱（含 huben-forward-regular 2026-07-10 实战案例）见 `references/cron-noagent-output-investigation-recipe.md`。
+
+### 两层日志读取（故障诊断）
 
 读 cron 失败时**永远先看两层**，不能只看 wrapper log：
 
@@ -1543,6 +1557,7 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}
 
 - `references/no-agent-script-diagnosis.md` — no_agent 脚本故障排查: qwen27b thinking 模式空输出诊断、Ollama 连接状态检查、超时截停分析模式
 - `references/cron-noagent-log-accumulation.md` — logs/cron/no_agent/ 小文件无限积累问题（housekeep 10MB 阈值不到，1800+ 子目录，方案 A/B/C）
+- `references/tushare-data-freshness-investigation.md` — Tushare 数据新鲜度审查：cron 全部 ok 但衍生表断更的诊断模式
 ```
 
 **立项文档收口**（C5 类型）：在 `incidents/...md` 末尾追加 §9-§12：

@@ -795,6 +795,29 @@ contains the new kwarg (commit 4a52e242), verified via inspect.signature]"
 
 **案例**：2026-06-22 claude-code 清理 subagent 同时改了 `supremeformless-crawler-arch/SKILL.md` 并新建 `references/`。详见 `hermes-routing-brain` → `references/subagent-scope-violation-2026-06-22.md`。
 
+### review_gate.sh 不接受 `commit` 子命令（2026-07-10 实战）
+
+**症状**：`bash scripts/review_gate.sh commit` → `Error: unknown argument: commit`
+
+**根因**：review_gate.sh 没有 `commit` 子命令。commit 是 auto-commit 的结果（当 `CODEX_REVIEW_AUTO_COMMIT=1` 且 staged diff 非空时自动执行），不是一个可显式指定的参数。
+
+**正确用法**：
+```bash
+CODEX_REVIEW_PATHS="scripts/crawlers/ai_daily_crawl.py" \
+CODEX_REVIEW_AUTO_COMMIT_MESSAGE="fix(crawler): remove redundant raw/ from output path" \
+bash ~/.hermes/scripts/review_gate.sh --tier low
+# review PASS → auto commit 自动执行
+```
+
+**无 auto-commit 的手动 commit 替代**：
+```bash
+CODEX_REVIEW_PATHS="scripts/crawlers/ai_daily_crawl.py" \
+CODEX_REVIEW_AUTO_COMMIT=0 \
+bash ~/.hermes/scripts/review_gate.sh --tier low
+# review PASS 后手动 commit
+git commit -m "fix(crawler): ..."
+```
+
 ## 审查后回滚分析
 
 review_gate 以 PASS_WITH_NOTE 回滚部分文件时，用 `references/post-review-revert-analysis.md` 评估回滚必要性（四步分析：基线确定、风险分级、测试覆盖、代价评估）。

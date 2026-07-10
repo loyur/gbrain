@@ -675,6 +675,16 @@ def _compile_to_target(
     # ── Normalize + enrich ───────────────────────────────────────────────────
     generated = _normalize_generated(title, generated)
 
+    # Strip cross_references and related fields from existing_fm before merge.
+    # These are maintained separately by crossrefs.py and must not enter the
+    # compile merge chain — they caused a YAML escape-explosion bug when a
+    # nested dict was serialized as flow YAML, parsed back as a string, then
+    # re-serialized, gaining extra backslash layers each cycle.
+    # (normalize_frontmatter also strips these via CROSSREFS_EXCLUSIVE_KEYS,
+    # but we strip here too as defense-in-depth before the ** merge.)
+    from ._shared import CROSSREFS_EXCLUSIVE_KEYS
+    existing_fm = {k: v for k, v in existing_fm.items() if k not in CROSSREFS_EXCLUSIVE_KEYS}
+
     normalized_fm = normalize_frontmatter(
         frontmatter={**existing_fm, **target_fm},
         title=title,

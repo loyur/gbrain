@@ -66,6 +66,7 @@ analysis/stock_analysis/
 | "看看 XXX 的基本面" | Part 2 优先 |
 | "XXX 的行业/概念怎么样" | Part 1 优先 |
 | "XXX 技术面如何" | Part 3 + technical_forecast |
+| "XXX 进入了哪些公司供应链" / "XXX 的客户有哪些" | **走 A 股供应链研究流程**（见 `references/supply-chain-research-2026-07-09.md`）—— 先 Google 搜索 + web_extract 抓新闻源，再逐篇精读提取具体客户名 |
 
 ## 用法
 
@@ -214,6 +215,7 @@ def run_and_render(code: str, output_format: str = "markdown") -> str:
    - **行业扫描太粗**：`_scan_industry_pages()` 用加权评分制替代 boolean matched（精确匹配 +100，placeholder -120，score ≥ 60 入选）。`_find_related_pages()` 同样评分化，related_stocks-only 不再足以入选。
    - **排查此类问题**：先确认 compiled 页 provenance 的 raw_files 和 compiled_at，再检查 wiki_context 提取逻辑。爬虫→raw→compile 链路通常正常，问题多在 pipeline 的上下文提取层。
 7. **通达信/pytdx 可能不可用**：非交易时段或网络限制下 pytdx 无法发现服务器，fallback 到腾讯行情接口。报告仍可正常生成，日志中会打印 `pytdx 行情失败，fallback 腾讯` 警告，属于正常降级。
+8. **Perplexity 不适合中文 A 股供应链/客户调研**（2026-07-09 实测）：对中国 A 股公司供应链/客户信息，Perplexity 返回泛化无源回答（无来源引用、回答偏通用框架）。应优先用 Google 搜索 + web_extract 直接抓取新闻源（东方财富、证券时报、雪球等），见 `references/supply-chain-research-2026-07-09.md`。
 
 ## 参考文献
 

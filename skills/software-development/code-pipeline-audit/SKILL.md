@@ -18,6 +18,11 @@ triggers:
   - 审计 LLM 调用点
   - 全量编译路径审计
   - verify invariant
+  - 序列化循环
+  - dump load cycle
+  - YAML 反斜杠爆炸
+  - 反斜杠膨胀
+  - 循环膨胀测试
 tags:
   - audit
   - pipeline
@@ -94,7 +99,59 @@ related_skills:
 - 确认写入前是否保护非空文件不被空/无效内容覆盖
 - 检查写入链路中是否有"读 → 转换 → 写"过程中的静默丢失可能
 
-### Step 5: 输出审计报告
+### Step 5（针对编译管道）：序列化循环审计（dump→load→dump 循环分析）
+
+> 当编译管道涉及 写文件 → 读文件 → 再写文件 的循环（如增量编译、cross-ref 写回 → 下次编译读取），需要检查中间的序列化/反序列化是否保真。
+
+对于有循环写入的管道，额外检查：
+
+**5a. 识别循环路径**
+
+编译后的文件被写回，下次编译时读取：`dump(fm) → 磁盘 → load(fm) → merge(fm') → dump(fm') → ...`
+
+标记所有涉及此循环的路径。典型场景：
+- `crossrefs.py` 写入 cross_references 到 frontmatter → 下次 multi_target 编译读取 existing_fm → 合并 → 再次 dump
+
+**5b. 对每条循环路径执行以下检查：**
+
+| 检查项 | 方法 | 典型陷阱 |
+|--------|------|---------|
+| dump 格式 vs load 格式 | 确认 dump 格式是 YAML/JSON/code，load 用的是同一格式的解析器 | 用 YAML flow-style dump，但 load 后嵌套 dict 变成了 string |
+| 类型保真 | 运行 `dump → load → type(loaded[key]) == type(original[key])` 测试 | 嵌套 dict 被 flow-YAML 序列化为 string，反序列化后变成 string 而非 dict |
+| 引号/转义稳定性 | 运行 N 轮 `dump → load → dump`，确认长度不增长 | YAML flow-style 对含引号/特殊字符的 string 内引号加反斜杠，反序列化后 string 带 `\`，下次 dump 再加一层 |
+| 体积阈值 | 设定合理上限，超限触发警告/拒绝写入 | 大文件从 10KB 增长到 4GB 而无声 |
+
+**5c. 执行循环膨胀测试**
+
+```python
+# 构造典型 frontmatter（含嵌套 dict）
+fm = {
+    'cross_references': {
+        'same_sector': ['A', 'B'],
+        'same_theme': ['X', 'Y'],
+    }
+}
+body = '正文内容'
+
+sizes = []
+for i in range(10):
+    content = dump_markdown(fm, body)
+    sizes.append(len(content))
+    fm, body = load_markdown(Path(tempfile_path))
+
+# 断言：所有轮次大小一致
+assert max(sizes) - min(sizes) < 100, f"不稳定！大小序列: {sizes}"
+```
+
+**5d. 修复模式（三种选择）**
+
+| 方案 | 描述 | 适用场景 |
+|------|------|---------|
+| A — 排除字段 | 编译合并前从 existing_fm 剥离特定字段（这些字段由其他模块维护，不应回流入编译循环） | 如 cross_references 由 crossrefs.py 管理 |
+| B — 改用 block YAML | 对嵌套 dict 用 block 格式（每个 key-value 独立一行）而非 flow 格式（`{k: v}` inline），避免引号转义 | 通用方案，适用于所有嵌套 dict 序列化 |
+| C — 过滤 + 双重防护 | 在 dump 前清洗 + 在 load 后修复，双重保障 | 高后果管道 |
+
+### Step 6: 输出审计报告
 
 每一条路径给出：
 - **状态标记**：✅ 合规 / ❌ 不合规 / ⚠️ 存在风险 / N/A 不适用
@@ -153,3 +210,6 @@ related_skills:
 4. **异常分支通常不写文件，但会丢失读取的内容：** `except Exception` 分支通常 return error dict，不会执行写入。但如果异常发生在读取之后、写入之前，且异常不影响继续执行（`except: pass`），则读到的内容会被丢弃。
 5. **`merged_body` vs `existing_body` 的区别：** 很多路径构建了一个 `merged_body`（raw 内容 + 一些已有信息），然后传给 `_build_unified_prompt`。但这不等于传了 `existing_body=` 参数——它们是两个不同的输入通道。`merged_body` 提供 raw 来源，`existing_body` 触发增量编译规则。
 6. **注意 `stock_merge` 和 `recompile` 路径的特殊性：** 它们通常处理多个 raw 文件的合并，可能认为"全量从 raw 重建"是正确的行为。需要确认用户意图——如果意图是全量重建，则不应报告为违规。
+
+7. **YAML flow-style 序列化嵌套 dict 是反斜杠爆炸的温床：** `_dump_yaml_item` 对 dict 值调用 `_yaml_dump_flow`（ruamel.yaml flow YAML），写入时为 `{key: [val1, val2]}`。下次 `yaml.safe_load` 解析后，嵌套 dict 可能变成 string 而非 dict（取决于解析器行为）。再序列化时，string 内的引号被转义加反斜杠。**每轮 dump→load→dump 循环加一层反斜杠，指数级膨胀。** 解决方案：对嵌套 dict 使用 block YAML（`_yaml_dump_block`）。
+8. **循环膨胀测试必须用真实数据结构：** 不要用简单的 `{a: 1}` 测试。构造包含嵌套 dict + list[str] + 含中文/ASCII 引号的值进行多轮测试。5 轮以内应完全稳定。

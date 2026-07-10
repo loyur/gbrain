@@ -879,6 +879,7 @@ Raw 文件天然按目录分类：
 - **Macraw 深度巡查（raw）**：详见 `references/macraw-audit-checklist.md` — raw 内容库的 7 维度审计流程，涵盖中文命名、数据污染、重复检测、frontmatter、空文件、孤立文件、session 堆积，产出 P0/P1/P2 结构化 plan
 - **Macraw 文件名约定速查**：详见 `references/macraw-filename-conventions.md` — 迁移前快照，记录 6 种文件名模式（含分布统计）、目录映射表、股票名称字母化规则、wikilink 影响评估，以及来源前缀缩写表。用于理解现有 37K 文件的数据架构和辅助迁移方案设计。**注意**：本 skill 的新入库 slug 规范一律使用英文，本文件只描述历史数据的已有状态。**手动迁移方案见 `devops/file-structure-migration` skill。**
 - **多段补丁策略**：详见 `references/patch-strategy-skill-editing.md` — 向 CJK 含中文的 SKILL.md 文件应用多个补丁时，推荐 `patch mode='replace'` 从底部向上逐段应用（V4A 多文件格式可能静默失效）。适用编辑任何 `~/.hermes/skills/*/SKILL.md`。2026-07-05 实测经验。
+- **AI 内容源审计（2026-07-10）**：详见 `references/ai-content-source-audit-2026-07-10.md` — AI 知识库当前爬虫覆盖现状、8 个推荐新增源（arXiv/HF/机器之心/HN 等）按优先级评估、采集量预估、实施建议。新增源评估时参照此 baseline，无需重做全量调查。
 - **🔴 put_page 路径嵌套陷阱（跨 skill 共享参考）**：`references/put-page-nesting-trap-shared.md` — `put_page(slug="macraw/...")` 会把文件错误写到 `macwiki/macraw/...`。反复复发的系统性 bug（2026-07-03、2026-07-07）。所有写 macraw 的 skill 必须遵守：**raw 内容用 `write_file` 直接写物理路径，不用 `put_page`**。
 
 ## 注意事项 / Pitfalls

@@ -23,6 +23,12 @@ triggers:
   - provenance 断链
   - raw_file 引用修复
   - frontmatter raw 路径
+  - frontmatter 膨胀
+  - 反斜杠爆炸
+  - cross_references 膨胀
+  - same_sector 字段
+  - wiki 文件过大
+  - 清理膨胀字段
 ---
 
 # Macwiki Compiled Maintenance — 批量修复操作指南
@@ -36,6 +42,8 @@ triggers:
 | A — 段删除重 | 文件中某段落（如 `## Manual Notes`）重复出现 N 次，保留首次，删后续全部 | 编译流水线 bug 导致重复追加 |
 | B — 文件重命名 + 引用更新 | 含空格/中文括号/【】·等特殊字符的文件名 → 标准化命名 + 更新 index.md 中的 wikilink | 自动编译产生的脏文件名 |
 | C — Stub 清理 | 仅含「概念简介 + 成分股待补充」模板的 stub 概念页，无实质内容 | 同花顺概念页面批量导入产物 |
+| D — raw 引用断链修复 | compiled 文件 frontmatter 中 `raw_file:` 指向不存在的 raw 文件 | 文件名迁移/中文→拼音/目录结构变更 |
+| **E — Frontmatter 膨胀字段清理** | frontmatter 中 `cross_references`/`same_sector`/`same_theme` 等字段因 YAML 序列化 BUG 指数级膨胀（反斜杠爆炸），需要清除膨胀字段并保留正常内容 | 编译管道序列化 BUG 导致的 15GB→47MB 清理（2026-07-09） |
 
 与 `content-to-wiki`（内容入库）和 `wiki-health-audit.md`（只读巡查）分工明确：本 skill 是**执行修复**的。
 
@@ -247,6 +255,106 @@ wc -l /tmp/provenance_broken_after.txt
 
 - **示例脚本**：`scripts/fix_provenance.py` — 完整的预索引 + 多级匹配实现
 - **subdir 映射表**：见上方表格，如 macraw 目录结构再次变更需更新
+
+## 操作 E：Frontmatter 膨胀字段清理
+
+### 问题描述
+
+由于编译管道中 `_dump_yaml_item` 对嵌套 dict 使用 flow-style YAML 序列化，加载后再序列化时引号被反复转义，导致 `cross_references`、`same_sector`、`same_theme`、`related_topics` 等字段**指数级膨胀**（反斜杠爆炸）。典型症状：
+
+- 文件总大小异常（从 KB 级膨胀到 GB 级）
+- 文件行数正常但单行极长（一行可超过 100MB）
+- 文件中含有大量 `\\\\` 序列
+
+### 诊断命令
+
+```bash
+# 找出 >1MB 的超大文件
+find "$MACWIKI_ROOT/finance/个股分析" -name "*.md" -size +1M | sort
+# 或
+find "$MACWIKI_ROOT" -name "*.md" -size +1024k | wc -l
+
+# 检查单行长度（膨胀的 cross_references 全在一行）
+awk '{ if (length > 100000) print NR": "length" chars - "FILENAME }' some_large_file.md | head -3
+
+# 检查反斜杠爆炸
+grep -c '\\\\\\\\' some_large_file.md
+```
+
+### 判定标准
+
+文件 frontmatter 中包含以下字段且值异常膨胀（单行 > 10 万字符或含大量 `\\\\` 转义序列）：
+
+| 字段名 | 膨胀形式 |
+|--------|---------|
+| `cross_references` | 嵌套 dict (same_sector/same_theme/related_topics) 被多次序列化后产生 `\\\\\\\\\\\\\\\\` 序列 |
+| `same_sector` | list[str] 被迭代转义 |
+| `same_theme` | 同上 |
+| `related_topics` | 同上 |
+
+### 实现方法
+
+```python
+import os, json, re
+from pathlib import Path
+from wiki_manager._shared import dump_markdown, load_markdown
+
+MEMORY_ROOT = Path.home() / ".hermes/skills/rainevo/memory"
+MACWIKI_ROOT = MEMORY_ROOT / "macwiki/finance/个股分析"
+
+# 找出超大文件
+targets = []
+for f in sorted(MACWIKI_ROOT.glob("*.md")):
+    size = f.stat().st_size
+    if size > 1_000_000:  # >1MB
+        targets.append(f)
+
+print(f"发现 {len(targets)} 个 >1MB 文件，总计 {sum(f.stat().st_size for f in targets) / 1e9:.2f}GB")
+
+# 清理：保留基本 frontmatter 字段 + 正文，清除膨胀字段
+EXPLODED_KEYS = {"cross_references", "same_sector", "same_theme", "related_topics"}
+RETAINED_KEYS = {"title", "type", "domain", "category", "stock_code", "stock_name",
+                 "created", "updated", "status", "confidence", "generated_by",
+                 "source", "provenance", "tags", "description", "subcategory"}
+
+for f in targets:
+    fm, body = load_markdown(f)
+    before = len(body)
+    
+    # 保留基本字段 + 正文，清除膨胀字段
+    clean_fm = {k: v for k, v in fm.items() if k in RETAINED_KEYS or k not in EXPLODED_KEYS}
+    # 确保基本字段存在
+    for k in ["title", "type", "domain"]:
+        if k not in clean_fm and k in fm:
+            clean_fm[k] = fm[k]
+    
+    content = dump_markdown(clean_fm, body)
+    f.write_text(content, encoding="utf-8")
+    
+    after = f.stat().st_size
+    print(f"{f.name}: {before/1024:.0f}KB → {after/1024:.0f}KB ({(before-after)/1024/1024:.1f}MB freed)")
+
+# 验证
+remaining = list(MACWIKI_ROOT.glob("*.md"))
+large = [f for f in remaining if f.stat().st_size > 1_000_000]
+print(f"\n清理后: {len(remaining)} 个文件, {len(large)} 个 >1MB")
+```
+
+### 真实案例（2026-07-09）
+
+- **范围**：34 个个股 wiki 文件，全部在 `macwiki/finance/个股分析/`
+- **清理效果**：**15GB → 47MB**（99.7% 回收），>1MB 文件 34→0
+- **根因**：`_dump_yaml_item` 对 dict 值使用 flow YAML → 反序列化为 string → 下次再序列化加一层反斜杠
+- **源头修复**：见 commit `b3d6ccde`（`_yaml_dump_block` + `_strip_crossrefs_fields`）
+- **注意**：清理只解决症状，不修复根因。需修复编译链后才会彻底根治。
+
+### Pitfalls
+
+1. **不要全量替换文件**：只清除膨胀字段，保留 frontmatter 基本字段（title/type/domain/stock_code/body 等）
+2. **不要删除 compiled 文件**：文件本身有编译后正文内容，删除会丢失。只需清洗 frontmatter
+3. **清理后需修复序列化根因**：否则下次编译循环会再次膨胀
+4. **注意 frontmatter 完整性**：清除膨胀字段后需确认 title/type/domain 等基本字段仍在，否则 wiki 索引会断裂
+5. **macwiki 文件不在 git 库中**：清理后不需要 commit，但源头修复的代码改动需要 review + commit
 
 ## 验证与门禁
 
