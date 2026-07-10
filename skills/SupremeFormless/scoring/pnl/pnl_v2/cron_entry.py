@@ -97,14 +97,13 @@ def save_v2_scores(
             cur.execute(
                 """
                 INSERT INTO public.stock_pnl_score_daily
-                    (ts_code, trade_date, score, level, detail, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s::jsonb, NOW(), NOW())
+                    (ts_code, trade_date, score, level, detail, created_at)
+                VALUES (%s, %s, %s, %s, %s::jsonb, NOW())
                 ON CONFLICT (ts_code, trade_date)
                 DO UPDATE SET
                     score = EXCLUDED.score,
                     level = EXCLUDED.level,
-                    detail = EXCLUDED.detail,
-                    updated_at = NOW()
+                    detail = EXCLUDED.detail
                 """,
                 (
                     r["ts_code"],
