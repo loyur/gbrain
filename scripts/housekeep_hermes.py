@@ -78,6 +78,9 @@ DB_PATHS = [
     HERMES_HOME / "tasks" / "runs.sqlite",
     HERMES_HOME / "sessions_summary.db",
     HERMES_HOME / "history.db",
+    # state.db is the main session store (can grow to 1GB+); without WAL
+    # checkpoint + optimize here it bloats unbounded.
+    HERMES_HOME / "state.db",
 ]
 
 LOG_ARCHIVE_RE = re.compile(r"^(?P<base>.+)\.(?P<ts>\d{8}_\d{6})\.gz$")

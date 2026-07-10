@@ -5,7 +5,7 @@ import os
 import re
 import shutil
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -129,6 +129,15 @@ def load_markdown(path: Path) -> tuple[dict[str, Any], str]:
         try:
             parsed = yaml.safe_load(fm_text) or {}
             if isinstance(parsed, dict):
+                # yaml.safe_load parses bare dates (e.g. "date: 2026-07-10")
+                # into datetime.date objects.  Downstream code expects strings,
+                # so normalise all date/datetime values to ISO strings here
+                # at the entry point — this prevents "can only concatenate
+                # str (not datetime.date) to str" errors in the compile
+                # pipeline.
+                for _k, _v in list(parsed.items()):
+                    if isinstance(_v, (date, datetime)):
+                        parsed[_k] = _v.isoformat()
                 data = parsed
         except Exception:
             data = _simple_yaml_load(fm_text)
