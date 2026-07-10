@@ -266,30 +266,51 @@ def fetch_hf_daily_papers() -> list[dict[str, Any]]:
 # ── 数据源 3: Hacker News AI 热帖 ────────────────────────────────────────────
 
 def fetch_hacker_news() -> list[dict[str, Any]]:
-    """从 HN Algolia API 抓取 AI 相关热帖。"""
+    """从 HN Algolia API 抓取 AI 相关热帖（48h 窗口 + 多关键词去重）。
+
+    Algolia 的 OR 查询在超过 ~4 个 term 后返回 0 结果，
+    因此分多个独立查询并行抓取后按 story ID 去重、按 points 降序排列。
+    """
     try:
-        yesterday_ts = int((datetime.now() - timedelta(days=1)).timestamp())
-        url = (
-            "https://hn.algolia.com/api/v1/search"
-            "?query=AI+OR+LLM+OR+agent+OR+GPT+OR+Claude"
-            "&tags=story"
-            f"&numericFilters=created_at_i>{yesterday_ts}"
-            "&hitsPerPage=30"
-        )
-        resp = http_get(url, timeout=HTTP_TIMEOUT)
-        resp.raise_for_status()
-        data = resp.json()
-        items = []
-        for h in data.get("hits", []):
-            items.append({
-                "title": h.get("title", ""),
-                "url": h.get("url", ""),
-                "points": h.get("points", 0),
-                "num_comments": h.get("num_comments", 0),
-                "author": h.get("author", ""),
-                "created_at": h.get("created_at", ""),
-            })
-        return items
+        two_days_ts = int((datetime.now() - timedelta(days=2)).timestamp())
+        queries = ["AI", "LLM", "GPT", "Claude", "Llama", "Mistral", "deepseek"]
+        seen: set[str] = set()
+        items: list[dict[str, Any]] = []
+
+        for q in queries:
+            try:
+                params = {
+                    "query": q,
+                    "tags": "story",
+                    "numericFilters": f"created_at_i>{two_days_ts}",
+                    "hitsPerPage": 10,
+                }
+                resp = requests.get(
+                    "https://hn.algolia.com/api/v1/search",
+                    params=params,
+                    timeout=HTTP_TIMEOUT,
+                    headers={"User-Agent": USER_AGENT},
+                )
+                resp.raise_for_status()
+                for h in resp.json().get("hits", []):
+                    story_id = h.get("objectID", "")
+                    if story_id in seen:
+                        continue
+                    seen.add(story_id)
+                    items.append({
+                        "title": h.get("title", ""),
+                        "url": h.get("url", ""),
+                        "points": h.get("points", 0),
+                        "num_comments": h.get("num_comments", 0),
+                        "author": h.get("author", ""),
+                        "created_at": h.get("created_at", ""),
+                    })
+            except Exception:
+                continue  # 单个查询失败不阻塞其他
+
+        # 按热度降序，取 top 30
+        items.sort(key=lambda x: x.get("points", 0), reverse=True)
+        return items[:30]
     except Exception as exc:
         print(f"[warn] Hacker News 抓取失败: {exc}", file=sys.stderr)
         return []
@@ -361,32 +382,91 @@ def fetch_rss(feed_url: str, limit: int) -> list[dict[str, Any]]:
 
 
 def fetch_jiqizhixin() -> list[dict[str, Any]]:
-    """机器之心（jiqizhixin.com），取最新 10 篇。
-    
-    RSS 已不可用（2026年 /rss 跳转到数据服务页），使用 API 获取文章列表。
+    """机器之心（jiqizhixin.com），取最新 15 篇。
+
+    jiqizhixin.com 全站已重构为数据服务付费墙（2026），
+    无法通过 RSS/API/页面直接抓取。
+    改用 cn.bing.com 搜索 site:jiqizhixin.com 提取最新文章。
     """
+    items: list[dict[str, Any]] = []
+
+    # 方案 1: 通过 cn.bing.com 搜索最近文章（cn 版对爬虫更友好）
     try:
-        resp = http_get("https://www.jiqizhixin.com/api/v1/articles?limit=10", timeout=HTTP_TIMEOUT)
+        import html as html_mod
+        search_url = "https://cn.bing.com/search"
+        params = {
+            "q": "site:jiqizhixin.com articles AI",
+            "setlang": "zh-Hans",
+            "count": "20",
+        }
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Accept-Encoding": "identity",
+        }
+        session = requests.Session()
+        resp = session.get(search_url, params=params, headers=headers, timeout=HTTP_TIMEOUT, allow_redirects=True)
         resp.raise_for_status()
-        data = resp.json()
-        items = []
-        if isinstance(data, list):
-            for article in data:
-                title = article.get("title", "").strip()
-                # 跳过占位符标题
-                if not title or title.startswith("title-"):
+        text = resp.text
+
+        # Bing 搜索结果解析：提取 jiqizhixin 文章链接和标题
+        seen_urls: set[str] = set()
+        # 匹配 Bing 搜索结果中的链接和标题
+        pattern = re.compile(
+            r'<li[^>]*class="b_algo"[^>]*>.*?'
+            r'<a[^>]+href="(https?://www\.jiqizhixin\.com/[^"]+)"[^>]*>'
+            r'(.*?)</a>',
+            re.DOTALL,
+        )
+        for url, raw_title in pattern.findall(text):
+            title = re.sub(r"<[^>]+>", "", raw_title).strip()
+            title = html_mod.unescape(title)
+            if not title or url in seen_urls:
+                continue
+            seen_urls.add(url)
+            items.append({
+                "title": title,
+                "url": url,
+                "published": "",
+                "summary": "",
+            })
+            if len(items) >= 15:
+                break
+
+        # 回退模式：直接从 HTML 中提取 URL
+        if len(items) < 5:
+            url_pattern = re.compile(r'(https?://www\.jiqizhixin\.com/articles/\d{4}-\d{2}-\d{2}-\d+)')
+            for url in set(url_pattern.findall(text)):
+                if url in seen_urls:
                     continue
-                # 从 API 响应构建 URL（API 没有返回 slug，用标题搜索或直接标记）
+                seen_urls.add(url)
                 items.append({
-                    "title": title,
-                    "url": f"https://www.jiqizhixin.com/articles/{article.get('id', '')}",
-                    "published": article.get("published_at", article.get("created_at", "")),
-                    "summary": (article.get("description") or "")[:500],
+                    "title": url.split("/")[-1].replace("-", " "),
+                    "url": url,
+                    "published": "",
+                    "summary": "",
                 })
-        return items[:10]
+                if len(items) >= 15:
+                    break
+
+        if items:
+            return items
     except Exception as exc:
-        print(f"[warn] 机器之心抓取失败: {exc}", file=sys.stderr)
-        return []
+        print(f"[warn] 机器之心 Bing 搜索抓取失败: {exc}", file=sys.stderr)
+
+    if not items:
+        print(
+            "[warn] 机器之心 (jiqizhixin.com) 全站已转为付费墙，"
+            "搜索引擎缓存也未命中。该源暂时无法抓取。",
+            file=sys.stderr,
+        )
+
+    return items[:15]
 
 
 def fetch_qbitai() -> list[dict[str, Any]]:
