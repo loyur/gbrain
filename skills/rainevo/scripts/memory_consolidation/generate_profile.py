@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python3
+#!/usr/bin/env python3
 """Generate a concise cognitive profile from gbrain and procedural memory.
 
 实现目标：

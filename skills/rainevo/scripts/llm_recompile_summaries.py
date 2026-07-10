@@ -3,7 +3,7 @@
 LLM补编译：为 compiled 页面生成缺失的摘要和关键信息。
 
 用法:
-  PYTHONPATH="." /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python scripts/llm_recompile_summaries.py [--limit N] [--category NAME]
+  PYTHONPATH="." python scripts/llm_recompile_summaries.py [--limit N] [--category NAME]
 
 原理：搜索 compiled 目录包含 "*摘要待补充*" 或 "*关键信息待补充*"
 占位符的页面，使用项目 LLM 基础设施重新生成缺失内容并写入。

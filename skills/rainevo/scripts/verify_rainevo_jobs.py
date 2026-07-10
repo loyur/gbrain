@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Run rainevo cron flows with strict machine-checkable success criteria."""
 
 from __future__ import annotations

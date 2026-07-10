@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 # DETERMINISTIC: true
 """Scan crontab-referenced scripts and report missing deterministic markers."""
 

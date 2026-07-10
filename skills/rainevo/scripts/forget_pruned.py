@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Retired compatibility entrypoint for the old ontology prune flow."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Score recent recall logs and emit source_memory_id hotspots as JSON."""
 
 from __future__ import annotations

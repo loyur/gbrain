@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 # DETERMINISTIC: true
 """Add timezone metadata to Hermes cron jobs, with optional stagger offsets."""
 

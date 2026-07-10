@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 Step 5: Multi-Agent Diary Confluence — aggregate per-agent diaries into unified memory.
 

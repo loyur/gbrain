@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Sunday rainevo workflow: cognitive profile generation -> promote weekly."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 Fusion Models - Core data structures for gbrain-backed memory.
 路径: /Users/loyuruan/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_models.py

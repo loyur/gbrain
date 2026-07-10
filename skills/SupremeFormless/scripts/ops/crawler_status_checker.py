@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """数据源就绪状态检查器。
 

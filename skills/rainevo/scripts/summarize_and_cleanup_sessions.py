@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 summarize_and_cleanup_sessions.py — Summarize completed subagent sessions and clean up transcripts.
 

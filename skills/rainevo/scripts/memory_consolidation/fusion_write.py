@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 Fusion Write — Unified write entry point for rainevo-backed rainevo writes.
 
@@ -883,7 +883,6 @@ def _write_to_rainevo(
     )
     cmd = [engine_bin(), "put", slug]
     env = os.environ.copy()
-    env["PATH"] = "/Users/loyuruan/.hermes/venvs/hermes-runtime/bin:" + env.get("PATH", "")
     try:
         result = subprocess.run(
             cmd,

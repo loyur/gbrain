@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Hard-rule conflict detection shared by fusion_recall and wiki_compile."""
 
 from __future__ import annotations

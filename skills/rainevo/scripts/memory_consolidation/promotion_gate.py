@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Promotion gate for escalating repeatedly recalled facts into durable rules."""
 
 from __future__ import annotations

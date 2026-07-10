@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 memory_l1_search.py — L1/L2/L3 渐进式记忆检索
 

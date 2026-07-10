@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 # DETERMINISTIC: true
 """Inspect crontab for rainevo-related jobs and emit JSON health stats."""
 

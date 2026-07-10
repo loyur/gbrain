@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Session-scoped active context buffer for delayed fusion writes."""
 
 from __future__ import annotations

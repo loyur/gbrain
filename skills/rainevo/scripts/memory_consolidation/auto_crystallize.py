@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """Append or merge conclusion atoms into the rainevo fusion queue."""
 
 from __future__ import annotations

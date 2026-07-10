@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/env python3
 """
 Query Understanding - Parse user queries for fusion recall.
 路径: /Users/loyuruan/.hermes/skills/rainevo/scripts/memory_consolidation/query_understanding.py
