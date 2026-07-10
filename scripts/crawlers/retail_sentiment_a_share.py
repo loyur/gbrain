@@ -285,7 +285,42 @@ def crawl_weibo(limit: int) -> dict[str, Any]:
                 seen_ids.add(post_id)
             row["keyword"] = keyword
             results.append(row)
-    return {"ok": not errors or bool(results), "search_items": results, "items": results, "errors": errors}
+    return {"ok": not errors or bool(results), "items": results, "errors": errors}
+
+
+def interleave_by_keyword(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """跨关键词轮转取样（round-robin），避免前 N 条被单一关键词独占。
+
+    crawl_weibo 按关键词循环 append，线性取前 N 会全是第一个关键词的结果。
+    这里按 keyword 分组后轮转排列，保证每个关键词都有代表。
+    关键词顺序交替排列（口语词/板块词交叉），让板块词也能进前 N 条。
+    """
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
+    for item in items:
+        kw = str(item.get("keyword") or "")
+        if kw not in buckets:
+            buckets[kw] = []
+            order.append(kw)
+        buckets[kw].append(item)
+    # 交替排列关键词顺序：把"板块词"（WEIBO_THEME_KEYWORDS）插到口语词之间，
+    # 使 round-robin 第一轮就能覆盖板块词，而非全部排在口语词之后。
+    theme_set = set(WEIBO_THEME_KEYWORDS)
+    theme_kws = [kw for kw in order if kw in theme_set]
+    slang_kws = [kw for kw in order if kw not in theme_set]
+    mixed_order: list[str] = []
+    for i in range(max(len(slang_kws), len(theme_kws))):
+        if i < len(slang_kws):
+            mixed_order.append(slang_kws[i])
+        if i < len(theme_kws):
+            mixed_order.append(theme_kws[i])
+    result: list[dict[str, Any]] = []
+    max_len = max((len(buckets[kw]) for kw in mixed_order), default=0)
+    for i in range(max_len):
+        for kw in mixed_order:
+            if i < len(buckets[kw]):
+                result.append(buckets[kw][i])
+    return result
 
 
 def text_of(row: dict[str, Any]) -> str:
@@ -344,7 +379,7 @@ def build_llm_source(raw: dict[str, Any], max_chars: int = 18000) -> str:
         for item in group.get("items", [])[:8]:
             blocks.append(f"- author: {item.get('author')} likes: {item.get('likes')} text: {truncate(item.get('text'), 700)}")
     blocks.append("## 微博")
-    for item in raw["weibo"].get("items", [])[:20]:
+    for item in interleave_by_keyword(raw["weibo"].get("items", []))[:20]:
         blocks.append(
             "\n".join(
                 [
@@ -356,6 +391,12 @@ def build_llm_source(raw: dict[str, Any], max_chars: int = 18000) -> str:
             )
         )
     text = "\n".join(blocks)
+    if len(text) <= max_chars:
+        return text
+    # 按 block 边界截断，避免末尾帖子被腰斩成半句喂给 LLM。
+    cut = text.rfind("\n- ", 0, max_chars)
+    if cut > 0:
+        return text[:cut]
     return text[:max_chars]
 
 
@@ -398,9 +439,11 @@ def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> di
     xq_posts = raw["xueqiu"].get("hot_posts", [])
     xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
     weibo_items = raw["weibo"].get("items", [])
-    all_rows = [*xhs_items, *xq_posts, *xq_discussions, *raw["xueqiu"].get("hot_stocks", []), *weibo_items]
-    themes = keyword_counts(all_rows, THEME_KEYWORDS)
-    sentiment = keyword_counts(all_rows, SENTIMENT_WORDS)
+    # theme/sentiment 词频统计只用小红书+雪球，微博板块搜索词会系统性 bias
+    # （如"A股 半导体"搜出的帖子必然 mention 半导体，属自证预言）。
+    stat_rows = [*xhs_items, *xq_posts, *xq_discussions, *raw["xueqiu"].get("hot_stocks", [])]
+    themes = keyword_counts(stat_rows, THEME_KEYWORDS)
+    sentiment = keyword_counts(stat_rows, SENTIMENT_WORDS)
 
     fallback = "\n".join(
         [
@@ -517,7 +560,7 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
     lines.extend(["", "### 雪球热门股票", ""])
     lines.extend(brief_rows(xq_stocks, ["rank", "symbol", "name", "price", "changePercent", "heat"], 20))
     lines.extend(["", "### 证据样本：微博", ""])
-    lines.extend(brief_rows(weibo_items, ["keyword", "author", "time", "title"], 12))
+    lines.extend(brief_rows(interleave_by_keyword(weibo_items), ["keyword", "author", "time", "title"], 12))
     lines.extend(["", f"<!-- {marker}:end -->", ""])
     return "\n".join(lines)
 
