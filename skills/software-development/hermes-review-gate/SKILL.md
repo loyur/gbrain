@@ -818,6 +818,58 @@ bash ~/.hermes/scripts/review_gate.sh --tier low
 git commit -m "fix(crawler): ..."
 ```
 
+## 批量 shebang/路径引用替换：review_gate + 退役 venv（2026-07-10 实战）
+
+**场景**：26 个 .py 文件的 shebang 引用已退役的 hermes-runtime venv，需要批量替换为 `#!/usr/bin/env python3` 并删除 venv。
+
+### 工作流
+
+```bash
+# 1. 找到所有引用
+grep -rl 'hermes-runtime' ~/.hermes/skills --include='*.py'
+
+# 2. 批量替换 shebang（注意 python3 vs python 两种变体）
+grep -rl 'hermes-runtime' ~/.hermes/skills --include='*.py' | while read f; do
+  sed -i '' '1s|^#!.*hermes-runtime/bin/python.*$|#!/usr/bin/env python3|' "$f"
+done
+
+# 3. 处理代码体引用（非 shebang）——逐文件检查，不能盲 sed
+grep -rn 'hermes-runtime' ~/.hermes/skills --include='*.py'
+# 常见类型：subprocess PATH 前缀、注释中的用法示例
+# fusion_write.py: env["PATH"] = venv + ":" + env.get("PATH","") → 直接删整行
+# 注释中的路径 → 改为 python（调用者靠 shebang 或 venv resolve）
+
+# 4. 验证清零
+grep -rn 'hermes-runtime' ~/.hermes/skills --include='*.py' | wc -l  # 应为 0
+
+# 5. 删除 venv
+rm -rf ~/.hermes/venvs/hermes-runtime/
+
+# 6. review_gate（注意：只 stage .py 文件，不要带其他工作树遗留）
+git add <26个.py文件>
+CODEX_REVIEW_PATHS="<files>" \
+CODEX_REVIEW_AUTO_COMMIT_MESSAGE="chore: 批量修复 hermes-runtime shebang 引用 + 退役半残 venv" \
+bash ~/.hermes/scripts/review_gate.sh --tier low
+```
+
+### Pitfall：sed 替换漏掉 python vs python3 变体
+
+首轮 `sed` 用 `s|...python3|...|g` 只替换了 `python3` 结尾的 shebang。剩余 25 个文件的 shebang 结尾是 `python`（无 3），导致需要第二轮修复。
+
+**修法**：用 `1s|...python.*$|#!/usr/bin/env python3|` 匹配所有变体（更宽泛的首行替换），或分两轮（`python3` + `python`）。
+
+### Pitfall：代码体引用不能盲 sed
+
+`fusion_write.py` 中的 `env["PATH"] = venv + ":" + PATH` 被简单替换为 `env["PATH"] = "" + PATH`（空字符串前缀无意义）。正确做法是直接删除整行（`env = os.environ.copy()` 已经足够）。
+
+**规则**：非 shebang 的路径引用必须逐文件人工审查，不能批量 sed。
+
+### Pitfall：review_gate --uncommitted + 未 stage 文件
+
+跑 `--uncommitted --single-review` 时 review_gate 输出 `Review paths: <none>` + `Auto commit: REFUSED — no review paths resolved`，因为文件还没 `git add`。
+
+**修法**：先 `git add` 所有目标文件，再跑 review_gate。`--uncommitted` 不等于自动 stage。
+
 ## 审查后回滚分析
 
 review_gate 以 PASS_WITH_NOTE 回滚部分文件时，用 `references/post-review-revert-analysis.md` 评估回滚必要性（四步分析：基线确定、风险分级、测试覆盖、代价评估）。

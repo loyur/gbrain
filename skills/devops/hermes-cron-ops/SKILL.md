@@ -995,6 +995,7 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | bash 3.2 `set -euo pipefail` × `grep` 命令替换 | exit 1, duration=0，日志只有 WARN 无 HEALED | 1 | `references/cron-no_agent-bash-grep-exit-pattern.md` |
 | **`set -euo pipefail` × grep Broken pipe 呈现** | **Python `[Errno 32] Broken pipe`，但手动跑 exit 0** | **N/A（Python 级 error）** | `references/cron-no_agent-bash-grep-exit-pattern.md` §变种:Broken pipe |
 | **Venv 瞬态 ModuleNotFoundError** | 模块已安装但 Python 瞬态找不到（stale pycache / 并发 venv 操作） | 1 | `references/venv-transient-import-failure.md` |
+| **Venv 路径不匹配（持久 ModuleNotFoundError）** | `RUNTIME_PYTHON` 指向的 venv 中缺少业务模块（如 `psycopg`），所有轮次持续失败，每次 exit=1 + 同一个 import error。与瞬态不同：每次 run 都 100% 复现。常见于 wrapper 脚本的 `RUNTIME_PYTHON` 或 `source` 路径指向了不正确的 venv（如指向 `hermes-runtime` 但依赖装在 `SupremeFormless` 或系统 python3 中）。**诊断方法**：①读 cron output 确认所有轮次同一错误 ②直接用目标 python 跑 `python3 -c "import <missing_module>"` 确认 ③`which python3` 和 `ls` 目标路径确认文件存在 ④对比系统 python3 / 其他 venv 的 `pip list | grep <module>` | 1 | 见下文「Venv 路径不匹配修复」|
 | **LLM-driven agent 启动失败**（非 no_agent） | cron output 只有 HTTP 429 无检查结果；目标服务（如 Rainevo）直测正常 | N/A（agent 未启动） | `references/llm-agent-cron-provider-rate-limit.md` |
 | **LLM-driven agent prompt 含内联代码 → Broken pipe/假绿**（与间歇性Broken pipe区分） | **output 含 prompt 无 response，prompt 内含 `python -c "..."` 或 `venv/bin/python -c` 等内联可执行代码块**。LLM 无法实际执行内联代码，表现为：①假绿（LLM编造报告 exit 0）或 ②Broken pipe（管道崩溃）。**转换阈值**：连续 ≥2 次 run 无实质输出（假绿/Broken pipe 交替出现）→ 转为 no_agent 脚本模式（提取代码为 standalone .py + wrapper） | `references/cron-agent-turn-false-green.md §变种B` |
 | **LLM-driven agent 间歇性 Broken pipe** | **大部分运行正常（4/5 成功），偶发 `RuntimeError: [Errno 32] Broken pipe`；output 含 prompt 无 response、只有 error 段。若连续 ≥2 个交易日（或 ≥2 个 schedule tick）同一 job 以此错误失败，不再作为偶发处理 | **瞬态管道竞争**——agent 写 stdout 时 runner reader 已关闭 pipe。6h/12h tick 下开一次 window。**转换阈值**：连续 ≥2 次失败 → 转为 no_agent 脚本模式（不走 LLM），参考 `supremeformless-trading-day-summary` skill §执行模式的 Mode B 实现 | `references/llm-agent-intermittent-broken-pipe-to-no-agent.md` |
@@ -1006,7 +1007,21 @@ cron 跑成功 ≠ 主公能看到。脚本产物 `.md` 落到 macwiki vault 本
 | **Stale `__pycache__` 导致行为与源码不一致** | Python 脚本输出的日志消息/行为路径在源码中已不存在但仍在运行；`strings *.pyc | grep` 找到源码中已删除的字符串 | 0（错绿）或 1（视行为） | 对比 `.py` vs `.pyc` mtime；`find __pycache__ -name '*.pyc' -delete` 后重跑确认；详见 `references/stale-pycache-behavior-mismatch.md` |
 | **退出码语义冲突：脚本 exit_code=N（有修复）被 cron 判为 failure** | cron 报 "Script exited with code N" 或 ⚠️ failed，但 wrapper stdout 含 `status=fixed` 且脚本实际修复了 N 项。根因：Python 脚本用 exit_code=1 表示"已修复"、exit_code=2 表示"有 error"（三级语义），wrapper 最后 `exit "$rc"` 原样透传，cron 将任何非零退出码判为 failure。 | 1 或 2 | wrapper 中改 `exit "$rc"` → **无条件** `exit 0`（通知已通过 stdout 在前面的打印块送达，scheduler 检测 stdout 非空即投递，不看 exit code）。同步修改晚间/同模式脚本。诊断：读 wrapper 脚本看有无 `exit $rc` 最后一行；读 Python 脚本 docstring 确认退出码语义。详见 `references/cron-exit-code-semantic-mismatch.md` |
 
-完整诊断流程见各 reference 文件。
+完成完整诊断流程见各 reference 文件。
+
+### Venv 路径不匹配修复
+
+**场景**：wrapper 脚本中 `RUNTIME_PYTHON`（或 `source venv/bin/activate`）指向的 venv 缺少重要模块（如 `psycopg`），导致 no_agent cron 持续失败。
+
+**2026-07-10 实战**：`run_forward_zsjx.sh` 第 5 行 `RUNTIME_PYTHON="/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python"`，但 `hermes-runtime` venv 未安装 `psycopg`。系统 `/usr/bin/python3` 有完整依赖。**修复**：改一行路径即恢复。
+
+| 候选方案 | 操作 | 风险 |
+|----------|------|------|
+| A — 切到系统/其他已有模块的 python | 改 `RUNTIME_PYTHON=/usr/bin/python3` | 系统 python 可能缺少其他专有依赖，需验证完整 import 链 |
+| B — 在原 venv 装缺失包 | `pip install psycopg` (hermes-runtime venv 中) | 可能引入版本冲突 |
+| C — 切到正确业务 venv | 如 `RUNTIME_PYTHON="$HERMES_HOME/venvs/SupremeFormless/venv/bin/python3"` | 路径有额外 `/venv/` 层级，需确认 |
+
+**验证** ：`<目标python> -c "import <缺失模块>; <完整业务导入链>"` 确认全链路通。不要只测单模块 import。**commit 后**：确认下一个 cron tick 正常执行（或手动 `cronjob action=run` 触发一次）。
 
 ## ⚠️ 反模式：Cron ⚠️ 结构性报警 — 不要静默，要修管道（2026-06-29 主公纠正）
 
@@ -1217,7 +1232,7 @@ cronjob(action='run', job_id='<job-id>')
   cd ~/.hermes && source .env && bash scripts/cron/no_agent/<job_script>.sh
   ```
 - **关键认知：`fire_claim` 存在 ≠ 脚本实际执行了**。fire_claim 只表示 scheduler 拾取了该 job，cron_guard mem_preflight 可静默 exit 0（无输出），致脚本从未启动。
-- **补跑后主动核验+汇报（2026-07-05 实战教训）**：补跑受成功静默政策约束——成功后无任何推送。大象必须在补跑启动后主动检查结果（日志大小、exit code、产出文件），然后**直接向主公汇报补跑状态**。不要依赖 cron delivery 通知主公。
+- **补跑后主动核验+汇报（2026-07-05 实战教训）**：补跑受成功静默政策约束——成功后无任何推送。大象必须在补跑启动后主动检查结果（日志大小、exit code、产出文件、配置文件中的 `--compile` 等冗余子进程标志），然后**直接向主公汇报补跑状态**。不要依赖 cron delivery 通知主公。
 - **任务耗时估算（决定等多久再核验）**：
   - 快速任务（爬虫、cron 状态写库、简单脚本）：**等 30-60s**
   - 中等任务（每日信息汇总类，5min 量级，如 `daily_info_daily_cron.py (skill://rainevo/scripts/)`）：**等 3-5 min**——这步踩坑：30s+60s 看不到 output 容易误判
@@ -1582,6 +1597,7 @@ grep -nE 'references/.+\\.md' <skill>.md | xargs -I{} test -f {}
 
 **核心 invariant（高频踩坑，记在这里省一次跳转）**：
 - **no_agent 静默退出=成功**：`silent (empty output)` 不是失败，成功不推送、失败才报。
+- **Redundant --compile flag → SIGKILL**：exit=137 + `Killed: 9` + `wiki-compile-router.lock` 残留 + Python stdout 日志 0 字节。wrapper 中 `--compile` 触发 `wiki_compile_router.py`（`subprocess.run(..., capture_output=True)` 全量内存捕获 + ~24000 组 wiki 文件），被 macOS SIGKILL。专属 wiki 编译 cron 已在其他窗口运行（09:20/21:20/22:20），`--compile` 是冗余的。修法：去 `--compile` + `run_with_sigkill_retry` + 清锁。详见 `references/cron-sigkill-compile-flag-redundant.md`。
 - **cronjob(action='run') 立即返回**：不等任务跑完，用 log 大小轮询 + output 目录变化判断，不盲 sleep。
 - **补跑不要同时起多个同类型长任务**：会冲突。
 - **`cronjob list` 的 `lastRunAt=null` ≠ 从未运行**：调度器状态字段（`last_run_at`/`state`）与实际执行可能脱钩——cron 注册同步/重置（批量 sync jobs.config.json→jobs.json）会清空这些字段，但调度器照常触发。**判定是否跑过必须查物理日志**：`ls -lt ~/.hermes/logs/cron/no_agent/<job_id>*.log | head`——有 log = 跑过。不要凭 `lastRunAt=null` 就结论「从未运行」去重建 job，先查日志。详见「Wiki 编译 Route Cron 分片审查」节第 1 步。（2026-07-07 实战：6 个 wiki 编译路由窗口 `lastRunAt=null`，但日志显示 7/5、7/7 都成功执行过）

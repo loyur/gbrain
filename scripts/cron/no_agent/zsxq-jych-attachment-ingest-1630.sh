@@ -24,14 +24,18 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --compile --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
+/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
 
+# ── Runner function for cron_guard retry ──────────────────────────────────
+_run_pipeline() {
+  /bin/bash "$cmd_file" >>"$run_log" 2>&1
+}
 start=$SECONDS
-/bin/bash "$cmd_file" >"$run_log" 2>&1
-rc=$?
+cron_guard::run_with_sigkill_retry "$run_log" "$JOB_ID" _run_pipeline
+rc=$CRON_GUARD_FINAL_RC
 elapsed=$((SECONDS - start))
 
 

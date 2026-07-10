@@ -132,8 +132,9 @@
   ".prompt_cache",
   ".pytest_cache",
   ".trash",
-  ".planning"
- ],
+  ".planning",
+  ".zcode"
+],
  "root_allowed_hidden_files": [
   ".skills_prompt_snapshot.json",
   ".update_check",
