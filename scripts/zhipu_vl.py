@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """
 Zhipu GLM 调用工具
 用法: python3 scripts/zhipu_vl.py <image_path> [prompt]

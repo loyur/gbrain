@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """
 childSessions 自动清理脚本
 - 扫描各 agent 的 sessions.json，找出 status=done 的 child sessions

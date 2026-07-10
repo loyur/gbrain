@@ -24,7 +24,7 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'cd /Users/loyuruan/.hermes && /Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python skills/rainevo/scripts/memory_consolidation/memory_l1_search.py --reindex 2>&1'
+/bin/zsh -lc 'cd /Users/loyuruan/.hermes && /usr/bin/python3 skills/rainevo/scripts/memory_consolidation/memory_l1_search.py --reindex 2>&1'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

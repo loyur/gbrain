@@ -8,7 +8,7 @@ LOG_DIR="$HERMES_HOME/logs/cron/no_agent"
 PENDING_FILE="/Users/loyuruan/.hermes/state/rainevo/pending_fusion_write.jsonl"
 
 # no_agent cron 模式下 $HERMES_HOME 可能被 profile 覆盖，使用绝对路径
-PYTHON="/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python"
+PYTHON="/usr/bin/python3"
 FUSION_SCRIPT="/Users/loyuruan/.hermes/skills/rainevo/scripts/memory_consolidation/fusion_write.py"
 
 mkdir -p "$LOG_DIR"

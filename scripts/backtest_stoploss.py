@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """大盘指数止盈止损回测 - 2025-10-07 ~ 2026-04-07"""
 
 import akshare as ak

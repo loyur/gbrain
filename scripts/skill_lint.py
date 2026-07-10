@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """
 skill_lint.py — SKILL.md 门禁检查脚本
 检查目标：行数 / token 估算 / description / 敏感词 / references / 代码块 / changelog 污染

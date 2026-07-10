@@ -2,7 +2,7 @@
 cd /Users/loyuruan/.hermes
 
 # Run notify-review, capture output
-raw=$(/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>&1)
+raw=$(/usr/bin/python3 -m skills.rainevo.wiki_manager notify-review --days 14 --limit 20 2>&1)
 
 # If command failed, output nothing (silent)
 if [[ $? -ne 0 ]]; then

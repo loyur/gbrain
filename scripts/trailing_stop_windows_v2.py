@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """
 QMT 止盈止损自动化监控脚本 v2（Windows 常驻版）
 - 非交易时段自动退出（节假日/收盘后）

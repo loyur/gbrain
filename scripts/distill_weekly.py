@@ -1,4 +1,4 @@
-#!/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python
+#!/usr/bin/python3
 """Backward-compatible wrapper for the unified rainevo weekly distill entrypoint.
 
 All domain-specific distillation logic lives in

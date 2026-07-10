@@ -24,7 +24,7 @@ fi
 
 # Step 2: Remove compiled state for 个股分析 again (in case first batch partially restored it)
 echo "[$(date '+%H:%M:%S')] Removing stock state entries from compiled_state..."
-/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python3 -c "
+/usr/bin/python3 -c "
 import json
 from pathlib import Path
 state_path = Path('skills/rainevo/memory/.state/compiled_state_finance.json')
@@ -46,7 +46,7 @@ print(f'Removed {len(keys)} stock state entries, remaining: {len(sources)}')
 
 # Step 3: Run the big compile batch
 echo "[$(date '+%H:%M:%S')] Starting full stock recompile batch 2..."
-/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python -m skills.rainevo.wiki_manager compile \
+/usr/bin/python3 -m skills.rainevo.wiki_manager compile \
   --domain finance --category 个股分析 \
   --raw-dir "skills/rainevo/memory/macraw/finance/个股分析" \
   --workers 4 --batch-size 3 \
