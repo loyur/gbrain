@@ -62,6 +62,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--xueqiu-limit", type=int, default=20, help="雪球热帖/热股抓取条数")
     parser.add_argument("--xueqiu-stock-comments", type=int, default=8, help="最多抓取讨论的雪球热股数")
     parser.add_argument("--xueqiu-comments-limit", type=int, default=8, help="每只雪球热股最多抓取讨论数")
+    parser.add_argument("--weibo-limit", type=int, default=10, help="每个微博关键词的搜索条数")
     parser.add_argument("--llm-timeout", type=int, default=120, help="LLM 编译超时秒数")
     parser.add_argument("--disable-llm", action="store_true", help="跳过 LLM 编译，仅输出规则摘要")
     parser.add_argument("--dry-run", action="store_true")
@@ -247,6 +248,36 @@ def crawl_xueqiu(limit: int, stock_comments: int, comments_limit: int) -> dict[s
     return payload
 
 
+def crawl_weibo(limit: int) -> dict[str, Any]:
+    """微博个股散户情绪搜索（opencli weibo search，复用 XHS_KEYWORDS 口径）。
+
+    title 即帖子正文（weibo search 不返回 likes/text，正文落在 title）。
+    """
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    for keyword in XHS_KEYWORDS:
+        rc, stdout, stderr = run_command(
+            ["opencli", "weibo", "search", keyword, "--limit", str(limit), "-f", "json"],
+            timeout=90,
+        )
+        if rc != 0:
+            errors.append({"stage": "search", "keyword": keyword, "error": (stderr or stdout).strip()[-500:]})
+            continue
+        for row in flatten_dict_items(parse_jsonish(stdout)):
+            post_id = str(row.get("id") or "")
+            title = str(row.get("title") or "").strip()
+            if not title:
+                continue
+            if post_id and post_id in seen_ids:
+                continue
+            if post_id:
+                seen_ids.add(post_id)
+            row["keyword"] = keyword
+            results.append(row)
+    return {"ok": not errors or bool(results), "search_items": results, "items": results, "errors": errors}
+
+
 def text_of(row: dict[str, Any]) -> str:
     detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
     parts = [
@@ -302,6 +333,18 @@ def build_llm_source(raw: dict[str, Any], max_chars: int = 18000) -> str:
         blocks.append(f"### {group.get('symbol')}")
         for item in group.get("items", [])[:8]:
             blocks.append(f"- author: {item.get('author')} likes: {item.get('likes')} text: {truncate(item.get('text'), 700)}")
+    blocks.append("## 微博")
+    for item in raw["weibo"].get("items", [])[:20]:
+        blocks.append(
+            "\n".join(
+                [
+                    f"- keyword: {item.get('keyword')}",
+                    f"  author: {item.get('author')}",
+                    f"  time: {item.get('time')}",
+                    f"  text: {truncate(item.get('title'), 900)}",
+                ]
+            )
+        )
     text = "\n".join(blocks)
     return text[:max_chars]
 
@@ -344,7 +387,8 @@ def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> di
     xhs_items = raw["xiaohongshu"].get("items", [])
     xq_posts = raw["xueqiu"].get("hot_posts", [])
     xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
-    all_rows = [*xhs_items, *xq_posts, *xq_discussions, *raw["xueqiu"].get("hot_stocks", [])]
+    weibo_items = raw["weibo"].get("items", [])
+    all_rows = [*xhs_items, *xq_posts, *xq_discussions, *raw["xueqiu"].get("hot_stocks", []), *weibo_items]
     themes = keyword_counts(all_rows, THEME_KEYWORDS)
     sentiment = keyword_counts(all_rows, SENTIMENT_WORDS)
 
@@ -353,7 +397,7 @@ def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> di
             "## LLM 编译摘要",
             "",
             "- LLM 未启用或调用失败，以下为规则摘要。",
-            f"- 小红书正文样本：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球个股讨论：{len(xq_discussions)}。",
+            f"- 小红书正文样本：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球个股讨论：{len(xq_discussions)}；微博帖子：{len(weibo_items)}。",
             "- 高频主题：" + ("、".join(f"{k}({v})" for k, v in themes[:10]) if themes else "无"),
             "- 情绪词：" + ("、".join(f"{k}({v})" for k, v in sentiment[:10]) if sentiment else "无"),
         ]
@@ -361,12 +405,12 @@ def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> di
     if disable_llm:
         return {"ok": False, "content": fallback, "error": "disabled"}
 
-    prompt = f"""你是金融 Wiki 编译员。请只基于下面抓取到的小红书笔记正文、评论、雪球热帖和热股讨论，编译 A 股散户情绪观察。
+    prompt = f"""你是金融 Wiki 编译员。请只基于下面抓取到的小红书笔记正文、评论、雪球热帖、热股讨论和微博帖子，编译 A 股散户情绪观察。
 
 要求：
 1. 不要给投资建议，不要预测涨跌。
 2. 不要逐条复述 URL；重点总结散户在聊什么、情绪是什么、关注哪些板块/个股/叙事。
-3. 区分“小红书观察”和“雪球观察”。
+3. 区分“小红书观察”、“雪球观察”和“微博观察”。
 4. 标注噪声、带货/课程/玄学/技术指标类内容的比例或迹象。
 5. 输出 Markdown，使用以下标题：
    ## LLM 编译摘要
@@ -374,6 +418,7 @@ def compile_with_llm(raw: dict[str, Any], disable_llm: bool, timeout: int) -> di
    ## 热议主题与板块
    ## 小红书观察
    ## 雪球观察
+   ## 微博观察
    ## 噪声与风险
    ## 后续可跟踪问题
 
@@ -414,6 +459,7 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
     xq_posts = raw["xueqiu"].get("hot_posts", [])
     xq_stocks = raw["xueqiu"].get("hot_stocks", [])
     xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
+    weibo_items = raw["weibo"].get("items", [])
     marker = f"retail-sentiment:{window}"
     llm = raw.get("llm_compile") or {}
 
@@ -423,7 +469,7 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
         "",
         "### 数据范围",
         "",
-        f"- 小红书正文：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球热股：{len(xq_stocks)}；雪球个股讨论：{len(xq_discussions)}。",
+        f"- 小红书正文：{len(xhs_items)}；雪球热帖：{len(xq_posts)}；雪球热股：{len(xq_stocks)}；雪球个股讨论：{len(xq_discussions)}；微博帖子：{len(weibo_items)}。",
         f"- LLM 编译：{'成功' if llm.get('ok') else '降级'}。",
     ]
     if llm.get("error"):
@@ -432,6 +478,8 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
         lines.append(f"- 小红书错误数：{len(raw['xiaohongshu']['errors'])}。")
     if raw["xueqiu"].get("errors"):
         lines.append(f"- 雪球错误数：{len(raw['xueqiu']['errors'])}。")
+    if raw["weibo"].get("errors"):
+        lines.append(f"- 微博错误数：{len(raw['weibo']['errors'])}。")
 
     lines.extend(["", str(llm.get("content") or "").strip(), "", "### 证据样本：小红书正文", ""])
     xhs_briefs: list[dict[str, Any]] = []
@@ -458,6 +506,8 @@ def render_section(target_date: date, window: str, raw: dict[str, Any]) -> str:
     lines.extend(brief_rows(discussion_rows, ["symbol", "author", "likes", "text"], 20))
     lines.extend(["", "### 雪球热门股票", ""])
     lines.extend(brief_rows(xq_stocks, ["rank", "symbol", "name", "price", "changePercent", "heat"], 20))
+    lines.extend(["", "### 证据样本：微博", ""])
+    lines.extend(brief_rows(weibo_items, ["keyword", "author", "time", "title"], 12))
     lines.extend(["", f"<!-- {marker}:end -->", ""])
     return "\n".join(lines)
 
@@ -474,13 +524,14 @@ provenance:
   source:
     - 小红书主站正文/评论
     - 雪球热门动态/热股讨论
+    - 微博帖子
 ---
 
 """
 
 
 def upsert_section(page_path: Path, target_date: date, section: str, window: str) -> str:
-    header_no_fm = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站正文/评论与雪球热门动态/热股讨论；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
+    header_no_fm = f"# {target_date.isoformat()} 散户情绪\n\n> 自动生成；来源：小红书主站正文/评论、雪球热门动态/热股讨论与微博帖子；用途：观察 A 股散户讨论主题，不构成投资建议。\n\n"
     fm = FRONTMATTER_TEMPLATE.format(
         date=target_date.isoformat(),
         date_tag=target_date.isoformat().replace("-", ""),
@@ -511,14 +562,15 @@ def has_usable_data(raw: dict[str, Any]) -> bool:
     xq_posts = raw["xueqiu"].get("hot_posts", [])
     xq_stocks = raw["xueqiu"].get("hot_stocks", [])
     xq_discussions = [item for group in raw["xueqiu"].get("stock_discussions", []) for item in group.get("items", [])]
-    return bool(xhs_items or xq_posts or xq_stocks or xq_discussions)
+    weibo_items = raw["weibo"].get("items", [])
+    return bool(xhs_items or xq_posts or xq_stocks or xq_discussions or weibo_items)
 
 
 def extract_browser_bridge_errors(raw: dict[str, Any]) -> list[dict[str, str]]:
     """从抓取错误里提炼最关键的失败原因（供失败段落展示）。"""
     seen: set[str] = set()
     out: list[dict[str, str]] = []
-    for src in ("xiaohongshu", "xueqiu"):
+    for src in ("xiaohongshu", "xueqiu", "weibo"):
         for err in raw.get(src, {}).get("errors", []):
             text = str(err.get("error") or "")
             if "BROWSER_CONNECT" in text or "Browser Bridge" in text:
@@ -546,12 +598,12 @@ def build_failure_section(target_date: date, window: str, raw: dict[str, Any]) -
         f"<!-- {marker}:start -->",
         f"## {window} 采集（{generated_at}）—— 采集失败",
         "",
-        "> ⚠️ **本次采集未取得任何小红书正文或雪球动态，以下段落不包含任何情绪结论。**",
+        "> ⚠️ **本次采集未取得任何小红书正文、雪球动态或微博帖子，以下段落不包含任何情绪结论。**",
         "> 当数据源全空时，LLM 不参与编译，以免凭空编造散户情绪。",
         "",
         "### 数据范围",
         "",
-        f"- 小红书正文：0；雪球热帖：0；雪球热股：0；雪球个股讨论：0。",
+        f"- 小红书正文：0；雪球热帖：0；雪球热股：0；雪球个股讨论：0；微博帖子：0。",
         "- LLM 编译：**跳过**（无可用数据，禁止幻觉）。",
         "",
         "### 失败原因",
@@ -579,6 +631,7 @@ def main() -> int:
         "generated_at": datetime.now().isoformat(timespec="seconds"),
         "xiaohongshu": crawl_xhs(args.xhs_limit, args.xhs_detail_limit, args.xhs_comment_notes, args.xhs_comments_limit),
         "xueqiu": crawl_xueqiu(args.xueqiu_limit, args.xueqiu_stock_comments, args.xueqiu_comments_limit),
+        "weibo": crawl_weibo(args.weibo_limit),
     }
 
     # 守卫：两个源都抓空时禁止 LLM 编译（防幻觉），写诚实失败段，返回非零退出码让 cron 上报。
@@ -586,7 +639,7 @@ def main() -> int:
         raw["llm_compile"] = {
             "ok": False,
             "content": "",
-            "error": "no_usable_data: 小红书与雪球均无任何采集内容，已跳过 LLM 编译以防幻觉。",
+            "error": "no_usable_data: 小红书、雪球与微博均无任何采集内容，已跳过 LLM 编译以防幻觉。",
         }
         if args.dry_run:
             print(
@@ -597,6 +650,7 @@ def main() -> int:
                         "xhs_details": 0,
                         "xueqiu_hot": 0,
                         "xueqiu_discussions": 0,
+                        "weibo_items": 0,
                         "llm_ok": False,
                         "no_usable_data": True,
                         "causes": extract_browser_bridge_errors(raw),
@@ -638,6 +692,7 @@ def main() -> int:
                     "xhs_details": len(raw["xiaohongshu"]["items"]),
                     "xueqiu_hot": len(raw["xueqiu"]["hot_posts"]),
                     "xueqiu_discussions": sum(len(g.get("items", [])) for g in raw["xueqiu"]["stock_discussions"]),
+                    "weibo_items": len(raw["weibo"]["items"]),
                     "llm_ok": raw["llm_compile"]["ok"],
                 },
                 ensure_ascii=False,
