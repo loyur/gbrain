@@ -26,7 +26,15 @@ MACWIKI_ROOT = WORKSPACE_ROOT / "skills/rainevo/memory/macwiki/finance"
 RAW_ROOT = MACRAW_ROOT / "finance/raw/散户情绪"
 COMPILED_ROOT = MACWIKI_ROOT / "散户情绪"
 
-XHS_KEYWORDS = ["A股", "今日A股", "A股 复盘", "A股 散户", "A股 情绪", "A股 亏钱"]
+XHS_KEYWORDS = [
+    "A股", "今日A股", "A股 复盘", "A股 散户", "A股 情绪", "A股 亏钱",
+    "A股大涨", "A股大跌", "A股暴跌", "A股涨停", "A股 满仓", "A股 加仓",
+]
+# 微博搜索额外覆盖的板块主题词（"A股 + 板块"组合，保证相关性）。
+WEIBO_THEME_KEYWORDS = [
+    "A股 半导体", "A股 AI", "A股 机器人", "A股 新能源",
+    "A股 券商", "A股 军工", "A股 医药", "A股 银行",
+]
 THEME_KEYWORDS = [
     "半导体",
     "机器人",
@@ -55,14 +63,14 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", dest="target_date", help="YYYY-MM-DD，默认当天")
     parser.add_argument("--window", required=True, choices=("midday", "evening"))
-    parser.add_argument("--xhs-limit", type=int, default=6, help="每个小红书关键词的搜索条数")
-    parser.add_argument("--xhs-detail-limit", type=int, default=18, help="最多抓取小红书正文条数")
-    parser.add_argument("--xhs-comment-notes", type=int, default=6, help="最多抓取评论的小红书笔记数")
-    parser.add_argument("--xhs-comments-limit", type=int, default=5, help="每篇小红书笔记最多抓取评论数")
+    parser.add_argument("--xhs-limit", type=int, default=10, help="每个小红书关键词的搜索条数")
+    parser.add_argument("--xhs-detail-limit", type=int, default=30, help="最多抓取小红书正文条数")
+    parser.add_argument("--xhs-comment-notes", type=int, default=8, help="最多抓取评论的小红书笔记数")
+    parser.add_argument("--xhs-comments-limit", type=int, default=8, help="每篇小红书笔记最多抓取评论数")
     parser.add_argument("--xueqiu-limit", type=int, default=20, help="雪球热帖/热股抓取条数")
-    parser.add_argument("--xueqiu-stock-comments", type=int, default=8, help="最多抓取讨论的雪球热股数")
-    parser.add_argument("--xueqiu-comments-limit", type=int, default=8, help="每只雪球热股最多抓取讨论数")
-    parser.add_argument("--weibo-limit", type=int, default=10, help="每个微博关键词的搜索条数")
+    parser.add_argument("--xueqiu-stock-comments", type=int, default=12, help="最多抓取讨论的雪球热股数")
+    parser.add_argument("--xueqiu-comments-limit", type=int, default=10, help="每只雪球热股最多抓取讨论数")
+    parser.add_argument("--weibo-limit", type=int, default=20, help="每个微博关键词的搜索条数")
     parser.add_argument("--llm-timeout", type=int, default=120, help="LLM 编译超时秒数")
     parser.add_argument("--disable-llm", action="store_true", help="跳过 LLM 编译，仅输出规则摘要")
     parser.add_argument("--dry-run", action="store_true")
@@ -249,14 +257,16 @@ def crawl_xueqiu(limit: int, stock_comments: int, comments_limit: int) -> dict[s
 
 
 def crawl_weibo(limit: int) -> dict[str, Any]:
-    """微博个股散户情绪搜索（opencli weibo search，复用 XHS_KEYWORDS 口径）。
+    """微博散户情绪搜索（opencli weibo search）。
 
+    搜索两批关键词：XHS_KEYWORDS（大盘+散户情绪口语词）和
+    WEIBO_THEME_KEYWORDS（"A股+板块"组合，补充板块维度情绪）。
     title 即帖子正文（weibo search 不返回 likes/text，正文落在 title）。
     """
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
     seen_ids: set[str] = set()
-    for keyword in XHS_KEYWORDS:
+    for keyword in [*XHS_KEYWORDS, *WEIBO_THEME_KEYWORDS]:
         rc, stdout, stderr = run_command(
             ["opencli", "weibo", "search", keyword, "--limit", str(limit), "-f", "json"],
             timeout=90,
