@@ -381,91 +381,42 @@ def fetch_rss(feed_url: str, limit: int) -> list[dict[str, Any]]:
         return []
 
 
-def fetch_jiqizhixin() -> list[dict[str, Any]]:
-    """机器之心（jiqizhixin.com），取最新 15 篇。
+def fetch_36kr_ai() -> list[dict[str, Any]]:
+    """36氪 AI/科技频道 RSS，取最新 15 篇。
 
-    jiqizhixin.com 全站已重构为数据服务付费墙（2026），
-    无法通过 RSS/API/页面直接抓取。
-    改用 cn.bing.com 搜索 site:jiqizhixin.com 提取最新文章。
+    机器之心 (jiqizhixin.com) 已转为付费墙无法抓取，
+    用 36氪替代作为中文科技资讯源。
     """
     items: list[dict[str, Any]] = []
-
-    # 方案 1: 通过 cn.bing.com 搜索最近文章（cn 版对爬虫更友好）
     try:
-        import html as html_mod
-        search_url = "https://cn.bing.com/search"
-        params = {
-            "q": "site:jiqizhixin.com articles AI",
-            "setlang": "zh-Hans",
-            "count": "20",
-        }
-        headers = {
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            "Accept-Encoding": "identity",
-        }
-        session = requests.Session()
-        resp = session.get(search_url, params=params, headers=headers, timeout=HTTP_TIMEOUT, allow_redirects=True)
-        resp.raise_for_status()
-        text = resp.text
-
-        # Bing 搜索结果解析：提取 jiqizhixin 文章链接和标题
-        seen_urls: set[str] = set()
-        # 匹配 Bing 搜索结果中的链接和标题
-        pattern = re.compile(
-            r'<li[^>]*class="b_algo"[^>]*>.*?'
-            r'<a[^>]+href="(https?://www\.jiqizhixin\.com/[^"]+)"[^>]*>'
-            r'(.*?)</a>',
-            re.DOTALL,
+        resp = requests.get(
+            "https://36kr.com/feed",
+            timeout=HTTP_TIMEOUT,
+            headers={"User-Agent": USER_AGENT},
         )
-        for url, raw_title in pattern.findall(text):
-            title = re.sub(r"<[^>]+>", "", raw_title).strip()
-            title = html_mod.unescape(title)
-            if not title or url in seen_urls:
-                continue
-            seen_urls.add(url)
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.text)
+        yesterday = datetime.now() - timedelta(days=2)
+        for entry in feed.entries[:30]:
+            # 只取最近 2 天的文章
+            pub = entry.get("published_parsed")
+            if pub:
+                pub_dt = datetime(*pub[:6])
+                if pub_dt < yesterday:
+                    continue
+            summary = entry.get("summary", "")
+            # 清理 HTML 标签
+            summary_clean = re.sub(r"<[^>]+>", "", summary).strip()
             items.append({
-                "title": title,
-                "url": url,
-                "published": "",
-                "summary": "",
+                "title": entry.get("title", ""),
+                "url": entry.get("link", ""),
+                "published": entry.get("published", ""),
+                "summary": summary_clean[:300],
             })
             if len(items) >= 15:
                 break
-
-        # 回退模式：直接从 HTML 中提取 URL
-        if len(items) < 5:
-            url_pattern = re.compile(r'(https?://www\.jiqizhixin\.com/articles/\d{4}-\d{2}-\d{2}-\d+)')
-            for url in set(url_pattern.findall(text)):
-                if url in seen_urls:
-                    continue
-                seen_urls.add(url)
-                items.append({
-                    "title": url.split("/")[-1].replace("-", " "),
-                    "url": url,
-                    "published": "",
-                    "summary": "",
-                })
-                if len(items) >= 15:
-                    break
-
-        if items:
-            return items
     except Exception as exc:
-        print(f"[warn] 机器之心 Bing 搜索抓取失败: {exc}", file=sys.stderr)
-
-    if not items:
-        print(
-            "[warn] 机器之心 (jiqizhixin.com) 全站已转为付费墙，"
-            "搜索引擎缓存也未命中。该源暂时无法抓取。",
-            file=sys.stderr,
-        )
-
+        print(f"[warn] 36氪抓取失败: {exc}", file=sys.stderr)
     return items[:15]
 
 
@@ -520,7 +471,7 @@ SOURCES: list[tuple[str, str, Any]] = [
     ("hf-papers", "HuggingFace Daily Papers", fetch_hf_daily_papers),
     ("hn", "Hacker News AI 热帖", fetch_hacker_news),
     ("hf-models", "HuggingFace Trending Models", fetch_hf_trending_models),
-    ("jiqizhixin", "机器之心", fetch_jiqizhixin),
+    ("36kr", "36氪科技资讯", fetch_36kr_ai),
     ("qbitai", "量子位", fetch_qbitai),
     ("openai", "OpenAI 官方博客", fetch_openai_blog),
     ("anthropic", "Anthropic 官方博客", fetch_anthropic_blog),
