@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SUPREME_DIR="/Users/loyuruan/.hermes/skills/SupremeFormless"
-RUNTIME_PYTHON="/Users/loyuruan/.hermes/venvs/hermes-runtime/bin/python"
+RUNTIME_PYTHON="/usr/bin/python3"
 cd "$SUPREME_DIR/../.."
 FORWARD_BROWSER_PROFILE_DIR="${HOME}/.hermes/browser_profiles/zsxq_forward"
 mkdir -p "$FORWARD_BROWSER_PROFILE_DIR"
