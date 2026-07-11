@@ -5,7 +5,7 @@ pipeline. The reliable path is:
 
 1. scan recent ZSXQ rows in news_data;
 2. ensure PDF/DOC/DOCX/TXT/audio attachments are downloaded locally;
-3. extract text locally (pymupdf/python-docx/mlx-whisper) per source;
+3. extract text locally (pymupdf/python-docx/faster-whisper) per source;
 4. summarize the combined text into structured Markdown via the shared LLM
    caller (deepseek by default, no Google dependency);
 5. ingest the Markdown into news_data and Finance Wiki raw.
@@ -87,14 +87,7 @@ FINANCE_RAW_CATEGORIES = {
     "高端制造",
 }
 
-# mlx-whisper model repo on HuggingFace (Apple Silicon optimized).
-MLX_WHISPER_MODEL = os.environ.get("ZSXQ_MLX_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
-MLX_WHISPER_LANGUAGE = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh")
-MLX_TRANSCRIBE_TIMEOUT = int(os.environ.get("ZSXQ_MLX_TRANSCRIBE_TIMEOUT", "900"))
-# 2026-07-11: Allow disabling mlx-whisper entirely to avoid jetsam SIGKILL.
-# Set ZSXQ_DISABLE_MLX_WHISPER=1 to skip the large model path and use only faster-whisper tiny.
-MLX_WHISPER_DISABLED = os.environ.get("ZSXQ_DISABLE_MLX_WHISPER", "").strip().lower() in ("1", "true", "yes")
-# 2026-07-11: Parallel audio transcription workers. Default 2 (faster-whisper tiny ~75MB × 2).
+# Parallel audio transcription workers. Default 2 (faster-whisper small ~450MB × 2).
 # Set ZSXQ_AUDIO_PARALLEL=1 to disable parallelism (serial fallback).
 AUDIO_PARALLEL_WORKERS = max(1, int(os.environ.get("ZSXQ_AUDIO_PARALLEL", "2")))
 
@@ -409,65 +402,19 @@ def _load_manifest(job_dir: Path) -> dict[str, Any]:
 # ── Local text extraction ─────────────────────────────────────────────────────
 
 
-def _transcribe_mp3_mlx(path: Path) -> str:
-    """Transcribe audio locally. Tries mlx-whisper (Apple Silicon) if model is
-    fully cached; falls back to faster-whisper (tiny model cached locally).
-    """
-    # 2026-07-11: if mlx-whisper is disabled via env, skip directly to fallback
-    if MLX_WHISPER_DISABLED:
-        print(f"[transcribe] mlx-whisper disabled via ZSXQ_DISABLE_MLX_WHISPER, using faster-whisper", file=sys.stderr)
-    else:
-        # Check if mlx-whisper model is fully cached (weights.safetensors exists)
-        import huggingface_hub.constants as hf_const
-        mlx_model = "mlx-community/whisper-large-v3-turbo"
-        mlx_cache = Path(hf_const.default_cache_path) / "models--mlx-community--whisper-large-v3-turbo"
-        mlx_weights = list(mlx_cache.rglob("weights.safetensors"))
-        if mlx_weights:
-            print(f"[transcribe] mlx-whisper model cached, trying for {path.name}", file=sys.stderr)
-            script = r"""
-import os
-import sys
-from mlx_whisper.transcribe import transcribe
-path = sys.argv[1]
-model = os.environ.get("ZSXQ_MLX_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
-language = os.environ.get("ZSXQ_AUDIO_LANGUAGE") or None
-result = transcribe(path, path_or_hf_repo=model, language=language)
-segments = result.get("segments") or []
-texts = [str(seg.get("text") or "").strip() for seg in segments if str(seg.get("text") or "").strip()]
-out = "\n".join(texts)
-print(out)
-"""
-            env = os.environ.copy()
-            env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
-            env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
-            proc = subprocess.run(
-                [sys.executable, "-c", script, str(path)],
-                capture_output=True,
-                text=True,
-                timeout=MLX_TRANSCRIBE_TIMEOUT,
-                env=env,
-                check=False,
-            )
-            if proc.returncode == 0:
-                out = (proc.stdout or "").strip()
-                if out:
-                    return out
-            print(f"[transcribe] mlx-whisper failed, falling back", file=sys.stderr)
-        else:
-            print(f"[transcribe] mlx-whisper model not cached, using faster-whisper", file=sys.stderr)
-
-    # Fallback: faster-whisper with locally cached tiny model (75MB)
+def _transcribe_audio(path: Path) -> str:
+    """Transcribe audio locally using faster-whisper (small model)."""
     fw_script = r"""
 import os, sys
 from faster_whisper import WhisperModel
-model_name = os.environ.get("ZSXQ_FASTER_WHISPER_MODEL", "tiny")
+model_name = os.environ.get("ZSXQ_FASTER_WHISPER_MODEL", "small")
 language = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh") or None
 model = WhisperModel(model_name, device="auto", compute_type="int8")
 segments, info = model.transcribe(sys.argv[1], language=language, vad_filter=True)
 print("\n".join(segment.text.strip() for segment in segments if segment.text and segment.text.strip()))
 """
     fw_env = os.environ.copy()
-    fw_env["ZSXQ_FASTER_WHISPER_MODEL"] = "tiny"
+    fw_env["ZSXQ_FASTER_WHISPER_MODEL"] = "small"
     fw_env["ZSXQ_AUDIO_LANGUAGE"] = "zh"
     fw_proc = subprocess.run(
         [sys.executable, "-c", fw_script, str(path)],
@@ -479,7 +426,7 @@ print("\n".join(segment.text.strip() for segment in segments if segment.text and
     )
     if fw_proc.returncode != 0:
         raise RuntimeError(
-            f"faster-whisper also failed rc={fw_proc.returncode} stderr={fw_proc.stderr[-1500:]}"
+            f"faster-whisper failed rc={fw_proc.returncode} stderr={fw_proc.stderr[-1500:]}"
         )
     out = (fw_proc.stdout or "").strip()
     if not out:
@@ -490,18 +437,17 @@ print("\n".join(segment.text.strip() for segment in segments if segment.text and
 def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> str:
     """Extract plain text from a local attachment file.
 
-    PDF/DOCX/DOC/TXT reuse the shared extractor; audio prefers mlx-whisper and
-    falls back to the extractor's SenseVoice/faster-whisper path.
+    PDF/DOCX/DOC/TXT reuse the shared extractor; audio uses faster-whisper.
     PDFs that fail pymupdf extraction (scanned/image-only) fall back to OCR.
     """
     ext = ext.lower()
     if ext in AUDIO_EXTENSIONS:
         try:
-            text = _transcribe_mp3_mlx(path)
+            text = _transcribe_audio(path)
             if text:
                 return text
-        except Exception as exc:  # mlx-whisper unavailable or failed
-            print(f"[extract] mlx-whisper failed {path.name}: {exc}", file=sys.stderr)
+        except Exception as exc:
+            print(f"[extract] faster-whisper failed {path.name}: {exc}", file=sys.stderr)
         # fallback: extractor's own audio pipeline (SenseVoice / faster-whisper)
         text = extractor._extract_text(path, ext) or ""
         return text

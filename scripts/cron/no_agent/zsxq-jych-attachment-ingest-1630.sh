@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+# Cleanup stale HuggingFace cache files before anything else
+find ~/.cache/huggingface/hub/ -name "*.incomplete" -delete 2>/dev/null
+
 JOB_ID='zsxq-jych-attachment-ingest-1630'
 JOB_NAME='知识星球附件本地提取+LLM摘要'
 COMMAND_SHA256='b9f6ba68f508603943aeb1aae35323a838cece2e7e6d400e77fa104da32048ad'
@@ -41,7 +44,7 @@ if awk "BEGIN{exit !($_mem_lvl >= 2)}"; then
 fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; ZSXQ_DISABLE_MLX_WHISPER=1 PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
+/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 
