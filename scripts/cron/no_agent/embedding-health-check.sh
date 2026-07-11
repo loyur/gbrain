@@ -27,16 +27,16 @@ if ! curl -sf -m 5 "$API/api/version" >/dev/null 2>&1; then
 fi
 
 # 2. bge-m3 embedding 端点探测
+resp_file=$(mktemp)
+curl_args=(-s -m 15 -w "%{http_code}" -o "$resp_file" \
+    -X POST "$API/v1/embeddings" \
+    -H "Content-Type: application/json" \
+    -d "{\"model\":\"$MODEL\",\"input\":\"embedding health check 嵌入健康检查\"}")
 if [ -n "$KEY" ]; then
-    AUTH_HEADER="-H \"Authorization: Bearer $KEY\""
+    curl_args+=(-H "Authorization: Bearer $KEY")
 fi
 
-resp_file=$(mktemp)
-http_code=$(curl -s -m 15 -w "%{http_code}" -o "$resp_file" \
-    -X POST "$API/v1/embeddings" \
-    -H "Authorization: Bearer ${KEY:-dummy}" \
-    -H "Content-Type: application/json" \
-    -d "{\"model\":\"$MODEL\",\"input\":\"embedding health check 嵌入健康检查\"}" 2>/dev/null)
+http_code=$(curl "${curl_args[@]}" 2>/dev/null)
 
 if [ "$http_code" != "200" ]; then
     echo "【ERROR】embedding-health-check: /v1/embeddings 返回 HTTP $http_code"
