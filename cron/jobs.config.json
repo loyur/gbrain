@@ -496,7 +496,7 @@
     {
       "id": "e42b313e-4de9-4d19-b174-998ad474513b",
       "name": "rainevo-maintain",
-      "description": "【中文注释】rainevo-maintain：Rainevo 记忆/Wiki 维护；启用；执行角色 玄武(xuanwu)；调度 cron `7 */4 * * *`，时区 未标注时区；从每2h改为每4h减少高峰LLM调用。",
+      "description": "【中文注释】rainevo-maintain：Rainevo 记忆/Wiki 维护（auto_confirm+retry_pending）；23:00 轮次额外执行对话沉淀（dialog_sediment）；启用；执行角色 玄武(xuanwu)；调度 cron `7 */4 * * *`；已合并原 dialog-sediment-daily-2300。",
       "enabled": true,
       "createdAtMs": 1778116590685,
       "agentId": "xuanwu",
@@ -510,8 +510,8 @@
       "payload": {
         "kind": "noAgentScript",
         "message": "Runs scripts/cron/no_agent/e42b313e-4de9-4d19-b174-998ad474513b.sh without LLM.",
-        "command_sha256": "e225697a8ab87e857ec177d969a15ec897080a49f37a477268331bdb17b1c345",
-        "timeoutSeconds": 300
+        "command_sha256": "4d420944b28dfce44a88b726528a2a8677be46c3e25ebca329d10cc66f2d8cb5",
+        "timeoutSeconds": 600
       },
       "delivery": {
         "mode": "errors",
@@ -2356,36 +2356,6 @@
       "enabled_toolsets": null,
       "workdir": null,
       "description": " 【调整 2026-07-07：从 20:45 改到 21:00，给 crawl-05 爬虫+3B清洗留足 54min，消除锁重叠】"
-    },
-    {
-      "id": "dialog-sediment-daily-2300",
-      "name": "对话沉淀-日度",
-      "description": "日度对话沉淀：从 state.db 扫描今日 session，LLM 提取决策/纠正/偏好变更/经验教训/风险预警，写入 macraw 经验沉淀目录",
-      "enabled": true,
-      "schedule": {
-        "kind": "cron",
-        "expr": "0 23 * * *",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs cron/no_agent/dialog-sediment-daily-2300.sh without LLM.",
-        "command_sha256": "3ae4f8a9ac6732598dd90546b09048334f379f9b49529206f282e1de5ffc3f66",
-        "timeoutSeconds": 300
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "no_agent": true,
-      "script": "cron/no_agent/dialog-sediment-daily-2300.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/dialog-sediment-daily-2300.sh",
-      "deliver": "feishu",
-      "enabled_toolsets": null,
-      "workdir": null
     },
     {
       "id": "b401d9e448e6",
