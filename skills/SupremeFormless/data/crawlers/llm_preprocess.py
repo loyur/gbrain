@@ -141,13 +141,17 @@ REMOTE_BASE_URL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_BASE_URL",
     os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/coding/paas/v4"),
 ).rstrip("/")
+# fallback 链优先级：显式 SF var > GLM_API_KEY（.zshrc/cron login shell）> DEEPSEEK_API_KEY（旧配置）
+# 注意：cron wrapper 用 /bin/zsh -lc 传 $GLM_API_KEY，但非交互 login shell 不读 .zshrc，
+# 所以 $GLM_API_KEY 可能为空。加 GLM_API_KEY 到 fallback 链，配合 run_all.sh 的 remote backend，
+# 确保手动跑时也能拿到 key（Python 进程不依赖 shell 加载 .zshrc）。
 REMOTE_API_KEY = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_API_KEY",
-    os.environ.get("DEEPSEEK_API_KEY", ""),
+    os.environ.get("GLM_API_KEY", os.environ.get("DEEPSEEK_API_KEY", "")),
 )
 REMOTE_MODEL = os.environ.get(
     "SF_CRAWLER_PREPROCESS_REMOTE_MODEL",
-    os.environ.get("DEEPSEEK_MODEL", ""),
+    os.environ.get("GLM_MODEL", "glm-5-turbo"),
 )
 REMOTE_TIMEOUT = int(os.environ.get("SF_CRAWLER_PREPROCESS_REMOTE_TIMEOUT", "60"))
 # remote 路径（GLM-5-turbo）独立 max_tokens：复杂 preprocess prompt 的结构化 JSON 输出

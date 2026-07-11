@@ -70,6 +70,11 @@ TIMEOUT = int(os.environ.get("SF_CLEANUP_3B_TIMEOUT", "60"))
 LONG_TEXT_THRESHOLD = 5000  # 字符数
 NUM_CTX_SHORT = 8192
 NUM_CTX_LONG = 32768
+# 送 3B 模型的最大字符数。超过此长度的文本（典型：东方财富研报全文）会先截断，
+# 否则 prompt token 数可能超出 num_ctx 上限，ollama 直接返回 HTTP 400。
+# 实测研报类内容每日触发 3-7 次 400（虽 deterministic fallback 不丢数据，但浪费
+# 一次本地模型调用 + 日志噪音）。截断后 3B 仍可清洗前半正文，尾部由 deterministic 兜底。
+MAX_CLEANUP_CHARS = int(os.environ.get("SF_CLEANUP_3B_MAX_CHARS", "15000"))
 
 # 清洗 prompt（实测验证过的，输出纯 Markdown 文本）
 CLEANUP_PROMPT = """你是一个金融资讯文本清洗器。把下面的原始资讯正文清洗成规范的 Markdown，要求：
@@ -218,6 +223,12 @@ def call_3b_cleanup(text: str, source: str = "") -> tuple[str | None, dict[str, 
     if not text.strip():
         return None, {"error": "empty_input"}
 
+    # 长度预检：超长文本截断，避免 prompt 超出 ollama num_ctx 导致 HTTP 400
+    truncated = False
+    if len(text) > MAX_CLEANUP_CHARS:
+        text = text[:MAX_CLEANUP_CHARS]
+        truncated = True
+
     num_ctx = _pick_num_ctx(text)
     payload = {
         "model": MODEL,
@@ -257,6 +268,7 @@ def call_3b_cleanup(text: str, source: str = "") -> tuple[str | None, dict[str, 
         "elapsed": round(elapsed, 2),
         "num_ctx": num_ctx,
         "usage": body.get("usage", {}),
+        **({"truncated": True, "input_chars_at_call": len(text)} if truncated else {}),
     }
 
 

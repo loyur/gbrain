@@ -225,11 +225,26 @@ FAILURES=0
 
 export PYTHONPATH="/Users/loyuruan/.hermes:${PYTHONPATH:-}"
 
-# 预处理使用 27B（Ollama Qwen3.6 27B MTP，12B 已于 2026-06-16 下线）
-export SF_CRAWLER_PREPROCESS_BACKEND=llama
-export SF_CRAWLER_PREPROCESS_LLAMA_BASE_URL=http://127.0.0.1:11434/v1
-export SF_CRAWLER_PREPROCESS_LLAMA_MODEL=qwen27b
-export SF_CRAWLER_PREPROCESS_LLAMA_FALLBACK_TO_MINIMAX=0
+# ── 加载 .env 补齐 API keys ──────────────────────────────────────────
+# cron wrapper 用 /bin/zsh -lc（非交互 login shell），不读 .zshrc，所以 $GLM_API_KEY
+# 等可能为空。这里从 workspace .env 文件补齐，确保 preprocess remote backend 能拿到 key。
+# 仅在变量未设时注入，不覆盖已有环境（cron wrapper 显式 export 的优先）。
+if [[ -z "${GLM_API_KEY:-}" && -f /Users/loyuruan/.hermes/.env ]]; then
+    while IFS='=' read -r _ek _ev; do
+        case "$_ek" in
+            GLM_API_KEY|GLM_BASE_URL|DEEPSEEK_API_KEY|DEEPSEEK_BASE_URL|XUNFEI_API_KEY)
+                [[ -z "${!_ek:-}" ]] && export "$_ek=$_ev"
+                ;;
+        esac
+    done < /Users/loyuruan/.hermes/.env
+fi
+
+# 预处理 backend：remote（GLM-5-turbo via open.bigmodel.cn）。
+# llama（本地 Ollama qwen27b）已于 2026-06-29 退役为默认：每次调用返回空非 JSON 响应，
+# 等到 ~45s timeout 才判失败并写空字段。这里 export 与 llm_preprocess.py 代码默认值保持一致，
+# 避免手动跑 run_all.sh（未设 SF_CRAWLER_PREPROCESS_ENABLED=0）时回退到不可用的 llama。
+# remote 的 base_url/api_key/model 默认值由 llm_preprocess.py 从 GLM_BASE_URL/GLM_API_KEY 读取。
+export SF_CRAWLER_PREPROCESS_BACKEND=remote
 
 # Post-crawl content cleanup（3B 模型清洗，由 post-crawl-cleanup-3b-*.sh cron 触发）
 export SF_CLEANUP_3B_MODEL=qwen2.5-3b-clean
