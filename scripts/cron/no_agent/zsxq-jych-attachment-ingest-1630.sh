@@ -16,8 +16,19 @@ trap cleanup EXIT
 
 # cron_guard: 共享加固原语（内存预检 + SIGKILL 诊断），见 scripts/cron/lib/cron_guard.sh
 # 详见 incidents/2026-06-17..18-I001~I005：macOS 机会性 SIGKILL 反复杀 cron 进程
+# 2026-07-11 fix: 连续4天(7/8-11)被jetsam SIGKILL — loadavg=30.44, MLX whisper内存尖峰
 source "${HERMES_HOME:-/Users/loyuruan/.hermes}/scripts/cron/lib/cron_guard.sh"
 cron_guard::early_stamp "$run_log" "$JOB_ID"
+
+# ── Loadavg preflight (supplement to mem_preflight) ──────────────────────────
+_load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+_load1="${_load1:-0}"
+echo "[$(date -Iseconds)] loadavg_1min=$_load1" >> "$run_log"
+if awk "BEGIN{exit !($_load1 > 10)}"; then
+  echo "[$(date -Iseconds)] SKIP $_JOB_ID: loadavg_1min=$_load1 (>10) — deferring to next run" >> "$run_log"
+  exit 0
+fi
+
 if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
   # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
   exit 0
@@ -31,7 +42,7 @@ chmod +x "$cmd_file"
 
 # ── Runner function for cron_guard retry ──────────────────────────────────
 _run_pipeline() {
-  /bin/bash "$cmd_file" >>"$run_log" 2>&1
+  nice -n 10 /bin/bash "$cmd_file" >>"$run_log" 2>&1
 }
 start=$SECONDS
 cron_guard::run_with_sigkill_retry "$run_log" "$JOB_ID" _run_pipeline

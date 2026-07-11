@@ -48,6 +48,17 @@ cron_guard::mem_preflight() {
   local _run_log="$1" _job_id="$2"
   CRON_GUARD_MEM_LEVEL="$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null || echo 1)"
   echo "[$(date -Iseconds)] mem_pressure_level=$CRON_GUARD_MEM_LEVEL" >> "$_run_log"
+
+  # Supplement: loadavg check — loadavg>10 means CPU saturation, jetsam likely imminent
+  local _load1 _load_threshold="${CRON_GUARD_LOADAVG_THRESHOLD:-10}"
+  _load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+  _load1="${_load1:-0}"
+  echo "[$(date -Iseconds)] loadavg_1min=$_load1" >> "$_run_log"
+  if awk "BEGIN{exit !($_load1 > $_load_threshold)}"; then
+    echo "[$(date -Iseconds)] SKIP $_job_id: loadavg_1min=$_load1 (>$_load_threshold) — deferring to next run" >> "$_run_log"
+    return 70
+  fi
+
   if [ "$CRON_GUARD_MEM_LEVEL" -ge 4 ] 2>/dev/null; then
     echo "[$(date -Iseconds)] SKIP $_job_id: mem_pressure=$CRON_GUARD_MEM_LEVEL (critical) — deferring to next run" >> "$_run_log"
     return 70
@@ -77,8 +88,24 @@ cron_guard::run_with_sigkill_retry() {
     # SIGKILL 瞬间取证：抓系统状态 + 内存大户 + unified log，归因四类机制
     # （post-mortem mem_pressure=1 无信息量，需抓 top_rss + rss轨迹交叉判断）
     cron_guard::sigkill_forensics "$_run_log" "$_job_id" "" "$_diag_log"
-    echo "[$(date -Iseconds)] retrying once in 30s — $_job_id is idempotent" >> "$_run_log"
-    sleep 30
+
+    # Adaptive backoff: check loadavg before retry, skip if still saturated
+    local _retry_load _retry_wait=30
+    _retry_load="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
+    _retry_load="${_retry_load:-0}"
+    if awk "BEGIN{exit !($_retry_load > 10)}"; then
+      echo "[$(date -Iseconds)] ABORT retry $_job_id: post-kill loadavg=$_retry_load (>10) — system still saturated" >> "$_run_log"
+      return "$CRON_GUARD_FINAL_RC"
+    fi
+    # Scale backoff: longer wait if loadavg is elevated but below threshold
+    if awk "BEGIN{exit !($_retry_load > 5)}"; then
+      _retry_wait=120
+    elif awk "BEGIN{exit !($_retry_load > 3)}"; then
+      _retry_wait=60
+    fi
+
+    echo "[$(date -Iseconds)] retrying once in ${_retry_wait}s (loadavg=$_retry_load) — $_job_id is idempotent" >> "$_run_log"
+    sleep "$_retry_wait"
     "$_runner"
     CRON_GUARD_FINAL_RC=$?
   fi

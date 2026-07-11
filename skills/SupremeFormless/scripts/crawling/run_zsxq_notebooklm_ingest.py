@@ -89,7 +89,7 @@ FINANCE_RAW_CATEGORIES = {
 # mlx-whisper model repo on HuggingFace (Apple Silicon optimized).
 MLX_WHISPER_MODEL = os.environ.get("ZSXQ_MLX_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 MLX_WHISPER_LANGUAGE = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh")
-MLX_TRANSCRIBE_TIMEOUT = int(os.environ.get("ZSXQ_MLX_TRANSCRIBE_TIMEOUT", "1800"))
+MLX_TRANSCRIBE_TIMEOUT = int(os.environ.get("ZSXQ_MLX_TRANSCRIBE_TIMEOUT", "900"))
 
 LLM_SUMMARY_MAX_TOKENS = int(os.environ.get("ZSXQ_SUMMARY_MAX_TOKENS", "4096"))
 LLM_SUMMARY_TEMPERATURE = float(os.environ.get("ZSXQ_SUMMARY_TEMPERATURE", "0.2"))
@@ -462,7 +462,7 @@ print("\n".join(segment.text.strip() for segment in segments if segment.text and
         [sys.executable, "-c", fw_script, str(path)],
         capture_output=True,
         text=True,
-        timeout=1800,
+        timeout=900,
         env=fw_env,
         check=False,
     )
@@ -784,7 +784,7 @@ def run_compile() -> dict[str, Any]:
         "all",
         "--json",
     ]
-    proc = subprocess.run(cmd, cwd=str(WORKSPACE_ROOT), text=True, capture_output=True, timeout=7200)
+    proc = subprocess.run(cmd, cwd=str(WORKSPACE_ROOT), text=True, capture_output=True, timeout=3600)
     return {
         "returncode": proc.returncode,
         "stdout_tail": proc.stdout[-2000:],
