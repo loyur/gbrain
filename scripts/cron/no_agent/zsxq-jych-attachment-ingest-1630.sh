@@ -24,8 +24,8 @@ cron_guard::early_stamp "$run_log" "$JOB_ID"
 _load1="$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')"
 _load1="${_load1:-0}"
 echo "[$(date -Iseconds)] loadavg_1min=$_load1" >> "$run_log"
-if awk "BEGIN{exit !($_load1 > 10)}"; then
-  echo "[$(date -Iseconds)] SKIP $_JOB_ID: loadavg_1min=$_load1 (>10) — deferring to next run" >> "$run_log"
+if awk "BEGIN{exit !($_load1 > 8)}"; then
+  echo "[$(date -Iseconds)] SKIP $JOB_ID: loadavg_1min=$_load1 (>8) — deferring to next run" >> "$run_log"
   exit 0
 fi
 
@@ -33,9 +33,15 @@ if ! _mem_lvl="$(cron_guard::mem_preflight "$run_log" "$JOB_ID")"; then
   # critical 内存压力(level>=4): jetsam 正在杀进程，跳过本次等下个 cron tick
   exit 0
 fi
+# 2026-07-11 fix: lower the mem_preflight skip threshold to level>=2
+# jetsam 在 pressure=2+ 时就开始杀后台进程，不等 critical
+if awk "BEGIN{exit !($_mem_lvl >= 2)}"; then
+  echo "[$(date -Iseconds)] SKIP $JOB_ID: mem_pressure=$_mem_lvl (>=2) — jetsam risk, deferring" >> "$run_log"
+  exit 0
+fi
 
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
-/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
+/bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; ZSXQ_DISABLE_MLX_WHISPER=1 PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
 HERMES_CRON_COMMAND
 chmod +x "$cmd_file"
 

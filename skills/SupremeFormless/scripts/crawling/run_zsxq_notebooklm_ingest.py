@@ -90,6 +90,9 @@ FINANCE_RAW_CATEGORIES = {
 MLX_WHISPER_MODEL = os.environ.get("ZSXQ_MLX_WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 MLX_WHISPER_LANGUAGE = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh")
 MLX_TRANSCRIBE_TIMEOUT = int(os.environ.get("ZSXQ_MLX_TRANSCRIBE_TIMEOUT", "900"))
+# 2026-07-11: Allow disabling mlx-whisper entirely to avoid jetsam SIGKILL.
+# Set ZSXQ_DISABLE_MLX_WHISPER=1 to skip the large model path and use only faster-whisper tiny.
+MLX_WHISPER_DISABLED = os.environ.get("ZSXQ_DISABLE_MLX_WHISPER", "").strip().lower() in ("1", "true", "yes")
 
 LLM_SUMMARY_MAX_TOKENS = int(os.environ.get("ZSXQ_SUMMARY_MAX_TOKENS", "4096"))
 LLM_SUMMARY_TEMPERATURE = float(os.environ.get("ZSXQ_SUMMARY_TEMPERATURE", "0.2"))
@@ -406,14 +409,18 @@ def _transcribe_mp3_mlx(path: Path) -> str:
     """Transcribe audio locally. Tries mlx-whisper (Apple Silicon) if model is
     fully cached; falls back to faster-whisper (tiny model cached locally).
     """
-    # Check if mlx-whisper model is fully cached (weights.safetensors exists)
-    import huggingface_hub.constants as hf_const
-    mlx_model = "mlx-community/whisper-large-v3-turbo"
-    mlx_cache = Path(hf_const.default_cache_path) / "models--mlx-community--whisper-large-v3-turbo"
-    mlx_weights = list(mlx_cache.rglob("weights.safetensors"))
-    if mlx_weights:
-        print(f"[transcribe] mlx-whisper model cached, trying for {path.name}", file=sys.stderr)
-        script = r"""
+    # 2026-07-11: if mlx-whisper is disabled via env, skip directly to fallback
+    if MLX_WHISPER_DISABLED:
+        print(f"[transcribe] mlx-whisper disabled via ZSXQ_DISABLE_MLX_WHISPER, using faster-whisper", file=sys.stderr)
+    else:
+        # Check if mlx-whisper model is fully cached (weights.safetensors exists)
+        import huggingface_hub.constants as hf_const
+        mlx_model = "mlx-community/whisper-large-v3-turbo"
+        mlx_cache = Path(hf_const.default_cache_path) / "models--mlx-community--whisper-large-v3-turbo"
+        mlx_weights = list(mlx_cache.rglob("weights.safetensors"))
+        if mlx_weights:
+            print(f"[transcribe] mlx-whisper model cached, trying for {path.name}", file=sys.stderr)
+            script = r"""
 import os
 import sys
 from mlx_whisper.transcribe import transcribe
@@ -426,24 +433,24 @@ texts = [str(seg.get("text") or "").strip() for seg in segments if str(seg.get("
 out = "\n".join(texts)
 print(out)
 """
-        env = os.environ.copy()
-        env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
-        env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
-        proc = subprocess.run(
-            [sys.executable, "-c", script, str(path)],
-            capture_output=True,
-            text=True,
-            timeout=MLX_TRANSCRIBE_TIMEOUT,
-            env=env,
-            check=False,
-        )
-        if proc.returncode == 0:
-            out = (proc.stdout or "").strip()
-            if out:
-                return out
-        print(f"[transcribe] mlx-whisper failed, falling back", file=sys.stderr)
-    else:
-        print(f"[transcribe] mlx-whisper model not cached, using faster-whisper", file=sys.stderr)
+            env = os.environ.copy()
+            env["ZSXQ_MLX_WHISPER_MODEL"] = MLX_WHISPER_MODEL
+            env["ZSXQ_AUDIO_LANGUAGE"] = MLX_WHISPER_LANGUAGE
+            proc = subprocess.run(
+                [sys.executable, "-c", script, str(path)],
+                capture_output=True,
+                text=True,
+                timeout=MLX_TRANSCRIBE_TIMEOUT,
+                env=env,
+                check=False,
+            )
+            if proc.returncode == 0:
+                out = (proc.stdout or "").strip()
+                if out:
+                    return out
+            print(f"[transcribe] mlx-whisper failed, falling back", file=sys.stderr)
+        else:
+            print(f"[transcribe] mlx-whisper model not cached, using faster-whisper", file=sys.stderr)
 
     # Fallback: faster-whisper with locally cached tiny model (75MB)
     fw_script = r"""
