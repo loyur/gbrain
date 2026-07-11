@@ -29,6 +29,9 @@ HOME = Path.home()
 HERMES_HOME = HOME / ".hermes"
 LOG_DIR = HERMES_HOME / "logs"
 LOG_ARCHIVE_DIR = LOG_DIR / "archive"
+# gbrain autopilot 日志（launchd 直接 redirect，无自带轮转）。
+GBRAIN_LOG_DIR = HOME / ".gbrain"
+GBRAIN_AUTOPILOT_LOGS = ["autopilot.log", "autopilot.err"]
 BACKUP_ROOT = HERMES_HOME / "backup" / "daily-hermes"
 HERMES_TMP_BAILIAN_HOME = HERMES_HOME / "tmp" / "bailian_summarize_home"
 HERMES_TMP_OCR_CHUNKS = HERMES_HOME / "tmp_ocr_chunks"
@@ -105,6 +108,7 @@ class Housekeeper:
         self.checkpoint_wal()
         self.optimize_databases()
         self.rotate_logs()
+        self.rotate_gbrain_logs()
         self.prune_log_archives()
         self.prune_backup_dirs()
         self.prune_workspace_caches()
@@ -194,6 +198,37 @@ class Housekeeper:
             shutil.copyfileobj(src, dst, length=1024 * 1024)
         with path.open("r+b") as fh:
             fh.truncate(0)
+
+    def rotate_gbrain_logs(self) -> None:
+        """Rotate ~/.gbrain/autopilot.{log,err} — launchd redirects stdout/
+        stderr to these files in append mode with no built-in rotation, so
+        they grow unbounded. Uses the same copytruncate + gzip archive
+        strategy, archiving under ~/.hermes/logs/archive/gbrain/ so
+        prune_log_archives cleans them uniformly."""
+        if not GBRAIN_LOG_DIR.exists():
+            return
+        LOG_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+        for name in GBRAIN_AUTOPILOT_LOGS:
+            path = GBRAIN_LOG_DIR / name
+            if not path.exists():
+                continue
+            try:
+                size = path.stat().st_size
+            except FileNotFoundError:
+                continue
+            if size < LOG_ROTATE_BYTES:
+                continue
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            archive = LOG_ARCHIVE_DIR / "gbrain" / f"{name}.{ts}.gz"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            self.actions.append(Action("rotate_log", str(path),
+                                       f"-> {archive.relative_to(LOG_ARCHIVE_DIR)}"))
+            if self.dry_run:
+                continue
+            with path.open("rb") as src, gzip.open(archive, "wb") as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+            with path.open("r+b") as fh:
+                fh.truncate(0)
 
     # ── Log archive pruning ───────────────────────────────
     def prune_log_archives(self) -> None:

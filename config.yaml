@@ -40,7 +40,7 @@ providers:
     transport: chat_completions
     default_model: bge-m3
     extra_body:
-      keep_alive: 5m
+      keep_alive: 30m
       reasoning_effort: none
     models:
       bge-m3:

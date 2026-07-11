@@ -33,8 +33,14 @@ import { countCJKAwareWords, CJK_SENTENCE_DELIMITERS, CJK_CLAUSE_DELIMITERS } fr
  * re-embed (not re-chunk) so existing pages pick up the wrapper on the
  * post-upgrade reembed sweep. See
  * `src/core/contextual-retrieval-service.ts`.
+ *
+ * v4: CJK-adaptive maxChars. When CJK character density > 30%, maxChars is
+ * lowered from 6000 to 3400 so that each chunk stays under bge-m3's 8192
+ * token limit (CJK ≈ 1.5-2 tokens/char → 3400 chars ≈ 5100-6800 tokens,
+ * with 20% headroom). Fixes the `input length exceeds the context length`
+ * errors observed on CJK-heavy finance pages.
  */
-export const MARKDOWN_CHUNKER_VERSION = 3;
+export const MARKDOWN_CHUNKER_VERSION = 4;
 
 const DELIMITERS: string[][] = [
   ['\n\n'],                          // L0: paragraphs
@@ -72,7 +78,6 @@ import { stripFactsFence } from '../facts-fence.ts';
 export function chunkText(text: string, opts?: ChunkOptions): TextChunk[] {
   const chunkSize = opts?.chunkSize || 300;
   const chunkOverlap = opts?.chunkOverlap || 50;
-  const maxChars = opts?.maxChars || 6000;
 
   if (!text || text.trim().length === 0) return [];
 
@@ -86,6 +91,10 @@ export function chunkText(text: string, opts?: ChunkOptions): TextChunk[] {
   // out at the fence-row level via stripFactsFence({keepVisibility:['world']}).
   const stripped = stripFactsFence(stripTakesFence(text), { keepVisibility: ['world'] });
   if (!stripped || stripped.trim().length === 0) return [];
+
+  // v4: CJK-adaptive maxChars — must be resolved AFTER stripping so the
+  // density measurement reflects actual content, not fence markers.
+  const maxChars = resolveMaxChars(stripped, opts?.maxChars);
 
   const wordCount = countWords(stripped);
   if (wordCount <= chunkSize) {
@@ -320,4 +329,39 @@ function extractTrailingContext(text: string, targetWords: number): string {
  */
 function countWords(text: string): number {
   return countCJKAwareWords(text);
+}
+
+/**
+ * CJK density ratio of a text sample. Samples the first 2000 chars to
+ * keep the cost O(2KB) regardless of input size. Used to auto-tighten
+ * maxChars for CJK-dominant content so chunks don't overflow bge-m3's
+ * 8192-token embedding window (CJK averages 1.5-2 tokens/char vs ~0.25
+ * for Latin text).
+ */
+function detectCjkRatio(text: string): number {
+  const sample = text.slice(0, 2000);
+  if (sample.length === 0) return 0;
+  let cjk = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const code = sample.charCodeAt(i);
+    if (
+      (code >= 0x4e00 && code <= 0x9fff) ||  // CJK Unified Ideographs
+      (code >= 0x3400 && code <= 0x4dbf) ||  // CJK Extension A
+      (code >= 0x3040 && code <= 0x30ff)     // Hiragana + Katakana
+    ) {
+      cjk++;
+    }
+  }
+  return cjk / sample.length;
+}
+
+/**
+ * CJK-aware default maxChars. When CJK density > 30%, tightens the cap
+ * from 6000 to 3400 chars (≈ 5100-6800 bge-m3 tokens with 20% headroom
+ * under the 8192 token limit). Explicitly-passed opts.maxChars always
+ * takes precedence — this only affects the default.
+ */
+function resolveMaxChars(text: string, explicit?: number): number {
+  if (explicit !== undefined) return explicit;
+  return detectCjkRatio(text) > 0.3 ? 3400 : 6000;
 }

@@ -90,6 +90,33 @@ function withDefaultTimeout(caller: AbortSignal | undefined, timeoutMs: number):
 }
 
 const MAX_CHARS = 8000;
+
+/**
+ * CJK-aware char limit for embedding input truncation. CJK text expands
+ * to ~1.5-2 tokens/char under bge-m3's tokenizer, so the default 8000-char
+ * cap can overflow the 8192-token window. When CJK density > 30%, tighten
+ * to 4000 chars (≈ 6000-8000 tokens). This is the second defense line
+ * behind the chunker's own maxChars cap (recursive.ts v4).
+ */
+const CJK_MAX_CHARS = 4000;
+const CJK_DETECT_SAMPLE = 2000;
+
+function cjkAwareTruncate(text: string): string {
+  const safe = text ?? '';
+  if (safe.length <= MAX_CHARS) return safe;
+  const sample = safe.slice(0, CJK_DETECT_SAMPLE);
+  let cjk = 0;
+  for (let i = 0; i < sample.length; i++) {
+    const code = sample.charCodeAt(i);
+    if (
+      (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0x3400 && code <= 0x4dbf) ||
+      (code >= 0x3040 && code <= 0x30ff)
+    ) cjk++;
+  }
+  const limit = cjk / sample.length > 0.3 ? CJK_MAX_CHARS : MAX_CHARS;
+  return safe.slice(0, limit);
+}
 // v0.36.0.0 (D3 + D4): ZeroEntropy zembed-1 at 1280d via Matryoshka is the
 // new default for embedding. Real-corpus benchmark across 20 queries:
 //   - ZE wins 11/20 (OpenAI 6, Voyage 4)
@@ -1368,7 +1395,7 @@ export async function embed(texts: string[], opts?: EmbedOpts): Promise<Float32A
   const resolveTarget = opts?.embeddingModel ?? getEmbeddingModel();
   const tracker = __budgetStore.getStore() ?? null;
   const { model, recipe, modelId } = await resolveEmbeddingProvider(resolveTarget);
-  const truncated = texts.map(t => (t ?? '').slice(0, MAX_CHARS));
+  const truncated = texts.map(cjkAwareTruncate);
 
   // Reserve up front for the worst-case batch token count. Embeddings have
   // no output rate, so maxOutputTokens=0. record() at the end uses the
