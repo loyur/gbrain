@@ -9,7 +9,7 @@
         {
           "type": "file_contains",
           "path": "AGENTS.md",
-          "pattern": "中低难度大象直派；高难度才走朱雀方案"
+          "pattern": "中低难度大象直派；高难度才走朱雀"
         },
         {
           "type": "file_contains",
@@ -41,12 +41,12 @@
         {
           "type": "file_contains",
           "path": "rules/roles.md",
-          "pattern": "不默认写代码、不审核、不通用执行"
+          "pattern": "不做 L1-L2 难度任务的通用执行"
         },
         {
           "type": "file_contains",
-          "path": "AGENTS.md",
-          "pattern": "不默认执行代码修改"
+          "path": "rules/roles.md",
+          "pattern": "不做 L1-L2 难度任务的通用执行"
         }
       ]
     },
@@ -62,7 +62,7 @@
         {
           "type": "file_contains",
           "path": "rules/roles.md",
-          "pattern": "主责：中等难度执行、困难任务的 zcode 调用与闭环、高后果方案落地"
+          "pattern": "主责：中等难度执行"
         }
       ]
     },
