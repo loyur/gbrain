@@ -91,6 +91,78 @@ FINANCE_RAW_CATEGORIES = {
 # Set ZSXQ_AUDIO_PARALLEL=1 to disable parallelism (serial fallback).
 AUDIO_PARALLEL_WORKERS = max(1, int(os.environ.get("ZSXQ_AUDIO_PARALLEL", "2")))
 
+# ── Runtime memory guard for audio parallel workers ─────────────────────
+import platform
+
+_PAGE_SIZE: int | None = None
+
+def _macos_page_size() -> int:
+    global _PAGE_SIZE
+    if _PAGE_SIZE is None:
+        try:
+            _PAGE_SIZE = int(
+                subprocess.run(
+                    ["sysctl", "-n", "hw.pagesize"],
+                    capture_output=True, text=True, timeout=5,
+                ).stdout.strip()
+            )
+        except Exception:
+            _PAGE_SIZE = 16384
+    return _PAGE_SIZE
+
+
+def _get_available_memory_mb() -> float | None:
+    """Return available (free + inactive) memory in MB, or None if unknown."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        result = subprocess.run(
+            ["sysctl", "-n", "vm.page_free_count", "vm.page_speculative_count",
+             "vm.page_inactive_count"],
+            capture_output=True, text=True, timeout=5,
+        )
+        parts = result.stdout.strip().splitlines()
+        if len(parts) >= 3:
+            page_size = _macos_page_size()
+            free = int(parts[0].strip())
+            spec = int(parts[1].strip())
+            inactive = int(parts[2].strip())
+            total_pages = free + spec + inactive
+            return (total_pages * page_size) / (1024 * 1024)
+        free_result = subprocess.run(
+            ["sysctl", "-n", "vm.page_free_count"],
+            capture_output=True, text=True, timeout=5,
+        )
+        free = int(free_result.stdout.strip())
+        return (free * _macos_page_size()) / (1024 * 1024)
+    except Exception:
+        return None
+
+
+def _compute_audio_parallel_workers(mem_available_mb: float | None, audio_file_count: int) -> int:
+    """Dynamically cap audio parallel workers based on available memory."""
+    env_val = os.environ.get("ZSXQ_AUDIO_PARALLEL", "")
+    if env_val and env_val.strip():
+        return AUDIO_PARALLEL_WORKERS
+
+    if audio_file_count <= 1:
+        return 1
+
+    if mem_available_mb is None:
+        return AUDIO_PARALLEL_WORKERS
+
+    RESERVED_SYSTEM_MB = float(os.environ.get("ZSXQ_MEM_RESERVED_MB", "1500"))
+    PER_WORKER_BUDGET_MB = float(os.environ.get("ZSXQ_WHISPER_WORKER_MB", "800"))
+    MEM_HARD_FLOOR_MB = float(os.environ.get("ZSXQ_MEM_FLOOR_MB", "2000"))
+
+    usable = mem_available_mb - RESERVED_SYSTEM_MB
+    if usable <= MEM_HARD_FLOOR_MB:
+        return 1
+
+    max_workers = int(usable / PER_WORKER_BUDGET_MB)
+    return max(1, min(AUDIO_PARALLEL_WORKERS, max_workers))
+
+
 LLM_SUMMARY_MAX_TOKENS = int(os.environ.get("ZSXQ_SUMMARY_MAX_TOKENS", "4096"))
 LLM_SUMMARY_TEMPERATURE = float(os.environ.get("ZSXQ_SUMMARY_TEMPERATURE", "0.2"))
 LLM_SUMMARY_MODEL = os.environ.get("ZSXQ_SUMMARY_MODEL", "").strip() or None
@@ -559,11 +631,15 @@ def run_local_worker(limit: int) -> list[dict[str, Any]]:
             # Process audio sources in parallel (faster-whisper tiny ~75MB × N workers)
             audio_results: dict[int, str] = {}
             if audio_sources:
+                mem_mb = _get_available_memory_mb()
+                effective_workers = _compute_audio_parallel_workers(mem_mb, len(audio_sources))
                 print(
-                    f"[transcribe] parallel={AUDIO_PARALLEL_WORKERS} for {len(audio_sources)} audio files",
+                    f"[transcribe] mem_available={mem_mb:.0f}MB "
+                    f"parallel={effective_workers} (configured={AUDIO_PARALLEL_WORKERS}) "
+                    f"for {len(audio_sources)} audio files",
                     file=sys.stderr,
                 )
-                if AUDIO_PARALLEL_WORKERS <= 1 or len(audio_sources) == 1:
+                if effective_workers <= 1 or len(audio_sources) == 1:
                     # Serial fallback when parallel=1 or only 1 audio file
                     for idx, source in audio_sources:
                         src_path = Path(str(source.get("path") or ""))
@@ -592,7 +668,7 @@ def run_local_worker(limit: int) -> list[dict[str, Any]]:
                         source["extracted_chars"] = 0
                         return idx, f"[来源 {src_name} 未能提取出文本]"
 
-                    with ThreadPoolExecutor(max_workers=AUDIO_PARALLEL_WORKERS) as pool:
+                    with ThreadPoolExecutor(max_workers=effective_workers) as pool:
                         futures = {
                             pool.submit(_extract_one, idx, src): (idx, src)
                             for idx, src in audio_sources

@@ -43,6 +43,13 @@ if awk "BEGIN{exit !($_mem_lvl >= 2)}"; then
   exit 0
 fi
 
+# ── Memory-aware whisper model downgrade ──────────────────────────────
+_free_pages="$(sysctl -n vm.page_free_count 2>/dev/null || echo 0)"
+if [ "$_free_pages" -lt 200000 ] 2>/dev/null; then
+    export ZSXQ_AUDIO_PARALLEL=1
+    echo "[$(date -Iseconds)] LOW MEM (free_pages=$_free_pages): force serial transcribe" >> "$run_log"
+fi
+
 cat > "$cmd_file" <<'HERMES_CRON_COMMAND'
 /bin/zsh -lc 'set -euo pipefail; mkdir -p /Users/loyuruan/.hermes/logs/system_crontab /Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; cd /Users/loyuruan/.hermes; LOG_BASE=/Users/loyuruan/.hermes/logs/supremeformless/crawler_runs; PYTHONPATH=/Users/loyuruan/.hermes /Users/loyuruan/.hermes/skills/SupremeFormless/venv/bin/python /Users/loyuruan/.hermes/skills/SupremeFormless/scripts/crawling/run_zsxq_notebooklm_ingest.py --mode run --pretty >> "${LOG_BASE}/zsxq_notebooklm_upload_$(date +%Y%m%d_%H%M%S).log" 2>&1'
 HERMES_CRON_COMMAND
