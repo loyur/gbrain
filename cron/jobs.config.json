@@ -297,39 +297,6 @@
       "fire_claim": null
     },
     {
-      "id": "459a5d6c-69ac-4b03-81b9-8ca6101a52c3",
-      "name": "日志清理",
-      "description": "【中文注释】日志清理：日志清理；启用；执行角色 白虎(baihu)；调度 cron `15 3 * * *`，时区 Asia/Shanghai；入口为 exec shell 命令。",
-      "enabled": true,
-      "createdAtMs": 1777517829471,
-      "agentId": "baihu",
-      "schedule": {
-        "kind": "cron",
-        "expr": "15 3 * * *",
-        "tz": "Asia/Shanghai"
-      },
-      "sessionTarget": "isolated",
-      "wakeMode": "now",
-      "payload": {
-        "kind": "noAgentScript",
-        "message": "Runs scripts/cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh without LLM.",
-        "command_sha256": "8dbbde1206b8f258cbdf301923c98060f9d150e2f6aca8e337379b88bb25cc45",
-        "timeoutSeconds": 300
-      },
-      "delivery": {
-        "mode": "errors",
-        "channel": "feishu",
-        "bestEffort": true
-      },
-      "deliver": "feishu",
-      "skills": [],
-      "skill": null,
-      "no_agent": true,
-      "script": "cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh",
-      "prompt": "no-agent script: scripts/cron/no_agent/459a5d6c-69ac-4b03-81b9-8ca6101a52c3.sh",
-      "fire_claim": null
-    },
-    {
       "id": "885b8f67-cdbf-48f9-ba5b-33796e01a972",
       "name": "rainevo-forget-prune",
       "description": "rainevo 遗忘清理 - 清理过期记忆",
@@ -1733,22 +1700,22 @@
     },
     {
       "id": "0356fe5a84e2",
-      "name": "housekeep-daily",
+      "name": "housekeep-daily-merged",
       "prompt": "",
       "skills": [],
       "skill": null,
       "model": null,
       "provider": null,
       "base_url": null,
-      "script": "housekeep_hermes.py",
+      "script": "cron/no_agent/housekeep_daily_merged.sh",
       "no_agent": true,
       "context_from": null,
       "schedule": {
         "kind": "cron",
-        "expr": "25 3 * * *",
-        "display": "25 3 * * *"
+        "expr": "15 3 * * *",
+        "display": "15 3 * * *"
       },
-      "schedule_display": "25 3 * * *",
+      "schedule_display": "15 3 * * *",
       "repeat": {
         "times": null
       },
@@ -1759,11 +1726,18 @@
       "enabled_toolsets": null,
       "workdir": "/Users/loyuruan/.hermes",
       "fire_claim": null,
+      "payload": {
+        "kind": "noAgentScript",
+        "message": "Runs scripts/cron/no_agent/housekeep_daily_merged.sh without LLM.",
+        "timeoutSeconds": 600
+      },
       "delivery": {
         "mode": "errors",
         "channel": "feishu",
         "bestEffort": true
-      }
+      },
+      "description": "【统一 housekeep+日志清理】合并版：先跑 Python housekeep（WAL checkpoint/DB optimize/日志轮转/备份清理），再跑 shell 日志清理（清理30天前 no_agent 子目录 + SupremeFormless cleanup）。原地替代原 03:15 日志清理和 03:25 housekeep 两个独立 cron。",
+      "agentId": "baihu"
     },
     {
       "id": "43695f51dda8",
