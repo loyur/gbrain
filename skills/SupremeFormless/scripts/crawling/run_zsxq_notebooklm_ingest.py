@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -93,6 +94,9 @@ MLX_TRANSCRIBE_TIMEOUT = int(os.environ.get("ZSXQ_MLX_TRANSCRIBE_TIMEOUT", "900"
 # 2026-07-11: Allow disabling mlx-whisper entirely to avoid jetsam SIGKILL.
 # Set ZSXQ_DISABLE_MLX_WHISPER=1 to skip the large model path and use only faster-whisper tiny.
 MLX_WHISPER_DISABLED = os.environ.get("ZSXQ_DISABLE_MLX_WHISPER", "").strip().lower() in ("1", "true", "yes")
+# 2026-07-11: Parallel audio transcription workers. Default 2 (faster-whisper tiny ~75MB × 2).
+# Set ZSXQ_AUDIO_PARALLEL=1 to disable parallelism (serial fallback).
+AUDIO_PARALLEL_WORKERS = max(1, int(os.environ.get("ZSXQ_AUDIO_PARALLEL", "2")))
 
 LLM_SUMMARY_MAX_TOKENS = int(os.environ.get("ZSXQ_SUMMARY_MAX_TOKENS", "4096"))
 LLM_SUMMARY_TEMPERATURE = float(os.environ.get("ZSXQ_SUMMARY_TEMPERATURE", "0.2"))
@@ -577,20 +581,91 @@ def run_local_worker(limit: int) -> list[dict[str, Any]]:
                 continue
 
             combined_parts: list[str] = []
-            for source in sources:
+
+            # Partition sources into audio vs non-audio for parallel transcription
+            audio_sources: list[tuple[int, dict]] = []
+            non_audio_sources: list[tuple[int, dict]] = []
+            for idx, source in enumerate(sources):
+                src_path = Path(str(source.get("path") or ""))
+                ext = src_path.suffix.lower() if src_path.is_file() else ""
+                if ext in AUDIO_EXTENSIONS:
+                    audio_sources.append((idx, source))
+                else:
+                    non_audio_sources.append((idx, source))
+
+            # Process non-audio sources serially (PDF, DOCX, etc.)
+            non_audio_results: dict[int, str] = {}
+            for idx, source in non_audio_sources:
                 src_path = Path(str(source.get("path") or ""))
                 src_name = str(source.get("name") or src_path.name)
-                ext = src_path.suffix.lower()
                 if not src_path.is_file():
-                    combined_parts.append(f"[来源 {src_name} 文件缺失，跳过]")
+                    non_audio_results[idx] = f"[来源 {src_name} 文件缺失，跳过]"
+                    source["extracted_chars"] = 0
                     continue
-                text = _extract_text(src_path, ext, extractor)
+                text = _extract_text(src_path, src_path.suffix.lower(), extractor)
                 if text:
-                    combined_parts.append(f"### 来源：{src_name}\n\n{text}")
+                    non_audio_results[idx] = f"### 来源：{src_name}\n\n{text}"
                     source["extracted_chars"] = len(text)
                 else:
-                    combined_parts.append(f"[来源 {src_name} 未能提取出文本]")
+                    non_audio_results[idx] = f"[来源 {src_name} 未能提取出文本]"
                     source["extracted_chars"] = 0
+
+            # Process audio sources in parallel (faster-whisper tiny ~75MB × N workers)
+            audio_results: dict[int, str] = {}
+            if audio_sources:
+                print(
+                    f"[transcribe] parallel={AUDIO_PARALLEL_WORKERS} for {len(audio_sources)} audio files",
+                    file=sys.stderr,
+                )
+                if AUDIO_PARALLEL_WORKERS <= 1 or len(audio_sources) == 1:
+                    # Serial fallback when parallel=1 or only 1 audio file
+                    for idx, source in audio_sources:
+                        src_path = Path(str(source.get("path") or ""))
+                        src_name = str(source.get("name") or src_path.name)
+                        if not src_path.is_file():
+                            audio_results[idx] = f"[来源 {src_name} 文件缺失，跳过]"
+                            source["extracted_chars"] = 0
+                            continue
+                        text = _extract_text(src_path, src_path.suffix.lower(), extractor)
+                        if text:
+                            audio_results[idx] = f"### 来源：{src_name}\n\n{text}"
+                            source["extracted_chars"] = len(text)
+                        else:
+                            audio_results[idx] = f"[来源 {src_name} 未能提取出文本]"
+                            source["extracted_chars"] = 0
+                else:
+                    def _extract_one(idx: int, source: dict) -> tuple[int, str]:
+                        src_path = Path(str(source.get("path") or ""))
+                        src_name = str(source.get("name") or src_path.name)
+                        if not src_path.is_file():
+                            return idx, f"[来源 {src_name} 文件缺失，跳过]"
+                        text = _extract_text(src_path, src_path.suffix.lower(), extractor)
+                        if text:
+                            source["extracted_chars"] = len(text)
+                            return idx, f"### 来源：{src_name}\n\n{text}"
+                        source["extracted_chars"] = 0
+                        return idx, f"[来源 {src_name} 未能提取出文本]"
+
+                    with ThreadPoolExecutor(max_workers=AUDIO_PARALLEL_WORKERS) as pool:
+                        futures = {
+                            pool.submit(_extract_one, idx, src): (idx, src)
+                            for idx, src in audio_sources
+                        }
+                        for future in as_completed(futures):
+                            try:
+                                idx, result = future.result()
+                                audio_results[idx] = result
+                            except Exception as exc:
+                                f_idx, f_src = futures[future]
+                                f_name = str(f_src.get("name") or "unknown")
+                                print(f"[transcribe] audio error for {f_name}: {exc}", file=sys.stderr)
+                                audio_results[f_idx] = f"[来源 {f_name} 转写失败: {exc}]"
+                                f_src["extracted_chars"] = 0
+
+            # Reassemble in original source order
+            all_results = {**non_audio_results, **audio_results}
+            for idx in range(len(sources)):
+                combined_parts.append(all_results.get(idx, ""))
 
             combined_text = "\n\n".join(combined_parts).strip()
             manifest["combined_chars"] = len(combined_text)
