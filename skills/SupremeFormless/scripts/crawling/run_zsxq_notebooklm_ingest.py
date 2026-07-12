@@ -87,8 +87,9 @@ FINANCE_RAW_CATEGORIES = {
     "高端制造",
 }
 
-# Parallel audio transcription workers. Default 2 (faster-whisper small ~450MB × 2).
-# Set ZSXQ_AUDIO_PARALLEL=1 to disable parallelism (serial fallback).
+# Parallel audio transcription workers. Default 2 (faster-whisper tiny ~150MB each).
+# Set ZSXQ_AUDIO_PARALLEL=1 to disable parallelism (serial fallback, used by cron
+# wrapper to avoid CPU contention with jetsam-prone long runs).
 AUDIO_PARALLEL_WORKERS = max(1, int(os.environ.get("ZSXQ_AUDIO_PARALLEL", "2")))
 
 # ── Runtime memory guard for audio parallel workers ─────────────────────
@@ -475,24 +476,45 @@ def _load_manifest(job_dir: Path) -> dict[str, Any]:
 
 
 def _transcribe_audio(path: Path) -> str:
-    """Transcribe audio locally using faster-whisper (small model)."""
+    """Transcribe audio locally using faster-whisper.
+
+    Tuned for long research-podcast audio on Apple Silicon CPU (no CUDA/Metal):
+    - tiny model (39M) ~3-4x faster than small; adequate for zh summaries
+    - explicit cpu_threads to saturate cores (ctranslate2 has no Metal here)
+    - per-file timeout scales with audio size so long files aren't误杀
+    """
     fw_script = r"""
 import os, sys
 from faster_whisper import WhisperModel
-model_name = os.environ.get("ZSXQ_FASTER_WHISPER_MODEL", "small")
+model_name = os.environ.get("ZSXQ_FASTER_WHISPER_MODEL", "tiny")
 language = os.environ.get("ZSXQ_AUDIO_LANGUAGE", "zh") or None
-model = WhisperModel(model_name, device="auto", compute_type="int8")
+cpu_threads = int(os.environ.get("ZSXQ_WHISPER_CPU_THREADS", "0")) or None
+model = WhisperModel(model_name, device="auto", compute_type="int8",
+                     cpu_threads=cpu_threads, num_workers=1)
 segments, info = model.transcribe(sys.argv[1], language=language, vad_filter=True)
 print("\n".join(segment.text.strip() for segment in segments if segment.text and segment.text.strip()))
 """
     fw_env = os.environ.copy()
-    fw_env["ZSXQ_FASTER_WHISPER_MODEL"] = "small"
+    fw_env["ZSXQ_FASTER_WHISPER_MODEL"] = "tiny"
     fw_env["ZSXQ_AUDIO_LANGUAGE"] = "zh"
+    # Use all physical cores; ctranslate2 default already does but be explicit
+    # so parallel=1 runs still saturate the CPU for a single file.
+    _cpu_threads = os.environ.get("ZSXQ_WHISPER_CPU_THREADS")
+    if not _cpu_threads:
+        _cpu_threads = str(os.cpu_count() or 8)
+    fw_env["ZSXQ_WHISPER_CPU_THREADS"] = _cpu_threads
+    # Scale per-file timeout by audio size: ~1MB/min voice mp3 → 120s per MB,
+    # floor 600s (tiny model should be faster), cap 2400s (40min hard ceiling).
+    try:
+        _size_mb = path.stat().st_size / (1024 * 1024)
+    except OSError:
+        _size_mb = 8.0
+    _timeout = max(600, min(2400, int(120 * _size_mb)))
     fw_proc = subprocess.run(
         [sys.executable, "-c", fw_script, str(path)],
         capture_output=True,
         text=True,
-        timeout=900,
+        timeout=_timeout,
         env=fw_env,
         check=False,
     )
