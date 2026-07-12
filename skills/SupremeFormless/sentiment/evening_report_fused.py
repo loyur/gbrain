@@ -1806,7 +1806,7 @@ def _build_part3_investment_advice(
             raise RuntimeError("投资建议 fact pack 为空")
         text: str = ""
         try:
-            from skills.SupremeFormless.core.llm.caller import call_llm
+            from skills.SupremeFormless.core.llm import call_llm
             prompt = (
                 "你是A股投研顾问，需要基于输入 fact pack 输出可执行但不构成交易指令的结构化建议（中文）。\\n"
                 "必须严格 JSON，schema：\\n"
@@ -1924,7 +1924,7 @@ def _sector_reason_with_llm(focus: List[Dict[str, Any]], avoid: List[Dict[str, A
     if not items:
         return {}
     try:
-        from skills.SupremeFormless.core.llm.caller import call_llm_str
+        from skills.SupremeFormless.core.llm import call_llm_str
         prompt = """你是A股板块轮动分析师。请基于以下板块的技术面和消息面，输出严格JSON对象。
 键为板块名称，值为一句不超过40字的关注/规避理由；不要Markdown，不要额外解释。
 {items}

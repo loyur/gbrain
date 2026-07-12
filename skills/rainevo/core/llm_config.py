@@ -376,6 +376,7 @@ def _call_openai_compatible_llm(
     temperature: float,
     model: str,
     timeout: int = _PER_CALL_TIMEOUT,
+    response_format: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Call an OpenAI-compatible chat completions endpoint. Low-level, no retry."""
     import sys
@@ -408,6 +409,8 @@ def _call_openai_compatible_llm(
     }
     # reasoning 模型关闭 thinking（统一通过 apply_reasoning_payload，单一事实来源）
     apply_reasoning_payload(payload, model_id)
+    if response_format:
+        payload["response_format"] = response_format
     if provider in {"localmodel-local", "wiki-local", "smallcode-local"} or model_id.lower().endswith("qwen27b"):
         payload["chat_template_kwargs"] = {"enable_thinking": False}
         payload["mtp"] = True
@@ -517,6 +520,7 @@ def _call_llm_single(
     temperature: float,
     model: str,
     timeout: int = _PER_CALL_TIMEOUT,
+    response_format: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Single call via the configured provider API. For internal use by call_llm()."""
     provider, model_id = _split_model_endpoint(model)
@@ -536,6 +540,7 @@ def _call_llm_single(
         temperature=temperature,
         model=model,
         timeout=timeout,
+        response_format=response_format,
     )
 
 
@@ -637,6 +642,7 @@ def _try_single_model(
     temperature: float,
     resolved_model: str,
     timeout: int,
+    response_format: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Try one model with retry, returning on first success or permanent error."""
     provider_label, _ = _split_model_endpoint(resolved_model)
@@ -655,6 +661,7 @@ def _try_single_model(
                 temperature=temperature,
                 model=resolved_model,
                 timeout=timeout,
+                response_format=response_format,
             )
             if result.get("ok"):
                 result["retries"] = attempt
@@ -719,6 +726,7 @@ def call_llm(
     model: Optional[str] = None,
     timeout: Optional[int] = None,
     route: Optional[str] = None,
+    response_format: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Call LLM with fallback chain and transparent retry.
 
@@ -739,7 +747,10 @@ def call_llm(
     for idx, m in enumerate(chain):
         if idx > 0:
             LOGGER.info("falling back to %s", m)
-        result = _try_single_model(prompt, system_prompt, max_tokens, temperature, m, request_timeout)
+        result = _try_single_model(
+            prompt, system_prompt, max_tokens, temperature, m,
+            request_timeout, response_format=response_format,
+        )
         if result.get("ok"):
             return result
         LOGGER.warning("%s failed: %s", m, result.get("error", "unknown"))

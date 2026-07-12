@@ -17,7 +17,7 @@ from psycopg.rows import dict_row
 
 from skills.SupremeFormless.core.normalization import normalize_ts_code
 from skills.SupremeFormless.core.realtime_quote import get_realtime_quotes
-from skills.SupremeFormless.core.llm.caller import call_llm
+from skills.SupremeFormless.core.llm import call_llm
 
 
 DEFAULT_DB_CONN = "postgresql://postgres@127.0.0.1:5432/supremeformless"

@@ -207,7 +207,7 @@ def is_major_candidate(item: FastNewsItem) -> bool:
 
 def judge_major_news(item: FastNewsItem, detail_text: str = "") -> dict[str, Any]:
     """Ask the project LLM whether an unmatched kuaixun item is market-major."""
-    from skills.SupremeFormless.core.llm.caller import call_llm
+    from skills.SupremeFormless.core.llm import call_llm
 
     prompt = f"""
 请判断以下 A 股盘中快讯是否属于需要立刻提醒的重大市场新闻。

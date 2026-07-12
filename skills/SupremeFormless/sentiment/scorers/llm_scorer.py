@@ -7,7 +7,7 @@ import re
 import time
 from typing import Any
 
-from skills.SupremeFormless.core.llm.caller import call_llm
+from skills.SupremeFormless.core.llm import call_llm
 from skills.SupremeFormless.sentiment.scorers.base import BaseScorer, ScoreResult
 
 _SYSTEM_PROMPT = (

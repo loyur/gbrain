@@ -29,7 +29,7 @@ except ModuleNotFoundError:  # pragma: no cover
     _USE_PSYCOPG3 = False
 
 from skills.SupremeFormless.core.normalization import normalize_ts_code
-from skills.SupremeFormless.core.llm.caller import call_llm
+from skills.SupremeFormless.core.llm import call_llm
 
 try:
     from skills.SupremeFormless.scoring.pnl.pnl_score import calc_pnl_score

@@ -47,7 +47,7 @@ def test_call_llm_uses_route_chain(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
     seen: list[str] = []
 
-    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout):
+    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout, response_format=None):
         seen.append(resolved_model)
         return {"ok": True, "content": resolved_model, "model": resolved_model, "retries": 0}
 
@@ -65,7 +65,7 @@ def test_explicit_model_overrides_route(monkeypatch) -> None:
     _clear_route_env(monkeypatch)
     seen: list[str] = []
 
-    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout):
+    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout, response_format=None):
         seen.append(resolved_model)
         return {"ok": True, "content": resolved_model, "model": resolved_model, "retries": 0}
 
@@ -83,7 +83,7 @@ def test_call_llm_fallback_chain_uses_all_models_on_failure(monkeypatch) -> None
     _clear_route_env(monkeypatch)
     seen: list[str] = []
 
-    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout):
+    def fake_try_single_model(prompt, system_prompt, max_tokens, temperature, resolved_model, timeout, response_format=None):
         seen.append(resolved_model)
         return {"ok": False, "content": "", "model": "", "retries": 7}
 

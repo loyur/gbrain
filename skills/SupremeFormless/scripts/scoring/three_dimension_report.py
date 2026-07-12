@@ -37,7 +37,7 @@ from skills.SupremeFormless.scoring.data_health import (
 )
 from skills.SupremeFormless.scoring.pool.constants import POOL_RECOMMENDED, to_db
 from skills.SupremeFormless.scoring.report_scores import ScoreDataError, fetch_report_score_map
-from skills.SupremeFormless.core.llm.caller import call_llm
+from skills.SupremeFormless.core.llm import call_llm
 
 try:
     from skills.SupremeFormless.scripts.ops.crawler_status_checker import check_all_sources, get_source_display_names
