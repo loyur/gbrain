@@ -531,8 +531,10 @@ print("\n".join(segment.text.strip() for segment in segments if segment.text and
 def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> str:
     """Extract plain text from a local attachment file.
 
-    PDF/DOCX/DOC/TXT reuse the shared extractor; audio uses faster-whisper.
-    PDFs that fail pymupdf extraction (scanned/image-only) fall back to OCR.
+    PDF: try pymupdf (fitz) first — fast, memory-safe, handles most PDFs including
+    tall single-page layouts that make pdfminer/docling OOM. Fall back to the shared
+    extractor (pdfminer → docling). Scanned/image-only PDFs fall back to tesseract OCR
+    with adaptive DPI to avoid jetsam on oversized pages.
     """
     ext = ext.lower()
     if ext in AUDIO_EXTENSIONS:
@@ -546,32 +548,88 @@ def _extract_text(path: Path, ext: str, extractor: ZsxqAttachmentExtractor) -> s
         text = extractor._extract_text(path, ext) or ""
         return text
 
-    text = extractor._extract_text(path, ext) or ""
-    # PDF: if pymupdf returned empty or gibberish (<100 chars), try OCR
+    # PDF: try fitz first (memory-safe), then the shared extractor
+    if ext == ".pdf":
+        text = _extract_pdf_with_fitz(path)
+        if text and len(text.strip()) >= 100:
+            return text
+        # fitz failed or too little text — try the shared extractor (pdfminer/docling)
+        text = extractor._extract_text(path, ext) or ""
+    else:
+        text = extractor._extract_text(path, ext) or ""
+
+    # PDF: if still empty/gibberish after fitz + extractor, try OCR
     if ext == ".pdf" and len(text.strip()) < 100:
-        try:
-            import pytesseract
-            pytesseract.pytesseract.tesseract_cmd = "/opt/homebrew/bin/tesseract"
-            import fitz  # pymupdf — render pages to images for OCR
-            doc = fitz.open(path)
-            ocr_parts: list[str] = []
-            for page_num, page in enumerate(doc):
-                # Render at 300 DPI for decent OCR quality
-                pix = page.get_pixmap(dpi=300)
-                img = pix.tobytes("png")
-                import PIL.Image, io
-                pil_img = PIL.Image.open(io.BytesIO(img))
-                page_text = pytesseract.image_to_string(pil_img, lang="chi_sim+eng")
-                if page_text.strip():
-                    ocr_parts.append(f"--- 第{page_num + 1}页 ---\n{page_text.strip()}")
-            doc.close()
-            ocr_text = "\n\n".join(ocr_parts)
-            if ocr_text.strip() and len(ocr_text.strip()) > len(text.strip()):
-                print(f"[extract] OCR recovered {len(ocr_text)} chars from {path.name}", file=sys.stderr)
-                return ocr_text
-        except Exception as exc:
-            print(f"[extract] OCR fallback failed for {path.name}: {exc}", file=sys.stderr)
+        ocr_text = _ocr_pdf_safe(path)
+        if ocr_text and len(ocr_text.strip()) > len(text.strip()):
+            print(f"[extract] OCR recovered {len(ocr_text)} chars from {path.name}", file=sys.stderr)
+            return ocr_text
     return text
+
+
+def _extract_pdf_with_fitz(path: Path) -> str:
+    """Fast PDF text extraction via pymupdf (fitz). Returns empty string on failure."""
+    try:
+        import fitz  # pymupdf
+        doc = fitz.open(path)
+        parts: list[str] = []
+        for page in doc:
+            t = page.get_text().strip()
+            if t:
+                parts.append(t)
+        doc.close()
+        return "\n\n".join(parts)
+    except Exception:
+        return ""
+
+
+# Max rendered pixels per page before downscaling DPI (50M px = ~150MB RGB at 300DPI A4)
+_OCR_MAX_PIXELS = 50_000_000
+_OCR_DPI_FLOOR = 72  # never go below 72 DPI — lower is useless for OCR
+
+
+def _ocr_pdf_safe(path: Path) -> str:
+    """OCR a PDF page-by-page with adaptive DPI to prevent jetsam on oversized pages.
+
+    Each page's pixmap/PIL image is freed immediately after tesseract processes it,
+    so multi-page PDFs don't accumulate memory.
+    """
+    try:
+        import pytesseract
+        pytesseract.pytesseract.tesseract_cmd = "/opt/homebrew/bin/tesseract"
+        import fitz  # pymupdf
+        import PIL.Image, io
+
+        doc = fitz.open(path)
+        ocr_parts: list[str] = []
+        for page_num, page in enumerate(doc):
+            # Adaptive DPI: scale down if page is very large (e.g. 504×14228pt long-image)
+            # page dimensions in points; at dpi, pixels = pts * dpi / 72
+            w_pt, h_pt = page.rect.width, page.rect.height
+            for dpi in (300, 200, 150, 100, _OCR_DPI_FLOOR):
+                w_px = int(w_pt * dpi / 72)
+                h_px = int(h_pt * dpi / 72)
+                if w_px * h_px <= _OCR_MAX_PIXELS:
+                    break
+            else:
+                # Even at floor DPI the page is too large — skip it
+                print(f"[extract] OCR skip page {page_num + 1}: too large "
+                      f"({w_pt:.0f}×{h_pt:.0f}pt) even at {_OCR_DPI_FLOOR} DPI", file=sys.stderr)
+                continue
+
+            pix = page.get_pixmap(dpi=dpi)
+            img_bytes = pix.tobytes("png")
+            pil_img = PIL.Image.open(io.BytesIO(img_bytes))
+            page_text = pytesseract.image_to_string(pil_img, lang="chi_sim+eng")
+            pil_img.close()
+            del pix, img_bytes, pil_img
+            if page_text.strip():
+                ocr_parts.append(f"--- 第{page_num + 1}页 ---\n{page_text.strip()}")
+        doc.close()
+        return "\n\n".join(ocr_parts)
+    except Exception as exc:
+        print(f"[extract] OCR fallback failed for {path.name}: {exc}", file=sys.stderr)
+        return ""
 
 
 # ── LLM summarization ─────────────────────────────────────────────────────────
